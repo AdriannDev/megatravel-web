@@ -26,4 +26,5 @@ test("verifies the correct password and rejects any other", async () => {
 
 test("rejects a value that is not an argon2id PHC string", async () => {
   expect(await verifyPassword(PASSWORD, PASSWORD)).toBe(false);
+  expect(await verifyPassword(PASSWORD, "$argon2id$v=19$m=19456,t=2,p=1$c2FsdA$aGFzaA")).toBe(false);
 });

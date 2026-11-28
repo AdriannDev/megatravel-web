@@ -4,7 +4,8 @@ import { argon2, randomBytes, timingSafeEqual } from "node:crypto";
 const PARAMS = { memory: 19456, passes: 2, parallelism: 1 } as const;
 const SALT_BYTES = 16;
 const TAG_BYTES = 32;
-const PHC = /^\$argon2id\$v=19\$m=(\d+),t=(\d+),p=(\d+)\$([A-Za-z0-9+/]+)\$([A-Za-z0-9+/]+)$/;
+// Same shape as the users_password_hash_phc CHECK: salt ≥ 8 bytes, tag ≥ 4 bytes.
+const PHC = /^\$argon2id\$v=19\$m=(\d+),t=(\d+),p=(\d+)\$([A-Za-z0-9+/]{11,})\$([A-Za-z0-9+/]{6,})$/;
 
 type Params = { memory: number; passes: number; parallelism: number };
 

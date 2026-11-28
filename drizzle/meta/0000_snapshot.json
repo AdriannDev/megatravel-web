@@ -1,5 +1,5 @@
 {
-  "id": "b89f54dd-9848-4af5-8f8c-c3859f481998",
+  "id": "82466d34-2ff2-4207-a5cd-aa00fc102f3f",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -155,7 +155,7 @@
         },
         "users_password_hash_phc": {
           "name": "users_password_hash_phc",
-          "value": "\"users\".\"password_hash\" like '$argon2id$%'"
+          "value": "\"users\".\"password_hash\" ~ '^[$]argon2id[$]v=19[$]m=[0-9]+,t=[0-9]+,p=[0-9]+[$][A-Za-z0-9+/]{11,}[$][A-Za-z0-9+/]{6,}$'"
         },
         "users_failed_attempts_non_negative": {
           "name": "users_failed_attempts_non_negative",

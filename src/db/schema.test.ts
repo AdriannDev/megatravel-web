@@ -4,15 +4,18 @@ import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { getDb } from "./client";
 import { sessions, users } from "./schema";
+import { hashPassword, verifyPassword } from "../lib/auth/password";
 
 const testDatabaseUrl = process.env.TEST_DATABASE_URL;
 if (!testDatabaseUrl) {
   throw new Error("TEST_DATABASE_URL is required for database tests");
 }
 
-const PASSWORD_HASH = "$argon2id$v=19$m=19456,t=2,p=1$c2FsdA$aGFzaA";
+const PASSWORD = "correct horse battery staple";
+let PASSWORD_HASH: string;
 
 beforeAll(async () => {
+  PASSWORD_HASH = await hashPassword(PASSWORD);
   vi.stubEnv("DATABASE_URL", testDatabaseUrl);
   await migrate(getDb(), { migrationsFolder: "./drizzle" });
 });
@@ -75,10 +78,23 @@ test("rejects a repeated email in any letter case", async () => {
   expect(await getDb().$count(users)).toBe(1);
 });
 
-test("rejects a password hash that is not argon2id PHC", async () => {
+test("stores a generated argon2id hash that still verifies", async () => {
+  await insertUser("ana@megatravel.test");
+  const [{ passwordHash }] = await getDb().select({ passwordHash: users.passwordHash }).from(users);
+
+  expect(await verifyPassword(PASSWORD, passwordHash)).toBe(true);
+});
+
+test.each([
+  "plain-password",
+  "$argon2id$",
+  "$argon2id$v=19$m=19456,t=2,p=1$",
+  "$argon2id$v=19$m=19456,t=2,p=1$c2FsdA$aGFzaA",
+  "$argon2i$v=19$m=19456,t=2,p=1$c2FsdHNhbHRzYWx0$aGFzaGhhc2g",
+])("rejects a password hash that is not a full argon2id PHC: %s", async (passwordHash) => {
   const insert = getDb()
     .insert(users)
-    .values({ email: "eva@megatravel.test", passwordHash: "plain-password", role: "producto" });
+    .values({ email: "eva@megatravel.test", passwordHash, role: "producto" });
 
   expect(await constraintOf(insert)).toBe("users_password_hash_phc");
 });
