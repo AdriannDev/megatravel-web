@@ -6,7 +6,7 @@ Lo mantiene DevOps. Solo pasos verificados.
 | Entorno | URL | Cómo se despliega | Quién lo aprueba |
 |---|---|---|---|
 | Preview de `develop` | https://megatravel-web-develop-develop.up.railway.app | Push a `develop` | Integración de la ola |
-| Producción | | Preparación pendiente de aprobación del Board. Lanzamiento manual. | Board |
+| Producción | | Lanzamiento manual tras aprobación del Board | Board |
 
 ## Desplegar
 1. Integra la ola aprobada y pasa la CI completa antes del push a `develop`.
