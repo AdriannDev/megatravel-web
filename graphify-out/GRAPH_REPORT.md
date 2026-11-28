@@ -1,17 +1,17 @@
-# Graph Report - MEG-44-DevOps  (2026-11-28)
+# Graph Report - MEG-47-DevOps  (2026-11-28)
 
 ## Corpus Check
-- 44 files · ~22,094 words
+- 53 files · ~24,035 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 8 file(s) not represented in the graph (top: (none) 5, .toml 1, .example 1)
 
 ## Summary
-- 283 nodes · 318 edges · 27 communities (20 shown, 7 thin omitted)
-- Extraction: 100% EXTRACTED · 0% INFERRED · 0% AMBIGUOUS
+- 307 nodes · 361 edges · 28 communities (21 shown, 7 thin omitted)
+- Extraction: 100% EXTRACTED · 0% INFERRED · 0% AMBIGUOUS · INFERRED: 1 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `6d26e456`
+- Built from commit: `6d6949a8`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -38,27 +38,30 @@
 - Spec 001b · Datos y acceso al CMS
 - ADR-003 · Sesiones y hash de contraseñas del CMS
 - Estado del proyecto
+- schema.test.ts
 
 ## God Nodes (most connected - your core abstractions)
 1. `compilerOptions` - 16 edges
-2. `scripts` - 12 edges
-3. `Megatravel web` - 12 edges
+2. `Megatravel web` - 12 edges
+3. `scripts` - 12 edges
 4. `Spec 001b · Datos y acceso al CMS` - 12 edges
 5. `Spec 001 · Fundaciones` - 11 edges
 6. `Constitución` - 9 edges
 7. `Brief` - 9 edges
 8. `Funcionales` - 9 edges
-9. `ok()` - 7 edges
-10. `react` - 7 edges
+9. `next` - 8 edges
+10. `vitest` - 8 edges
 
 ## Surprising Connections (you probably didn't know these)
+- `insertUser()` --calls--> `getDb()`  [EXTRACTED]
+  src/db/schema.test.ts → src/db/client.ts
 - `GET()` --calls--> `getDb()`  [EXTRACTED]
   src/app/api/health/route.ts → src/db/client.ts
 
 ## Import Cycles
 - None detected.
 
-## Communities (27 total, 7 thin omitted)
+## Communities (28 total, 7 thin omitted)
 
 ### Community 0 - "_common.py"
 Cohesion: 0.16
@@ -114,7 +117,7 @@ Nodes (28): devDependencies, drizzle-kit@0.31.11, eslint@^9, eslint-config-next@
 
 ### Community 20 - "react"
 Cohesion: 0.10
-Nodes (20): nextConfig, dependencies, drizzle-orm@0.45.4, next@16.4.6, pg@8.23.1, react@19.3.0, react-dom@19.3.0, vitest@^5 (+12 more)
+Nodes (18): nextConfig, dependencies, drizzle-orm@0.45.4, next@16.4.6, pg@8.23.1, react@19.3.0, react-dom@19.3.0, vitest@^5 (+10 more)
 
 ### Community 21 - "compilerOptions"
 Cohesion: 0.11
@@ -137,26 +140,32 @@ Cohesion: 0.29
 Nodes (6): ADR-003 · Sesiones y hash de contraseñas del CMS, Cómo revertir, Decisión, Fuentes (consultadas el 2026-11-28), Impacto por agente, Motivo y trade-offs
 
 ### Community 26 - "Estado del proyecto"
-Cohesion: 0.50
-Nodes (3): Estado del proyecto, Siguiente paso · Ola 2, Spec 001b · Ola 1 integrada
+Cohesion: 0.40
+Nodes (4): Estado del proyecto, Siguiente paso · Ola 3, Spec 001b · Ola 1 integrada, Spec 001b · Ola 2 integrada
+
+### Community 27 - "schema.test.ts"
+Cohesion: 0.15
+Nodes (15): drizzle-orm, GET(), getDb(), sessions, insertUser(), INVALID_PHC_HASHES, ADR-0003, userRole (+7 more)
 
 ## Knowledge Gaps
+- **2 isolated node(s):** `ADR-0003`, `ADR-0003`
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 191 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **7 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `scripts` connect `scripts` to `package.json`?**
-  _High betweenness centrality (0.019) - this node is a cross-community bridge._
+- **Why does `vitest` connect `react` to `schema.test.ts`, `package.json`?**
+  _High betweenness centrality (0.023) - this node is a cross-community bridge._
+- **What connects `ADR-0003`, `ADR-0003` to the rest of the system?**
+  _2 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `package.json` be split into smaller, more focused modules?**
   _Cohesion score 0.09032258064516129 - nodes in this community are weakly interconnected._
-- **Why does `devDependencies` connect `package.json` to `react`?**
-  _High betweenness centrality (0.011) - this node is a cross-community bridge._
+- **Why does `scripts` connect `scripts` to `package.json`?**
+  _High betweenness centrality (0.021) - this node is a cross-community bridge._
 - **Should `react` be split into smaller, more focused modules?**
-  _Cohesion score 0.1032258064516129 - nodes in this community are weakly interconnected._
-- **Why does `next` connect `react` to `package.json`?**
-  _High betweenness centrality (0.010) - this node is a cross-community bridge._
+  _Cohesion score 0.10098522167487685 - nodes in this community are weakly interconnected._
+- **Why does `drizzle-orm` connect `schema.test.ts` to `react`, `package.json`?**
+  _High betweenness centrality (0.016) - this node is a cross-community bridge._
 - **Should `compilerOptions` be split into smaller, more focused modules?**
   _Cohesion score 0.10526315789473684 - nodes in this community are weakly interconnected._
-- **Should `ci.yml` be split into smaller, more focused modules?**
-  _Cohesion score 0.06666666666666667 - nodes in this community are weakly interconnected._
