@@ -28,3 +28,12 @@ test("rejects a value that is not an argon2id PHC string", async () => {
   expect(await verifyPassword(PASSWORD, PASSWORD)).toBe(false);
   expect(await verifyPassword(PASSWORD, "$argon2id$v=19$m=19456,t=2,p=1$c2FsdA$aGFzaA")).toBe(false);
 });
+
+test("rejects a hash whose salt or tag is not canonical base64 of 16 and 32 bytes", async () => {
+  const hash = await hashPassword(PASSWORD);
+  const [prefix, salt, tag] = [hash.slice(0, 31), hash.slice(31, 53), hash.slice(54)];
+
+  expect(await verifyPassword(PASSWORD, `${prefix}${salt.slice(0, 13)}$${tag}`)).toBe(false);
+  expect(await verifyPassword(PASSWORD, `${prefix}${salt}==$${tag}`)).toBe(false);
+  expect(await verifyPassword(PASSWORD, `${prefix}${salt}$${tag.slice(0, -4)}`)).toBe(false);
+});

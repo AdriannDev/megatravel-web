@@ -31,10 +31,10 @@ export const users = pgTable(
   },
   (table) => [
     check("users_email_lowercase", sql`${table.email} = lower(${table.email})`),
-    // Full argon2id PHC string; salt ≥ 8 bytes and tag ≥ 4 bytes (unpadded base64), as node:crypto requires.
+    // Exact hashPassword output: ADR-003 parameters, canonical unpadded base64 of a 16-byte salt and 32-byte tag.
     check(
       "users_password_hash_phc",
-      sql`${table.passwordHash} ~ '^[$]argon2id[$]v=19[$]m=[0-9]+,t=[0-9]+,p=[0-9]+[$][A-Za-z0-9+/]{11,}[$][A-Za-z0-9+/]{6,}$'`,
+      sql`${table.passwordHash} ~ '^[$]argon2id[$]v=19[$]m=19456,t=2,p=1[$][A-Za-z0-9+/]{21}[AQgw][$][A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]$'`,
     ),
     check("users_failed_attempts_non_negative", sql`${table.failedAttempts} >= 0`),
   ],

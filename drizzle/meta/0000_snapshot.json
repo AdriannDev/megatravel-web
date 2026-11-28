@@ -1,5 +1,5 @@
 {
-  "id": "82466d34-2ff2-4207-a5cd-aa00fc102f3f",
+  "id": "2ed6c215-ac1e-4fbd-8ebf-d0c3195e0f29",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -155,7 +155,7 @@
         },
         "users_password_hash_phc": {
           "name": "users_password_hash_phc",
-          "value": "\"users\".\"password_hash\" ~ '^[$]argon2id[$]v=19[$]m=[0-9]+,t=[0-9]+,p=[0-9]+[$][A-Za-z0-9+/]{11,}[$][A-Za-z0-9+/]{6,}$'"
+          "value": "\"users\".\"password_hash\" ~ '^[$]argon2id[$]v=19[$]m=19456,t=2,p=1[$][A-Za-z0-9+/]{21}[AQgw][$][A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]$'"
         },
         "users_failed_attempts_non_negative": {
           "name": "users_failed_attempts_non_negative",

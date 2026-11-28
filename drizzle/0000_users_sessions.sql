@@ -18,7 +18,7 @@ CREATE TABLE "users" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "users_email_unique" UNIQUE("email"),
 	CONSTRAINT "users_email_lowercase" CHECK ("users"."email" = lower("users"."email")),
-	CONSTRAINT "users_password_hash_phc" CHECK ("users"."password_hash" ~ '^[$]argon2id[$]v=19[$]m=[0-9]+,t=[0-9]+,p=[0-9]+[$][A-Za-z0-9+/]{11,}[$][A-Za-z0-9+/]{6,}$'),
+	CONSTRAINT "users_password_hash_phc" CHECK ("users"."password_hash" ~ '^[$]argon2id[$]v=19[$]m=19456,t=2,p=1[$][A-Za-z0-9+/]{21}[AQgw][$][A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]$'),
 	CONSTRAINT "users_failed_attempts_non_negative" CHECK ("users"."failed_attempts" >= 0)
 );
 --> statement-breakpoint

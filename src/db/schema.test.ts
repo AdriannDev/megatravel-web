@@ -14,6 +14,26 @@ if (!testDatabaseUrl) {
 const PASSWORD = "correct horse battery staple";
 let PASSWORD_HASH: string;
 
+// Well-formed shape: 16-byte salt (22 chars) and 32-byte tag (43 chars), canonical unpadded base64.
+const PREFIX = "$argon2id$v=19$m=19456,t=2,p=1$";
+const SALT = "c2FsdHNhbHRzYWx0c2FsdA";
+const TAG = "aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g";
+const INVALID_PHC_HASHES = [
+  "plain-password",
+  "$argon2id$",
+  PREFIX,
+  `${PREFIX}c2FsdA$aGFzaA`, // round 1: 4-byte salt
+  `$argon2i$v=19$m=19456,t=2,p=1$${SALT}$${TAG}`,
+  `$argon2id$v=19$m=65536,t=3,p=4$${SALT}$${TAG}`, // not the ADR-003 parameters
+  `${PREFIX}c2FsdHNhbHRzY$${TAG}`, // round 2: 13-char salt
+  `${PREFIX}${SALT}h$${TAG}`, // 23-char salt
+  `${PREFIX}${SALT}==$${TAG}`, // padded salt
+  `${PREFIX}c2FsdHNhbHRzYWx0c2FsdB$${TAG}`, // non-canonical last salt char
+  `${PREFIX}${SALT}$${TAG.slice(0, -1)}h`, // non-canonical last tag char
+  `${PREFIX}${SALT}$${TAG.slice(0, -4)}`, // short tag
+  `${PREFIX}${SALT.replace("c2", "c-")}$${TAG}`, // base64url alphabet
+];
+
 beforeAll(async () => {
   PASSWORD_HASH = await hashPassword(PASSWORD);
   vi.stubEnv("DATABASE_URL", testDatabaseUrl);
@@ -85,13 +105,7 @@ test("stores a generated argon2id hash that still verifies", async () => {
   expect(await verifyPassword(PASSWORD, passwordHash)).toBe(true);
 });
 
-test.each([
-  "plain-password",
-  "$argon2id$",
-  "$argon2id$v=19$m=19456,t=2,p=1$",
-  "$argon2id$v=19$m=19456,t=2,p=1$c2FsdA$aGFzaA",
-  "$argon2i$v=19$m=19456,t=2,p=1$c2FsdHNhbHRzYWx0$aGFzaGhhc2g",
-])("rejects a password hash that is not a full argon2id PHC: %s", async (passwordHash) => {
+test.each(INVALID_PHC_HASHES)("rejects a password hash that is not a full argon2id PHC: %s", async (passwordHash) => {
   const insert = getDb()
     .insert(users)
     .values({ email: "eva@megatravel.test", passwordHash, role: "producto" });
