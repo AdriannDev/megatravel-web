@@ -5,7 +5,7 @@
 ## Qué es
 Web pública de programas de viaje de la agencia y CMS a medida para mantenerlos (Producto, Marketing y Administrador). Brief: `docs/producto/brief.md`.
 Perfil: **M** (ver `docs/00-proyecto.md`). Marco del equipo: `/home/producto/dev/marco-equipo`.
-Stack (ADR-001): 1 app Next.js 16 + React + Tailwind v4 + TypeScript · backend integrado (Server Actions y Route Handlers) + Drizzle · PostgreSQL en Railway · medios en Cloudflare R2. Tokens: `[ruta, la fija UX/UI]`. Preview de `develop`: `[URL, la fija DevOps en la 001]`.
+Stack (ADR-001): 1 app Next.js 16 + React + Tailwind v4 + TypeScript · backend integrado (Server Actions y Route Handlers) + Drizzle · PostgreSQL en Railway · medios en Cloudflare R2. Tokens: `[ruta, la fija UX/UI]`. Preview de `develop`: https://megatravel-web-develop-develop.up.railway.app.
 Rutas: web pública en `/` · CMS en `/admin`, en la misma app. **1 sola instancia** de la app (más instancias exigen ADR de caché compartida).
 
 ## Dónde está cada cosa
@@ -105,3 +105,5 @@ Rules:
 <!-- Comportamientos no obvios del entorno; lo que un agente hizo mal más de una vez. -->
 - Conserva el `AGENTS.md` del repo al usar `create-next-app`, que genera uno propio.
 - Mantén `@types/node` en la misma versión mayor que Node. Con `@types/node@^20`, `vitest@5` no instala.
+- `npm run dev` y `npm start` requieren `DATABASE_URL` y Node 24.7 o posterior con `crypto.argon2`. Para `npm run check`, configura `TEST_DATABASE_URL` con un Postgres 18 exclusivo para pruebas.
+- Next.js proporciona `NEXT_RUNTIME` y `NEXT_PHASE` a la instrumentación.
