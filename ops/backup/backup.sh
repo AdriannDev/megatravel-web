@@ -3,19 +3,24 @@ set -eu
 umask 077
 
 : "${DATABASE_URL:?Falta DATABASE_URL}"
-: "${R2_ENDPOINT:?Falta R2_ENDPOINT}"
-: "${R2_BUCKET:?Falta R2_BUCKET}"
-: "${R2_ACCESS_KEY_ID:?Falta R2_ACCESS_KEY_ID}"
-: "${R2_SECRET_ACCESS_KEY:?Falta R2_SECRET_ACCESS_KEY}"
+: "${RAILWAY_ENVIRONMENT_NAME:?Falta RAILWAY_ENVIRONMENT_NAME}"
+: "${BACKUP_R2_ENDPOINT:?Falta BACKUP_R2_ENDPOINT}"
+: "${BACKUP_R2_BUCKET:?Falta BACKUP_R2_BUCKET}"
+: "${BACKUP_R2_ACCESS_KEY_ID:?Falta BACKUP_R2_ACCESS_KEY_ID}"
+: "${BACKUP_R2_SECRET_ACCESS_KEY:?Falta BACKUP_R2_SECRET_ACCESS_KEY}"
+: "${BACKUP_R2_SESSION_TOKEN:?Falta BACKUP_R2_SESSION_TOKEN}"
 
-endpoint=${R2_ENDPOINT%/}
+endpoint=${BACKUP_R2_ENDPOINT%/}
 case ${endpoint#https://} in
   *[!a-z0-9.-]*) printf '%s\n' 'Endpoint R2 inválido' >&2; exit 1 ;;
   *.r2.cloudflarestorage.com) ;;
   *) printf '%s\n' 'Endpoint R2 inválido' >&2; exit 1 ;;
 esac
-case $R2_BUCKET in
+case $BACKUP_R2_BUCKET in
   *[!a-z0-9-]*) printf '%s\n' 'Nombre de bucket R2 inválido' >&2; exit 1 ;;
+esac
+case $RAILWAY_ENVIRONMENT_NAME in
+  *[!a-zA-Z0-9_-]*) printf '%s\n' 'Nombre de entorno Railway inválido para el prefijo R2' >&2; exit 1 ;;
 esac
 
 started=$(date +%s)
@@ -43,17 +48,20 @@ if ! read -r users sessions < "$work_dir/counts" || [ ! -s "$BACKUP_ARCHIVE" ]; 
   exit 1
 fi
 
-object="develop/$(date -u +%Y%m%dT%H%M%SZ)-${work_dir##*.}.dump"
+object="$RAILWAY_ENVIRONMENT_NAME/$(date -u +%Y%m%dT%H%M%SZ)-${work_dir##*.}.dump"
 sha256=$(sha256sum < "$BACKUP_ARCHIVE")
 sha256=${sha256%% *}
 http_status=$(curl --disable --silent --show-error --fail --output /dev/null \
   --proto '=https' --connect-timeout 15 --max-time 300 --retry 2 --retry-max-time 300 \
-  --aws-sigv4 'aws:amz:auto:s3' --variable '%R2_ACCESS_KEY_ID' --variable '%R2_SECRET_ACCESS_KEY' \
-  --expand-user '{{R2_ACCESS_KEY_ID}}:{{R2_SECRET_ACCESS_KEY}}' \
+  --aws-sigv4 'aws:amz:auto:s3' \
+  --variable '%BACKUP_R2_ACCESS_KEY_ID' --variable '%BACKUP_R2_SECRET_ACCESS_KEY' \
+  --variable '%BACKUP_R2_SESSION_TOKEN' \
+  --expand-user '{{BACKUP_R2_ACCESS_KEY_ID}}:{{BACKUP_R2_SECRET_ACCESS_KEY}}' \
+  --expand-header 'x-amz-security-token: {{BACKUP_R2_SESSION_TOKEN}}' \
   --header "x-amz-content-sha256: $sha256" --header "x-amz-meta-sha256: $sha256" \
   --header "x-amz-meta-users: $users" --header "x-amz-meta-sessions: $sessions" \
   --upload-file "$BACKUP_ARCHIVE" --write-out '%{http_code}' \
-  "$endpoint/$R2_BUCKET/$object")
+  "$endpoint/$BACKUP_R2_BUCKET/$object")
 if [ "$http_status" != 200 ]; then
   printf 'R2 devolvió HTTP %s al guardar el backup\n' "$http_status" >&2
   exit 1

@@ -30,21 +30,27 @@ En Railway, configura `DATABASE_URL` como referencia al Postgres del mismo entor
 
 En Railway `mega-landing` → `develop`, usa un servicio privado `postgres-backup` con el repo de Megatravel, el directorio raíz `/ops/backup` y su `Dockerfile`. Durante la revisión, fija el SHA de la rama del issue. Tras integrar, usa `develop`. Configura **Cron Schedule** en `0 8 * * *` (03:00 en Lima), una sola réplica y **Restart Policy** en `Never`. El servicio termina al acabar cada copia.
 
-Variables obligatorias del cron:
+Variables obligatorias en `postgres-backup`:
 
 | Variable | Configuración en `develop` |
 |---|---|
 | `DATABASE_URL` | `${{Postgres.DATABASE_URL}}` |
-| `R2_ENDPOINT` | Referencia a `R2_ENDPOINT` de `megatravel-web-develop`, endpoint HTTPS de R2 |
-| `R2_BUCKET` | Referencia a `R2_BUCKET` de `megatravel-web-develop`, bucket exclusivo de backups |
-| `R2_ACCESS_KEY_ID` | Referencia a `R2_ACCESS_KEY_ID` de `megatravel-web-develop`, credencial de escritura de P3 |
-| `R2_SECRET_ACCESS_KEY` | Referencia a `R2_SECRET_ACCESS_KEY` de `megatravel-web-develop`, secreto de escritura de P3 |
+| `RAILWAY_ENVIRONMENT_NAME` | Variable automática de Railway. Define el prefijo `develop/` |
+| `BACKUP_R2_ENDPOINT` | Endpoint HTTPS de R2 |
+| `BACKUP_R2_BUCKET` | Bucket privado exclusivo de backups |
+| `BACKUP_R2_ACCESS_KEY_ID` | ID de la credencial temporal P3 |
+| `BACKUP_R2_SECRET_ACCESS_KEY` | Clave de la credencial temporal P3 |
+| `BACKUP_R2_SESSION_TOKEN` | Token de sesión de la credencial temporal P3 |
 
-En **Cron**, verifica la siguiente ejecución. En **Deployments**, conserva el ID y la hora de una ejecución programada con la línea `backup_ok`. La línea identifica el objeto por su clave `develop/…`, su SHA-256 y los conteos de `users` y `sessions` en el mismo snapshot que el `pg_dump`. Los tres datos quedan también como metadatos del objeto. Si el cron falla, revisa la conexión privada a Postgres y la respuesta de R2. Para revertir un cambio del cron, restaura el despliegue anterior del servicio o desactiva el horario mientras corriges la configuración.
+El Board firma localmente una [credencial temporal](https://developers.cloudflare.com/r2/api/s3/temporary-credentials/) limitada a `PutObject`, al bucket de backups y al prefijo `develop/`. La credencial principal permanece fuera de Railway. El Board carga las cinco variables `BACKUP_R2_*` directamente en `postgres-backup` y renueva juntos los tres valores de sesión antes de su vencimiento. La vigencia máxima es de 7 días. Aplica las variables junto con el despliegue del SHA que las usa. Retira las antiguas `R2_*` de backups de `postgres-backup` y de `megatravel-web-develop` y revoca la credencial anterior.
+
+En Cloudflare R2 → bucket de backups → **Settings** → **Object Lifecycle Rules**, el Board aplica una [regla de expiración](https://developers.cloudflare.com/r2/buckets/object-lifecycles/) a `develop/` para eliminar los objetos al cumplir 30 días. Para otro entorno, usa su propio prefijo y una credencial acotada a él.
+
+En **Cron**, verifica la siguiente ejecución. En **Deployments**, conserva el ID y la hora de una ejecución programada con la línea `backup_ok`. La línea identifica el objeto por su clave `develop/…`, su SHA-256 y los conteos de `users` y `sessions` en el mismo snapshot que el `pg_dump`. Los tres datos quedan también como metadatos del objeto. Si el cron falla, revisa la conexión privada a Postgres, la vigencia de la credencial y la respuesta de R2. Para revertir un cambio, restaura un despliegue compatible con `BACKUP_R2_*` o desactiva el horario mientras corriges la configuración.
 
 ### Restaurar y verificar en una BD aparte
 
-1. Elige una ejecución programada exitosa. Descarga su objeto desde R2 mediante acceso de lectura autorizado y conserva el archivo en un directorio privado. Usa el SHA-256 y los conteos de esa ejecución como valores esperados.
+1. Elige una ejecución programada exitosa. Descarga su objeto desde R2 con acceso de lectura autorizado, por ejemplo con una URL firmada de corta duración para ese objeto, entregada por un canal seguro. Conserva el archivo en un directorio privado y usa el SHA-256 y los conteos de esa ejecución como valores esperados.
 2. Prepara una base vacía en una instancia PostgreSQL 18 aislada, sin conexión con los servicios de la app. Define `RESTORE_DATABASE_URL` para esa base mediante el canal seguro del entorno. Define `ARCHIVE` con la ruta del archivo descargado y `EXPECTED_SHA256` con el hash registrado.
 3. Ejecuta con el cliente PostgreSQL 18:
 
