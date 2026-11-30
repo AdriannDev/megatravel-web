@@ -68,4 +68,5 @@ En **Cron**, verifica la siguiente ejecución. En **Deployments**, conserva el I
 
 ### Evidencia de `develop`
 
-Pendiente de la primera ejecución programada y de verificar la restauración de su objeto en una BD aislada.
+- Ejecución manual del 30 de noviembre de 2026 a las 19:16:28 UTC. `backup_ok` confirmó la subida de `develop/20261130T191627Z-XXjOibgO.dump` en 1 s, con 0 filas en `users` y 0 en `sessions`. [Log de Railway](https://railway.com/project/080ae9b6-c4e6-4589-85af-56ec26c11b89/service/338afa53-8842-4023-97c9-103d1451e90a?id=1c6e4e35-7660-44c8-96aa-f6fea060de1b&environmentId=d4e411ed-627f-4943-9b9c-06d0ab01681f).
+- Pendientes la primera ejecución programada y la restauración de su objeto en una BD aislada.
