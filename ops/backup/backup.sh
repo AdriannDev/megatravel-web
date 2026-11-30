@@ -8,7 +8,6 @@ umask 077
 : "${BACKUP_R2_BUCKET:?Falta BACKUP_R2_BUCKET}"
 : "${BACKUP_R2_ACCESS_KEY_ID:?Falta BACKUP_R2_ACCESS_KEY_ID}"
 : "${BACKUP_R2_SECRET_ACCESS_KEY:?Falta BACKUP_R2_SECRET_ACCESS_KEY}"
-: "${BACKUP_R2_SESSION_TOKEN:?Falta BACKUP_R2_SESSION_TOKEN}"
 
 endpoint=${BACKUP_R2_ENDPOINT%/}
 case ${endpoint#https://} in
@@ -51,13 +50,17 @@ fi
 object="$RAILWAY_ENVIRONMENT_NAME/$(date -u +%Y%m%dT%H%M%SZ)-${work_dir##*.}.dump"
 sha256=$(sha256sum < "$BACKUP_ARCHIVE")
 sha256=${sha256%% *}
+set --
+if [ -n "${BACKUP_R2_SESSION_TOKEN:-}" ]; then
+  set -- --variable '%BACKUP_R2_SESSION_TOKEN' \
+    --expand-header 'x-amz-security-token: {{BACKUP_R2_SESSION_TOKEN}}'
+fi
 http_status=$(curl --disable --silent --show-error --fail --output /dev/null \
   --proto '=https' --connect-timeout 15 --max-time 300 --retry 2 --retry-max-time 300 \
   --aws-sigv4 'aws:amz:auto:s3' \
   --variable '%BACKUP_R2_ACCESS_KEY_ID' --variable '%BACKUP_R2_SECRET_ACCESS_KEY' \
-  --variable '%BACKUP_R2_SESSION_TOKEN' \
   --expand-user '{{BACKUP_R2_ACCESS_KEY_ID}}:{{BACKUP_R2_SECRET_ACCESS_KEY}}' \
-  --expand-header 'x-amz-security-token: {{BACKUP_R2_SESSION_TOKEN}}' \
+  "$@" \
   --header "x-amz-content-sha256: $sha256" --header "x-amz-meta-sha256: $sha256" \
   --header "x-amz-meta-users: $users" --header "x-amz-meta-sessions: $sessions" \
   --upload-file "$BACKUP_ARCHIVE" --write-out '%{http_code}' \

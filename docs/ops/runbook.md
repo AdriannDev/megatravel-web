@@ -30,7 +30,7 @@ En Railway, configura `DATABASE_URL` como referencia al Postgres del mismo entor
 
 En Railway `mega-landing` → `develop`, usa un servicio privado `postgres-backup` con el repo de Megatravel, el directorio raíz `/ops/backup` y su `Dockerfile`. Durante la revisión, fija el SHA de la rama del issue. Tras integrar, usa `develop`. Configura **Cron Schedule** en `0 8 * * *` (03:00 en Lima), una sola réplica y **Restart Policy** en `Never`. El servicio termina al acabar cada copia.
 
-Variables obligatorias en `postgres-backup`:
+Variables de `postgres-backup`:
 
 | Variable | Configuración en `develop` |
 |---|---|
@@ -38,15 +38,15 @@ Variables obligatorias en `postgres-backup`:
 | `RAILWAY_ENVIRONMENT_NAME` | Variable automática de Railway. Define el prefijo `develop/` |
 | `BACKUP_R2_ENDPOINT` | Endpoint HTTPS de R2 |
 | `BACKUP_R2_BUCKET` | Bucket privado exclusivo de backups |
-| `BACKUP_R2_ACCESS_KEY_ID` | ID de la credencial temporal P3 |
-| `BACKUP_R2_SECRET_ACCESS_KEY` | Clave de la credencial temporal P3 |
-| `BACKUP_R2_SESSION_TOKEN` | Token de sesión de la credencial temporal P3 |
+| `BACKUP_R2_ACCESS_KEY_ID` | ID de la credencial fija P3 |
+| `BACKUP_R2_SECRET_ACCESS_KEY` | Clave de la credencial fija P3 |
+| `BACKUP_R2_SESSION_TOKEN` | Opcional. Solo para credenciales temporales |
 
-El Board firma localmente una [credencial temporal](https://developers.cloudflare.com/r2/api/s3/temporary-credentials/) limitada a `PutObject`, al bucket de backups y al prefijo `develop/`. La credencial principal permanece fuera de Railway. El Board carga las cinco variables `BACKUP_R2_*` directamente en `postgres-backup` y renueva juntos los tres valores de sesión antes de su vencimiento. La vigencia máxima es de 7 días. Aplica las variables junto con el despliegue del SHA que las usa. Retira las antiguas `R2_*` de backups de `postgres-backup` y de `megatravel-web-develop` y revoca la credencial anterior.
+El Board crea la [credencial fija P3](https://developers.cloudflare.com/r2/api/tokens/) con permiso **Object Read & Write** limitado al bucket de backups. Carga las cuatro variables obligatorias `BACKUP_R2_*` solo en `postgres-backup`, retira las antiguas `R2_*` de backups de `postgres-backup` y de `megatravel-web-develop` y revoca la credencial anterior. Despliega un SHA compatible con la credencial fija.
 
-En Cloudflare R2 → bucket de backups → **Settings** → **Object Lifecycle Rules**, el Board aplica una [regla de expiración](https://developers.cloudflare.com/r2/buckets/object-lifecycles/) a `develop/` para eliminar los objetos al cumplir 30 días. Para otro entorno, usa su propio prefijo y una credencial acotada a él.
+En Cloudflare R2 → bucket de backups → **Settings**, el Board protege `develop/` contra borrado y sobrescritura durante 7 días con **Bucket Lock Rules** y configura su expiración a los 30 días con **Object Lifecycle Rules**. [Bloqueo de objetos](https://developers.cloudflare.com/r2/buckets/bucket-locks/) · [Ciclo de vida de objetos](https://developers.cloudflare.com/r2/buckets/object-lifecycles/).
 
-En **Cron**, verifica la siguiente ejecución. En **Deployments**, conserva el ID y la hora de una ejecución programada con la línea `backup_ok`. La línea identifica el objeto por su clave `develop/…`, su SHA-256 y los conteos de `users` y `sessions` en el mismo snapshot que el `pg_dump`. Los tres datos quedan también como metadatos del objeto. Si el cron falla, revisa la conexión privada a Postgres, la vigencia de la credencial y la respuesta de R2. Para revertir un cambio, restaura un despliegue compatible con `BACKUP_R2_*` o desactiva el horario mientras corriges la configuración.
+En **Cron**, verifica la siguiente ejecución. En **Deployments**, conserva el ID y la hora de una ejecución programada con la línea `backup_ok`. La línea identifica el objeto por su clave `develop/…`, su SHA-256 y los conteos de `users` y `sessions` en el mismo snapshot que el `pg_dump`. Los tres datos quedan también como metadatos del objeto. Si el cron falla, revisa la conexión privada a Postgres, los permisos de la credencial y la respuesta de R2. Para revertir un cambio, restaura un despliegue compatible con la credencial configurada o desactiva el horario mientras corriges la configuración.
 
 ### Restaurar y verificar en una BD aparte
 
