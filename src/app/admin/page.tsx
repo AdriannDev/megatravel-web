@@ -1,14 +1,17 @@
-import type { Metadata } from "next";
-import React from "react";
+import { verifySession } from "@/lib/auth/dal";
+import { logout } from "./login/actions";
 
-export const metadata = {
-  robots: { index: false },
-} satisfies Metadata;
+export const instant = false;
 
-export default function AdminPage() {
+export default async function AdminPage() {
+  await verifySession();
+
   return (
     <main>
       <h1>CMS</h1>
+      <form action={logout}>
+        <button type="submit">Cerrar sesión</button>
+      </form>
     </main>
   );
 }
