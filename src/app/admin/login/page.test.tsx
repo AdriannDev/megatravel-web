@@ -1,14 +1,19 @@
-import { redirect } from "next/navigation";
 import { useActionState } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { verifySession } from "@/lib/auth/dal";
+import { SESSION_COOKIE, validateSessionToken } from "@/lib/auth/session";
 import { metadata } from "../layout";
 import { login } from "./actions";
 import LoginForm from "./login-form";
 import LoginPage from "./page";
 
-vi.mock("@/lib/auth/dal", () => ({ verifySession: vi.fn() }));
+const getCookie = vi.fn();
+
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: getCookie }) }));
+vi.mock("@/lib/auth/session", () => ({
+  SESSION_COOKIE: "__Host-session",
+  validateSessionToken: vi.fn(),
+}));
 vi.mock("./actions", () => ({ login: vi.fn() }));
 vi.mock("react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react")>()),
@@ -24,10 +29,10 @@ beforeEach(() => {
 afterEach(() => vi.resetAllMocks());
 
 test("renders the public noindex login with labeled fields and the login action", async () => {
-  vi.mocked(verifySession).mockImplementation(async () => redirect("/admin/login"));
-
   const html = renderToStaticMarkup(await LoginPage());
 
+  expect(getCookie).toHaveBeenCalledWith(SESSION_COOKIE);
+  expect(validateSessionToken).not.toHaveBeenCalled();
   expect(metadata.robots.index).toBe(false);
   expect(html).toContain("<h1>Iniciar sesión</h1>");
   expect(html).toContain('<label for="email">Email</label>');
@@ -39,14 +44,25 @@ test("renders the public noindex login with labeled fields and the login action"
 });
 
 test("redirects an authenticated visitor to the CMS", async () => {
-  vi.mocked(verifySession).mockResolvedValue({ userId: "user", role: "marketing" });
+  getCookie.mockReturnValue({ value: "valid-token" });
+  vi.mocked(validateSessionToken).mockResolvedValue({ userId: "user", role: "marketing" });
 
   await expect(LoginPage()).rejects.toMatchObject({ digest: expect.stringContaining(";/admin;") });
+  expect(validateSessionToken).toHaveBeenCalledWith("valid-token");
+});
+
+test("renders the login when the session cookie is invalid", async () => {
+  getCookie.mockReturnValue({ value: "invalid-token" });
+  vi.mocked(validateSessionToken).mockResolvedValue(null);
+
+  expect(renderToStaticMarkup(await LoginPage())).toContain("<h1>Iniciar sesión</h1>");
+  expect(validateSessionToken).toHaveBeenCalledWith("invalid-token");
 });
 
 test("propagates unexpected session errors", async () => {
   const error = new Error("Session lookup failed");
-  vi.mocked(verifySession).mockRejectedValue(error);
+  getCookie.mockReturnValue({ value: "session-token" });
+  vi.mocked(validateSessionToken).mockRejectedValue(error);
 
   await expect(LoginPage()).rejects.toBe(error);
 });

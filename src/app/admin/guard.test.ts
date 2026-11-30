@@ -1,8 +1,11 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { NextRequest } from "next/server";
 import ts from "typescript";
 import { expect, test } from "vitest";
+import { SESSION_COOKIE } from "../../lib/auth/session";
+import { proxy } from "../../proxy";
 
 function isServerActionFile(source: ts.SourceFile) {
   for (const statement of source.statements) {
@@ -41,4 +44,31 @@ test("CMS pages and server action files call verifySession or requireRole", () =
   }
 
   expect(unguarded.sort()).toEqual([]);
+});
+
+test.each([
+  ["GET", "/admin"],
+  ["GET", "/admin/x"],
+  ["HEAD", "/admin"],
+])("redirects %s %s without a session cookie", (method, path) => {
+  const response = proxy(new NextRequest(new URL(path, "https://example.com"), { method }));
+
+  expect(response.status).toBe(307);
+  expect(response.headers.get("location")).toBe("https://example.com/admin/login");
+});
+
+test.each([
+  ["GET", "/admin/login"],
+  ["POST", "/admin"],
+])("passes %s %s without a session cookie", (method, path) => {
+  const response = proxy(new NextRequest(new URL(path, "https://example.com"), { method }));
+
+  expect(response.headers.get("x-middleware-next")).toBe("1");
+});
+
+test("passes requests carrying the cookie named by SESSION_COOKIE", () => {
+  const request = new NextRequest("https://example.com/admin");
+  request.cookies.set(SESSION_COOKIE, "session-token");
+
+  expect(proxy(request).headers.get("x-middleware-next")).toBe("1");
 });

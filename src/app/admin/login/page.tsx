@@ -1,27 +1,20 @@
-import { getURLFromRedirectError } from "next/dist/client/components/redirect";
-import { isRedirectError } from "next/dist/client/components/redirect-error";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { verifySession } from "@/lib/auth/dal";
+import { SESSION_COOKIE, validateSessionToken } from "@/lib/auth/session";
 import LoginForm from "./login-form";
 
 export const instant = false;
 
 export default async function LoginPage() {
-  try {
-    await verifySession();
-  } catch (error) {
-    // The DAL redirects anonymous requests here. Render the form to end that redirect.
-    if (!isRedirectError(error) || getURLFromRedirectError(error) !== "/admin/login") {
-      throw error;
-    }
-
-    return (
-      <main>
-        <h1>Iniciar sesión</h1>
-        <LoginForm />
-      </main>
-    );
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  if (token && (await validateSessionToken(token))) {
+    redirect("/admin");
   }
 
-  redirect("/admin");
+  return (
+    <main>
+      <h1>Iniciar sesión</h1>
+      <LoginForm />
+    </main>
+  );
 }
