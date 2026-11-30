@@ -74,7 +74,7 @@ test("the password is not written to any file of the repository", async () => {
   const password = stdout.trim();
 
   const grep = await new Promise<number>((resolve) => {
-    execFile("git", ["grep", "-I", "-l", "--untracked", "-F", password], (error) =>
+    execFile("git", ["grep", "-I", "-l", "--untracked", "-F", "-e", password], (error) =>
       resolve(error ? Number(error.code) : 0),
     );
   });
