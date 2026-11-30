@@ -21,8 +21,16 @@
 | [MEG-48](/MEG/issues/MEG-48) | T4 · Sesiones, DAL, login/logout y contrato API | `3523a9c` |
 | [MEG-49](/MEG/issues/MEG-49) | T5 · Comando `admin:create` para el primer Administrador | `983429d` |
 
-## Siguiente paso · Ola 4
+## Spec 001b · Ola 4 integrada
 
-- T6 (Frontend) · Página de login, logout en el CMS, `noindex` y test guardián.
-- T7 (DevOps) · Backups, prueba de restauración y creación del primer Administrador en `develop`.
-- T8 (Arquitecto) · Actualizar el mapa de código con acceso a datos y autenticación.
+| Issue | Entrega | SHA de integración |
+|---|---|---|
+| [MEG-53](/MEG/issues/MEG-53) | T8 · Mapa de código de datos y autenticación | `3edb129` |
+| [MEG-52](/MEG/issues/MEG-52) | T7 · Backups y prueba de restauración en `develop` | `94bbe89` |
+| [MEG-51](/MEG/issues/MEG-51) | T6 · Login, logout, `noindex` y guardián del CMS | `75640b7` |
+
+La creación del primer Administrador en `develop` queda pendiente del canal seguro indicado en MEG-52.
+
+## Siguiente paso · QA de la spec 001b
+
+Ejecutar QA de la spec 001b y, después, realizar la auditoría previa al merge.
