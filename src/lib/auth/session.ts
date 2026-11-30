@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq, gt } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import { sessions, users } from "../../db/schema";
 
@@ -51,6 +51,7 @@ export function validateSessionToken(token: string): Promise<Session | null> {
 
 export function deleteSession(token: string) {
   return redactDbErrors("deleteSession", async () => {
-    await getDb().delete(sessions).where(eq(sessions.id, hashToken(token)));
+    const live = and(eq(sessions.id, hashToken(token)), gt(sessions.expiresAt, new Date()));
+    return (await getDb().delete(sessions).where(live).returning({ id: sessions.id })).length > 0;
   });
 }

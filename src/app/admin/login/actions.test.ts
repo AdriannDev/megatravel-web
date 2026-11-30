@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
@@ -12,8 +13,7 @@ import { login, logout } from "./actions";
 const baseUrl = process.env.TEST_DATABASE_URL;
 if (!baseUrl) throw new Error("TEST_DATABASE_URL is required for database tests");
 
-// Login, logout and the DAL (R4–R10) share one database of their own: Vitest runs test files in
-// parallel and schema.test.ts truncates the shared one.
+// Own database for R4–R10: Vitest runs test files in parallel and schema.test.ts truncates the shared one.
 const dbName = `megatravel_test_auth_${process.pid}`;
 const maintenance = drizzle({ connection: baseUrl });
 
@@ -83,7 +83,8 @@ test("R4: correct credentials create an 8 h session, set the __Host- cookie and 
   expect(cookie).toMatchObject({ httpOnly: true, secure: true, sameSite: "lax", path: "/" });
   const rows = await getDb().select().from(sessions);
   expect(rows).toHaveLength(1);
-  expect(rows[0].id).toBe(auth.hashToken(cookie.value)); // SHA-256 hex
+  expect(rows[0].id).toBe(createHash("sha256").update(cookie.value).digest("hex"));
+  expect(rows[0].id).not.toBe(cookie.value);
   expect(Math.abs(rows[0].expiresAt.getTime() - start - 8 * 3600_000)).toBeLessThan(1000);
   expect(cookie.expires).toEqual(rows[0].expiresAt);
 });
@@ -158,14 +159,18 @@ test("R9: logout deletes the session row and the cookie; the old token goes to /
   await expect(verifySession()).rejects.toMatchObject(toLogin);
 });
 
-test("logout without a valid session only redirects: no rows or cookies touched", async () => {
-  await signIn("producto");
-  jar.set(auth.SESSION_COOKIE, { value: "unknown-token" });
-  await expect(logout()).rejects.toMatchObject(toLogin);
-  expect(jar.get(auth.SESSION_COOKIE)?.value).toBe("unknown-token");
+test("R7: logout without a valid session only redirects: no rows or cookies touched", async () => {
+  const { token } = await signIn("producto");
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(Date.now() + 8 * 3600_000);
+  for (const value of ["unknown-token", token]) {
+    jar.set(auth.SESSION_COOKIE, { value });
+    await expect(logout()).rejects.toMatchObject(toLogin);
+    expect(jar.get(auth.SESSION_COOKIE)?.value).toBe(value);
+  }
   jar.clear();
   await expect(logout()).rejects.toMatchObject(toLogin);
-  expect(await sessionCount()).toBe(1);
+  expect(await sessionCount()).toBe(1); // the expired row survives
 });
 
 test("R10: login never writes passwords, tokens, hashes or emails to the console or the state", async () => {

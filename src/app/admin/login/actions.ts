@@ -6,7 +6,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDb } from "../../../db/client";
 import { users } from "../../../db/schema";
-import { LOGIN_PATH, verifySession } from "../../../lib/auth/dal";
+import { LOGIN_PATH } from "../../../lib/auth/dal";
 import { hashPassword, verifyPassword } from "../../../lib/auth/password";
 import {
   SESSION_COOKIE,
@@ -77,11 +77,11 @@ async function authenticate(email: string, password: string) {
   });
 }
 
-// Only a valid session can log out (spec 001b §8); otherwise verifySession redirects without writing.
+// Only a valid session logs out (§8): deleteSession skips expired rows, so nothing else is written (R7).
 export async function logout(): Promise<never> {
-  await verifySession();
   const store = await cookies();
-  await deleteSession(store.get(SESSION_COOKIE)!.value);
+  const token = store.get(SESSION_COOKIE)?.value;
+  if (!token || !(await deleteSession(token))) redirect(LOGIN_PATH);
   // __Host- cookies are only replaced when the deletion carries the same Secure and Path attributes.
   store.delete({ name: SESSION_COOKIE, ...COOKIE });
   redirect(LOGIN_PATH);
