@@ -31,6 +31,12 @@
 
 La creación del primer Administrador en `develop` queda pendiente del canal seguro indicado en MEG-52.
 
-## Siguiente paso · QA de la spec 001b
+## Spec 001b · Corrección R7 integrada
 
-Ejecutar QA de la spec 001b y, después, realizar la auditoría previa al merge.
+| Issue | Entrega | SHA de integración |
+|---|---|---|
+| [MEG-61](/MEG/issues/MEG-61) | R7 · Redirección HTTP 307 del CMS con sesión inválida | `dc5b993` |
+
+## Siguiente paso · Ronda 2 de QA de la spec 001b
+
+El Auditor ejecuta la ronda 2 de QA en [MEG-58](/MEG/issues/MEG-58).
