@@ -1,17 +1,17 @@
-# Graph Report - MEG-47-DevOps  (2026-11-28)
+# Graph Report - MEG-61-Frontend-Engineer  (2026-11-30)
 
 ## Corpus Check
-- 53 files · ~24,035 words
+- 69 files · ~30,917 words
 - Verdict: corpus is large enough that graph structure adds value.
-- Unclassified: 8 file(s) not represented in the graph (top: (none) 5, .toml 1, .example 1)
+- Unclassified: 9 file(s) not represented in the graph (top: (none) 6, .toml 1, .example 1)
 
 ## Summary
-- 307 nodes · 361 edges · 28 communities (21 shown, 7 thin omitted)
-- Extraction: 100% EXTRACTED · 0% INFERRED · 0% AMBIGUOUS · INFERRED: 1 edges (avg confidence: 0.85)
+- 406 nodes · 610 edges · 29 communities (21 shown, 8 thin omitted)
+- Extraction: 95% EXTRACTED · 5% INFERRED · 0% AMBIGUOUS · INFERRED: 30 edges (avg confidence: 0.93)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `6d6949a8`
+- Built from commit: `0b722e30`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -33,35 +33,42 @@
 - package.json
 - react
 - compilerOptions
-- scripts
+- CMS Megatravel · Guía Funcional del Prototipo para Desarrollo
 - ci.yml
-- Spec 001b · Datos y acceso al CMS
-- ADR-003 · Sesiones y hash de contraseñas del CMS
+- dal.ts
+- backup.sh
 - Estado del proyecto
-- schema.test.ts
+- actions.test.ts
+- diseno/README.md
 
 ## God Nodes (most connected - your core abstractions)
-1. `compilerOptions` - 16 edges
-2. `Megatravel web` - 12 edges
-3. `scripts` - 12 edges
-4. `Spec 001b · Datos y acceso al CMS` - 12 edges
-5. `Spec 001 · Fundaciones` - 11 edges
-6. `Constitución` - 9 edges
-7. `Brief` - 9 edges
-8. `Funcionales` - 9 edges
-9. `next` - 8 edges
-10. `vitest` - 8 edges
+1. `getDb()` - 18 edges
+2. `compilerOptions` - 17 edges
+3. `next` - 14 edges
+4. `verifySession()` - 14 edges
+5. `scripts` - 13 edges
+6. `vitest` - 12 edges
+7. `hashPassword()` - 12 edges
+8. `Megatravel web` - 12 edges
+9. `Spec 001b · Datos y acceso al CMS` - 12 edges
+10. `drizzle-orm` - 11 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `insertUser()` --calls--> `getDb()`  [EXTRACTED]
-  src/db/schema.test.ts → src/db/client.ts
-- `GET()` --calls--> `getDb()`  [EXTRACTED]
-  src/app/api/health/route.ts → src/db/client.ts
+- `Impacto por agente` --references--> `validateSessionToken()`  [INFERRED]
+  docs/arquitectura/adr/ADR-003-sesiones-y-hash.md → src/lib/auth/session.ts
+- `Cambios` --references--> `login()`  [INFERRED]
+  docs/specs/001b-datos-acceso-cms/api.md → src/app/admin/login/actions.ts
+- `10. Tareas` --references--> `login()`  [INFERRED]
+  docs/specs/001b-datos-acceso-cms/spec.md → src/app/admin/login/actions.ts
+- `6. Diseño` --references--> `login()`  [INFERRED]
+  docs/specs/001b-datos-acceso-cms/spec.md → src/app/admin/login/actions.ts
+- `Server Action: `logout()`` --references--> `logout()`  [INFERRED]
+  docs/specs/001b-datos-acceso-cms/api.md → src/app/admin/login/actions.ts
 
 ## Import Cycles
 - None detected.
 
-## Communities (28 total, 7 thin omitted)
+## Communities (29 total, 8 thin omitted)
 
 ### Community 0 - "_common.py"
 Cohesion: 0.16
@@ -80,8 +87,8 @@ Cohesion: 0.20
 Nodes (9): Alcance, Brief, Datos, Métricas de éxito, Objetivo de la primera versión, Preguntas abiertas, Problema, Restricciones (+1 more)
 
 ### Community 4 - "Runbook"
-Cohesion: 0.29
-Nodes (6): Desplegar, Entornos, Migraciones, Rollback, Runbook, Variables de entorno
+Cohesion: 0.20
+Nodes (9): Backup diario de PostgreSQL (R14), Desplegar, Entornos, Evidencia de `develop`, Migraciones, Restaurar y verificar en una BD aparte, Rollback, Runbook (+1 more)
 
 ### Community 5 - "00 · Proyecto"
 Cohesion: 0.25
@@ -112,60 +119,60 @@ Cohesion: 0.33
 Nodes (5): ADR-001 · Stack del proyecto, Alternativas descartadas, Consecuencias, Contexto, Decisión
 
 ### Community 14 - "package.json"
-Cohesion: 0.09
-Nodes (28): devDependencies, drizzle-kit@0.31.11, eslint@^9, eslint-config-next@16.4.6, jscpd@^5, knip@^6, tailwindcss@4.3.3, @tailwindcss/turbopack@4.3.3 (+20 more)
+Cohesion: 0.06
+Nodes (41): devDependencies, drizzle-kit@0.31.11, eslint@^9, eslint-config-next@16.4.6, jscpd@^5, knip@^6, tailwindcss@4.3.3, @tailwindcss/turbopack@4.3.3 (+33 more)
 
 ### Community 20 - "react"
-Cohesion: 0.10
-Nodes (18): nextConfig, dependencies, drizzle-orm@0.45.4, next@16.4.6, pg@8.23.1, react@19.3.0, react-dom@19.3.0, vitest@^5 (+10 more)
+Cohesion: 0.07
+Nodes (28): nextConfig, dependencies, drizzle-orm@0.45.4, next@16.4.6, pg@8.23.1, react@19.3.0, react-dom@19.3.0, vitest@^5 (+20 more)
 
 ### Community 21 - "compilerOptions"
-Cohesion: 0.11
-Nodes (18): compilerOptions, allowJs, esModuleInterop, incremental, isolatedModules, jsx, lib, module (+10 more)
+Cohesion: 0.10
+Nodes (19): compilerOptions, allowImportingTsExtensions, allowJs, esModuleInterop, incremental, isolatedModules, jsx, lib (+11 more)
 
-### Community 22 - "scripts"
-Cohesion: 0.17
-Nodes (12): scripts, build, check, db:generate, db:migrate, dev, dup, knip (+4 more)
+### Community 22 - "CMS Megatravel · Guía Funcional del Prototipo para Desarrollo"
+Cohesion: 0.22
+Nodes (8): 1. Navegación global y barra superior, 2. Inicio / Salidas (Operación diaria tipo Excel), 3. Programas (MTPE) y Editor de Ficha (9 Bloques), 4. Vista Previa Pública (Card del Catálogo y Página de Detalle), 5. Módulos Complementarios, 6. Índice de capturas (`capturas/`), CMS Megatravel · Guía Funcional del Prototipo para Desarrollo, Estructura del entregable
 
 ### Community 23 - "ci.yml"
 Cohesion: 0.07
 Nodes (29): runs-on, services, steps, POSTGRES_DB, POSTGRES_PASSWORD, POSTGRES_USER, TEST_DATABASE_URL, jobs (+21 more)
 
-### Community 24 - "Spec 001b · Datos y acceso al CMS"
-Cohesion: 0.15
-Nodes (12): 10. Tareas, 1. Problema y objetivo, 2. Requisitos, 3. No debe cambiar, 4. Fuera de alcance, 5. Inventario de reutilización, 6. Diseño, 7. Complejidad justificada (+4 more)
+### Community 24 - "dal.ts"
+Cohesion: 0.08
+Nodes (32): ADR-003 · Sesiones y hash de contraseñas del CMS, Cómo revertir, Decisión, Fuentes (consultadas el 2026-11-28), Impacto por agente, Motivo y trade-offs, API · Spec 001b · Sesiones, login y logout del CMS, Cambios (+24 more)
 
-### Community 25 - "ADR-003 · Sesiones y hash de contraseñas del CMS"
-Cohesion: 0.29
-Nodes (6): ADR-003 · Sesiones y hash de contraseñas del CMS, Cómo revertir, Decisión, Fuentes (consultadas el 2026-11-28), Impacto por agente, Motivo y trade-offs
+### Community 25 - "backup.sh"
+Cohesion: 0.50
+Nodes (3): BACKUP_ARCHIVE, PGCONNECT_TIMEOUT, backup.sh script
 
 ### Community 26 - "Estado del proyecto"
-Cohesion: 0.40
-Nodes (4): Estado del proyecto, Siguiente paso · Ola 3, Spec 001b · Ola 1 integrada, Spec 001b · Ola 2 integrada
+Cohesion: 0.29
+Nodes (6): Estado del proyecto, Siguiente paso · QA de la spec 001b, Spec 001b · Ola 1 integrada, Spec 001b · Ola 2 integrada, Spec 001b · Ola 3 integrada, Spec 001b · Ola 4 integrada
 
-### Community 27 - "schema.test.ts"
-Cohesion: 0.15
-Nodes (15): drizzle-orm, GET(), getDb(), sessions, insertUser(), INVALID_PHC_HASHES, ADR-0003, userRole (+7 more)
+### Community 27 - "actions.test.ts"
+Cohesion: 0.07
+Nodes (46): 6. Diseño, drizzle-orm, AdminCreateError, causeCode(), Code, createAdmin(), LOCK_KEY, main() (+38 more)
 
 ## Knowledge Gaps
-- **2 isolated node(s):** `ADR-0003`, `ADR-0003`
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 191 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **7 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **5 isolated node(s):** `BACKUP_ARCHIVE`, `PGCONNECT_TIMEOUT`, `ADR-0003`, `ADR-0003`, `ADR-0003`
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 233 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **8 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `vitest` connect `react` to `schema.test.ts`, `package.json`?**
-  _High betweenness centrality (0.023) - this node is a cross-community bridge._
-- **What connects `ADR-0003`, `ADR-0003` to the rest of the system?**
-  _2 weakly-connected nodes found - possible documentation gaps or missing edges._
+- **Why does `next` connect `react` to `dal.ts`, `actions.test.ts`, `package.json`?**
+  _High betweenness centrality (0.037) - this node is a cross-community bridge._
+- **Are the 8 inferred relationships involving `verifySession()` (e.g. with `Decisión` and `Cambios`) actually correct?**
+  _`verifySession()` has 8 INFERRED edges - model-reasoned connections that need verification._
+- **What connects `BACKUP_ARCHIVE`, `PGCONNECT_TIMEOUT`, `ADR-0003` to the rest of the system?**
+  _5 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `package.json` be split into smaller, more focused modules?**
-  _Cohesion score 0.09032258064516129 - nodes in this community are weakly interconnected._
-- **Why does `scripts` connect `scripts` to `package.json`?**
-  _High betweenness centrality (0.021) - this node is a cross-community bridge._
+  _Cohesion score 0.05813953488372093 - nodes in this community are weakly interconnected._
+- **Why does `vitest` connect `react` to `actions.test.ts`, `package.json`?**
+  _High betweenness centrality (0.036) - this node is a cross-community bridge._
 - **Should `react` be split into smaller, more focused modules?**
-  _Cohesion score 0.10098522167487685 - nodes in this community are weakly interconnected._
-- **Why does `drizzle-orm` connect `schema.test.ts` to `react`, `package.json`?**
-  _High betweenness centrality (0.016) - this node is a cross-community bridge._
-- **Should `compilerOptions` be split into smaller, more focused modules?**
-  _Cohesion score 0.10526315789473684 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.06887755102040816 - nodes in this community are weakly interconnected._
+- **Why does `drizzle-orm` connect `actions.test.ts` to `react`, `package.json`?**
+  _High betweenness centrality (0.033) - this node is a cross-community bridge._
