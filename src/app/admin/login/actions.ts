@@ -6,7 +6,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDb } from "../../../db/client";
 import { users } from "../../../db/schema";
-import { LOGIN_PATH } from "../../../lib/auth/dal";
+import { LOGIN_PATH, verifySession } from "../../../lib/auth/dal";
 import { hashPassword, verifyPassword } from "../../../lib/auth/password";
 import {
   SESSION_COOKIE,
@@ -20,9 +20,8 @@ export type LoginState = { error: "VALIDATION_ERROR" | "INVALID_CREDENTIALS" } |
 
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCK_MS = 15 * 60 * 1000;
-const MAX_EMAIL_LENGTH = 254;
-const MAX_PASSWORD_LENGTH = 1024;
-const EMAIL = /^[^\s@]+@[^\s@]+$/;
+const EMAIL = /^(?=.{1,254}$)[^\s@]+@[^\s@]+$/;
+const PASSWORD = /^[\s\S]{1,1024}$/;
 const COOKIE = { httpOnly: true, secure: true, sameSite: "lax", path: "/" } as const;
 
 // Unknown emails still pay one argon2id verification, so timing does not reveal which accounts exist.
@@ -31,16 +30,8 @@ let dummyHash: Promise<string> | undefined;
 export async function login(_prevState: LoginState, formData: FormData): Promise<LoginState> {
   const rawEmail = formData.get("email");
   const password = formData.get("password");
-  if (typeof rawEmail !== "string" || typeof password !== "string") {
-    return { error: "VALIDATION_ERROR" };
-  }
-  const email = rawEmail.trim().toLowerCase();
-  if (
-    email.length > MAX_EMAIL_LENGTH ||
-    !EMAIL.test(email) ||
-    password.length === 0 ||
-    password.length > MAX_PASSWORD_LENGTH
-  ) {
+  const email = typeof rawEmail === "string" ? rawEmail.trim().toLowerCase() : "";
+  if (typeof password !== "string" || !EMAIL.test(email) || !PASSWORD.test(password)) {
     return { error: "VALIDATION_ERROR" };
   }
 
@@ -53,10 +44,7 @@ export async function login(_prevState: LoginState, formData: FormData): Promise
 
 async function authenticate(email: string, password: string) {
   const db = getDb();
-  const [user] = await db
-    .select({ id: users.id, passwordHash: users.passwordHash })
-    .from(users)
-    .where(eq(users.email, email));
+  const [user] = await db.select().from(users).where(eq(users.email, email));
   dummyHash ??= hashPassword(randomBytes(16).toString("hex"));
   const valid = await verifyPassword(password, user?.passwordHash ?? (await dummyHash));
   if (!user) return null;
@@ -89,10 +77,11 @@ async function authenticate(email: string, password: string) {
   });
 }
 
+// Only a valid session can log out (spec 001b §8); otherwise verifySession redirects without writing.
 export async function logout(): Promise<never> {
+  await verifySession();
   const store = await cookies();
-  const token = store.get(SESSION_COOKIE)?.value;
-  if (token) await deleteSession(token);
+  await deleteSession(store.get(SESSION_COOKIE)!.value);
   // __Host- cookies are only replaced when the deletion carries the same Secure and Path attributes.
   store.delete({ name: SESSION_COOKIE, ...COOKIE });
   redirect(LOGIN_PATH);

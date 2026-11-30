@@ -9,11 +9,7 @@ export const LOGIN_PATH = "/admin/login";
 // Next's forbidden() needs experimental.authInterrupts; until then the DAL throws its own error.
 export class ForbiddenError extends Error {
   readonly code = "FORBIDDEN";
-
-  constructor() {
-    super("FORBIDDEN");
-    this.name = "ForbiddenError";
-  }
+  override name = "ForbiddenError";
 }
 
 export async function verifySession(): Promise<Session> {
@@ -25,6 +21,6 @@ export async function verifySession(): Promise<Session> {
 
 export async function requireRole(...roles: Role[]): Promise<Session> {
   const session = await verifySession();
-  if (!roles.includes(session.role)) throw new ForbiddenError();
+  if (!roles.includes(session.role)) throw new ForbiddenError("FORBIDDEN");
   return session;
 }
