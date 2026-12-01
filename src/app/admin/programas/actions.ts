@@ -2,6 +2,7 @@
 
 import { ForbiddenError, requireRole } from "../../../lib/auth/dal";
 import { type Action, PERMISSIONS } from "../../../lib/content/permissions";
+import * as departures from "../../../lib/content/departures";
 import * as programs from "../../../lib/content/programs";
 
 // Errors are codes, never UI text (spec 002 §9): { error: "conflict" | "forbidden" | "validation" }.
@@ -39,4 +40,42 @@ export async function setProgramState(id: unknown, state: unknown, reason: unkno
   const why = typeof reason === "string" ? reason.trim() : "";
   if (!programs.isId(id) || !manual || !why) return programs.VALIDATION;
   return programs.setProgramState(id, manual, why, userId);
+}
+
+export async function createDeparture(programId: unknown, data: unknown) {
+  const userId = await actor("departures.write");
+  if (!userId) return FORBIDDEN;
+  const input = departures.parseDepartureInput(data, "create");
+  if (!programs.isId(programId) || !input) return programs.VALIDATION;
+  return departures.createDeparture(programId, input, userId);
+}
+
+export async function updateDeparture(id: unknown, version: unknown, data: unknown) {
+  const userId = await actor("departures.write");
+  if (!userId) return FORBIDDEN;
+  const input = departures.parseDepartureInput(data, "update");
+  if (!programs.isId(id) || !programs.isVersion(version) || !input) return programs.VALIDATION;
+  return departures.updateDeparture(id, version, input, userId);
+}
+
+/** R10: manual quota change; `quota` is an integer >= 0 or null (not reported). */
+export async function updateQuota(id: unknown, version: unknown, quota: unknown) {
+  const userId = await actor("quotas.write");
+  if (!userId) return FORBIDDEN;
+  if (!programs.isId(id) || !programs.isVersion(version) || !departures.isQuota(quota)) return programs.VALIDATION;
+  return departures.updateQuota(id, version, quota, "manual", userId);
+}
+
+export async function reviewQuota(id: unknown) {
+  const userId = await actor("quotas.write");
+  if (!userId) return FORBIDDEN;
+  return programs.isId(id) ? departures.reviewQuota(id, userId) : programs.VALIDATION;
+}
+
+export async function setDepartureState(id: unknown, state: unknown, reason: unknown) {
+  const userId = await actor("departures.state");
+  if (!userId) return FORBIDDEN;
+  const target = programs.MANUAL_STATES.find((candidate) => candidate === state);
+  if (!programs.isId(id) || !target || typeof reason !== "string" || !reason.trim()) return programs.VALIDATION;
+  return departures.setDepartureState(id, target, reason.trim(), userId);
 }
