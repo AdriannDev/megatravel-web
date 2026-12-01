@@ -1,6 +1,6 @@
 # ADR-005 · Concurrencia optimista en el contenido del CMS
 
-- Estado: **propuesto** (pendiente del Board, [MEG-66](/MEG/issues/MEG-66))
+- Estado: **aceptado** (Board, [MEG-66](/MEG/issues/MEG-66), 2026-12-01)
 - Fecha: 2026-12-01 · Revisar en: spec 009 (editor), si los conflictos son frecuentes
 
 ## Decisión

@@ -1,11 +1,11 @@
 # ADR-004 · Proceso diario de retirada (cron en Railway)
 
-- Estado: **propuesto** (pendiente del Board, [MEG-66](/MEG/issues/MEG-66))
+- Estado: **aceptado** (Board, [MEG-66](/MEG/issues/MEG-66), 2026-12-01)
 - Fecha: 2026-12-01 · Revisar en: spec de integración del Drive de cupos, o si hace falta un segundo proceso programado
 
 ## Decisión
 Un **servicio cron de Railway**, en el mismo proyecto y con la misma imagen que la web, ejecuta `node scripts/retire-departures.ts` una vez al día:
-- **Horario:** `5 5 * * *` (05:05 UTC, que son las 00:05 en `America/Lima`, si el Board confirma esa zona). Railway programa en UTC; si cambia la zona de `settings.timezone`, DevOps ajusta la expresión.
+- **Horario:** `5 5 * * *` (05:05 UTC, que son las 00:05 en `America/Lima`, zona confirmada por el Board). Railway programa en UTC; si cambia la zona de `settings.timezone`, DevOps ajusta la expresión.
 - **Qué hace:** en una transacción, pasa a `retirado` las salidas publicadas ya no disponibles por fecha y los programas publicados sin salidas disponibles. Escribe una fila en `state_changes` por cada cambio, con origen `automatico` y actor `retire-departures`. Termina con código 0 o, si hay error, con 1.
 - **Idempotente:** si se ejecuta 2 veces, la segunda no cambia nada.
 - **La web no depende del cron:** la lectura filtra siempre con `isDepartureAvailable` (spec 002, R3). Si el cron se retrasa o se salta un día, la web no muestra una salida vencida; solo se retrasa el estado guardado y su registro.

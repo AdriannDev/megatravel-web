@@ -1,7 +1,7 @@
 # Spec 002 · Modelo de contenido y API
 
-Estado: propuesta (pendiente del Board, [MEG-66](/MEG/issues/MEG-66))
-Autor: Arquitecto · Requisitos que cubre: RF-11, RF-18, RF-20 a RF-23, RF-25 a RF-27, RF-30, RF-33, RF-35, RF-46, RF-47, RF-51 (Could), RF-57, el modelo de RF-58, RF-63, RF-69, RNF-04 y RNF-14 · ADR: ADR-001, ADR-002 y ADR-003 (aceptados), **ADR-004 (propuesto: cron de retirada)** y **ADR-005 (propuesto: concurrencia optimista)**
+Estado: **aprobada** (Board, [MEG-66](/MEG/issues/MEG-66), 2026-12-01: decisiones P1 a P5)
+Autor: Arquitecto · Requisitos que cubre: RF-11, RF-18, RF-20 a RF-23, RF-25 a RF-27, RF-30, RF-33, RF-35, RF-46, RF-47, RF-51 (Could), RF-57, el modelo de RF-58, RF-63, RF-69, RNF-04 y RNF-14 · ADR: ADR-001, ADR-002 y ADR-003 (aceptados), ADR-004 (aceptado: cron de retirada) y ADR-005 (aceptado: concurrencia optimista)
 
 ## 1. Problema y objetivo
 La 001b dejó una base de datos que solo tiene usuarios y sesiones. Ninguna pantalla de la web (003, 004) ni del CMS (008, 009) puede avanzar sin un modelo de programas y salidas, sin reglas de disponibilidad y sin permisos sobre ese contenido.
@@ -31,7 +31,7 @@ No hay pantallas nuevas: la interfaz va en 008 y 009.
 | R10 | **Cuando** cambie el cupo de una salida, por edición manual o por la fuente externa, el sistema **deberá** guardar en la misma transacción una fila de historial con cupo anterior, cupo nuevo, fecha y hora, origen (`manual` o `drive`) y autor o proceso (RF-46, RF-47). | Test: un cambio de cupo crea exactamente 1 fila; si la escritura falla, no queda ni el cupo ni la fila. |
 | R11 | **Mientras** hayan pasado más horas que la vigencia configurada (48 por defecto) desde la última revisión del cupo de una salida publicada, el sistema **deberá** marcarla como «cupo por revisar»; **cuando** se pulse «Revisar», **deberá** renovar la fecha de revisión sin cambiar el cupo (RF-63). | Tests de `quotaReviewStatus` en el límite de 48 h y de la acción `reviewQuota`. |
 | R12 | El sistema **deberá** marcar «Últimas plazas» por salida a mano; **donde** la salida tenga un umbral, **deberá** marcarlo también cuando el cupo sea mayor que 0 y no supere ese umbral; nunca mostrará «Agotado» (RF-13, RF-51 Could). | Tests de `showsLastSeats`: manual, umbral, cupo 0 (no disponible, sin etiqueta). |
-| R13 | **Cuando** se cree un programa, el sistema **deberá** asignarle el siguiente código MTPE de una secuencia propia de la BD y copiar las plantillas globales vigentes en sus campos de notas (RF-57). | Test: 2 altas seguidas dan códigos crecientes; el texto inicial coincide con `settings`. Se aceptan huecos si un alta falla (§6, «Gotchas»). |
+| R13 | **Cuando** se cree un programa, el sistema **deberá** asignarle el siguiente código MTPE de una secuencia propia de la BD y copiar las plantillas globales vigentes en sus campos de notas (RF-57). | Test: la primera alta en una BD vacía recibe 10001 y 2 altas seguidas dan códigos crecientes; el texto inicial coincide con `settings`. Se aceptan huecos si un alta falla (§6, «Gotchas»). |
 | R14 | El sistema **deberá** guardar promociones con etiqueta, color y rango de fechas, y permitir asignarlas a una salida o a varias en una sola acción; **mientras** hoy, en la zona de la agencia, esté fuera del rango, la promoción no se mostrará (RF-69). | Tests: asignación individual y en lote (todo o nada), y `isPromotionActive` en los bordes del rango. |
 | R15 | **Cuando** se pida un programa publicado por su código MTPE en `GET /api/programas/[codigo]`, el sistema **deberá** devolver JSON con campos tipados (texto plano, listas, números y fechas ISO), sin HTML, y solo con salidas disponibles; un programa no publicado responde 404 (RNF-04). | Test de la ruta: forma validada con el tipo exportado; ningún valor contiene `<`; borrador → 404. |
 | R16 | El sistema **deberá** calcular toda fecha de corte (retirada, vigencia de cupos, vigencia de promociones) con una única zona horaria guardada en `settings.timezone` (RNF-14). | Los tests de R3, R11 y R14 corren con `TZ=UTC` y con la zona de la agencia, y dan el mismo resultado; `grep -rn "new Date()" src/lib/content` solo aparece en `time.ts`. |
@@ -72,17 +72,17 @@ Sin grafo de código; búsqueda con `grep -rn` en `src/` y `scripts/` (2026-12-0
 ### Prerrequisitos
 | ID | Qué | Dueño | Ola |
 |---|---|---|---|
-| P1 | Decidir si la spec se divide: **002a** (R1, R2, R3, R4, R6 a R10, R16, R17) y **002b** (R5, R11 a R15). Propuesta: no dividir, pero entregar por olas | Board | antes de la 1 |
-| P2 | Confirmar la zona horaria de la agencia. Propuesta: `America/Lima` (no confirmado) | Board | 1 |
-| P3 | Fijar el primer código MTPE. El prototipo muestra 10129 y 20210 a 20215; el último código real no está confirmado | Board | 2 |
-| P4 | Aprobar ADR-005 (concurrencia optimista, sin dependencias) | Board | 2 |
-| P5 | Aprobar ADR-004 (servicio cron nuevo en Railway) | Board | 3 |
+| P1 | ~~Decidir si la spec se divide~~ **Resuelto:** no se divide; se entrega por olas | Board | antes de la 1 |
+| P2 | ~~Zona horaria de la agencia~~ **Resuelto:** `America/Lima` | Board | 1 |
+| P3 | ~~Primer código MTPE~~ **Resuelto:** los códigos del prototipo son ficticios y no hay numeración previa que continuar. La secuencia empieza en `10001` (5 cifras, como el prototipo). Se aceptan huecos | Board | 2 |
+| P4 | ~~Aprobar ADR-005~~ **Resuelto:** aceptado | Board | 2 |
+| P5 | ~~Aprobar ADR-004~~ **Resuelto:** aceptado; el Board pide implementar el cron (T7 y T8) | Board | 3 |
 | P6 | Crear el servicio cron en `develop` y `production`, con `DATABASE_URL` referenciada | DevOps (acceso a Railway) | 3 |
 
 ### Datos
 Ficheros: `src/db/schema.ts` reexporta `src/db/schema/catalog.ts` (programas y salidas) y `src/db/schema/taxonomy.ts` (taxonomías y promociones). Todas las tablas llevan `created_at`, `updated_at`, `created_by` y `updated_by` (FK a `users`, `ON DELETE SET NULL`).
 
-- `programs`: `id`; `mtpe_code` int único (secuencia `mtpe_code_seq`, inicio P3); `state` (`content_state`); `title`; `days`, `nights`; `retirement_lead_days` int ≥ 0; `zone_id`; `cities` text[] ordenado; `is_cruise`; `flight_label`, `air_route`; `meganet_url`, `cafe_url`; `featured_label`; `origin` (no se muestra en el CMS principal); `notes_keep_in_mind`, `notes_conditions` (copiadas de plantillas, R13); `embed_url`; `version` int.
+- `programs`: `id`; `mtpe_code` int único (secuencia `mtpe_code_seq`, `START WITH 10001`, P3); `state` (`content_state`); `title`; `days`, `nights`; `retirement_lead_days` int ≥ 0; `zone_id`; `cities` text[] ordenado; `is_cruise`; `flight_label`, `air_route`; `meganet_url`, `cafe_url`; `featured_label`; `origin` (no se muestra en el CMS principal); `notes_keep_in_mind`, `notes_conditions` (copiadas de plantillas, R13); `embed_url`; `version` int.
 - `departures`: `id`; `program_id` (FK, cascada); `date` (date, sin hora); `quota` int nulo = no informado; `quota_visible`; `last_seats` bool; `last_seats_threshold` int nulo (RF-51); `price_double` numeric(10,2) (precio de referencia de RF-11); `price_previous` numeric nulo; `state`; `promotion_id` nulo; `quota_reviewed_at` timestamptz; `version` int.
 - `program_rates` (etiqueta libre de habitación, importe, posición) y `supplements` (etiqueta, importe, posición). La etiqueta es texto libre, como en la captura 13, para no fijar tipos de habitación.
 - Bloques tipados: `itinerary_days` (día, título, texto plano), `program_list_items` (tipo `incluye`/`no_incluye`/`requisito`/`condicion`, texto, posición), `program_hotels` (país, ciudad, hotel, categoría de hotel), `optional_tours` (nombre, texto, importe nulo).
@@ -135,7 +135,7 @@ Perfil M: ≤ 8 ficheros y ≤ 400 líneas de diff por tarea. Los ficheros gener
 | ID | Tarea | Dueño | Tipo | Criterios | Archivos previstos | Verificación | Ola | Sensible |
 |---|---|---|---|---|---|---|---|---|
 | T1 | Esquema de catálogo: `programs`, `departures`, tarifas, suplementos, bloques tipados, `quota_history`, `state_changes`, `settings`, secuencia MTPE y migración `0001` | Backend | tarea | R1, R2, R17 (tipos) | `src/db/schema.ts`, `src/db/schema/catalog.ts`, `src/db/schema.test.ts`, `drizzle/0001_*.sql`, `drizzle/meta/*` | `npm run db:migrate`, `npm run db:generate` sin diff, `npm test` | 1 | No |
-| T2 | Reglas puras y tiempo: `time.ts` y `rules.ts` con sus tests | Backend | tarea | R3, R4, R11, R12, R14 (regla), R16, R17 | `src/lib/content/time.ts`, `time.test.ts`, `rules.ts`, `rules.test.ts` | `npm test` con `TZ=UTC` y con la zona de P2 | 1 | No |
+| T2 | Reglas puras y tiempo: `time.ts` y `rules.ts` con sus tests | Backend | tarea | R3, R4, R11, R12, R14 (regla), R16, R17 | `src/lib/content/time.ts`, `time.test.ts`, `rules.ts`, `rules.test.ts` | `npm test` con `TZ=UTC` y con `TZ=America/Lima` | 1 | No |
 | T3 | Esquema de taxonomías y promociones, puentes y migración `0002`, que añade las FK `programs.zone_id` y `departures.promotion_id` (T1 deja esas columnas sin FK) | Backend | tarea | R1, R14 (datos) | `src/db/schema.ts`, `src/db/schema/taxonomy.ts`, `src/db/schema.test.ts`, `drizzle/0002_*.sql`, `drizzle/meta/*` | Igual que T1 | 2 | No |
 | T4 | Permisos y programas: `permissions.ts`, `programs.ts` (alta con MTPE y plantillas, edición con versión, estado manual con motivo) y sus actions | Backend | tarea | R6, R7, R9, R13 | `src/lib/content/permissions.ts`, `permissions.test.ts`, `programs.ts`, `programs.test.ts`, `src/app/admin/programas/actions.ts` | `npm test`; `guard.test.ts` en verde | 2 | Sí |
 | T5 | Salidas y cupos: alta y edición con versión, `updateQuota` con historial en transacción, `reviewQuota`, «Últimas plazas» | Backend | tarea | R9, R10, R11, R12 | `src/lib/content/departures.ts`, `departures.test.ts`, `src/app/admin/programas/actions.ts` | `npm test` | 3 | Sí |
@@ -145,13 +145,13 @@ Perfil M: ≤ 8 ficheros y ≤ 400 líneas de diff por tarea. Los ficheros gener
 | T9 | Exportación JSON y contrato | Backend | tarea | R15 | `src/lib/content/export.ts`, `export.test.ts`, `src/app/api/programas/[codigo]/route.ts`, `route.test.ts`, `docs/specs/002-modelo-contenido/api.md` | `npm test`; `curl` a la preview: 200 publicado y 404 borrador | 4 | No |
 
 **Orden:**
-1. Ola 1 (en paralelo): T1 y T2. Antes, P1 y P2.
+1. Ola 1 (en paralelo): T1 y T2. P1 y P2 ya están resueltos.
 2. Ola 2: T3 y T4. Necesitan T1; T4 además T2, P3 y P4. T4 y T3 no comparten ficheros salvo `schema.ts`, que T4 no toca.
 3. Ola 3: T5 y T6 (comparten `src/app/admin/programas/actions.ts`: T6 empieza después de integrar T5), y T7 en paralelo.
-4. Ola 4: T8 (tras P5, P6 y T7) y T9.
+4. Ola 4: T8 (tras T7; P5 resuelto) y T9. DevOps puede preparar P6 desde la ola 1.
 
 **Gotchas:**
-- Las secuencias de Postgres no garantizan números sin huecos: un alta que falla consume un código (fuente abajo). RF-57 pide «siguiente consecutivo», no «sin huecos». Si el Board exige cero huecos, hace falta un contador en tabla con bloqueo de fila, y es otra decisión.
+- Las secuencias de Postgres no garantizan números sin huecos: un alta que falla consume un código (fuente abajo). RF-57 pide «siguiente consecutivo», no «sin huecos», y el Board dejó libre la numeración (P3): se aceptan huecos.
 - La fecha de salida es `date`, sin hora. El corte se compara con «hoy en la zona de la agencia», nunca con `now()` del servidor (que corre en UTC).
 - El cron corre en UTC y puede saltarse una ejecución si la anterior sigue en marcha. Por eso la web filtra siempre con `isDepartureAvailable` al leer, y el cron solo persiste el estado y el registro.
 - `drizzle/meta/*` lo genera `drizzle-kit`: no se edita a mano.
