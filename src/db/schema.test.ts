@@ -1,9 +1,10 @@
 import { createHash, randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { eq, getTableColumns, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { getDb } from "./client";
-import { sessions, users } from "./schema";
+import { contentState, departures, programs, sessions, settings, users } from "./schema";
 import { hashPassword, verifyPassword } from "../lib/auth/password";
 
 const testDatabaseUrl = process.env.TEST_DATABASE_URL;
@@ -130,4 +131,82 @@ test("deleting a user deletes their sessions", async () => {
   await getDb().delete(users).where(eq(users.id, user.id));
 
   expect(await getDb().$count(sessions)).toBe(0);
+});
+
+const CATALOG_COLUMNS: Record<string, string[]> = {
+  programs: ["id", "mtpe_code", "state", "title", "days", "nights", "retirement_lead_days", "zone_id", "cities", "is_cruise", "flight_label", "air_route", "meganet_url", "cafe_url", "featured_label", "origin", "notes_keep_in_mind", "notes_conditions", "embed_url", "version"],
+  departures: ["id", "program_id", "date", "quota", "quota_visible", "last_seats", "last_seats_threshold", "price_double", "price_previous", "state", "promotion_id", "quota_reviewed_at", "version"],
+  program_rates: ["id", "program_id", "label", "amount", "position"],
+  supplements: ["id", "program_id", "label", "amount", "position"],
+  itinerary_days: ["id", "program_id", "day", "title", "body"],
+  program_list_items: ["id", "program_id", "kind", "body", "position"],
+  program_hotels: ["id", "program_id", "country", "city", "hotel", "hotel_category", "position"],
+  optional_tours: ["id", "program_id", "name", "body", "amount", "position"],
+  quota_history: ["id", "departure_id", "old_quota", "new_quota", "changed_at", "source", "actor"],
+  state_changes: ["id", "entity", "entity_id", "from_state", "to_state", "reason", "source", "actor", "changed_at"],
+  settings: ["id", "timezone", "quota_validity_hours", "notes_keep_in_mind_template", "notes_conditions_template", "whatsapp", "legal_notice"],
+};
+const AUDIT_COLUMNS = ["created_at", "updated_at", "created_by", "updated_by"];
+
+type ColumnRow = { column_name: string; data_type: string };
+
+async function columnTypes(table: string): Promise<Record<string, string>> {
+  const { rows } = await getDb().execute<ColumnRow>(
+    sql`select column_name, data_type from information_schema.columns where table_schema = 'public' and table_name = ${table}`,
+  );
+  return Object.fromEntries(rows.map((row: ColumnRow) => [row.column_name, row.data_type]));
+}
+
+test.each(Object.entries(CATALOG_COLUMNS))("creates catalog table %s with its columns", async (table, columns) => {
+  expect(Object.keys(await columnTypes(table)).sort()).toEqual([...columns, ...AUDIT_COLUMNS].sort());
+});
+
+test("uses only the states borrador, publicado and retirado", async () => {
+  const { rows } = await getDb().execute<{ values: string[] }>(
+    sql`select enum_range(null::content_state)::text[] as values`,
+  );
+
+  expect(contentState.enumValues).toEqual(["borrador", "publicado", "retirado"]);
+  expect(rows[0].values).toEqual(["borrador", "publicado", "retirado"]);
+});
+
+test("stores the departure date without time and no return date (R17)", async () => {
+  const departureTypes = await columnTypes("departures");
+
+  expect(departureTypes.date).toBe("date");
+  expect((await columnTypes("programs")).days).toBe("integer");
+  expect(Object.keys(departureTypes).filter((column) => /return|regreso/.test(column))).toEqual([]);
+});
+
+test("assigns MTPE codes from 10001; deleting a program deletes its departures, deleting a user keeps it", async () => {
+  const [user] = await insertUser("ana@megatravel.test");
+  const { rows } = await getDb().execute<{ start_value: string }>(
+    sql`select start_value from pg_sequences where sequencename = 'mtpe_code_seq'`,
+  );
+  const [first] = await getDb().insert(programs).values({ title: "Perú", days: 8, nights: 7, createdBy: user.id }).returning();
+  const [second] = await getDb().insert(programs).values({ title: "Turquía", days: 10, nights: 9 }).returning();
+  await getDb()
+    .insert(departures)
+    .values({ programId: first.id, date: "2027-03-01", quotaVisible: true, priceDouble: "1999.00" });
+
+  expect(rows[0].start_value).toBe("10001");
+  expect(second.mtpeCode).toBeGreaterThan(first.mtpeCode);
+  expect(first).toMatchObject({ state: "borrador", version: 1 });
+
+  await getDb().delete(users).where(eq(users.id, user.id));
+  expect((await getDb().select().from(programs).where(eq(programs.id, first.id)))[0].createdBy).toBeNull();
+  await getDb().delete(programs).where(eq(programs.id, first.id));
+  expect(await getDb().$count(departures)).toBe(0);
+});
+
+// beforeEach empties settings (truncate users cascade), so run the seed statement of migration 0001 again.
+test("migration 0001 seeds settings as a single row with the Board defaults", async () => {
+  const seed = readFileSync("drizzle/0001_catalog.sql", "utf8")
+    .split("--> statement-breakpoint")
+    .find((statement) => statement.includes('INSERT INTO "settings"'));
+  expect(seed).toBeDefined();
+  await getDb().execute(sql.raw(seed ?? ""));
+
+  expect(await getDb().select().from(settings)).toMatchObject([{ id: 1, timezone: "America/Lima", quotaValidityHours: 48 }]);
+  expect(await constraintOf(getDb().insert(settings).values({ id: 2 }))).toBe("settings_single_row");
 });
