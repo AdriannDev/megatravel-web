@@ -1,10 +1,11 @@
+import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { eq, getTableColumns, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { getDb } from "./client";
-import { contentState, departures, programs, sessions, settings, users } from "./schema";
+import { contentState, countries, departures, programCountries, programs, promotions, sessions, settings, users, zones } from "./schema";
 import { hashPassword, verifyPassword } from "../lib/auth/password";
 
 const testDatabaseUrl = process.env.TEST_DATABASE_URL;
@@ -145,6 +146,15 @@ const CATALOG_COLUMNS: Record<string, string[]> = {
   quota_history: ["id", "departure_id", "old_quota", "new_quota", "changed_at", "source", "actor"],
   state_changes: ["id", "entity", "entity_id", "from_state", "to_state", "reason", "source", "actor", "changed_at"],
   settings: ["id", "timezone", "quota_validity_hours", "notes_keep_in_mind_template", "notes_conditions_template", "whatsapp", "legal_notice"],
+  zones: ["id", "name"],
+  countries: ["id", "name"],
+  categories: ["id", "name"],
+  airlines: ["id", "name"],
+  hotel_categories: ["id", "name"],
+  program_countries: ["program_id", "country_id"],
+  program_categories: ["program_id", "category_id"],
+  program_airlines: ["program_id", "airline_id"],
+  promotions: ["id", "label", "color", "starts_on", "ends_on"],
 };
 const AUDIT_COLUMNS = ["created_at", "updated_at", "created_by", "updated_by"];
 
@@ -209,4 +219,53 @@ test("migration 0001 seeds settings as a single row with the Board defaults", as
 
   expect(await getDb().select().from(settings)).toMatchObject([{ id: 1, timezone: "America/Lima", quotaValidityHours: 48 }]);
   expect(await constraintOf(getDb().insert(settings).values({ id: 2 }))).toBe("settings_single_row");
+});
+
+const PROMOTION = { label: "Black Friday", color: "#E11D48", startsOn: "2027-11-26", endsOn: "2027-11-30" };
+
+test("stores a promotion with label, hex color and a date range (R14)", async () => {
+  const [promotion] = await getDb().insert(promotions).values(PROMOTION).returning();
+  const types = await columnTypes("promotions");
+
+  expect(promotion).toMatchObject(PROMOTION);
+  expect([types.starts_on, types.ends_on]).toEqual(["date", "date"]);
+  expect(await constraintOf(getDb().insert(promotions).values({ ...PROMOTION, color: "red" }))).toBe("promotions_color_hex");
+  expect(await constraintOf(getDb().insert(promotions).values({ ...PROMOTION, endsOn: "2027-11-25" }))).toBe(
+    "promotions_range_ordered",
+  );
+});
+
+test("links programs to zones and departures to promotions; linked rows cannot be deleted", async () => {
+  const [zone] = await getDb().insert(zones).values({ name: "Europa" }).returning();
+  const [promotion] = await getDb().insert(promotions).values(PROMOTION).returning();
+  const [program] = await getDb().insert(programs).values({ title: "Perú", days: 8, nights: 7, zoneId: zone.id }).returning();
+  const departure = { programId: program.id, date: "2027-03-01", quotaVisible: true, priceDouble: "1999.00" };
+  await getDb().insert(departures).values({ ...departure, promotionId: promotion.id });
+
+  const missing = "00000000-0000-0000-0000-000000000000";
+  expect(await constraintOf(getDb().insert(departures).values({ ...departure, promotionId: missing }))).toBe(
+    "departures_promotion_id_promotions_id_fk",
+  );
+  expect(await constraintOf(getDb().delete(zones))).toBe("programs_zone_id_zones_id_fk");
+  expect(await constraintOf(getDb().delete(promotions))).toBe("departures_promotion_id_promotions_id_fk");
+});
+
+test("bridges: deleting a program drops its links; a linked country cannot be deleted", async () => {
+  const [country] = await getDb().insert(countries).values({ name: "Turquía" }).returning();
+  const [program] = await getDb().insert(programs).values({ title: "Turquía", days: 10, nights: 9 }).returning();
+  const link = { programId: program.id, targetId: country.id };
+  await getDb().insert(programCountries).values(link);
+
+  expect(await constraintOf(getDb().insert(programCountries).values(link))).toBe("program_countries_program_id_country_id_pk");
+  expect(await constraintOf(getDb().insert(countries).values({ name: "Turquía" }))).toBe("countries_name_unique");
+  expect(await constraintOf(getDb().delete(countries))).toBe("program_countries_country_id_countries_id_fk");
+  await getDb().delete(programs);
+  expect(await getDb().$count(programCountries)).toBe(0);
+  expect(await getDb().$count(countries)).toBe(1);
+});
+
+// catalog.ts and taxonomy.ts import each other: each must load as the first module without a TDZ error.
+test.each(["./schema.ts", "./schema/catalog.ts", "./schema/taxonomy.ts"])("%s loads as entry module", (path) => {
+  const url = new URL(path, import.meta.url).href;
+  expect(() => execFileSync(process.execPath, ["--no-warnings", "-e", `await import(${JSON.stringify(url)})`], { stdio: "pipe" })).not.toThrow();
 });
