@@ -1,9 +1,23 @@
 import { sql } from "drizzle-orm";
 import { boolean, check, date, integer, numeric, pgEnum, pgSequence, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
-import { audit } from "./audit.ts";
+import { users } from "../schema.ts";
 import { promotions, zones } from "./taxonomy.ts";
 
 const money = (name: string) => numeric(name, { precision: 10, scale: 2 });
+
+// Spec 002 §6: every catalog table records who and when created and last updated it.
+// Function declaration (hoisted): taxonomy.ts imports it in a cycle with this module and calls it at load time.
+export function audit() {
+  return {
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
+  };
+}
 
 const programId = () =>
   uuid("program_id")

@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { eq, getTableColumns, sql } from "drizzle-orm";
@@ -261,4 +262,10 @@ test("bridges: deleting a program drops its links; a linked country cannot be de
   await getDb().delete(programs);
   expect(await getDb().$count(programCountries)).toBe(0);
   expect(await getDb().$count(countries)).toBe(1);
+});
+
+// catalog.ts and taxonomy.ts import each other: each must load as the first module without a TDZ error.
+test.each(["./schema.ts", "./schema/catalog.ts", "./schema/taxonomy.ts"])("%s loads as entry module", (path) => {
+  const url = new URL(path, import.meta.url).href;
+  expect(() => execFileSync(process.execPath, ["--no-warnings", "-e", `await import(${JSON.stringify(url)})`], { stdio: "pipe" })).not.toThrow();
 });

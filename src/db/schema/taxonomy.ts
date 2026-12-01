@@ -1,7 +1,6 @@
 import { sql } from "drizzle-orm";
 import { check, date, index, pgTable, primaryKey, text, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
-import { audit } from "./audit.ts";
-import { programs } from "./catalog.ts";
+import { audit, programs } from "./catalog.ts";
 
 // Spec 002 §6: taxonomies are named lists picked in the program form.
 const taxonomy = (name: string) =>
