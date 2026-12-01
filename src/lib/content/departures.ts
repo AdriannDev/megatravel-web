@@ -2,7 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import { departures, programs, quotaHistory, stateChanges } from "../../db/schema";
 import { type ContentError, MANUAL_STATES, VALIDATION } from "./programs";
-import { addDays } from "./time";
+import { addDays, hoursSince } from "./time";
 
 // Server-only. Spec 002 R6, R9 (ADR-005), R10, R11 and R12. Callers check permissions first (permissions.ts).
 
@@ -108,6 +108,7 @@ export function updateQuota(id: string, version: number, quota: number | null, s
       .set({ quota, updatedBy: userId, version: sql`${departures.version} + 1` })
       .where(and(eq(departures.id, id), eq(departures.version, version)))
       .returning({ version: departures.version });
+    if (!updated) return CONFLICT;
     await tx.insert(quotaHistory).values({
       departureId: id, oldQuota: current.quota, newQuota: quota, source, actor, createdBy: userId, updatedBy: userId,
     });
@@ -115,16 +116,16 @@ export function updateQuota(id: string, version: number, quota: number | null, s
   });
 }
 
-/**
- * R11 «Revisar»: renews quota_reviewed_at (database clock) without touching the quota.
- * No version check and no version bump: it does not edit data, so an open editor must not get a conflict.
- */
-export async function reviewQuota(id: string, actor: string) {
+/** Current instant, read through time.ts (the only module that reads the clock, spec §6). */
+const now = () => new Date(Math.round(hoursSince(new Date(0)) * 3_600_000));
+
+/** R11 «Revisar»: renews quota_reviewed_at without touching the quota; ADR-005 version check and bump. */
+export async function reviewQuota(id: string, version: number, actor: string) {
   const [reviewed] = await getDb()
     .update(departures)
-    .set({ quotaReviewedAt: sql`now()`, updatedBy: actor })
-    .where(eq(departures.id, id))
-    .returning({ quotaReviewedAt: departures.quotaReviewedAt });
+    .set({ quotaReviewedAt: now(), updatedBy: actor, version: sql`${departures.version} + 1` })
+    .where(and(eq(departures.id, id), eq(departures.version, version)))
+    .returning({ version: departures.version, quotaReviewedAt: departures.quotaReviewedAt });
   return reviewed ?? CONFLICT;
 }
 
@@ -132,7 +133,7 @@ export async function reviewQuota(id: string, actor: string) {
 export function setDepartureState(id: string, state: (typeof MANUAL_STATES)[number], reason: string, actor: string) {
   return getDb().transaction(async (tx) => {
     const [current] = await tx
-      .select({ state: departures.state })
+      .select({ state: departures.state, version: departures.version })
       .from(departures)
       .where(eq(departures.id, id))
       .for("update");
@@ -141,8 +142,9 @@ export function setDepartureState(id: string, state: (typeof MANUAL_STATES)[numb
     const [updated] = await tx
       .update(departures)
       .set({ state, updatedBy: actor, version: sql`${departures.version} + 1` })
-      .where(eq(departures.id, id))
+      .where(and(eq(departures.id, id), eq(departures.version, current.version)))
       .returning({ version: departures.version });
+    if (!updated) return CONFLICT;
     await tx.insert(stateChanges).values({
       entity: "departure", entityId: id, fromState: current.state, toState: state, reason, source: "manual", actor,
       createdBy: actor, updatedBy: actor,

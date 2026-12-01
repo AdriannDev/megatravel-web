@@ -66,10 +66,11 @@ export async function updateQuota(id: unknown, version: unknown, quota: unknown)
   return departures.updateQuota(id, version, quota, "manual", userId);
 }
 
-export async function reviewQuota(id: unknown) {
+export async function reviewQuota(id: unknown, version: unknown) {
   const userId = await actor("quotas.write");
   if (!userId) return FORBIDDEN;
-  return programs.isId(id) ? departures.reviewQuota(id, userId) : programs.VALIDATION;
+  if (!programs.isId(id) || !programs.isVersion(version)) return programs.VALIDATION;
+  return departures.reviewQuota(id, version, userId);
 }
 
 export async function setDepartureState(id: unknown, state: unknown, reason: unknown) {

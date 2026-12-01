@@ -68,7 +68,6 @@ afterAll(async () => {
 test("createDeparture stores a borrador with money as numeric text; an initial quota leaves 1 history row", async () => {
   const id = await departure({ ...MARCH, quota: 20, pricePrevious: 2100 });
   await departure({ ...MARCH, date: "2027-04-01" });
-
   expect(await db().select().from(departures).where(eq(departures.id, id))).toMatchObject([
     { programId, state: "borrador", quota: 20, priceDouble: "1899.50", pricePrevious: "2100.00", version: 1, createdBy: users_.producto },
   ]);
@@ -91,10 +90,8 @@ test.each([
 
 test("R9: of two saves from the same version the first wins and the second is a conflict that changes nothing", async () => {
   const id = await departure();
-
   expect(await actions.updateDeparture(id, 1, { priceDouble: 1700, lastSeats: true })).toEqual({ version: 2 });
   expect(await actions.updateDeparture(id, 1, { priceDouble: 1500, date: "2027-03-16" })).toEqual({ error: "conflict" });
-
   expect(await rows()).toMatchObject([{ priceDouble: "1700.00", lastSeats: true, date: "2027-03-15", version: 2 }]);
 });
 
@@ -113,13 +110,11 @@ test("updateDeparture rejects quota (it goes through updateQuota), empty data an
 
 test("R10: each quota change writes exactly 1 history row in its transaction; same quota or stale version writes nothing", async () => {
   const id = await departure();
-
   expect(await actions.updateQuota(id, 1, 12)).toEqual({ version: 2 });
   expect(await actions.updateQuota(id, 2, 12)).toEqual({ version: 2 });
   expect(await actions.updateQuota(id, 1, 3)).toEqual({ error: "conflict" });
   expect(await lib.updateQuota(id, 2, null, "drive", "drive-sync")).toEqual({ version: 3 });
   expect(await actions.updateQuota(id, 3, -1)).toEqual({ error: "validation" });
-
   expect(await rows()).toMatchObject([{ quota: null, version: 3, updatedBy: null }]);
   expect(await history()).toMatchObject([
     { oldQuota: null, newQuota: 12, source: "manual", actor: users_.producto },
@@ -136,30 +131,36 @@ test("R10: if the history write fails, neither the quota nor the row stays", asy
   expect(await db().$count(quotaHistory)).toBe(1);
 });
 
-test("R11: reviewQuota renews the review time without changing the quota or the version", async () => {
+test("R11: reviewQuota renews the review time without changing the quota and bumps the version (ADR-005)", async () => {
   const id = await departure({ ...MARCH, quota: 7 });
   const before = new Date("2020-01-01T00:00:00Z");
   await db().update(departures).set({ quotaReviewedAt: before });
-
-  expect(await actions.reviewQuota(id)).toMatchObject({ quotaReviewedAt: expect.any(Date) });
+  expect(await actions.reviewQuota(id, 1)).toMatchObject({ version: 2, quotaReviewedAt: expect.any(Date) });
   const [row] = await rows();
-  expect(row).toMatchObject({ quota: 7, version: 1 });
+  expect(row).toMatchObject({ quota: 7, version: 2 });
   expect(row.quotaReviewedAt!.getTime()).toBeGreaterThan(before.getTime());
+  expect(Math.abs(row.quotaReviewedAt!.getTime() - Date.now())).toBeLessThan(60_000);
   expect(await db().$count(quotaHistory)).toBe(1);
-  expect(await actions.reviewQuota("00000000-0000-4000-8000-000000000000")).toEqual({ error: "conflict" });
-  expect(await actions.reviewQuota(42)).toEqual({ error: "validation" });
+  expect(await actions.updateQuota(id, 1, 9)).toEqual({ error: "conflict" });
+  expect(await actions.updateDeparture(id, 1, { lastSeats: true })).toEqual({ error: "conflict" });
+  expect(await actions.reviewQuota(id, 1)).toEqual({ error: "conflict" });
+  expect(await rows()).toMatchObject([{ quota: 7, lastSeats: false, version: 2 }]);
+  expect(await actions.reviewQuota("00000000-0000-4000-8000-000000000000", 1)).toEqual({ error: "conflict" });
+  expect(await actions.reviewQuota(42, 1)).toEqual({ error: "validation" });
+  expect(await actions.reviewQuota(id, "2")).toEqual({ error: "validation" });
 });
 
 test("R12: last_seats and its threshold persist on create and update and drive showsLastSeats", async () => {
   const manual = await departure({ ...MARCH, quota: 30, lastSeats: true });
   const threshold = await departure({ ...MARCH, quota: 8, lastSeatsThreshold: 5 });
   const soldOut = await departure({ ...MARCH, quota: 0, lastSeats: true, lastSeatsThreshold: 5 });
-  expect(await actions.updateQuota(threshold, 1, 4)).toEqual({ version: 2 });
-  expect(await actions.updateDeparture(threshold, 2, { lastSeatsThreshold: 6 })).toEqual({ version: 3 });
-
   const label = async (id: string) => showsLastSeats((await db().select().from(departures).where(eq(departures.id, id)))[0]);
-  expect(await label(manual)).toBe(true);
+  expect(await label(threshold)).toBe(false);
+  expect(await actions.updateQuota(threshold, 1, 6)).toEqual({ version: 2 });
+  expect(await label(threshold)).toBe(false);
+  expect(await actions.updateDeparture(threshold, 2, { lastSeatsThreshold: 6 })).toEqual({ version: 3 });
   expect(await label(threshold)).toBe(true);
+  expect(await label(manual)).toBe(true);
   expect(await label(soldOut)).toBe(false);
 });
 
@@ -196,7 +197,7 @@ test("R7: Marketing is rejected on the server and nothing is written", async () 
   expect(await actions.createDeparture(programId, MARCH)).toEqual({ error: "forbidden" });
   expect(await actions.updateDeparture(id, 1, { lastSeats: true })).toEqual({ error: "forbidden" });
   expect(await actions.updateQuota(id, 1, 1)).toEqual({ error: "forbidden" });
-  expect(await actions.reviewQuota(id)).toEqual({ error: "forbidden" });
+  expect(await actions.reviewQuota(id, 1)).toEqual({ error: "forbidden" });
   expect(await actions.setDepartureState(id, "publicado", "M")).toEqual({ error: "forbidden" });
 
   expect(await rows()).toMatchObject([{ quota: 5, lastSeats: false, state: "borrador", quotaReviewedAt: null, version: 1 }]);
