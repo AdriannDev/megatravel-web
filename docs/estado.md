@@ -1,4 +1,5 @@
 # Estado del proyecto
+[MEG-64](/MEG/issues/MEG-64) · Decisiones del prototipo aprobadas en [MEG-57](/MEG/issues/MEG-57) e integradas en `81a3d3b`. El Arquitecto redacta la spec 002.
 
 ## Spec 001b · Ola 1 integrada
 
