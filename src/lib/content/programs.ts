@@ -20,8 +20,8 @@ export type NewProgram = ProgramInput & Pick<Editable, "title" | "days" | "night
 const INVALID = Symbol("invalid");
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const integer = (min: number) => (value: unknown) =>
-  Number.isSafeInteger(value) && (value as number) >= min ? (value as number) : INVALID;
+const integer = (min: number) => (value: unknown) => // max: PostgreSQL integer (columns and version), else 22003
+  Number.isInteger(value) && (value as number) >= min && (value as number) <= 2_147_483_647 ? (value as number) : INVALID;
 const text = (value: unknown) => (typeof value === "string" ? value : INVALID);
 const nonEmpty = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : INVALID);
 // Optional labels and URLs: null, or a string where blank means null.
@@ -103,11 +103,11 @@ export async function updateProgram(id: string, version: number, input: ProgramI
 
 export const MANUAL_STATES = ["publicado", "retirado"] as const;
 
-/** R6: manual retire or republish, logged in state_changes with source `manual` in the same transaction. */
+/** R6: manual retire or republish; ADR-005 version check on write, then logged in state_changes as `manual`. */
 export function setProgramState(id: string, state: (typeof MANUAL_STATES)[number], reason: string, actor: string) {
   return getDb().transaction(async (tx) => {
     const [current] = await tx
-      .select({ state: programs.state })
+      .select({ state: programs.state, version: programs.version })
       .from(programs)
       .where(eq(programs.id, id))
       .for("update");
@@ -116,8 +116,9 @@ export function setProgramState(id: string, state: (typeof MANUAL_STATES)[number
     const [updated] = await tx
       .update(programs)
       .set({ state, updatedBy: actor, version: sql`${programs.version} + 1` })
-      .where(eq(programs.id, id))
+      .where(and(eq(programs.id, id), eq(programs.version, current.version)))
       .returning({ version: programs.version });
+    if (!updated) return CONFLICT;
     await tx.insert(stateChanges).values({
       entity: "program",
       entityId: id,

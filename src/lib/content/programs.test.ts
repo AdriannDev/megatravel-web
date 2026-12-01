@@ -111,11 +111,14 @@ test("updateProgram rejects bad ids, versions and data with validation", async (
   for (const [badId, version, data] of [
     ["not-a-uuid", 1, { title: "X" }],
     [id, 0, { title: "X" }],
+    [id, 2_147_483_648, { title: "X" }],
+    [id, 1, { days: 2_147_483_648 }],
     [id, 1, {}],
     [id, 1, { cities: ["Lima", ""] }],
   ]) {
     expect(await updateProgram(badId, version, data)).toEqual({ error: "validation" });
   }
+  expect(await createProgram({ ...PERU, nights: 2_147_483_648 })).toEqual({ error: "validation" });
   expect(await allPrograms()).toMatchObject([{ title: PERU.title, version: 1 }]);
 });
 
