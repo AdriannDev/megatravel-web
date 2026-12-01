@@ -15,14 +15,14 @@ La agencia publica hoy sus programas de viaje en una landing con una grilla de c
 
 ## Objetivo de la primera versión
 - **Cliente:** lista los programas en cards, busca en todo su contenido (incluidas las ciudades) y filtra. Ve la página de detalle completa, comparte el programa y pide una cotización por WhatsApp desde el programa o desde una salida concreta.
-- **Producto:** carga un programa completo en el CMS sin ayuda técnica, lo programa o lo publica con vista previa, y mantiene a mano sus salidas, tarifas y cupos. Las salidas caducan solas 30 días antes de su fecha, y un programa sin salidas disponibles se retira solo.
+- **Producto:** carga un programa completo en el CMS sin ayuda técnica, lo publica con vista previa, y mantiene a mano sus salidas, tarifas y cupos. Las salidas se retiran solas con los días de anticipación que fija cada programa, y un programa sin salidas disponibles se retira solo.
 - **Marketing:** gestiona banners, videos y flyers y los publica sin aprobación.
 - **Administrador:** gestiona usuarios y roles.
 
 ## Alcance
 - **Incluye:**
   - Web pública nueva: listado, buscador y filtros, detalle de programa, banners y videos promocionales, compartir, contacto por WhatsApp, email y teléfono, y SEO básico con analítica.
-  - CMS a medida con roles (Marketing, Producto, Administrador), estados de publicación, publicación programada y vista previa.
+  - CMS a medida con roles (Marketing, Producto, Administrador), estados de publicación (borrador, publicado, retirado) y vista previa.
   - Documentos descargables por programa.
   - Herramienta de importación para la carga inicial de los ~70 programas actuales.
 - **Se reutiliza solo el diseño visual** de la web actual y de los prototipos de Figma. Del sistema actual no se reutilizan el código, la estructura ni la infraestructura.
