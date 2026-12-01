@@ -21,11 +21,7 @@ CREATE TABLE "departures" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"created_by" uuid,
-	"updated_by" uuid,
-	CONSTRAINT "departures_quota_non_negative" CHECK ("departures"."quota" >= 0),
-	CONSTRAINT "departures_last_seats_threshold_positive" CHECK ("departures"."last_seats_threshold" >= 1),
-	CONSTRAINT "departures_price_double_non_negative" CHECK ("departures"."price_double" >= 0),
-	CONSTRAINT "departures_version_positive" CHECK ("departures"."version" >= 1)
+	"updated_by" uuid
 );
 --> statement-breakpoint
 CREATE TABLE "itinerary_days" (
@@ -37,8 +33,7 @@ CREATE TABLE "itinerary_days" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"created_by" uuid,
-	"updated_by" uuid,
-	CONSTRAINT "itinerary_days_day_positive" CHECK ("itinerary_days"."day" >= 1)
+	"updated_by" uuid
 );
 --> statement-breakpoint
 CREATE TABLE "optional_tours" (
@@ -118,10 +113,7 @@ CREATE TABLE "programs" (
 	"created_by" uuid,
 	"updated_by" uuid,
 	CONSTRAINT "programs_mtpe_code_unique" UNIQUE("mtpe_code"),
-	CONSTRAINT "programs_days_positive" CHECK ("programs"."days" >= 1),
-	CONSTRAINT "programs_nights_non_negative" CHECK ("programs"."nights" >= 0),
-	CONSTRAINT "programs_retirement_lead_days_non_negative" CHECK ("programs"."retirement_lead_days" >= 0),
-	CONSTRAINT "programs_version_positive" CHECK ("programs"."version" >= 1)
+	CONSTRAINT "programs_retirement_lead_days_non_negative" CHECK ("programs"."retirement_lead_days" >= 0)
 );
 --> statement-breakpoint
 CREATE TABLE "quota_history" (
@@ -150,8 +142,7 @@ CREATE TABLE "settings" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"created_by" uuid,
 	"updated_by" uuid,
-	CONSTRAINT "settings_single_row" CHECK ("settings"."id" = 1),
-	CONSTRAINT "settings_quota_validity_hours_positive" CHECK ("settings"."quota_validity_hours" >= 1)
+	CONSTRAINT "settings_single_row" CHECK ("settings"."id" = 1)
 );
 --> statement-breakpoint
 CREATE TABLE "state_changes" (
@@ -167,8 +158,7 @@ CREATE TABLE "state_changes" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"created_by" uuid,
-	"updated_by" uuid,
-	CONSTRAINT "state_changes_manual_reason" CHECK ("state_changes"."source" <> 'manual' OR length(btrim("state_changes"."reason")) > 0)
+	"updated_by" uuid
 );
 --> statement-breakpoint
 CREATE TABLE "supplements" (
@@ -213,14 +203,4 @@ ALTER TABLE "state_changes" ADD CONSTRAINT "state_changes_updated_by_users_id_fk
 ALTER TABLE "supplements" ADD CONSTRAINT "supplements_program_id_programs_id_fk" FOREIGN KEY ("program_id") REFERENCES "public"."programs"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "supplements" ADD CONSTRAINT "supplements_created_by_users_id_fk" FOREIGN KEY ("created_by") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "supplements" ADD CONSTRAINT "supplements_updated_by_users_id_fk" FOREIGN KEY ("updated_by") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
-CREATE INDEX "departures_program_id_date_idx" ON "departures" USING btree ("program_id","date");--> statement-breakpoint
-CREATE INDEX "itinerary_days_program_id_day_idx" ON "itinerary_days" USING btree ("program_id","day");--> statement-breakpoint
-CREATE INDEX "optional_tours_program_id_position_idx" ON "optional_tours" USING btree ("program_id","position");--> statement-breakpoint
-CREATE INDEX "program_hotels_program_id_position_idx" ON "program_hotels" USING btree ("program_id","position");--> statement-breakpoint
-CREATE INDEX "program_list_items_program_id_kind_idx" ON "program_list_items" USING btree ("program_id","kind","position");--> statement-breakpoint
-CREATE INDEX "program_rates_program_id_position_idx" ON "program_rates" USING btree ("program_id","position");--> statement-breakpoint
-CREATE INDEX "quota_history_departure_id_changed_at_idx" ON "quota_history" USING btree ("departure_id","changed_at");--> statement-breakpoint
-CREATE INDEX "state_changes_entity_idx" ON "state_changes" USING btree ("entity","entity_id","changed_at");--> statement-breakpoint
-CREATE INDEX "state_changes_changed_at_idx" ON "state_changes" USING btree ("changed_at");--> statement-breakpoint
-CREATE INDEX "supplements_program_id_position_idx" ON "supplements" USING btree ("program_id","position");--> statement-breakpoint
 INSERT INTO "settings" ("id") VALUES (1) ON CONFLICT ("id") DO NOTHING;

@@ -1,5 +1,5 @@
 {
-  "id": "186aaac7-65ae-4c07-a176-c65d91c6581d",
+  "id": "20d45b33-dcd9-4ae4-a68b-42123b261dcc",
   "prevId": "2ed6c215-ac1e-4fbd-8ebf-d0c3195e0f29",
   "version": "7",
   "dialect": "postgresql",
@@ -278,29 +278,7 @@
           "notNull": false
         }
       },
-      "indexes": {
-        "departures_program_id_date_idx": {
-          "name": "departures_program_id_date_idx",
-          "columns": [
-            {
-              "expression": "program_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "date",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
+      "indexes": {},
       "foreignKeys": {
         "departures_program_id_programs_id_fk": {
           "name": "departures_program_id_programs_id_fk",
@@ -345,24 +323,7 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "departures_quota_non_negative": {
-          "name": "departures_quota_non_negative",
-          "value": "\"departures\".\"quota\" >= 0"
-        },
-        "departures_last_seats_threshold_positive": {
-          "name": "departures_last_seats_threshold_positive",
-          "value": "\"departures\".\"last_seats_threshold\" >= 1"
-        },
-        "departures_price_double_non_negative": {
-          "name": "departures_price_double_non_negative",
-          "value": "\"departures\".\"price_double\" >= 0"
-        },
-        "departures_version_positive": {
-          "name": "departures_version_positive",
-          "value": "\"departures\".\"version\" >= 1"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.itinerary_days": {
@@ -427,29 +388,7 @@
           "notNull": false
         }
       },
-      "indexes": {
-        "itinerary_days_program_id_day_idx": {
-          "name": "itinerary_days_program_id_day_idx",
-          "columns": [
-            {
-              "expression": "program_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "day",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
+      "indexes": {},
       "foreignKeys": {
         "itinerary_days_program_id_programs_id_fk": {
           "name": "itinerary_days_program_id_programs_id_fk",
@@ -494,12 +433,7 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "itinerary_days_day_positive": {
-          "name": "itinerary_days_day_positive",
-          "value": "\"itinerary_days\".\"day\" >= 1"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.optional_tours": {
@@ -570,29 +504,7 @@
           "notNull": false
         }
       },
-      "indexes": {
-        "optional_tours_program_id_position_idx": {
-          "name": "optional_tours_program_id_position_idx",
-          "columns": [
-            {
-              "expression": "program_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "position",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
+      "indexes": {},
       "foreignKeys": {
         "optional_tours_program_id_programs_id_fk": {
           "name": "optional_tours_program_id_programs_id_fk",
@@ -714,29 +626,7 @@
           "notNull": false
         }
       },
-      "indexes": {
-        "program_hotels_program_id_position_idx": {
-          "name": "program_hotels_program_id_position_idx",
-          "columns": [
-            {
-              "expression": "program_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "position",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
+      "indexes": {},
       "foreignKeys": {
         "program_hotels_program_id_programs_id_fk": {
           "name": "program_hotels_program_id_programs_id_fk",
@@ -847,35 +737,7 @@
           "notNull": false
         }
       },
-      "indexes": {
-        "program_list_items_program_id_kind_idx": {
-          "name": "program_list_items_program_id_kind_idx",
-          "columns": [
-            {
-              "expression": "program_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "kind",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "position",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
+      "indexes": {},
       "foreignKeys": {
         "program_list_items_program_id_programs_id_fk": {
           "name": "program_list_items_program_id_programs_id_fk",
@@ -985,29 +847,7 @@
           "notNull": false
         }
       },
-      "indexes": {
-        "program_rates_program_id_position_idx": {
-          "name": "program_rates_program_id_position_idx",
-          "columns": [
-            {
-              "expression": "program_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "position",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
+      "indexes": {},
       "foreignKeys": {
         "program_rates_program_id_programs_id_fk": {
           "name": "program_rates_program_id_programs_id_fk",
@@ -1257,21 +1097,9 @@
       },
       "policies": {},
       "checkConstraints": {
-        "programs_days_positive": {
-          "name": "programs_days_positive",
-          "value": "\"programs\".\"days\" >= 1"
-        },
-        "programs_nights_non_negative": {
-          "name": "programs_nights_non_negative",
-          "value": "\"programs\".\"nights\" >= 0"
-        },
         "programs_retirement_lead_days_non_negative": {
           "name": "programs_retirement_lead_days_non_negative",
           "value": "\"programs\".\"retirement_lead_days\" >= 0"
-        },
-        "programs_version_positive": {
-          "name": "programs_version_positive",
-          "value": "\"programs\".\"version\" >= 1"
         }
       },
       "isRLSEnabled": false
@@ -1352,29 +1180,7 @@
           "notNull": false
         }
       },
-      "indexes": {
-        "quota_history_departure_id_changed_at_idx": {
-          "name": "quota_history_departure_id_changed_at_idx",
-          "columns": [
-            {
-              "expression": "departure_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "changed_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
+      "indexes": {},
       "foreignKeys": {
         "quota_history_departure_id_departures_id_fk": {
           "name": "quota_history_departure_id_departures_id_fk",
@@ -1538,10 +1344,6 @@
         "settings_single_row": {
           "name": "settings_single_row",
           "value": "\"settings\".\"id\" = 1"
-        },
-        "settings_quota_validity_hours_positive": {
-          "name": "settings_quota_validity_hours_positive",
-          "value": "\"settings\".\"quota_validity_hours\" >= 1"
         }
       },
       "isRLSEnabled": false
@@ -1637,50 +1439,7 @@
           "notNull": false
         }
       },
-      "indexes": {
-        "state_changes_entity_idx": {
-          "name": "state_changes_entity_idx",
-          "columns": [
-            {
-              "expression": "entity",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "entity_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "changed_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "state_changes_changed_at_idx": {
-          "name": "state_changes_changed_at_idx",
-          "columns": [
-            {
-              "expression": "changed_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
+      "indexes": {},
       "foreignKeys": {
         "state_changes_created_by_users_id_fk": {
           "name": "state_changes_created_by_users_id_fk",
@@ -1712,12 +1471,7 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "state_changes_manual_reason": {
-          "name": "state_changes_manual_reason",
-          "value": "\"state_changes\".\"source\" <> 'manual' OR length(btrim(\"state_changes\".\"reason\")) > 0"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.supplements": {
@@ -1782,29 +1536,7 @@
           "notNull": false
         }
       },
-      "indexes": {
-        "supplements_program_id_position_idx": {
-          "name": "supplements_program_id_position_idx",
-          "columns": [
-            {
-              "expression": "program_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "position",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
+      "indexes": {},
       "foreignKeys": {
         "supplements_program_id_programs_id_fk": {
           "name": "supplements_program_id_programs_id_fk",

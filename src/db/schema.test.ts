@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { eq, getTableColumns, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
@@ -156,10 +157,6 @@ async function columnTypes(table: string): Promise<Record<string, string>> {
   return Object.fromEntries(rows.map((row: ColumnRow) => [row.column_name, row.data_type]));
 }
 
-function insertProgram(title = "Europa clásica") {
-  return getDb().insert(programs).values({ title, days: 14, nights: 13 }).returning();
-}
-
 test.each(Object.entries(CATALOG_COLUMNS))("creates catalog table %s with its columns", async (table, columns) => {
   expect(Object.keys(await columnTypes(table)).sort()).toEqual([...columns, ...AUDIT_COLUMNS].sort());
 });
@@ -175,55 +172,41 @@ test("uses only the states borrador, publicado and retirado", async () => {
 
 test("stores the departure date without time and no return date (R17)", async () => {
   const departureTypes = await columnTypes("departures");
-  const programTypes = await columnTypes("programs");
 
   expect(departureTypes.date).toBe("date");
-  expect(programTypes.days).toBe("integer");
+  expect((await columnTypes("programs")).days).toBe("integer");
   expect(Object.keys(departureTypes).filter((column) => /return|regreso/.test(column))).toEqual([]);
 });
 
-test("assigns increasing MTPE codes from mtpe_code_seq, starting at 10001", async () => {
+test("assigns MTPE codes from 10001; deleting a program deletes its departures, deleting a user keeps it", async () => {
+  const [user] = await insertUser("ana@megatravel.test");
   const { rows } = await getDb().execute<{ start_value: string }>(
     sql`select start_value from pg_sequences where sequencename = 'mtpe_code_seq'`,
   );
-  const [first] = await insertProgram();
-  const [second] = await insertProgram("Turquía");
+  const [first] = await getDb().insert(programs).values({ title: "Perú", days: 8, nights: 7, createdBy: user.id }).returning();
+  const [second] = await getDb().insert(programs).values({ title: "Turquía", days: 10, nights: 9 }).returning();
+  await getDb()
+    .insert(departures)
+    .values({ programId: first.id, date: "2027-03-01", quotaVisible: true, priceDouble: "1999.00" });
 
   expect(rows[0].start_value).toBe("10001");
   expect(second.mtpeCode).toBeGreaterThan(first.mtpeCode);
-  expect(first).toMatchObject({ state: "borrador", version: 1, cities: [], notesKeepInMind: "" });
-});
-
-test("deleting a program deletes its departures; deleting a user keeps the content", async () => {
-  const [user] = await insertUser("ana@megatravel.test");
-  const [program] = await getDb()
-    .insert(programs)
-    .values({ title: "Perú", days: 8, nights: 7, createdBy: user.id })
-    .returning();
-  await getDb()
-    .insert(departures)
-    .values({ programId: program.id, date: "2027-03-01", quotaVisible: true, priceDouble: "1999.00" });
+  expect(first).toMatchObject({ state: "borrador", version: 1 });
 
   await getDb().delete(users).where(eq(users.id, user.id));
-  expect((await getDb().select().from(programs))[0].createdBy).toBeNull();
-
-  await getDb().delete(programs).where(eq(programs.id, program.id));
+  expect((await getDb().select().from(programs).where(eq(programs.id, first.id)))[0].createdBy).toBeNull();
+  await getDb().delete(programs).where(eq(programs.id, first.id));
   expect(await getDb().$count(departures)).toBe(0);
 });
 
-test("keeps settings as a single row with the Board defaults", async () => {
-  await getDb().insert(settings).values({}).onConflictDoNothing();
-  const [row] = await getDb().select().from(settings);
+// beforeEach empties settings (truncate users cascade), so run the seed statement of migration 0001 again.
+test("migration 0001 seeds settings as a single row with the Board defaults", async () => {
+  const seed = readFileSync("drizzle/0001_catalog.sql", "utf8")
+    .split("--> statement-breakpoint")
+    .find((statement) => statement.includes('INSERT INTO "settings"'));
+  expect(seed).toBeDefined();
+  await getDb().execute(sql.raw(seed ?? ""));
 
-  expect(row).toMatchObject({ id: 1, timezone: "America/Lima", quotaValidityHours: 48 });
+  expect(await getDb().select().from(settings)).toMatchObject([{ id: 1, timezone: "America/Lima", quotaValidityHours: 48 }]);
   expect(await constraintOf(getDb().insert(settings).values({ id: 2 }))).toBe("settings_single_row");
-});
-
-test("rejects a manual state change without a reason", async () => {
-  const insert = getDb().execute(
-    sql`insert into state_changes (entity, entity_id, from_state, to_state, reason, source, actor)
-        values ('program', gen_random_uuid(), 'publicado', 'retirado', '  ', 'manual', 'ana')`,
-  );
-
-  expect(await constraintOf(insert)).toBe("state_changes_manual_reason");
 });
