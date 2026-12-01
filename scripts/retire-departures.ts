@@ -1,7 +1,7 @@
 // Retirement process (spec 002 R5, ADR-004). Usage: npm run retire:departures
-// In one transaction: published departures past their retirement date and published programs
-// with no available departure become `retirado`, each change logged in state_changes as
-// `automatico`. Only states change; no row is deleted. A second run changes nothing.
+// In one transaction: published departures past their retirement date (whatever the program's
+// state) and published programs with no available departure become `retirado`, each change
+// logged in state_changes as `automatico`. Only states change; no row is deleted. A second run changes nothing.
 // Exit code 0, or 1 with an error code on stderr.
 import { registerHooks } from "node:module";
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -62,32 +62,35 @@ async function main() {
     const clock = { timezone: "UTC", now: new Date(`${today}T00:00:00Z`) };
 
     const publishedPrograms = await tx
-      .select({ id: programs.id, retirementLeadDays: programs.retirementLeadDays })
+      .select({ id: programs.id })
       .from(programs)
       .where(eq(programs.state, "publicado"))
       .for("update");
-    const programIds = publishedPrograms.map((p) => p.id);
-    const rows = programIds.length
-      ? await tx
-          .select({ id: departures.id, programId: departures.programId, date: departures.date, state: departures.state, quota: departures.quota })
-          .from(departures)
-          .where(inArray(departures.programId, programIds))
-          .for("update")
-      : [];
-    const leadDays = new Map(publishedPrograms.map((p) => [p.id, p.retirementLeadDays]));
+    // Every published departure, whatever its program's state: R5 retires them by date alone.
+    const rows = await tx
+      .select({
+        id: departures.id,
+        programId: departures.programId,
+        date: departures.date,
+        state: departures.state,
+        quota: departures.quota,
+        retirementLeadDays: programs.retirementLeadDays,
+      })
+      .from(departures)
+      .innerJoin(programs, eq(programs.id, departures.programId))
+      .where(eq(departures.state, "publicado"))
+      .for("update", { of: departures });
 
     // Only by date: a published departure with quota 0 stays published (it is hidden, not retired).
-    const expired = rows.filter(
-      (d) => d.state === "publicado" && today >= retirementDate(d.date, leadDays.get(d.programId)!),
+    const expiredIds = new Set(
+      rows.filter((d) => today >= retirementDate(d.date, d.retirementLeadDays)).map((d) => d.id),
     );
-    const expiredIds = new Set(expired.map((d) => d.id));
     const withAvailable = new Set(
       rows
-        .filter((d) => !expiredIds.has(d.id))
-        .filter((d) => isDepartureAvailable(d, { retirementLeadDays: leadDays.get(d.programId)! }, clock))
+        .filter((d) => !expiredIds.has(d.id) && isDepartureAvailable(d, d, clock))
         .map((d) => d.programId),
     );
-    const emptyPrograms = programIds.filter((id) => !withAvailable.has(id));
+    const emptyPrograms = publishedPrograms.map((p) => p.id).filter((id) => !withAvailable.has(id));
 
     await retire(tx, "departure", [...expiredIds], "fecha_retiro");
     await retire(tx, "program", emptyPrograms, "sin_salidas_disponibles");

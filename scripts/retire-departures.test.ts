@@ -38,12 +38,21 @@ afterAll(async () => {
 
 type Run = { code: number; stdout: string; stderr: string };
 
+// One fixed instant for seeding, the CLI and the assertions, so a run that straddles the agency's
+// midnight cannot shift "today". The child gets it through a preload that only replaces `Date`.
+const NOW = Date.now();
+const TODAY = todayIn(TIMEZONE, new Date(NOW));
+const fixedClock = encodeURIComponent(
+  `const R=Date;class D extends R{constructor(...a){a.length?super(...a):super(${NOW})}static now(){return ${NOW}}}globalThis.Date=D;`,
+);
+const NODE_OPTIONS = `${process.env.NODE_OPTIONS ?? ""} --import=data:text/javascript,${fixedClock}`.trim();
+
 function retireDepartures(databaseUrl = dbUrl.href) {
   return new Promise<Run>((resolve) => {
     execFile(
       "npm",
       ["run", "--silent", "retire:departures"],
-      { env: { ...process.env, DATABASE_URL: databaseUrl } },
+      { env: { ...process.env, DATABASE_URL: databaseUrl, NODE_OPTIONS } },
       (error, stdout, stderr) => resolve({ code: error ? Number(error.code) : 0, stdout, stderr }),
     );
   });
@@ -60,7 +69,7 @@ async function program(title: string, state: State, retirementLeadDays = 0) {
 }
 
 async function departure(programId: string, offsetDays: number, state: State, quota: number | null = null) {
-  const date = addDays(todayIn(TIMEZONE), offsetDays);
+  const date = addDays(TODAY, offsetDays);
   const [row] = await db
     .insert(departures)
     .values({ programId, date, state, quota, quotaVisible: false, priceDouble: "1000.00" })
@@ -96,12 +105,15 @@ test("retires expired departures and programs without available departures, logs
   const empty = await program("Sin salidas", "publicado");
   const draft = await program("Borrador", "borrador");
   const draftPast = await departure(draft, -5, "publicado");
+  const draftFuture = await departure(draft, 10, "publicado");
+  const retiredProgram = await program("Retirado", "retirado");
+  const retiredProgramPast = await departure(retiredProgram, -1, "publicado");
 
   const before = await snapshot();
   const first = await retireDepartures();
 
   expect(first).toMatchObject({ code: 0, stderr: "" });
-  expect(first.stdout).toBe(`retire:departures today=${todayIn(TIMEZONE)} departures=4 programs=3\n`);
+  expect(first.stdout).toBe(`retire:departures today=${TODAY} departures=6 programs=3\n`);
   const after = await snapshot();
 
   // Nothing deleted, nothing but state and version changed.
@@ -120,14 +132,17 @@ test("retires expired departures and programs without available departures, logs
   expect(stateOf(after.departures, expiredToday)).toBe("retirado");
   expect(stateOf(after.departures, expiredPast)).toBe("retirado");
   expect(stateOf(after.departures, soldOutDeparture)).toBe("publicado");
-  // Departures of non-published programs are left alone.
-  expect(stateOf(after.departures, draftPast)).toBe("publicado");
+  // R5 retires published departures by date whatever the program's state.
+  expect(stateOf(after.departures, draftPast)).toBe("retirado");
+  expect(stateOf(after.departures, draftFuture)).toBe("publicado");
+  expect(stateOf(after.departures, retiredProgramPast)).toBe("retirado");
 
   expect(stateOf(after.programs, kept)).toBe("publicado");
   expect(stateOf(after.programs, expired)).toBe("retirado");
   expect(stateOf(after.programs, soldOut)).toBe("retirado");
   expect(stateOf(after.programs, empty)).toBe("retirado");
   expect(stateOf(after.programs, draft)).toBe("borrador");
+  expect(stateOf(after.programs, retiredProgram)).toBe("retirado");
 
   expect(after.programs.find((p) => p.id === expired)?.version).toBe(2);
   expect(after.programs.find((p) => p.id === kept)?.version).toBe(1);
@@ -138,13 +153,15 @@ test("retires expired departures and programs without available departures, logs
   const row = (entity: "program" | "departure", entityId: string, reason: string) => ({
     entity, entityId, fromState: "publicado", toState: "retirado", source: "automatico", actor: "retire-departures", reason,
   });
-  expect(logged).toHaveLength(7);
+  expect(logged).toHaveLength(9);
   expect(logged).toEqual(
     expect.arrayContaining([
       row("departure", keptAtCutoff, "fecha_retiro"),
       row("departure", keptPast, "fecha_retiro"),
       row("departure", expiredToday, "fecha_retiro"),
       row("departure", expiredPast, "fecha_retiro"),
+      row("departure", draftPast, "fecha_retiro"),
+      row("departure", retiredProgramPast, "fecha_retiro"),
       row("program", expired, "sin_salidas_disponibles"),
       row("program", soldOut, "sin_salidas_disponibles"),
       row("program", empty, "sin_salidas_disponibles"),
@@ -154,7 +171,7 @@ test("retires expired departures and programs without available departures, logs
   const second = await retireDepartures();
 
   expect(second).toMatchObject({ code: 0, stderr: "" });
-  expect(second.stdout).toBe(`retire:departures today=${todayIn(TIMEZONE)} departures=0 programs=0\n`);
+  expect(second.stdout).toBe(`retire:departures today=${TODAY} departures=0 programs=0\n`);
   expect(await snapshot()).toEqual(after);
 }, 30_000);
 
