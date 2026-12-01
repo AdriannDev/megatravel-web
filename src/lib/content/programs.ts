@@ -1,0 +1,134 @@
+import { and, eq, sql } from "drizzle-orm";
+import { getDb } from "../../db/client";
+import { programs, settings, stateChanges } from "../../db/schema";
+
+// Server-only. Spec 002 R6, R9 (ADR-005) and R13. Callers check permissions first (permissions.ts).
+
+export type ContentError = { error: "conflict" | "forbidden" | "validation" };
+export const VALIDATION: ContentError = { error: "validation" };
+const CONFLICT: ContentError = { error: "conflict" };
+
+type ProgramRow = typeof programs.$inferInsert;
+type Editable = Pick<
+  ProgramRow,
+  | "title" | "days" | "nights" | "retirementLeadDays" | "zoneId" | "cities" | "isCruise" | "flightLabel"
+  | "airRoute" | "meganetUrl" | "cafeUrl" | "featuredLabel" | "notesKeepInMind" | "notesConditions" | "embedUrl"
+>;
+export type ProgramInput = Partial<Editable>;
+export type NewProgram = ProgramInput & Pick<Editable, "title" | "days" | "nights">;
+
+const INVALID = Symbol("invalid");
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const integer = (min: number) => (value: unknown) =>
+  Number.isSafeInteger(value) && (value as number) >= min ? (value as number) : INVALID;
+const text = (value: unknown) => (typeof value === "string" ? value : INVALID);
+const nonEmpty = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : INVALID);
+// Optional labels and URLs: null, or a string where blank means null.
+const optional = (value: unknown) =>
+  value === null ? null : typeof value === "string" ? value.trim() || null : INVALID;
+
+const FIELDS: { [K in keyof Editable]-?: (value: unknown) => Editable[K] | typeof INVALID } = {
+  title: nonEmpty,
+  days: integer(1),
+  nights: integer(0),
+  retirementLeadDays: integer(0),
+  zoneId: (value) => (value === null || (typeof value === "string" && UUID.test(value)) ? value : INVALID),
+  cities: (value) =>
+    Array.isArray(value) && value.every((city) => nonEmpty(city) !== INVALID) ? value.map((city: string) => city.trim()) : INVALID,
+  isCruise: (value) => (typeof value === "boolean" ? value : INVALID),
+  flightLabel: optional,
+  airRoute: optional,
+  meganetUrl: optional,
+  cafeUrl: optional,
+  featuredLabel: optional,
+  notesKeepInMind: text,
+  notesConditions: text,
+  embedUrl: optional,
+};
+const REQUIRED_ON_CREATE = ["title", "days", "nights"] as const;
+// On create the notes come from the global templates (R13).
+const TEMPLATE_FIELDS = ["notesKeepInMind", "notesConditions"];
+
+export const isId = (value: unknown): value is string => typeof value === "string" && UUID.test(value);
+export const isVersion = (value: unknown): value is number => integer(1)(value) !== INVALID;
+
+/** Validates editor data by hand (no zod, as in login). Unknown keys are rejected. */
+export function parseProgramInput(raw: unknown, mode: "create"): NewProgram | null;
+export function parseProgramInput(raw: unknown, mode: "update"): ProgramInput | null;
+export function parseProgramInput(raw: unknown, mode: "create" | "update"): ProgramInput | null {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
+  const input: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    if (!Object.hasOwn(FIELDS, key) || (mode === "create" && TEMPLATE_FIELDS.includes(key))) return null;
+    const parsed = FIELDS[key as keyof Editable](value);
+    if (parsed === INVALID) return null;
+    input[key] = parsed;
+  }
+  if (mode === "create" ? REQUIRED_ON_CREATE.some((key) => !(key in input)) : Object.keys(input).length === 0) return null;
+  return input;
+}
+
+/** Next MTPE code from mtpe_code_seq (gaps allowed, Board P3) and notes copied from the current templates. */
+export function createProgram(input: NewProgram, actor: string) {
+  return getDb().transaction(async (tx) => {
+    const [templates] = await tx
+      .select({ keepInMind: settings.notesKeepInMindTemplate, conditions: settings.notesConditionsTemplate })
+      .from(settings)
+      .where(eq(settings.id, 1));
+    if (!templates) throw new Error("createProgram: settings row is missing");
+    const [created] = await tx
+      .insert(programs)
+      .values({
+        ...input,
+        notesKeepInMind: templates.keepInMind,
+        notesConditions: templates.conditions,
+        createdBy: actor,
+        updatedBy: actor,
+      })
+      .returning({ id: programs.id, mtpeCode: programs.mtpeCode, version: programs.version });
+    return created;
+  });
+}
+
+/** ADR-005: writes only if `version` is still current; otherwise nothing changes and the result is a conflict. */
+export async function updateProgram(id: string, version: number, input: ProgramInput, actor: string) {
+  const [updated] = await getDb()
+    .update(programs)
+    .set({ ...input, updatedBy: actor, version: sql`${programs.version} + 1` })
+    .where(and(eq(programs.id, id), eq(programs.version, version)))
+    .returning({ version: programs.version });
+  return updated ?? CONFLICT;
+}
+
+export const MANUAL_STATES = ["publicado", "retirado"] as const;
+
+/** R6: manual retire or republish, logged in state_changes with source `manual` in the same transaction. */
+export function setProgramState(id: string, state: (typeof MANUAL_STATES)[number], reason: string, actor: string) {
+  return getDb().transaction(async (tx) => {
+    const [current] = await tx
+      .select({ state: programs.state })
+      .from(programs)
+      .where(eq(programs.id, id))
+      .for("update");
+    if (!current) return CONFLICT;
+    if (current.state === state) return VALIDATION;
+    const [updated] = await tx
+      .update(programs)
+      .set({ state, updatedBy: actor, version: sql`${programs.version} + 1` })
+      .where(eq(programs.id, id))
+      .returning({ version: programs.version });
+    await tx.insert(stateChanges).values({
+      entity: "program",
+      entityId: id,
+      fromState: current.state,
+      toState: state,
+      reason,
+      source: "manual",
+      actor,
+      createdBy: actor,
+      updatedBy: actor,
+    });
+    return updated;
+  });
+}

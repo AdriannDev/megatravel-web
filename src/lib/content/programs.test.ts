@@ -1,0 +1,162 @@
+import { eq, sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { migrate } from "drizzle-orm/node-postgres/migrator";
+import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { createProgram, setProgramState, updateProgram } from "../../app/admin/programas/actions";
+import { getDb } from "../../db/client";
+import { programs, settings, stateChanges, users } from "../../db/schema";
+import type { Role } from "../auth/session";
+
+const url = process.env.TEST_DATABASE_URL;
+if (!url) throw new Error("TEST_DATABASE_URL is required for database tests");
+
+// Private database: test files run in parallel and others truncate users (and so programs) in the shared one.
+const name = `megatravel_test_programs_${process.pid}`;
+const admin = drizzle({ connection: url });
+
+// The real requireRole runs; only the cookie jar and the session lookup are faked.
+const session = vi.hoisted(() => vi.fn());
+vi.mock("next/headers", async () => {
+  const { SESSION_COOKIE } = await vi.importActual<typeof import("../auth/session")>("../auth/session");
+  const jar = new Map([[SESSION_COOKIE, { value: "token" }]]);
+  return { cookies: () => Promise.resolve(jar) };
+});
+vi.mock(import("../auth/session"), async (original) => Object.assign({}, await original(), { validateSessionToken: session }));
+
+// Well-formed but unusable hash: these users never log in, the session is mocked.
+const HASH = `$argon2id$v=19$m=19456,t=2,p=1$${"A".repeat(22)}$${"A".repeat(43)}`;
+const PERU = { title: "Perú mágico", days: 8, nights: 7 };
+const ids: Partial<Record<Role, string>> = {};
+const db = () => getDb();
+const allPrograms = () => db().select().from(programs);
+const signInAs = (role: Role) => session.mockResolvedValue({ userId: ids[role]!, role });
+
+async function created(input: object = PERU) {
+  const result = await createProgram(input);
+  if ("error" in result) throw new Error(result.error);
+  return result;
+}
+
+beforeAll(async () => {
+  await admin.execute(sql.raw(`drop database if exists "${name}"`));
+  await admin.execute(sql.raw(`create database "${name}"`));
+  const own = new URL(url);
+  own.pathname = `/${name}`;
+  vi.stubEnv("DATABASE_URL", own.href);
+  await migrate(db(), { migrationsFolder: "./drizzle" });
+});
+
+beforeEach(async () => {
+  await db().execute(sql`truncate ${programs}, ${stateChanges}, ${users} cascade`);
+  await db().execute(sql`alter sequence mtpe_code_seq restart`);
+  // Truncating users cascades to settings; restore the single row the migration seeds.
+  await db().insert(settings).values({ id: 1 }).onConflictDoNothing();
+  for (const role of ["marketing", "producto", "administrador"] as const) {
+    const [user] = await db().insert(users).values({ email: `${role}@megatravel.test`, passwordHash: HASH, role }).returning();
+    ids[role] = user.id;
+  }
+  signInAs("producto");
+});
+
+afterAll(async () => {
+  await db().$client.end();
+  await admin.execute(sql.raw(`drop database "${name}"`));
+  await admin.$client.end();
+  vi.unstubAllEnvs();
+});
+
+test("R13: the first program gets 10001, the next ones increasing codes, and notes copy the current templates", async () => {
+  await db().update(settings).set({ notesKeepInMindTemplate: "Tener en cuenta v1", notesConditionsTemplate: "Condiciones v1" });
+
+  const first = await created();
+  const second = await created({ ...PERU, title: "Turquía", cities: ["Estambul", " Capadocia "] });
+
+  expect(first).toMatchObject({ mtpeCode: 10001, version: 1 });
+  expect(second.mtpeCode).toBeGreaterThan(first.mtpeCode);
+  const [row] = await db().select().from(programs).where(eq(programs.id, second.id));
+  expect(row).toMatchObject({
+    state: "borrador",
+    cities: ["Estambul", "Capadocia"],
+    notesKeepInMind: "Tener en cuenta v1",
+    notesConditions: "Condiciones v1",
+    createdBy: ids.producto,
+  });
+});
+
+test.each([
+  ["no title", { days: 8, nights: 7 }],
+  ["blank title", { ...PERU, title: "  " }],
+  ["zero days", { ...PERU, days: 0 }],
+  ["negative lead days", { ...PERU, retirementLeadDays: -1 }],
+  ["notes on create", { ...PERU, notesConditions: "mine" }],
+  ["unknown field", { ...PERU, state: "publicado" }],
+  ["not an object", "Perú"],
+])("createProgram with %s returns validation and writes nothing", async (_case, input) => {
+  expect(await createProgram(input)).toEqual({ error: "validation" });
+  expect(await allPrograms()).toEqual([]);
+});
+
+test("R9: of two saves from the same version the first wins and the second is a conflict that changes nothing", async () => {
+  const { id } = await created();
+
+  expect(await updateProgram(id, 1, { title: "Primero", days: 9 })).toEqual({ version: 2 });
+  expect(await updateProgram(id, 1, { title: "Segundo", nights: 1 })).toEqual({ error: "conflict" });
+
+  expect(await allPrograms()).toMatchObject([{ title: "Primero", days: 9, nights: 7, version: 2 }]);
+});
+
+test("updateProgram rejects bad ids, versions and data with validation", async () => {
+  const { id } = await created();
+
+  for (const [badId, version, data] of [
+    ["not-a-uuid", 1, { title: "X" }],
+    [id, 0, { title: "X" }],
+    [id, 1, {}],
+    [id, 1, { cities: ["Lima", ""] }],
+  ]) {
+    expect(await updateProgram(badId, version, data)).toEqual({ error: "validation" });
+  }
+  expect(await allPrograms()).toMatchObject([{ title: PERU.title, version: 1 }]);
+});
+
+test.each([undefined, "", "   "])("R6: setProgramState with reason %j is a validation error and nothing changes", async (reason) => {
+  const { id } = await created();
+
+  expect(await setProgramState(id, "retirado", reason)).toEqual({ error: "validation" });
+
+  expect(await allPrograms()).toMatchObject([{ state: "borrador", version: 1 }]);
+  expect(await db().$count(stateChanges)).toBe(0);
+});
+
+test("R6: with a reason the change is logged as manual with its author, and bumps the version (ADR-005)", async () => {
+  const { id } = await created();
+  signInAs("administrador");
+
+  expect(await setProgramState(id, "publicado", "Listo")).toEqual({ version: 2 });
+  expect(await setProgramState(id, "retirado", "  Sin hoteles  ")).toEqual({ version: 3 });
+  expect(await setProgramState(id, "retirado", "Otra vez")).toEqual({ error: "validation" });
+  expect(await setProgramState(id, "borrador", "Volver")).toEqual({ error: "validation" });
+
+  expect(await allPrograms()).toMatchObject([{ state: "retirado", version: 3, updatedBy: ids.administrador }]);
+  expect(await db().select().from(stateChanges).orderBy(stateChanges.changedAt)).toMatchObject([
+    { entity: "program", entityId: id, fromState: "borrador", toState: "publicado", reason: "Listo", source: "manual", actor: ids.administrador },
+    { entity: "program", entityId: id, fromState: "publicado", toState: "retirado", reason: "Sin hoteles", source: "manual", actor: ids.administrador },
+  ]);
+  expect(await updateProgram(id, 1, { title: "Editor abierto" })).toEqual({ error: "conflict" });
+});
+
+test("setProgramState on a missing program is a conflict", async () => {
+  expect(await setProgramState("00000000-0000-4000-8000-000000000000", "retirado", "Motivo")).toEqual({ error: "conflict" });
+});
+
+test("R7: Marketing is rejected on the server and nothing is written", async () => {
+  const { id } = await created();
+  signInAs("marketing");
+
+  expect(await createProgram(PERU)).toEqual({ error: "forbidden" });
+  expect(await updateProgram(id, 1, { title: "Marketing" })).toEqual({ error: "forbidden" });
+  expect(await setProgramState(id, "publicado", "Motivo")).toEqual({ error: "forbidden" });
+
+  expect(await allPrograms()).toMatchObject([{ title: PERU.title, state: "borrador", version: 1 }]);
+  expect(await db().$count(stateChanges)).toBe(0);
+});
