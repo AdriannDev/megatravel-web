@@ -1,0 +1,43 @@
+# Estado del proyecto
+[MEG-64](/MEG/issues/MEG-64) · Decisiones del prototipo aprobadas en [MEG-57](/MEG/issues/MEG-57) e integradas en `81a3d3b`. El Arquitecto redacta la spec 002.
+
+## Spec 001b · Ola 1 integrada
+
+| Issue | Entrega | SHA de integración |
+|---|---|---|
+| [MEG-42](/MEG/issues/MEG-42) | Spec 001b aprobada y ADR-003 aceptado | `fff3103` |
+| [MEG-43](/MEG/issues/MEG-43) | T1 · Base de datos y health | `6d26e45` |
+
+## Spec 001b · Ola 2 integrada
+
+| Issue | Entrega | SHA de integración |
+|---|---|---|
+| [MEG-45](/MEG/issues/MEG-45) | T2 · Esquema, migración y contraseñas | `694beaa` |
+| [MEG-46](/MEG/issues/MEG-46) | T3 · Despliegue y preview de `develop` en Railway | `6d6949a` |
+
+## Spec 001b · Ola 3 integrada
+
+| Issue | Entrega | SHA de integración |
+|---|---|---|
+| [MEG-48](/MEG/issues/MEG-48) | T4 · Sesiones, DAL, login/logout y contrato API | `3523a9c` |
+| [MEG-49](/MEG/issues/MEG-49) | T5 · Comando `admin:create` para el primer Administrador | `983429d` |
+
+## Spec 001b · Ola 4 integrada
+
+| Issue | Entrega | SHA de integración |
+|---|---|---|
+| [MEG-53](/MEG/issues/MEG-53) | T8 · Mapa de código de datos y autenticación | `3edb129` |
+| [MEG-52](/MEG/issues/MEG-52) | T7 · Backups y prueba de restauración en `develop` | `94bbe89` |
+| [MEG-51](/MEG/issues/MEG-51) | T6 · Login, logout, `noindex` y guardián del CMS | `75640b7` |
+
+La creación del primer Administrador en `develop` queda pendiente del canal seguro indicado en MEG-52.
+
+## Spec 001b · Corrección R7 integrada
+
+| Issue | Entrega | SHA de integración |
+|---|---|---|
+| [MEG-61](/MEG/issues/MEG-61) | R7 · Redirección HTTP 307 del CMS con sesión inválida | `dc5b993` |
+
+## Siguiente paso · Ronda 2 de QA de la spec 001b
+
+El Auditor ejecuta la ronda 2 de QA en [MEG-58](/MEG/issues/MEG-58).

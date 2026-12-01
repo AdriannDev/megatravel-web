@@ -1,10 +1,53 @@
 # Roadmap
 
-Estado: [borrador | aprobado]
+Estado: aprobado por el Board (MEG-25). Alcance del prototipo del CMS repartido en MEG-57, aprobado por el Board (MEG-57).
+
+**Antes de la 001:** `auditoria` de arranque (Auditor) → `stack` MEG-27 (Arquitecto: ADR del stack y del hosting según RNF-01 y RNF-02; el Board decide las piezas con una tarjeta de 4 capas) → 001.
 
 ## Specs
 | NNN | Spec | Prioridad | Depende de | Sensible (seguridad) | Estado |
 |---|---|---|---|---|---|
+| 001 | **Fundaciones:** repo, app esqueleto, CI y sensores (lint, tipos, duplicación, knip, tests). Lo demás pasa a 001b, 005, 003 y Board (spec 001 §4) | Must | ADR de stack | Sí | hecha |
+| 001b | **Datos y acceso al CMS:** base de datos (Postgres en Railway, Drizzle y migraciones), autenticación del CMS y comprobación de roles en el servidor (RF-24, RF-28, RNF-05), entornos, deploy en Railway y preview de `develop`, backups de la BD con restauración probada (RNF-16 BD). Aceptada por el Board en MEG-31 | Must | 001 | Sí | en curso |
+| 002 | **Modelo de contenido y API:** programas, salidas, tarifas, suplementos, taxonomías, cupos con historial y vigencia, estados (borrador, publicado, retirado), retirada por los días de anticipación de cada programa, retirada automática y manual, precio «desde», código MTPE consecutivo, promociones, eliminación solo por el Administrador, permisos por rol y concurrencia (RF-11, RF-18, RF-20 a RF-23, RF-25 a RF-27, RF-30, RF-33, RF-35, RF-46, RF-47, RF-51, RF-57, el modelo de RF-58, RF-63 y RF-69, RNF-04, RNF-14) | Must (RF-51 Could) | 001b | Sí (permisos) | pendiente |
+| 003 | **Web: listado, buscador y filtros:** cards con «Reservar» (Meganet) y precio anterior tachado (RF-01 a RF-04, RF-52, RF-53) | Must | 002 | No | pendiente |
+| 004 | **Web: detalle del programa** con bloques, tarifas, cupos, Cotizar/WhatsApp, contacto y compartir, salidas en calendario, barra de acciones y recurso visual con embeds; inventario contra Figma (RF-06, RF-07, RF-09, RF-10, RF-12 a RF-16, RF-54 a RF-56) | Must | 002 | No | pendiente |
+| 005 | **Medios y promoción:** subida y enlace de fotos y videos, optimización, galería, banners y popups en portada, Mega Blog por RSS; almacenamiento en R2 y backups de medios (RF-05, RF-36, RF-38, RF-39, RF-70, RNF-16 medios) | Must | 002 | No | pendiente |
+| 006 | **Documentos:** adjuntos descargables, condiciones y documento generado sin marca (RF-17, RF-41, RF-42; RF-42 pasa a Must) | Must | 002 | No | pendiente |
+| 007 | **SEO y analítica:** URLs amigables, meta, sitemap, Open Graph, analítica y aviso de cookies, que cubre los embeds de redes (RNF-15) | Must | 003, 004 | No | pendiente |
+| — | **Hito: llega el prototipo del CMS** (MEG-56). Decisiones del Board en la tarjeta 1cf58589; alcance repartido en MEG-57. RNF-18 cumplido. | — | Board | — | hecho |
+| 008 | **CMS (UI): administración:** usuarios con contraseña temporal y roles, configuración global e historial de auditoría (RF-29, RF-60, RF-72, RNF-06) | Must | 002 | Sí | pendiente |
+| 009 | **CMS (UI): gestión de programas:** Inicio con tabla de salidas, edición en línea, vigencia de cupos, acciones en lote, alta rápida de salidas, editor de 9 bloques, vista previa, clonar, eliminar, búsqueda global, catálogos maestros, pegado de itinerario y tarifas, y punto de control de automatizaciones (RF-31, RF-32, RF-34, RF-48, RF-59, RF-61, RF-62, RF-64 a RF-67, y la interfaz de RF-58 y RF-63) | Must | 002 | No | pendiente |
+| 010 | **CMS (UI): gestión de marketing y medios:** banners y popups, promociones, flyers, galería y collage, Biblioteca Visual y Mega Blog (RF-37, RF-40, RF-68, y la interfaz de RF-39, RF-69 y RF-70) | Must | 005 | No | pendiente |
+| 011 | **Importación y carga inicial:** importación en lote, prellenado desde Word, CSV de salidas y carga de los ~70 programas (RF-43 a RF-45, RF-71); el formato de importación se fija aquí con los datos mínimos. Las muestras reales de Word no se versionan; si hace falta un ejemplo, se crea uno anonimizado | Must | 009 | No | pendiente |
+| — | **Lanzamiento v1:** dictamen pre-merge, merge a `main` por el Board | — | 001–011 | — | pendiente |
+| 012 | **v1.1: sincronización de cupos desde Google Drive y conciliación por correo** (RF-49) | v1.1 | 002, 009 | Sí (credenciales de Google) | pendiente |
+| — | **Futuro: chatbot** de consultas (RF-50), sin número ni fecha | Won't (v1) | 002 | — | — |
+
+**Paralelismo posible:** 003, 004, 005 y 006 dependen solo de la 002 y pueden ir en olas paralelas. El prototipo ya llegó (MEG-56): las specs 008 a 010 pueden ir en paralelo cuando estén la 002 y, para la 010, la 005.
+
+**Capturas por spec** (en `docs/diseno/cms/capturas/`, salvo `detalle-programa.png`, que está en `docs/diseno/web/`):
+- 002 (modelo): `01-inicio-salidas-tabla.png`, `05-programas-listado.png`, `07-programas-modal-eliminar.png`, `08-programa-editar-01-general.png`, `09-programa-editar-02-salidas.png`, `24-promociones.png`, `30-administracion-configuracion.png`.
+- 003: `01-inicio-salidas-tabla.png`, `17-vista-previa-card-catalogo.png`.
+- 004: `18-vista-previa-detalle-hero.png`, `19-vista-previa-detalle-salidas-calendario.png`, `20-vista-previa-detalle-incluye-hoteles.png`, `11-programa-editar-04-incluye-multimedia.png`, `detalle-programa.png`.
+- 005: `21-biblioteca-visual.png`, `22-banners-popups-listado.png`, `25-mega-blog.png`.
+- 006: `10-programa-editar-03-galeria-recursos.png`, `16-programa-editar-09-relacionados-condiciones.png`, `18-vista-previa-detalle-hero.png`.
+- 008: `30-administracion-configuracion.png`, `31-administracion-usuarios.png`, `32-administracion-historial.png`.
+- 009: `01-inicio-salidas-tabla.png`, `02-inicio-salidas-agrupada-mtpe.png`, `03-inicio-salidas-modal-nueva-salida.png`, `05-programas-listado.png`, `07-programas-modal-eliminar.png`, `08-programa-editar-01-general.png`, `09-programa-editar-02-salidas.png`, `10-programa-editar-03-galeria-recursos.png`, `11-programa-editar-04-incluye-multimedia.png`, `12-programa-editar-05-itinerario.png`, `13-programa-editar-06-hoteles-tarifas.png`, `14-programa-editar-07-tours-opcionales.png`, `15-programa-editar-08-pasajeros.png`, `16-programa-editar-09-relacionados-condiciones.png`, `17-vista-previa-card-catalogo.png` a `20-vista-previa-detalle-incluye-hoteles.png`, `26-catalogos-paises.png`, `27-catalogos-aerolineas.png`, `28-catalogos-categorias-hotel.png`, `29-catalogos-tours-opcionales.png`.
+- 010: `10-programa-editar-03-galeria-recursos.png`, `15-programa-editar-08-pasajeros.png`, `21-biblioteca-visual.png`, `22-banners-popups-listado.png`, `23-banners-popups-editor.png`, `24-promociones.png`, `25-mega-blog.png`.
+- 011: `04-inicio-salidas-modal-csv.png`, `06-programas-modal-importar-word.png`.
+- 012: `33-administracion-correos.png`.
+
+**Preguntas para el ADR de stack (MEG-27):**
+- ¿Una app Next.js con el CMS dentro o un monorepo con dos apps?
+- Base de datos y ORM.
+- Autenticación y roles.
+- Almacenamiento de medios: ¿basta la capa gratuita de R2 para unos 10 GB de video, o conviene enlazar YouTube o Vimeo?
+- Librería de componentes del CMS y editor de texto enriquecido.
+- ¿Seguimos en Railway?
+- Cómo se refresca el contenido publicado (RNF-07).
+- Tareas programadas: retirada por días de anticipación, vigencia de cupos y lectura del RSS del Mega Blog (sin publicación programada de programas).
+- Control de ediciones concurrentes (RF-33).
 
 ## Ruta corta
 Cambios de una frase y 1–2 archivos, sin spec (siguen pasando por su revisión de 1 stage).

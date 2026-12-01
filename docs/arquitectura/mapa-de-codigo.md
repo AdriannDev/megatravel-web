@@ -5,11 +5,12 @@ Dónde va cada tipo de cosa. Corto a propósito: el índice detallado es el graf
 | Tipo de código | Carpeta | Ejemplo existente |
 |---|---|---|
 | [Componentes de UI reutilizables] | | |
-| [Páginas / rutas] | | |
-| [Acceso a datos] | | |
+| Páginas / rutas | `src/app/**` (App Router: `page.tsx`, `layout.tsx`) | `src/app/page.tsx`, `src/app/admin/page.tsx`, `src/app/layout.tsx` |
+| Acceso a datos | `src/db/` (esquema Drizzle y cliente); migraciones SQL generadas en `drizzle/` | `src/db/schema.ts`, `src/db/client.ts`, `drizzle/0000_users_sessions.sql` |
+| Autenticación | `src/lib/auth/` (solo servidor: nunca se importa desde un módulo `"use client"`) | `src/lib/auth/session.ts`, `src/lib/auth/password.ts`, `src/lib/auth/dal.ts` |
 | [Utilidades puras] | | |
 | [Tipos compartidos] | | |
-| [Tests] | | |
+| Tests | Junto al módulo: `*.test.ts(x)` | `src/app/page.test.tsx`, `src/app/admin/page.test.tsx` |
 
 ## Reglas de ubicación
 - Si una utilidad la usa un solo módulo, vive junto a ese módulo; pasa a la carpeta compartida al tercer uso.

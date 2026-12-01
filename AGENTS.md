@@ -1,11 +1,12 @@
-# [NOMBRE DEL PROYECTO]
+# Megatravel web
 
 <!-- Fuente única de reglas para todos los agentes (Codex lo lee directo; Claude vía CLAUDE.md). Máximo 150 líneas. Dueño: Arquitecto. -->
 
 ## Qué es
-[Una o dos frases: qué hace y para quién.] Brief: `docs/producto/brief.md`.
-Perfil: **[S | M | L]** (ver `docs/00-proyecto.md`). Marco del equipo: `/home/producto/dev/marco-equipo`.
-Stack: [del ADR-001]. Tokens: `[ruta]`. Preview de `develop`: `[URL]`.
+Web pública de programas de viaje de la agencia y CMS a medida para mantenerlos (Producto, Marketing y Administrador). Brief: `docs/producto/brief.md`.
+Perfil: **M** (ver `docs/00-proyecto.md`). Marco del equipo: `/home/producto/dev/marco-equipo`.
+Stack (ADR-001): 1 app Next.js 16 + React + Tailwind v4 + TypeScript · backend integrado (Server Actions y Route Handlers) + Drizzle · PostgreSQL en Railway · medios en Cloudflare R2. Tokens: `[ruta, la fija UX/UI]`. Preview de `develop`: https://megatravel-web-develop-develop.up.railway.app.
+Rutas: web pública en `/` · CMS en `/admin`, en la misma app. **1 sola instancia** de la app (más instancias exigen ADR de caché compartida).
 
 ## Dónde está cada cosa
 | Necesito | Archivo |
@@ -74,12 +75,12 @@ La skill puede aparecer con sufijo (p. ej. `handoff--7f46fe5d96`). Si no la encu
 
 ## Comandos
 <!-- Los rellena DevOps en la spec 001. Solo comandos verificados. -->
-- Instalar: `[ ]`
-- Desarrollo: `[ ]`
-- Tests rápidos (por zona): `[ ]`
-- Sensores rápidos (lint, tipos, jscpd, knip): `[ ]`
-- CI completa: `[ ]`
-- Build: `[ ]`
+- Instalar: `npm ci` (Node 24)
+- Desarrollo: `npm run dev`
+- Tests rápidos (zona App Router): `npm test -- src/app`
+- Sensores rápidos (lint, tipos, jscpd, knip): `npm run lint && npm run typecheck && npm run dup && npm run knip`
+- CI completa: `npm ci && npm run check && npm run build`
+- Build: `npm run build`
 
 ## Convenciones
 <!-- Solo lo que difiera de los defaults del formateador. Se rellena en la spec 001. -->
@@ -102,4 +103,7 @@ Rules:
 
 ## Gotchas
 <!-- Comportamientos no obvios del entorno; lo que un agente hizo mal más de una vez. -->
-- [ ]
+- Conserva el `AGENTS.md` del repo al usar `create-next-app`, que genera uno propio.
+- Mantén `@types/node` en la misma versión mayor que Node. Con `@types/node@^20`, `vitest@5` no instala.
+- `npm run dev` y `npm start` requieren `DATABASE_URL` y Node 24.7 o posterior con `crypto.argon2`. Para `npm run check`, configura `TEST_DATABASE_URL` con un Postgres 18 exclusivo para pruebas.
+- Next.js proporciona `NEXT_RUNTIME` y `NEXT_PHASE` a la instrumentación.
