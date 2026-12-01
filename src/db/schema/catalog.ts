@@ -1,19 +1,9 @@
 import { sql } from "drizzle-orm";
 import { boolean, check, date, integer, numeric, pgEnum, pgSequence, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
-import { users } from "../schema.ts";
+import { audit } from "./audit.ts";
+import { promotions, zones } from "./taxonomy.ts";
 
 const money = (name: string) => numeric(name, { precision: 10, scale: 2 });
-
-// Spec 002 §6: every catalog table records who and when created and last updated it.
-const audit = () => ({
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true })
-    .notNull()
-    .defaultNow()
-    .$onUpdate(() => new Date()),
-  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
-  updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
-});
 
 const programId = () =>
   uuid("program_id")
@@ -39,8 +29,8 @@ export const programs = pgTable(
     days: integer("days").notNull(),
     nights: integer("nights").notNull(),
     retirementLeadDays: integer("retirement_lead_days").notNull().default(0),
-    // FK to zones is added by spec 002 T3 (migration 0002).
-    zoneId: uuid("zone_id"),
+    // FK added by migration 0002 (spec 002 T3).
+    zoneId: uuid("zone_id").references(() => zones.id, { onDelete: "restrict" }),
     cities: text("cities").array().notNull().default(sql`'{}'::text[]`),
     isCruise: boolean("is_cruise").notNull().default(false),
     flightLabel: text("flight_label"),
@@ -72,8 +62,8 @@ export const departures = pgTable("departures", {
   priceDouble: money("price_double").notNull(),
   pricePrevious: money("price_previous"),
   state: contentState("state").notNull().default("borrador"),
-  // FK to promotions is added by spec 002 T3 (migration 0002).
-  promotionId: uuid("promotion_id"),
+  // FK added by migration 0002 (spec 002 T3).
+  promotionId: uuid("promotion_id").references(() => promotions.id, { onDelete: "restrict" }),
   quotaReviewedAt: timestamp("quota_reviewed_at", { withTimezone: true }),
   version: integer("version").notNull().default(1),
   ...audit(),
