@@ -56,3 +56,6 @@ export const sessions = pgTable(
     index("sessions_user_id_idx").on(table.userId),
   ],
 );
+
+export * from "./schema/catalog.ts";
+export * from "./schema/taxonomy.ts";

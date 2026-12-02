@@ -1,0 +1,109 @@
+"use server";
+
+import { ForbiddenError, requireRole } from "../../../lib/auth/dal";
+import { redactDbErrors } from "../../../lib/auth/session";
+import { type Action, PERMISSIONS } from "../../../lib/content/permissions";
+import * as remove from "../../../lib/content/delete";
+import * as departures from "../../../lib/content/departures";
+import * as programs from "../../../lib/content/programs";
+
+// Errors are codes, never UI text (spec 002 §9): { error: "conflict" | "forbidden" | "validation" }.
+// DB errors keep only operation + SQLSTATE: Drizzle embeds catalog text and account ids in them (A-01, art. 13).
+const FORBIDDEN: programs.ContentError = { error: "forbidden" };
+
+// Same check as assertCan; the call stays literal here because guard.test.ts looks for requireRole in action files.
+async function actor(action: Action) {
+  try {
+    return (await requireRole(...PERMISSIONS[action])).userId;
+  } catch (error) {
+    if (error instanceof ForbiddenError) return null;
+    throw error;
+  }
+}
+
+// R8: deleting is not in PERMISSIONS (permissions.ts is out of T6 scope); only the Administrador may delete (RF-27, RF-58).
+const administrador = () =>
+  requireRole("administrador").then((session) => session.userId, (error: unknown) => {
+    if (error instanceof ForbiddenError) return null;
+    throw error;
+  });
+
+export async function createProgram(data: unknown) {
+  const userId = await actor("programs.write");
+  if (!userId) return FORBIDDEN;
+  const input = programs.parseProgramInput(data, "create");
+  return input ? redactDbErrors("createProgram", () => programs.createProgram(input, userId)) : programs.VALIDATION;
+}
+
+export async function updateProgram(id: unknown, version: unknown, data: unknown) {
+  const userId = await actor("programs.write");
+  if (!userId) return FORBIDDEN;
+  const input = programs.parseProgramInput(data, "update");
+  if (!programs.isId(id) || !programs.isVersion(version) || !input) return programs.VALIDATION;
+  return redactDbErrors("updateProgram", () => programs.updateProgram(id, version, input, userId));
+}
+
+export async function setProgramState(id: unknown, state: unknown, reason: unknown) {
+  const userId = await actor("programs.state");
+  if (!userId) return FORBIDDEN;
+  const manual = programs.MANUAL_STATES.find((candidate) => candidate === state);
+  const why = typeof reason === "string" ? reason.trim() : "";
+  if (!programs.isId(id) || !manual || !why) return programs.VALIDATION;
+  return redactDbErrors("setProgramState", () => programs.setProgramState(id, manual, why, userId));
+}
+
+export async function createDeparture(programId: unknown, data: unknown) {
+  const userId = await actor("departures.write");
+  if (!userId) return FORBIDDEN;
+  const input = departures.parseDepartureInput(data, "create");
+  if (!programs.isId(programId) || !input) return programs.VALIDATION;
+  return redactDbErrors("createDeparture", () => departures.createDeparture(programId, input, userId));
+}
+
+export async function updateDeparture(id: unknown, version: unknown, data: unknown) {
+  const userId = await actor("departures.write");
+  if (!userId) return FORBIDDEN;
+  const input = departures.parseDepartureInput(data, "update");
+  if (!programs.isId(id) || !programs.isVersion(version) || !input) return programs.VALIDATION;
+  return redactDbErrors("updateDeparture", () => departures.updateDeparture(id, version, input, userId));
+}
+
+/** R10: manual quota change; `quota` is an integer >= 0 or null (not reported). */
+export async function updateQuota(id: unknown, version: unknown, quota: unknown) {
+  const userId = await actor("quotas.write");
+  if (!userId) return FORBIDDEN;
+  if (!programs.isId(id) || !programs.isVersion(version) || !departures.isQuota(quota)) return programs.VALIDATION;
+  return redactDbErrors("updateQuota", () => departures.updateQuota(id, version, quota, "manual", userId));
+}
+
+export async function reviewQuota(id: unknown, version: unknown) {
+  const userId = await actor("quotas.write");
+  if (!userId) return FORBIDDEN;
+  if (!programs.isId(id) || !programs.isVersion(version)) return programs.VALIDATION;
+  return redactDbErrors("reviewQuota", () => departures.reviewQuota(id, version, userId));
+}
+
+export async function setDepartureState(id: unknown, state: unknown, reason: unknown) {
+  const userId = await actor("departures.state");
+  if (!userId) return FORBIDDEN;
+  const target = programs.MANUAL_STATES.find((candidate) => candidate === state);
+  if (!programs.isId(id) || !target || typeof reason !== "string" || !reason.trim()) return programs.VALIDATION;
+  return redactDbErrors("setDepartureState", () => departures.setDepartureState(id, target, reason.trim(), userId));
+}
+
+/** R8 step 1: Administrador only; returns the cascade count without deleting. */
+export async function previewDelete(entity: unknown, id: unknown) {
+  const userId = await administrador();
+  if (!userId) return FORBIDDEN;
+  if (!remove.isEntity(entity) || !programs.isId(id)) return programs.VALIDATION;
+  return redactDbErrors("previewDelete", () => remove.previewDelete(entity, id, userId));
+}
+
+/** R8 step 2: `confirmation` is the `{ counts, token }` this admin got from previewDelete; if stale or foreign, `conflict`. */
+export async function confirmDelete(entity: unknown, id: unknown, confirmation: unknown) {
+  const userId = await administrador();
+  if (!userId) return FORBIDDEN;
+  const parsed = remove.parseConfirmation(confirmation);
+  if (!remove.isEntity(entity) || !programs.isId(id) || !parsed) return programs.VALIDATION;
+  return redactDbErrors("confirmDelete", () => remove.confirmDelete(entity, id, parsed, userId));
+}

@@ -1,0 +1,181 @@
+import { sql } from "drizzle-orm";
+import { boolean, check, date, integer, numeric, pgEnum, pgSequence, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { users } from "../schema.ts";
+import { promotions, zones } from "./taxonomy.ts";
+
+const money = (name: string) => numeric(name, { precision: 10, scale: 2 });
+
+// Spec 002 §6: every catalog table records who and when created and last updated it.
+// Function declaration (hoisted): taxonomy.ts imports it in a cycle with this module and calls it at load time.
+export function audit() {
+  return {
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
+  };
+}
+
+const programId = () =>
+  uuid("program_id")
+    .notNull()
+    .references(() => programs.id, { onDelete: "cascade" });
+
+export const contentState = pgEnum("content_state", ["borrador", "publicado", "retirado"]);
+export const listItemKind = pgEnum("list_item_kind", ["incluye", "no_incluye", "requisito", "condicion"]);
+export const quotaSource = pgEnum("quota_source", ["manual", "drive"]);
+export const stateChangeSource = pgEnum("state_change_source", ["manual", "automatico"]);
+export const stateChangeEntity = pgEnum("state_change_entity", ["program", "departure"]);
+
+// Board P3: starts at 10001; gaps from failed inserts are accepted.
+export const mtpeCodeSeq = pgSequence("mtpe_code_seq", { startWith: 10001 });
+
+export const programs = pgTable(
+  "programs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    mtpeCode: integer("mtpe_code").notNull().unique().default(sql`nextval('mtpe_code_seq')`),
+    state: contentState("state").notNull().default("borrador"),
+    title: text("title").notNull(),
+    days: integer("days").notNull(),
+    nights: integer("nights").notNull(),
+    retirementLeadDays: integer("retirement_lead_days").notNull().default(0),
+    // FK added by migration 0002 (spec 002 T3).
+    zoneId: uuid("zone_id").references(() => zones.id, { onDelete: "restrict" }),
+    cities: text("cities").array().notNull().default(sql`'{}'::text[]`),
+    isCruise: boolean("is_cruise").notNull().default(false),
+    flightLabel: text("flight_label"),
+    airRoute: text("air_route"),
+    meganetUrl: text("meganet_url"),
+    cafeUrl: text("cafe_url"),
+    featuredLabel: text("featured_label"),
+    origin: text("origin"),
+    notesKeepInMind: text("notes_keep_in_mind").notNull().default(""),
+    notesConditions: text("notes_conditions").notNull().default(""),
+    embedUrl: text("embed_url"),
+    // ADR-005: optimistic concurrency.
+    version: integer("version").notNull().default(1),
+    ...audit(),
+  },
+  (table) => [check("programs_retirement_lead_days_non_negative", sql`${table.retirementLeadDays} >= 0`)],
+);
+
+// Return date is derived (departure date + days - 1, spec 002 R17); it is never stored.
+export const departures = pgTable("departures", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  programId: programId(),
+  date: date("date").notNull(),
+  // null = not reported.
+  quota: integer("quota"),
+  quotaVisible: boolean("quota_visible").notNull(),
+  lastSeats: boolean("last_seats").notNull().default(false),
+  lastSeatsThreshold: integer("last_seats_threshold"),
+  priceDouble: money("price_double").notNull(),
+  pricePrevious: money("price_previous"),
+  state: contentState("state").notNull().default("borrador"),
+  // FK added by migration 0002 (spec 002 T3).
+  promotionId: uuid("promotion_id").references(() => promotions.id, { onDelete: "restrict" }),
+  quotaReviewedAt: timestamp("quota_reviewed_at", { withTimezone: true }),
+  version: integer("version").notNull().default(1),
+  ...audit(),
+});
+
+// Room rates and supplements share the shape (free-text label, amount, position); jscpd rejects two copies.
+const pricedLines = (name: string) =>
+  pgTable(name, {
+    id: uuid("id").primaryKey().defaultRandom(),
+    programId: programId(),
+    label: text("label").notNull(),
+    amount: money("amount").notNull(),
+    position: integer("position").notNull(),
+    ...audit(),
+  });
+
+export const programRates = pricedLines("program_rates");
+export const supplements = pricedLines("supplements");
+
+export const itineraryDays = pgTable("itinerary_days", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  programId: programId(),
+  day: integer("day").notNull(),
+  title: text("title").notNull(),
+  body: text("body").notNull(),
+  ...audit(),
+});
+
+export const programListItems = pgTable("program_list_items", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  programId: programId(),
+  kind: listItemKind("kind").notNull(),
+  body: text("body").notNull(),
+  position: integer("position").notNull(),
+  ...audit(),
+});
+
+export const programHotels = pgTable("program_hotels", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  programId: programId(),
+  country: text("country").notNull(),
+  city: text("city").notNull(),
+  hotel: text("hotel").notNull(),
+  hotelCategory: text("hotel_category").notNull(),
+  position: integer("position").notNull(),
+  ...audit(),
+});
+
+export const optionalTours = pgTable("optional_tours", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  programId: programId(),
+  name: text("name").notNull(),
+  body: text("body").notNull(),
+  amount: money("amount"),
+  position: integer("position").notNull(),
+  ...audit(),
+});
+
+export const quotaHistory = pgTable("quota_history", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  departureId: uuid("departure_id")
+    .notNull()
+    .references(() => departures.id, { onDelete: "cascade" }),
+  oldQuota: integer("old_quota"),
+  newQuota: integer("new_quota"),
+  changedAt: timestamp("changed_at", { withTimezone: true }).notNull().defaultNow(),
+  source: quotaSource("source").notNull(),
+  // User id or process name.
+  actor: text("actor").notNull(),
+  ...audit(),
+});
+
+// Log read by the RF-48 panel; kept when the program or departure is deleted.
+export const stateChanges = pgTable("state_changes", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  entity: stateChangeEntity("entity").notNull(),
+  entityId: uuid("entity_id").notNull(),
+  fromState: contentState("from_state").notNull(),
+  toState: contentState("to_state").notNull(),
+  reason: text("reason"),
+  source: stateChangeSource("source").notNull(),
+  actor: text("actor").notNull(),
+  changedAt: timestamp("changed_at", { withTimezone: true }).notNull().defaultNow(),
+  ...audit(),
+});
+
+// Single row (id = 1), seeded by migration 0001. Defaults from Board P2 and RF-63.
+export const settings = pgTable(
+  "settings",
+  {
+    id: integer("id").primaryKey().default(1),
+    timezone: text("timezone").notNull().default("America/Lima"),
+    quotaValidityHours: integer("quota_validity_hours").notNull().default(48),
+    notesKeepInMindTemplate: text("notes_keep_in_mind_template").notNull().default(""),
+    notesConditionsTemplate: text("notes_conditions_template").notNull().default(""),
+    whatsapp: text("whatsapp").notNull().default(""),
+    legalNotice: text("legal_notice").notNull().default(""),
+    ...audit(),
+  },
+  (table) => [check("settings_single_row", sql`${table.id} = 1`)],
+);
