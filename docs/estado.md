@@ -55,13 +55,15 @@ La ronda 2 de QA de la spec 001b se sigue en [MEG-58](/MEG/issues/MEG-58).
 | [MEG-73](/MEG/issues/MEG-73) | T3 · Taxonomías, promociones y migración 0002 | `f68e3fd` |
 | [MEG-74](/MEG/issues/MEG-74) | T4 · Permisos y alta de programas | `e20f2e2` |
 
-## Spec 002 · Ola 3a integrada
+## Spec 002 · Ola 3 integrada
 
 | Issue | Entrega | SHA de integración |
 |---|---|---|
 | [MEG-76](/MEG/issues/MEG-76) | T5 · Salidas y cupos | `2911830` |
+| [MEG-79](/MEG/issues/MEG-79) | T6 · Promociones y eliminación | `f3346f2` |
 | [MEG-77](/MEG/issues/MEG-77) | T7 · Proceso de retirada | `edf1629` |
 
-## Siguiente paso · Spec 002, T6
+## Siguiente paso · Spec 002, ola 4
 
-Backend implementa T6 · Promociones y eliminación. El Auditor revisa la entrega.
+- T8 · Cron de retirada. DevOps implementa y el Arquitecto revisa.
+- T9 · Exportación JSON. Backend implementa y el Auditor revisa.
