@@ -38,10 +38,12 @@ afterAll(async () => {
 
 type Run = { code: number; stdout: string; stderr: string };
 
-// One fixed instant for seeding, the CLI and the assertions, so a run that straddles the agency's
-// midnight cannot shift "today". The child gets it through a preload that only replaces `Date`.
-const NOW = Date.now();
+// One fixed instant for seeding, the CLI and the assertions (only `time.ts` reads the real clock).
+// 12:00 UTC is already the next day in Kiritimati (UTC+14), so a run that used the UTC date would
+// retire a different set. The child gets it through a preload that only replaces `Date`.
+const NOW = Date.UTC(2026, 5, 15, 12, 0, 0);
 const TODAY = todayIn(TIMEZONE, new Date(NOW));
+const UTC_DAY = "2026-06-15";
 const fixedClock = encodeURIComponent(
   `const R=Date;class D extends R{constructor(...a){a.length?super(...a):super(${NOW})}static now(){return ${NOW}}}globalThis.Date=D;`,
 );
@@ -86,6 +88,7 @@ const snapshot = async () => ({
 const stateOf = (rows: { id: string; state: State }[], id: string) => rows.find((r) => r.id === id)?.state;
 
 test("retires expired departures and programs without available departures, logs them, deletes nothing and is idempotent", async () => {
+  expect(TODAY).toBe(addDays(UTC_DAY, 1));
   // Lead 3 days: the cutoff of a departure in 3 days is today, so it is no longer available.
   const kept = await program("Con salida disponible", "publicado", 3);
   const keptFuture = await departure(kept, 4, "publicado");
