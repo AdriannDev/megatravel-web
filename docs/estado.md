@@ -84,6 +84,14 @@ Pendiente tras el merge: activar el cron de retirada en `production` (T8), previ
 |---|---|---|
 | [MEG-88](/MEG/issues/MEG-88) | A-01 · Filtrado de errores de base de datos en las acciones del CMS | `766b1b5` |
 
-## Siguiente paso · Auditoría pre-merge de la spec 002
+## Spec 002 · Ajustes P2 integrados
 
-El Auditor ejecuta la ronda 2 de [MEG-87](/MEG/issues/MEG-87) sobre el SHA candidato de `develop` publicado en [MEG-89](/MEG/issues/MEG-89). Después, el Board decide el merge a `main`.
+| Issue | Entrega | SHA de integración |
+|---|---|---|
+| [MEG-90](/MEG/issues/MEG-90) | A-02 y A-03 · `cross-spawn` 7.1.2 y `esbuild` 0.25.12 para `@esbuild-kit/core-utils` | `1f6c51d` |
+
+**A-04.** El Arquitecto acepta `pricedLines` como excepción a la regla de tres y cierra el hallazgo. Si `program_rates` y `supplements` dejan de compartir la misma estructura, se define cada tabla por separado en ese mismo cambio. [Revisión de MEG-90](/MEG/issues/MEG-90#comment-e04e7f1c-b1cc-4931-872e-30d5cebfe70f)
+
+## Siguiente paso · Decisión del Board sobre la spec 002
+
+El Auditor cerró la ronda 2 con «Aprobado con notas» sobre `1ae0ef9`. El Board decide el merge a `main`. [Dictamen de MEG-87](/MEG/issues/MEG-87#document-dictamen)
