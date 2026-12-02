@@ -78,6 +78,12 @@ Pendiente tras el merge: activar el cron de retirada en `production` (T8), previ
 |---|---|---|
 | [MEG-85](/MEG/issues/MEG-85) | QA-01 (R2) · Comentario sobre el cupo cero | `8d90b35` |
 
-## Siguiente paso · QA de la spec 002
+## Spec 002 · Corrección A-01 integrada
 
-El Auditor ejecuta la ronda 2 en [MEG-84](/MEG/issues/MEG-84) sobre el SHA de `develop` verificado en [MEG-86](/MEG/issues/MEG-86).
+| Issue | Entrega | SHA de integración |
+|---|---|---|
+| [MEG-88](/MEG/issues/MEG-88) | A-01 · Filtrado de errores de base de datos en las acciones del CMS | `766b1b5` |
+
+## Siguiente paso · Auditoría pre-merge de la spec 002
+
+El Auditor ejecuta la ronda 2 de [MEG-87](/MEG/issues/MEG-87) sobre el SHA candidato de `develop` publicado en [MEG-89](/MEG/issues/MEG-89). Después, el Board decide el merge a `main`.
