@@ -2,6 +2,7 @@
 
 import { ForbiddenError, requireRole } from "../../../lib/auth/dal";
 import { type Action, PERMISSIONS } from "../../../lib/content/permissions";
+import * as remove from "../../../lib/content/delete";
 import * as departures from "../../../lib/content/departures";
 import * as programs from "../../../lib/content/programs";
 
@@ -17,6 +18,13 @@ async function actor(action: Action) {
     throw error;
   }
 }
+
+// R8: deleting is not in PERMISSIONS (permissions.ts is out of T6 scope); only the Administrador may delete (RF-27, RF-58).
+const administrador = () =>
+  requireRole("administrador").then((session) => session.userId, (error: unknown) => {
+    if (error instanceof ForbiddenError) return null;
+    throw error;
+  });
 
 export async function createProgram(data: unknown) {
   const userId = await actor("programs.write");
@@ -79,4 +87,21 @@ export async function setDepartureState(id: unknown, state: unknown, reason: unk
   const target = programs.MANUAL_STATES.find((candidate) => candidate === state);
   if (!programs.isId(id) || !target || typeof reason !== "string" || !reason.trim()) return programs.VALIDATION;
   return departures.setDepartureState(id, target, reason.trim(), userId);
+}
+
+/** R8 step 1: Administrador only; returns the cascade count without deleting. */
+export async function previewDelete(entity: unknown, id: unknown) {
+  const userId = await administrador();
+  if (!userId) return FORBIDDEN;
+  if (!remove.isEntity(entity) || !programs.isId(id)) return programs.VALIDATION;
+  return remove.previewDelete(entity, id, userId);
+}
+
+/** R8 step 2: `confirmation` is the `{ counts, token }` this admin got from previewDelete; if stale or foreign, `conflict`. */
+export async function confirmDelete(entity: unknown, id: unknown, confirmation: unknown) {
+  const userId = await administrador();
+  if (!userId) return FORBIDDEN;
+  const parsed = remove.parseConfirmation(confirmation);
+  if (!remove.isEntity(entity) || !programs.isId(id) || !parsed) return programs.VALIDATION;
+  return remove.confirmDelete(entity, id, parsed, userId);
 }
