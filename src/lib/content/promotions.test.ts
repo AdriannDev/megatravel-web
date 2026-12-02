@@ -75,22 +75,27 @@ test("a saved range is shown on its first and last day only (isPromotionActive, 
   expect(edges.map(at)).toEqual([false, true, true, false]);
 });
 
+const v1 = (...ids: string[]) => ids.map((id) => ({ id, version: 1 }));
+
 test("assignPromotion sets 1 departure, or several in one action, and bumps their version", async () => {
   const id = await promotion();
-  expect(await assignPromotion([trips[0]], id)).toEqual({ departures: [{ id: trips[0], version: 2 }] });
-  expect(await assignPromotion([trips[1], trips[2], trips[1]], id)).toMatchObject({ departures: { length: 2 } });
+  expect(await assignPromotion(v1(trips[0]), id)).toEqual({ departures: [{ id: trips[0], version: 2 }] });
+  expect(await assignPromotion(v1(trips[1], trips[2]), id)).toMatchObject({ departures: { length: 2 } });
   expect((await trip()).map((row) => [row.promotionId, row.updatedBy])).toEqual(Array(3).fill([id, people.marketing]));
-  await assignPromotion(trips, null);
+  await assignPromotion(trips.map((trip) => ({ id: trip, version: 2 })), null);
   expect((await trip()).map((row) => row.promotionId)).toEqual([null, null, null]);
 });
 
-test("assignPromotion is all or nothing; bad input is validation; nothing changes", async () => {
-  const id = await promotion();
+test("assignPromotion is all or nothing; a stale version (ADR-005) or missing departure is conflict; bad input is validation", async () => {
+  const [id, other] = [await promotion(), await promotion()];
+  expect(await assignPromotion(v1(trips[0]), id)).toMatchObject({ departures: [{ version: 2 }] });
   const before = await trip();
-  expect(await assignPromotion([...trips, MISSING], id)).toEqual({ error: "conflict" });
-  expect(await assignPromotion(trips, MISSING)).toEqual({ error: "validation" });
-  expect(await assignPromotion([], id)).toEqual({ error: "validation" });
-  expect(await assignPromotion(["x"], null)).toEqual({ error: "validation" });
+  // A second editor still holding version 1 of trips[0] must not overwrite the first assignment.
+  expect(await assignPromotion(v1(...trips), other)).toEqual({ error: "conflict" });
+  expect(await assignPromotion(v1(trips[1], MISSING), id)).toEqual({ error: "conflict" });
+  expect(await assignPromotion(v1(trips[1]), MISSING)).toEqual({ error: "validation" });
+  for (const bad of [[], v1("x"), v1(trips[1], trips[1]), [{ id: trips[1] }], [trips[1]]])
+    expect(await assignPromotion(bad, null)).toEqual({ error: "validation" });
   expect(await trip()).toEqual(before);
 });
 
@@ -101,6 +106,6 @@ test("producto and administrador may manage promotions; any other role is forbid
   }
   lookup.mockResolvedValue({ userId: people.marketing!, role: "otro" });
   expect(await upsertPromotion(null, SUMMER)).toEqual({ error: "forbidden" });
-  expect(await assignPromotion(trips, null)).toEqual({ error: "forbidden" });
+  expect(await assignPromotion(v1(...trips), null)).toEqual({ error: "forbidden" });
   expect(await conn().$count(promotions)).toBe(2);
 });

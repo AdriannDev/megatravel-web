@@ -91,15 +91,17 @@ export async function setDepartureState(id: unknown, state: unknown, reason: unk
 
 /** R8 step 1: Administrador only; returns the cascade count without deleting. */
 export async function previewDelete(entity: unknown, id: unknown) {
-  if (!(await administrador())) return FORBIDDEN;
+  const userId = await administrador();
+  if (!userId) return FORBIDDEN;
   if (!remove.isEntity(entity) || !programs.isId(id)) return programs.VALIDATION;
-  return remove.previewDelete(entity, id);
+  return remove.previewDelete(entity, id, userId);
 }
 
-/** R8 step 2: deletes only if `confirmation` repeats the current count; otherwise `conflict` and nothing changes. */
+/** R8 step 2: `confirmation` is the `{ counts, token }` this admin got from previewDelete; if stale or foreign, `conflict`. */
 export async function confirmDelete(entity: unknown, id: unknown, confirmation: unknown) {
-  if (!(await administrador())) return FORBIDDEN;
-  const counts = remove.parseCascade(confirmation);
-  if (!remove.isEntity(entity) || !programs.isId(id) || !counts) return programs.VALIDATION;
-  return remove.confirmDelete(entity, id, counts);
+  const userId = await administrador();
+  if (!userId) return FORBIDDEN;
+  const parsed = remove.parseConfirmation(confirmation);
+  if (!remove.isEntity(entity) || !programs.isId(id) || !parsed) return programs.VALIDATION;
+  return remove.confirmDelete(entity, id, parsed, userId);
 }

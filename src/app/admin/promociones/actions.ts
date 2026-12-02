@@ -22,11 +22,11 @@ export async function upsertPromotion(id: unknown, data: unknown) {
   return promotions.upsertPromotion(id, input, userId);
 }
 
-/** R14: 1 or more departures in one action, all or nothing; `promotionId` null removes the promotion. */
-export async function assignPromotion(departureIds: unknown, promotionId: unknown) {
+/** R14: 1 or more `{ id, version }` departures in one action, all or nothing; `promotionId` null removes the promotion. */
+export async function assignPromotion(targets: unknown, promotionId: unknown) {
   const userId = await actor();
   if (!userId) return FORBIDDEN;
-  const ids = promotions.parseIds(departureIds);
-  if (!ids || (promotionId !== null && !isId(promotionId))) return VALIDATION;
-  return promotions.assignPromotion(ids, promotionId, userId);
+  const parsed = promotions.parseTargets(targets);
+  if (!parsed || (promotionId !== null && !isId(promotionId))) return VALIDATION;
+  return promotions.assignPromotion(parsed, promotionId, userId);
 }

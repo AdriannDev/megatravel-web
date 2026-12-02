@@ -1,3 +1,4 @@
+import { createHmac, hkdfSync, timingSafeEqual } from "node:crypto";
 import { eq, getTableName, inArray } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import * as t from "../../db/schema";
@@ -35,6 +36,8 @@ async function cascade(tx: Tx, entity: Entity, id: string, lock: boolean): Promi
   if (!row) return null;
   const counts: Cascade = { [getTableName(root)]: 1 };
   if (entity === "program") {
+    // Lock its departures too, so no quota change adds history between this count and the DELETE (new rows need these locks).
+    if (lock) await tx.select({ id: t.departures.id }).from(t.departures).where(eq(t.departures.programId, id)).for("update");
     for (const part of PROGRAM_PARTS) counts[getTableName(part)] = await tx.$count(part, eq(part.programId, id));
     const ownDepartures = tx.select({ id: t.departures.id }).from(t.departures).where(eq(t.departures.programId, id));
     counts[getTableName(t.quotaHistory)] = await tx.$count(t.quotaHistory, inArray(t.quotaHistory.departureId, ownDepartures));
@@ -47,26 +50,39 @@ async function cascade(tx: Tx, entity: Entity, id: string, lock: boolean): Promi
   return counts;
 }
 
-/** Step 1: the count to show and to repeat in confirmDelete. Writes nothing. */
-export async function previewDelete(entity: Entity, id: string) {
+// R8 evidence that the count was issued by previewDelete for this Administrador and entity: an HMAC only the server can make.
+// Key derived from DATABASE_URL (server-only secret; T6 adds no configuration).
+const sign = (actor: string, entity: Entity, id: string, counts: Cascade) =>
+  createHmac("sha256", Buffer.from(hkdfSync("sha256", process.env.DATABASE_URL ?? "", "", "megatravel/delete-preview", 32)))
+    .update(JSON.stringify([actor, entity, id, Object.entries(counts).sort(([a], [b]) => a.localeCompare(b))]))
+    .digest("base64url");
+
+export type Confirmation = { counts: Cascade; token: string };
+
+/** Step 1: the count to show and to repeat (with its token) in confirmDelete. Writes nothing. */
+export async function previewDelete(entity: Entity, id: string, actor: string) {
   const counts = await getDb().transaction((tx) => cascade(tx, entity, id, false));
-  return counts ? { counts } : CONFLICT;
+  return counts ? { counts, token: sign(actor, entity, id, counts) } : CONFLICT;
 }
 
 const sameCounts = (a: Cascade, b: Cascade) => Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([k, n]) => b[k] === n);
 
-/** Accepts only a plain object of table name → integer >= 0, as previewDelete returns it. */
-export function parseCascade(raw: unknown): Cascade | null {
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
-  const entries = Object.entries(raw);
-  return entries.length > 0 && entries.every(([, n]) => Number.isInteger(n) && n >= 0) ? (raw as Cascade) : null;
+/** Accepts only `{ counts, token }` as previewDelete returns it: counts a plain object of table name → integer >= 0. */
+export function parseConfirmation(raw: unknown): Confirmation | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const { counts, token } = raw as Record<string, unknown>;
+  if (typeof token !== "string" || typeof counts !== "object" || counts === null || Array.isArray(counts)) return null;
+  const entries = Object.entries(counts);
+  return entries.length > 0 && entries.every(([, n]) => Number.isInteger(n) && n >= 0) ? { counts: counts as Cascade, token } : null;
 }
 
-/** Step 2: deletes in one transaction only if `confirmation` equals the current count; otherwise nothing changes. */
-export function confirmDelete(entity: Entity, id: string, confirmation: Cascade) {
+/** Step 2: deletes in one transaction only if the token is this actor's preview and `counts` equals the current count. */
+export function confirmDelete(entity: Entity, id: string, { counts: confirmed, token }: Confirmation, actor: string) {
+  const expected = Buffer.from(sign(actor, entity, id, confirmed));
+  if (expected.length !== Buffer.byteLength(token) || !timingSafeEqual(expected, Buffer.from(token))) return Promise.resolve(CONFLICT);
   return getDb().transaction(async (tx) => {
     const counts = await cascade(tx, entity, id, true);
-    if (!counts || !sameCounts(counts, confirmation)) return CONFLICT;
+    if (!counts || !sameCounts(counts, confirmed)) return CONFLICT;
     const root = ROOTS[entity];
     await tx.delete(root).where(eq(root.id, id));
     return { deleted: counts };
