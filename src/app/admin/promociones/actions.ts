@@ -1,10 +1,11 @@
 "use server";
 
 import { ForbiddenError, requireRole } from "../../../lib/auth/dal";
+import { redactDbErrors } from "../../../lib/auth/session";
 import { type ContentError, VALIDATION, isId } from "../../../lib/content/programs";
 import * as promotions from "../../../lib/content/promotions";
 
-// Errors are codes, never UI text (spec 002 §9). Spec 002 §8: marketing, producto and administrador (RF-25, RF-69).
+// Errors are codes, never UI text (spec 002 §9); DB errors keep only operation + SQLSTATE (A-01). Spec 002 §8: marketing, producto and administrador (RF-25, RF-69).
 const FORBIDDEN: ContentError = { error: "forbidden" };
 
 const actor = () =>
@@ -19,7 +20,7 @@ export async function upsertPromotion(id: unknown, data: unknown) {
   if (!userId) return FORBIDDEN;
   const input = promotions.parsePromotionInput(data);
   if ((id !== null && !isId(id)) || !input) return VALIDATION;
-  return promotions.upsertPromotion(id, input, userId);
+  return redactDbErrors("upsertPromotion", () => promotions.upsertPromotion(id, input, userId));
 }
 
 /** R14: 1 or more `{ id, version }` departures in one action, all or nothing; `promotionId` null removes the promotion. */
@@ -28,5 +29,5 @@ export async function assignPromotion(targets: unknown, promotionId: unknown) {
   if (!userId) return FORBIDDEN;
   const parsed = promotions.parseTargets(targets);
   if (!parsed || (promotionId !== null && !isId(promotionId))) return VALIDATION;
-  return promotions.assignPromotion(parsed, promotionId, userId);
+  return redactDbErrors("assignPromotion", () => promotions.assignPromotion(parsed, promotionId, userId));
 }
