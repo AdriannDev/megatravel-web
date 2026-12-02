@@ -84,11 +84,11 @@ La skill puede aparecer con sufijo (p. ej. `handoff--7f46fe5d96`). Si no la encu
 
 ## Cron de retirada en Railway
 
-- En `mega-landing` → `develop`, el servicio `retire-departures` usa `npm run retire:departures`, `5 5 * * *` (05:05 UTC, 00:05 en Lima) y `${{Postgres.DATABASE_URL}}` como `DATABASE_URL`. Railway salta una ejecución si la anterior sigue activa.
+- En `mega-landing` → `develop`, el servicio `retire-departures` usa el mismo repositorio y rama `develop` que la web, con Railpack. Ejecuta `npm run retire:departures` a las `5 5 * * *` (05:05 UTC, 00:05 en Lima) con `${{Postgres.DATABASE_URL}}` como `DATABASE_URL`. Railway salta una ejecución si la anterior sigue activa.
 - Con el servicio desplegado, lánzalo desde una CLI autenticada con `railway cron run --project 080ae9b6-c4e6-4589-85af-56ec26c11b89 --environment develop --service retire-departures`. Usa `railway cron list` con los mismos selectores para revisar la ejecución y `railway logs <ID>` para ver su salida. [CLI de Railway](https://docs.railway.com/cli/cron).
 - Para verificar R5, consulta `SELECT count(*) FROM state_changes WHERE source='automatico'` antes y después de cada ejecución. Si hubo retiros, comprueba que las filas nuevas tienen actor `retire-departures`. La segunda ejecución debe terminar con código `0`, `departures=0`, `programs=0` y el mismo recuento.
 - El cron usa la política de reinicio `Never`. Suscríbete a las notificaciones de despliegues fallidos de Railway. Una salida con error aparece como `CRASHED` en Cron Runs. [Acciones de despliegue](https://docs.railway.com/deployments/deployment-actions).
-- Para activar en `production`, espera el merge del Board, comprueba que el despliegue web incluye el script y que se aplicaron `0001` y `0002`, y obtén la aprobación del Board para el despliegue. Configura el cron con la imagen de esa release web, el mismo comando y horario, y `${{Postgres-MNSV.DATABASE_URL}}` como `DATABASE_URL` del servicio.
+- Para activar en `production`, espera el merge del Board, comprueba que el despliegue web incluye el script y que se aplicaron `0001` y `0002`, y obtén la aprobación del Board para el despliegue. Configura el cron con el mismo repositorio, rama `main`, commit y builder (Railpack) que la web. Usa el mismo comando y horario que en `develop` y `${{Postgres-MNSV.DATABASE_URL}}` como `DATABASE_URL` del servicio.
 
 ## Convenciones
 <!-- Solo lo que difiera de los defaults del formateador. Se rellena en la spec 001. -->
