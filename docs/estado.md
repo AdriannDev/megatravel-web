@@ -63,7 +63,13 @@ La ronda 2 de QA de la spec 001b se sigue en [MEG-58](/MEG/issues/MEG-58).
 | [MEG-79](/MEG/issues/MEG-79) | T6 · Promociones y eliminación | `f3346f2` |
 | [MEG-77](/MEG/issues/MEG-77) | T7 · Proceso de retirada | `edf1629` |
 
-## Siguiente paso · Spec 002, ola 4
+## Spec 002 · Ola 4 integrada
 
-- T8 · Cron de retirada. DevOps implementa y el Arquitecto revisa.
-- T9 · Exportación JSON. Backend implementa y el Auditor revisa.
+| Issue | Entrega | SHA de integración |
+|---|---|---|
+| [MEG-81](/MEG/issues/MEG-81) | T8 · Cron de retirada en Railway | `0024674` |
+| [MEG-82](/MEG/issues/MEG-82) | T9 · Exportación JSON y contrato | `0478e70` |
+
+Pendiente tras el merge: activar el cron de retirada en `production` (T8), previa aprobación del Board.
+
+## Siguiente paso · QA de la spec 002
