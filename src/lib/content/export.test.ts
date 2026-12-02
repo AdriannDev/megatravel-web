@@ -60,6 +60,7 @@ test("R15: no value contains HTML", () => {
   expect(plain("a <script>x</script> <!-- c --> < b")).toBe("a x  \uFF1C b");
   expect(plain("Edad < 12 o > 65")).toBe("Edad \uFF1C 12 o > 65");
   expect(plain("1<2 y 3>2; <b>ok</b>")).toBe("1\uFF1C2 y 3>2; ok");
+  expect(plain(`<abbr title="Edad < 12">Menores</abbr> <a href='x>y'>z</a>`)).toBe("Menores z");
 });
 
 test("R14: an expired promotion is not exported; no available departure gives fromPrice null (R4)", () => {
