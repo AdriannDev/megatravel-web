@@ -72,4 +72,12 @@ La ronda 2 de QA de la spec 001b se sigue en [MEG-58](/MEG/issues/MEG-58).
 
 Pendiente tras el merge: activar el cron de retirada en `production` (T8), previa aprobación del Board.
 
+## Spec 002 · Corrección QA-01 integrada
+
+| Issue | Entrega | SHA de integración |
+|---|---|---|
+| [MEG-85](/MEG/issues/MEG-85) | QA-01 (R2) · Comentario sobre el cupo cero | `8d90b35` |
+
 ## Siguiente paso · QA de la spec 002
+
+El Auditor ejecuta la ronda 2 en [MEG-84](/MEG/issues/MEG-84) sobre el SHA de `develop` verificado en [MEG-86](/MEG/issues/MEG-86).
