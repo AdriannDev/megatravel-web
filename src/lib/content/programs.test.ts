@@ -163,3 +163,17 @@ test("R7: Marketing is rejected on the server and nothing is written", async () 
   expect(await allPrograms()).toMatchObject([{ title: PERU.title, state: "borrador", version: 1 }]);
   expect(await db().$count(stateChanges)).toBe(0);
 });
+
+test("A-01: a database error keeps operation and SQLSTATE but drops catalog text and account ids", async () => {
+  const zoneId = "00000000-0000-4000-8000-000000000000"; // well-formed, so only the FK rejects it
+  const error: Error = await createProgram({ ...PERU, title: "Texto de catálogo A-01", zoneId }).then(
+    () => expect.fail("expected a database error"),
+    (caught: Error) => caught,
+  );
+
+  expect(error.message).toBe("createProgram: database error 23503");
+  expect(error.cause).toBeUndefined();
+  const logged = `${error.stack} ${JSON.stringify(error)}`;
+  for (const secret of ["Texto de catálogo A-01", zoneId, ids.producto!]) expect(logged).not.toContain(secret);
+  expect(await allPrograms()).toEqual([]);
+});
