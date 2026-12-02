@@ -59,7 +59,7 @@ export function fromPrice(
 
 /**
  * R12: "Últimas plazas" when set by hand, or when quota is > 0 and not above
- * the departure's threshold. Quota 0 never gets a label (there is no "Agotado").
+ * the departure's threshold. Quota 0 never gets a label (no sold-out label or state exists).
  */
 export function showsLastSeats(departure: {
   quota: number | null;
