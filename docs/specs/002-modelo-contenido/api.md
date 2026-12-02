@@ -30,7 +30,7 @@ Estado: implementado (rama `MEG-82-Backend-Engineer`) · Fuente única: este arc
   "optionalTours": [{ "name": "string", "body": "string", "amount": null }],
   "notes": { "keepInMind": "string", "conditions": "string" } } }
 ```
-- **Tipos:** todo texto es plano: se quitan las etiquetas y cualquier `<` suelto, así que ningún valor contiene `<`. Las fechas son ISO `YYYY-MM-DD` y los importes, números (`numeric(10,2)` → `number`).
+- **Tipos:** todo texto es plano: se quitan las etiquetas (`<` o `</` seguido de letra, hasta `>`) y los comentarios HTML; un `<` literal se conserva como `＜` (U+FF1C), así que el texto no se pierde y ningún valor contiene `<` (p. ej. `Edad < 12 o > 65` → `Edad ＜ 12 o > 65`). Las fechas son ISO `YYYY-MM-DD` y los importes, números (`numeric(10,2)` → `number`).
 - **Anulables:** `zone`, `flightLabel`, `airRoute`, `featuredLabel`, `meganetUrl`, `cafeUrl`, `embedUrl`, `fromPrice`, y en cada salida `pricePrevious`, `quota` y `promotion`. En `optionalTours`, `amount`. Las listas vacías son `[]`.
 - **`departures`:** solo las disponibles hoy según R3 (`publicado`, cupo nulo o > 0 y hoy antes de «fecha − días de anticipación»). Hoy se calcula en `settings.timezone` (R16). Van ordenadas por fecha.
 - **`quota`:** es `null` si no está informado o si la salida tiene `quota_visible = false`. **`lastSeats`:** etiqueta «Últimas plazas» ya calculada (R12). **`returnDate`:** fecha + días − 1 (R17).

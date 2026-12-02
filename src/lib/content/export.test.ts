@@ -56,7 +56,10 @@ test("R15: no value contains HTML", () => {
   expect(JSON.stringify(json)).not.toContain("<");
   expect(json.title).toBe("Europa clásica");
   expect(json.itinerary[0].body).toBe("Traslado");
-  expect(plain("a <script>x</script> < b")).toBe("a x  b");
+  expect(json.notes.keepInMind).toBe("Niños \uFF1C 12");
+  expect(plain("a <script>x</script> <!-- c --> < b")).toBe("a x  \uFF1C b");
+  expect(plain("Edad < 12 o > 65")).toBe("Edad \uFF1C 12 o > 65");
+  expect(plain("1<2 y 3>2; <b>ok</b>")).toBe("1\uFF1C2 y 3>2; ok");
 });
 
 test("R14: an expired promotion is not exported; no available departure gives fromPrice null (R4)", () => {

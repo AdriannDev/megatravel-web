@@ -51,9 +51,11 @@ export type ProgramJson = {
   notes: { keepInMind: string; conditions: string };
 };
 
-/** Plain text: tags and any stray "<" are removed, so no value carries HTML (R15). */
+/** HTML comments, and tags: "<" or "</" plus a letter, up to ">" with no "<" in between. */
+const TAG = /<!--[\s\S]*?(?:-->|$)|<\/?[a-z][^<>]*>/gi;
+/** Plain text (R15): tags are removed and a literal "<" becomes "＜" (U+FF1C), so text is kept and no value contains "<". */
 export function plain(text: string): string {
-  return text.replace(/<[^>]*>/g, "").replaceAll("<", "");
+  return text.replace(TAG, "").replaceAll("<", "\uFF1C");
 }
 const plainOrNull = (text: string | null) => (text === null ? null : plain(text));
 const amount = (value: string) => Number(value);

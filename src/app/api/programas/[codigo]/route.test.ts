@@ -1,9 +1,9 @@
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
-import { afterAll, beforeAll, expect, expectTypeOf, test, vi } from "vitest";
+import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { getDb } from "../../../../db/client";
-import { departures, programListItems, programs, settings } from "../../../../db/schema";
+import { departures, programListItems, programRates, programs, settings } from "../../../../db/schema";
 import type { ProgramJson } from "../../../../lib/content/export";
 import { GET } from "./route";
 
@@ -28,7 +28,10 @@ beforeAll(async () => {
   await migrate(db, { migrationsFolder: "./drizzle" });
   await db.update(settings).set({ timezone: "America/Lima" });
   const [program, other] = await db.insert(programs).values([
-    { title: "Europa <i>clásica</i>", days: 14, nights: 13, state: "publicado", cities: ["Roma", "París"] },
+    {
+      title: "Europa <i>clásica</i>", days: 14, nights: 13, state: "publicado", cities: ["Roma", "París"], isCruise: true,
+      notesKeepInMind: "<p>Llevar pasaporte</p>", notesConditions: "Edad < 12 o > 65",
+    },
     { title: "Borrador", days: 5, nights: 4 },
   ]).returning();
   [published, draft] = [program.mtpeCode, other.mtpeCode];
@@ -38,6 +41,7 @@ beforeAll(async () => {
     { programId: program.id, date: "2020-01-01", quotaVisible: true, priceDouble: "500.00", state: "publicado" },
   ]);
   await db.insert(programListItems).values({ programId: program.id, kind: "incluye", body: "Vuelos <b>y</b> hoteles", position: 1 });
+  await db.insert(programRates).values({ programId: program.id, label: "Doble", amount: "1899.50", position: 1 });
 });
 
 afterAll(async () => {
@@ -49,22 +53,22 @@ afterAll(async () => {
 
 test("R15: a published program is typed JSON without HTML and with available departures only", async () => {
   const response = await get(String(published));
-  const body: { data: ProgramJson } = await response.json();
-
-  expect(response.status).toBe(200);
-  expectTypeOf(body.data).toEqualTypeOf<ProgramJson>();
-  expect(body.data).toMatchObject({
-    code: published, title: "Europa clásica", days: 14, nights: 13, zone: null, countries: [], cities: ["Roma", "París"],
-    fromPrice: 1899.5, includes: ["Vuelos y hoteles"], excludes: [], itinerary: [],
+  const body: unknown = await response.json();
+  // Typed as ProgramJson: a missing or extra key fails typecheck, and toStrictEqual compares every value.
+  const expected: ProgramJson = {
+    code: published, title: "Europa clásica", days: 14, nights: 13, zone: null, countries: [], categories: [], airlines: [],
+    cities: ["Roma", "París"], isCruise: true, flightLabel: null, airRoute: null, featuredLabel: null, meganetUrl: null,
+    cafeUrl: null, embedUrl: null, fromPrice: 1899.5,
     departures: [
       { date: "2099-06-01", returnDate: "2099-06-14", priceDouble: 1899.5, pricePrevious: null, quota: 8, lastSeats: false, promotion: null },
     ],
-  });
-  expect(Object.keys(body.data).sort()).toEqual([
-    "airRoute", "airlines", "cafeUrl", "categories", "cities", "code", "conditions", "countries", "days", "departures",
-    "embedUrl", "excludes", "featuredLabel", "flightLabel", "fromPrice", "hotels", "includes", "isCruise", "itinerary",
-    "meganetUrl", "nights", "notes", "optionalTours", "rates", "requirements", "supplements", "title", "zone",
-  ]);
+    rates: [{ label: "Doble", amount: 1899.5 }], supplements: [], itinerary: [], includes: ["Vuelos y hoteles"], excludes: [],
+    requirements: [], conditions: [], hotels: [], optionalTours: [],
+    notes: { keepInMind: "Llevar pasaporte", conditions: "Edad \uFF1C 12 o > 65" },
+  };
+
+  expect(response.status).toBe(200);
+  expect(body).toStrictEqual({ data: expected });
   expect(JSON.stringify(body)).not.toContain("<");
 });
 
