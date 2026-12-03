@@ -95,3 +95,17 @@ Pendiente tras el merge: activar el cron de retirada en `production` (T8), previ
 ## Siguiente paso · Decisión del Board sobre la spec 002
 
 El Auditor cerró la ronda 2 con «Aprobado con notas» sobre `1ae0ef9`. El Board decide el merge a `main`. [Dictamen de MEG-87](/MEG/issues/MEG-87#document-dictamen)
+
+## Spec 009 · Ola 1 integrada
+
+| Issue | Entrega | SHA de integración |
+|---|---|---|
+| [MEG-102](/MEG/issues/MEG-102) | Spec 009 y Enmienda 1 aprobadas | `fccf7bc` |
+| [MEG-93](/MEG/issues/MEG-93) | Roadmap · 001b y 002 hechas | `6b83982` |
+| [MEG-95](/MEG/issues/MEG-95) | T1 · Contrato de UX para el CMS | `7d130ec` |
+| [MEG-96](/MEG/issues/MEG-96) | T2 · Tokens del CMS | `247dd37` |
+| [MEG-97](/MEG/issues/MEG-97) | T3 · Esquema y migración 0003 | `0020b09` |
+| [MEG-98](/MEG/issues/MEG-98) | T4 · Consultas e indicadores de Inicio | `5bf1a05` |
+| [MEG-99](/MEG/issues/MEG-99) | T5 · Operaciones en lote y alta rápida de salidas | `4187c0f` |
+
+El Orquestador crea la ola 2 de la spec 009 con T6–T8 (Backend, tras T3) y T9–T10 (Frontend, tras T1, T2 y T4). [MEG-101](/MEG/issues/MEG-101) entra en esa ola con la migración `0004`.
