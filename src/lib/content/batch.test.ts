@@ -6,7 +6,7 @@ import * as salidas from "../../app/admin/salidas/actions";
 import { getDb } from "../../db/client";
 import { departures, programs, quotaHistory, stateChanges, users } from "../../db/schema";
 import type { Role } from "../auth/session";
-import { QUICK_ADD_REASON } from "./batch";
+import { QUICK_ADD_REASON, createDepartures, retireDepartures } from "./batch";
 
 const pgUrl = process.env.TEST_DATABASE_URL;
 if (!pgUrl) throw new Error("TEST_DATABASE_URL is required for database tests");
@@ -105,6 +105,8 @@ test("R6: reviewQuotas renews quota_reviewed_at of all without touching the quot
 test.each([undefined, "", "   ", 3])("R7: retiring with reason %j is a validation error and nothing changes", async (reason) => {
   const [a, b] = await three();
   expect(await salidas.retireDeparturesAction([a, b], reason)).toEqual({ error: "validation" });
+  // The module validates too: a direct call cannot retire without a reason.
+  expect(await retireDepartures([a, b], reason, staff.producto!)).toEqual({ error: "validation" });
   expect(await all()).toMatchObject([{ state: "borrador", version: 1 }, { state: "borrador", version: 1 }, { state: "borrador" }]);
   expect(await pg().$count(stateChanges)).toBe(0);
 });
@@ -152,6 +154,7 @@ test.each([
   ["publish not boolean", ["2027-06-01"], COMMON, "yes"],
 ])("R8: quick add with %s is a validation error and creates nothing", async (_case, dates, data, publish) => {
   expect(await salidas.createDeparturesAction(mtpe, dates, data, publish)).toEqual({ error: "validation" });
+  if (typeof publish === "boolean") expect(await createDepartures(mtpe, dates, data, publish, staff.producto!)).toEqual({ error: "validation" });
   expect(await salidas.createDeparturesAction(NOBODY, ["2027-06-01"], COMMON, false)).toEqual({ error: "validation" });
   expect(await pg().$count(departures)).toBe(0);
 });
@@ -165,6 +168,16 @@ test("batch targets must be a non-empty list of distinct { id, version } and quo
   expect(await salidas.updateQuotasAction([a], 1, "true")).toEqual({ error: "validation" });
   expect(await salidas.reviewQuotasAction("all")).toEqual({ error: "validation" });
   expect(await pg().$count(quotaHistory)).toBe(0);
+});
+
+test("R8: createDepartures(programId, dates, common, publish) creates every date; one invalid date creates none", async () => {
+  expect(await createDepartures(mtpe, ["2027-09-01", "2027-13-01"], COMMON, true, staff.producto!)).toEqual({ error: "validation" });
+  expect(await pg().$count(departures)).toBe(0);
+  expect(await pg().$count(stateChanges)).toBe(0);
+  const result = await createDepartures(mtpe, ["2027-09-01", "2027-09-15"], COMMON, true, staff.producto!);
+  expect((result as Created).departures).toHaveLength(2);
+  expect(await all()).toMatchObject([{ date: "2027-09-01", state: "publicado" }, { date: "2027-09-15", state: "publicado" }]);
+  expect(await pg().$count(stateChanges)).toBe(2);
 });
 
 const WRITES = {

@@ -55,8 +55,10 @@ export function reviewQuotas(targets: Target[], actor: string) {
   });
 }
 
-/** R7: retires all with the same reason, 1 `manual` state_changes row each. Any already retired: validation, nothing changes. */
-export function retireDepartures(targets: Target[], reason: string, actor: string) {
+/** R7: retires all with the same reason (trimmed, not blank), 1 `manual` state_changes row each. Blank reason or any already retired: validation, nothing changes. */
+export async function retireDepartures(targets: Target[], reason: unknown, actor: string) {
+  const why = typeof reason === "string" ? reason.trim() : "";
+  if (!why) return VALIDATION;
   return getDb().transaction(async (tx) => {
     const locked = await lock(tx, targets);
     if (!locked) return CONFLICT;
@@ -64,7 +66,7 @@ export function retireDepartures(targets: Target[], reason: string, actor: strin
     const set = { state: "retirado" as const, ...bump(actor) };
     const updated = await tx.update(departures).set(set).where(inArray(departures.id, locked.ids)).returning(returned);
     await tx.insert(stateChanges).values(locked.rows.map((row) => ({
-      entity: "departure" as const, entityId: row.id, fromState: row.state, toState: "retirado" as const, reason, source: "manual" as const,
+      entity: "departure" as const, entityId: row.id, fromState: row.state, toState: "retirado" as const, reason: why, source: "manual" as const,
       actor, createdBy: actor, updatedBy: actor,
     })));
     return { departures: updated };
@@ -72,15 +74,20 @@ export function retireDepartures(targets: Target[], reason: string, actor: strin
 }
 
 /** R8: 1 or more distinct dates plus the shared fields of parseDepartureInput("create"); any invalid date or field: null. */
-export function parseQuickDepartures(dates: unknown, common: unknown): NewDeparture[] | null {
+function parseQuickDepartures(dates: unknown, common: unknown): NewDeparture[] | null {
   if (!Array.isArray(dates) || dates.length === 0 || new Set(dates).size !== dates.length) return null;
   if (typeof common !== "object" || common === null || Array.isArray(common) || "date" in common) return null;
   const inputs = dates.map((date: unknown) => parseDepartureInput({ ...common, date }, "create"));
   return inputs.every((input) => input !== null) ? inputs : null;
 }
 
-/** R8 «Añadir salida rápida»: creates all in borrador, or publicado with 1 state_changes row each (QUICK_ADD_REASON). */
-export function createDepartures(programId: string, inputs: NewDeparture[], publish: boolean, actor: string) {
+/**
+ * R8 «Añadir salida rápida» (spec 009 §6): `dates` "YYYY-MM-DD" (1+, distinct) plus `common` fields of createDeparture except `date`.
+ * Creates all in borrador, or publicado with 1 state_changes row each (QUICK_ADD_REASON). Any invalid date or field: validation, nothing created.
+ */
+export async function createDepartures(programId: string, dates: unknown, common: unknown, publish: boolean, actor: string) {
+  const inputs = parseQuickDepartures(dates, common);
+  if (!inputs) return VALIDATION;
   return getDb().transaction(async (tx) => {
     const [program] = await tx.select({ id: programs.id }).from(programs).where(eq(programs.id, programId)).for("share");
     if (!program) return VALIDATION;

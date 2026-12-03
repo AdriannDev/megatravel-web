@@ -42,16 +42,14 @@ export async function retireDeparturesAction(targets: unknown, reason: unknown) 
   const userId = await allowed("departures.state");
   if (!userId) return FORBIDDEN;
   const parsed = parseTargets(targets);
-  const why = typeof reason === "string" ? reason.trim() : "";
-  if (!parsed || !why) return VALIDATION;
-  return redactDbErrors("retireDepartures", () => batch.retireDepartures(parsed, why, userId));
+  if (!parsed) return VALIDATION;
+  return redactDbErrors("retireDepartures", () => batch.retireDepartures(parsed, reason, userId));
 }
 
 /** R8: `dates` "YYYY-MM-DD" (1+, distinct) and `data` with the createDeparture fields except `date`; `publish` also needs departures.state. */
 export async function createDeparturesAction(programId: unknown, dates: unknown, data: unknown, publish: unknown) {
   const userId = await allowed("departures.write");
   if (!userId || (publish === true && !(await allowed("departures.state")))) return FORBIDDEN;
-  const inputs = batch.parseQuickDepartures(dates, data);
-  if (!isId(programId) || !inputs || typeof publish !== "boolean") return VALIDATION;
-  return redactDbErrors("createDepartures", () => batch.createDepartures(programId, inputs, publish, userId));
+  if (!isId(programId) || typeof publish !== "boolean") return VALIDATION;
+  return redactDbErrors("createDepartures", () => batch.createDepartures(programId, dates, data, publish, userId));
 }
