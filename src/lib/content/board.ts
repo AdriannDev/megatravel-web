@@ -1,0 +1,147 @@
+import { and, desc, eq, gte, sql } from "drizzle-orm";
+import { getDb } from "../../db/client";
+import { departures, programs, promotions, quotaHistory, settings, stateChanges, zones } from "../../db/schema";
+import { type ContentState, type QuotaReviewStatus, quotaReviewStatus, retirementDate, showsLastSeats } from "./rules";
+import { addDays, hoursSince, todayIn } from "./time";
+
+// Server-only. Spec 009 §6 `board.ts`: reads for Inicio (R1, R5), the menu badge and the automation panel (R18, RF-48).
+// ~2,000 departures at most (not confirmed): one query, tabs and filters in memory, no server pagination.
+
+export const TABS = ["publicadas", "proximas", "por_revisar", "borradores", "retiradas", "todas"] as const;
+export type Tab = (typeof TABS)[number];
+/** RF-61: "próximas a retirarse" = retirement date within this many days of today (agency time zone). */
+const RETIRING_WINDOW_DAYS = 7;
+
+export type BoardRow = {
+  id: string;
+  version: number;
+  date: string;
+  /** First day the departure is no longer available (rules.ts). */
+  retirementDate: string;
+  state: ContentState;
+  quota: number | null;
+  quotaVisible: boolean;
+  lastSeats: boolean;
+  lastSeatsThreshold: number | null;
+  showsLastSeats: boolean;
+  quotaReview: QuotaReviewStatus;
+  priceDouble: number;
+  pricePrevious: number | null;
+  program: { id: string; mtpeCode: number; title: string; zoneId: string | null; zone: string | null };
+  promotion: { id: string; label: string; color: string } | null;
+};
+export type BoardGroup = { program: BoardRow["program"]; minPrice: number; rows: BoardRow[] };
+export type BoardFilters = {
+  tab: Tab;
+  zoneId?: string | null;
+  promotionId?: string | null;
+  /** "YYYY-MM" of the departure date. */
+  month?: string | null;
+  /** MTPE code or program title; ignores case and accents. */
+  q?: string | null;
+};
+export type Indicators = { programs: number; published: number; retiringSoon: number; quotaReview: number };
+
+/** Current instant, read through time.ts (the only module that reads the clock, spec 002 §6). */
+const now = () => new Date(Math.round(hoursSince(new Date(0)) * 3_600_000));
+const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+const money = (value: string | null) => (value === null ? null : Number(value));
+
+/** Every departure with its program, zone and promotion, as a row, plus the tabs it falls in. */
+async function load() {
+  const db = getDb();
+  const [[config], rows] = await Promise.all([
+    db.select({ timezone: settings.timezone, validityHours: settings.quotaValidityHours }).from(settings),
+    db.select({ departure: departures, program: programs, zone: zones.name, promotion: promotions }).from(departures)
+      .innerJoin(programs, eq(departures.programId, programs.id))
+      .leftJoin(zones, eq(programs.zoneId, zones.id))
+      .leftJoin(promotions, eq(departures.promotionId, promotions.id))
+      .orderBy(departures.date, programs.mtpeCode),
+  ]);
+  const at = now();
+  const today = todayIn(config.timezone, at);
+  const horizon = addDays(today, RETIRING_WINDOW_DAYS);
+  return rows.map(({ departure: d, program: p, zone, promotion }) => {
+    const row: BoardRow = {
+      id: d.id, version: d.version, date: d.date, retirementDate: retirementDate(d.date, p.retirementLeadDays),
+      state: d.state, quota: d.quota, quotaVisible: d.quotaVisible, lastSeats: d.lastSeats, lastSeatsThreshold: d.lastSeatsThreshold,
+      showsLastSeats: showsLastSeats(d), quotaReview: quotaReviewStatus(d, config.validityHours, at),
+      priceDouble: Number(d.priceDouble), pricePrevious: money(d.pricePrevious),
+      program: { id: p.id, mtpeCode: p.mtpeCode, title: p.title, zoneId: p.zoneId, zone },
+      promotion: promotion && { id: promotion.id, label: promotion.label, color: promotion.color },
+    };
+    const tabs: Tab[] = ["todas", ({ borrador: "borradores", publicado: "publicadas", retirado: "retiradas" } as const)[d.state]];
+    // Published and not yet retired by the cron: today ≤ retirement date ≤ today + 7.
+    if (d.state === "publicado" && today <= row.retirementDate && row.retirementDate <= horizon) tabs.push("proximas");
+    if (row.quotaReview === "por_revisar") tabs.push("por_revisar");
+    return { row, tabs };
+  });
+}
+
+/** R1: departures of one tab, filtered; flat by date, or grouped by MTPE with each group's lowest double price. */
+export async function listDepartures(filters: BoardFilters & { group: true }): Promise<BoardGroup[]>;
+export async function listDepartures(filters: BoardFilters & { group?: false }): Promise<BoardRow[]>;
+export async function listDepartures({ tab, zoneId, promotionId, month, q, group }: BoardFilters & { group?: boolean }) {
+  const query = q ? fold(q.trim()) : "";
+  const rows = (await load())
+    .filter(({ row, tabs }) =>
+      tabs.includes(tab) &&
+      (!zoneId || row.program.zoneId === zoneId) &&
+      (!promotionId || row.promotion?.id === promotionId) &&
+      (!month || row.date.startsWith(`${month}-`)) &&
+      (!query || String(row.program.mtpeCode).includes(query) || fold(row.program.title).includes(query)))
+    .map(({ row }) => row);
+  if (!group) return rows;
+  const groups = new Map<string, BoardGroup>();
+  for (const row of rows) {
+    const found = groups.get(row.program.id);
+    if (!found) groups.set(row.program.id, { program: row.program, minPrice: row.priceDouble, rows: [row] });
+    else {
+      found.rows.push(row);
+      found.minPrice = Math.min(found.minPrice, row.priceDouble);
+    }
+  }
+  return [...groups.values()].sort((a, b) => a.program.mtpeCode - b.program.mtpeCode);
+}
+
+/** R1: the 4 indicators; each departure count equals the rows of its tab without filters. */
+export async function indicators(): Promise<Indicators> {
+  const [rows, total] = await Promise.all([load(), getDb().$count(programs)]);
+  const count = (tab: Tab) => rows.filter(({ tabs }) => tabs.includes(tab)).length;
+  return { programs: total, published: count("publicadas"), retiringSoon: count("proximas"), quotaReview: count("por_revisar") };
+}
+
+/** R18: menu badge; same count as the «Próximas a retirarse» tab. */
+export async function retiringSoonCount(): Promise<number> {
+  return (await load()).filter(({ tabs }) => tabs.includes("proximas")).length;
+}
+
+/**
+ * R18 (RF-48): quota changes and automatic retirements of the last `days` days, newest first.
+ * State changes outlive their entity, so MTPE, title and date are null when it was deleted.
+ */
+export async function automationLog({ days }: { days: number }) {
+  const db = getDb();
+  const since = new Date(now().getTime() - days * 24 * 3_600_000);
+  const departureProgram = sql`coalesce(${departures.programId}, ${stateChanges.entityId})`;
+  const [quotas, retirements] = await Promise.all([
+    db.select({
+      id: quotaHistory.id, changedAt: quotaHistory.changedAt, source: quotaHistory.source, actor: quotaHistory.actor,
+      oldQuota: quotaHistory.oldQuota, newQuota: quotaHistory.newQuota,
+      departureId: departures.id, date: departures.date, mtpeCode: programs.mtpeCode, title: programs.title,
+    }).from(quotaHistory)
+      .innerJoin(departures, eq(quotaHistory.departureId, departures.id))
+      .innerJoin(programs, eq(departures.programId, programs.id))
+      .where(gte(quotaHistory.changedAt, since))
+      .orderBy(desc(quotaHistory.changedAt), desc(quotaHistory.id)),
+    db.select({
+      id: stateChanges.id, changedAt: stateChanges.changedAt, entity: stateChanges.entity, entityId: stateChanges.entityId,
+      reason: stateChanges.reason, actor: stateChanges.actor, date: departures.date, mtpeCode: programs.mtpeCode, title: programs.title,
+    }).from(stateChanges)
+      .leftJoin(departures, and(eq(stateChanges.entity, "departure"), eq(stateChanges.entityId, departures.id)))
+      .leftJoin(programs, eq(programs.id, departureProgram))
+      .where(and(eq(stateChanges.source, "automatico"), eq(stateChanges.toState, "retirado"), gte(stateChanges.changedAt, since)))
+      .orderBy(desc(stateChanges.changedAt), desc(stateChanges.id)),
+  ]);
+  return { quotas, retirements };
+}
