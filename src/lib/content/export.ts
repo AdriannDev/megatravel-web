@@ -143,7 +143,7 @@ export async function getPublishedProgramJson(code: number): Promise<ProgramJson
   const [program] = await db.select().from(programs).where(and(eq(programs.mtpeCode, code), eq(programs.state, "publicado")));
   if (!program) return null;
   const id = program.id;
-  const names = (table: typeof countries, bridge: typeof programCountries) =>
+  const names = (table: typeof categories, bridge: typeof programCountries) =>
     db.select({ name: table.name }).from(bridge).innerJoin(table, eq(bridge.targetId, table.id))
       .where(eq(bridge.programId, id)).orderBy(asc(table.name)).then((rows) => rows.map((row) => row.name));
   const lines = (table: typeof programRates) =>

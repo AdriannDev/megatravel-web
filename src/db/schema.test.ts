@@ -5,7 +5,22 @@ import { eq, getTableColumns, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { getDb } from "./client";
-import { contentState, countries, departures, programCountries, programs, promotions, sessions, settings, users, zones } from "./schema";
+import {
+  airlines,
+  contentState,
+  countries,
+  cruiseLines,
+  departures,
+  programCountries,
+  programRelated,
+  programs,
+  promotions,
+  sessions,
+  settings,
+  tourCatalog,
+  users,
+  zones,
+} from "./schema";
 import { hashPassword, verifyPassword } from "../lib/auth/password";
 
 const testDatabaseUrl = process.env.TEST_DATABASE_URL;
@@ -135,7 +150,7 @@ test("deleting a user deletes their sessions", async () => {
 });
 
 const CATALOG_COLUMNS: Record<string, string[]> = {
-  programs: ["id", "mtpe_code", "state", "title", "days", "nights", "retirement_lead_days", "zone_id", "cities", "is_cruise", "flight_label", "air_route", "meganet_url", "cafe_url", "featured_label", "origin", "notes_keep_in_mind", "notes_conditions", "embed_url", "version"],
+  programs: ["id", "mtpe_code", "state", "title", "days", "nights", "retirement_lead_days", "zone_id", "cities", "is_cruise", "flight_label", "air_route", "meganet_url", "cafe_url", "featured_label", "origin", "notes_keep_in_mind", "notes_conditions", "embed_url", "cruise_line_id", "version"],
   departures: ["id", "program_id", "date", "quota", "quota_visible", "last_seats", "last_seats_threshold", "price_double", "price_previous", "state", "promotion_id", "quota_reviewed_at", "version"],
   program_rates: ["id", "program_id", "label", "amount", "position"],
   supplements: ["id", "program_id", "label", "amount", "position"],
@@ -147,14 +162,18 @@ const CATALOG_COLUMNS: Record<string, string[]> = {
   state_changes: ["id", "entity", "entity_id", "from_state", "to_state", "reason", "source", "actor", "changed_at"],
   settings: ["id", "timezone", "quota_validity_hours", "notes_keep_in_mind_template", "notes_conditions_template", "whatsapp", "legal_notice"],
   zones: ["id", "name"],
-  countries: ["id", "name"],
+  countries: ["id", "name", "iso2", "flag_key"],
   categories: ["id", "name"],
-  airlines: ["id", "name"],
+  airlines: ["id", "name", "iata", "color", "logo_key"],
   hotel_categories: ["id", "name"],
   program_countries: ["program_id", "country_id"],
   program_categories: ["program_id", "category_id"],
   program_airlines: ["program_id", "airline_id"],
   promotions: ["id", "label", "color", "starts_on", "ends_on"],
+  origins: ["id", "name"],
+  cruise_lines: ["id", "name"],
+  tour_catalog: ["id", "name", "body", "amount"],
+  program_related: ["program_id", "related_id", "position"],
 };
 const AUDIT_COLUMNS = ["created_at", "updated_at", "created_by", "updated_by"];
 
@@ -262,6 +281,53 @@ test("bridges: deleting a program drops its links; a linked country cannot be de
   await getDb().delete(programs);
   expect(await getDb().$count(programCountries)).toBe(0);
   expect(await getDb().$count(countries)).toBe(1);
+});
+
+test("spec 009: ISO and IATA codes are unique but optional; airline color is hex", async () => {
+  await getDb().insert(countries).values([{ name: "Perú", iso2: "PE", flagKey: "flags/pe.svg" }, { name: "Chile" }, { name: "Bolivia" }]);
+  await getDb().insert(airlines).values([{ name: "LATAM", iata: "LA", color: "#E3004F" }, { name: "Avianca" }, { name: "Iberia" }]);
+  const types = await columnTypes("tour_catalog");
+
+  expect(await constraintOf(getDb().insert(countries).values({ name: "Perú 2", iso2: "PE" }))).toBe("countries_iso2_unique");
+  expect(await constraintOf(getDb().insert(airlines).values({ name: "LATAM 2", iata: "LA" }))).toBe("airlines_iata_unique");
+  expect(await constraintOf(getDb().insert(airlines).values({ name: "Sky", color: "red" }))).toBe("airlines_color_hex");
+  expect([(await columnTypes("countries")).iso2, (await columnTypes("airlines")).iata]).toEqual(["character", "character varying"]);
+  const [tour] = await getDb().insert(tourCatalog).values({ name: "Tour Uros", body: "Lago Titicaca" }).returning();
+  expect(tour.amount).toBeNull();
+  expect(types.amount).toBe("numeric");
+  expect(await constraintOf(getDb().insert(tourCatalog).values({ name: "Tour Uros", body: "" }))).toBe("tour_catalog_name_unique");
+});
+
+test("spec 009: a cruise line in use cannot be deleted", async () => {
+  const [line] = await getDb().insert(cruiseLines).values({ name: "MSC" }).returning();
+  await getDb().insert(programs).values({ title: "Caribe", days: 8, nights: 7, isCruise: true, cruiseLineId: line.id });
+
+  expect(await constraintOf(getDb().delete(cruiseLines))).toBe("programs_cruise_line_id_cruise_lines_id_fk");
+});
+
+test("spec 009: related programs are unique pairs, never self, and drop with either program", async () => {
+  const [a, b, c] = await getDb()
+    .insert(programs)
+    .values(["Perú", "Chile", "Bolivia"].map((title) => ({ title, days: 8, nights: 7 })))
+    .returning();
+  await getDb().insert(programRelated).values([
+    { programId: a.id, relatedId: b.id, position: 0 },
+    { programId: a.id, relatedId: c.id, position: 1 },
+    { programId: c.id, relatedId: a.id, position: 0 },
+  ]);
+
+  expect(await constraintOf(getDb().insert(programRelated).values({ programId: a.id, relatedId: b.id, position: 2 }))).toBe(
+    "program_related_program_id_related_id_pk",
+  );
+  expect(await constraintOf(getDb().insert(programRelated).values({ programId: b.id, relatedId: b.id, position: 0 }))).toBe(
+    "program_related_not_self",
+  );
+  await getDb().delete(programs).where(eq(programs.id, b.id));
+  expect(await getDb().select({ relatedId: programRelated.relatedId }).from(programRelated).where(eq(programRelated.programId, a.id))).toEqual([
+    { relatedId: c.id },
+  ]);
+  await getDb().delete(programs).where(eq(programs.id, a.id));
+  expect(await getDb().$count(programRelated)).toBe(0);
 });
 
 // catalog.ts and taxonomy.ts import each other: each must load as the first module without a TDZ error.
