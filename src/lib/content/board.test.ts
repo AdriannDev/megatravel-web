@@ -50,8 +50,8 @@ beforeEach(async () => {
   [{ id: zoneId }] = await conn().insert(zones).values({ name: "Sudamérica" }).returning();
   [{ id: promotionId }] = await conn().insert(promotions).values({ label: "Verano", color: "#FF6600", startsOn: "2027-01-01", endsOn: "2027-01-31" }).returning();
   [program.lima, program.sur] = await conn().insert(programs).values([
-    { title: "Lima Gastronómica", days: 4, nights: 3 },
-    { title: "Perú Mágico", days: 8, nights: 7, retirementLeadDays: 3, zoneId },
+    { mtpeCode: 10001, title: "Lima Gastronómica", days: 4, nights: 3 },
+    { mtpeCode: 10002, title: "Perú Mágico", days: 8, nights: 7, retirementLeadDays: 3, zoneId },
   ]).returning({ id: programs.id, mtpeCode: programs.mtpeCode });
   for (const [name, [owner, date, state, quotaReviewedAt]] of Object.entries(FIXTURE)) {
     const price = String(1000 + date.charCodeAt(9) * 10 + name.charCodeAt(0));

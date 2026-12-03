@@ -207,20 +207,31 @@ test("stores the departure date without time and no return date (R17)", async ()
   expect(Object.keys(departureTypes).filter((column) => /return|regreso/.test(column))).toEqual([]);
 });
 
-test("assigns MTPE codes from 10001; deleting a program deletes its departures, deleting a user keeps it", async () => {
-  const [user] = await insertUser("ana@megatravel.test");
-  const { rows } = await getDb().execute<{ start_value: string }>(
-    sql`select start_value from pg_sequences where sequencename = 'mtpe_code_seq'`,
+test("the company's MTPE code is required and unique, with no sequence or default (R13)", async () => {
+  // The old MTPE sequence (dropped by 0004) was the only one in public: ids are uuid.
+  const { rows: sequences } = await getDb().execute(sql`select sequencename from pg_sequences where schemaname = 'public'`);
+  const { rows: columns } = await getDb().execute<{ column_default: string | null; is_nullable: string }>(
+    sql`select column_default, is_nullable from information_schema.columns where table_name = 'programs' and column_name = 'mtpe_code'`,
   );
-  const [first] = await getDb().insert(programs).values({ title: "Perú", days: 8, nights: 7, createdBy: user.id }).returning();
-  const [second] = await getDb().insert(programs).values({ title: "Turquía", days: 10, nights: 9 }).returning();
+  const insert = (mtpeCode: unknown) => getDb().execute(sql`insert into programs (mtpe_code, title, days, nights) values (${mtpeCode}, 'Perú', 8, 7)`);
+  await insert(10038);
+
+  expect(sequences).toEqual([]);
+  expect(columns).toEqual([{ column_default: null, is_nullable: "NO" }]);
+  expect(await constraintOf(insert(10038))).toBe("programs_mtpe_code_unique");
+  await expect(getDb().execute(sql`insert into programs (title, days, nights) values ('Perú', 8, 7)`)).rejects.toMatchObject({
+    cause: { code: "23502", column: "mtpe_code" },
+  });
+});
+
+test("deleting a program deletes its departures, deleting a user keeps it", async () => {
+  const [user] = await insertUser("ana@megatravel.test");
+  const [first] = await getDb().insert(programs).values({ mtpeCode: 10001, title: "Perú", days: 8, nights: 7, createdBy: user.id }).returning();
   await getDb()
     .insert(departures)
     .values({ programId: first.id, date: "2027-03-01", quotaVisible: true, priceDouble: "1999.00" });
 
-  expect(rows[0].start_value).toBe("10001");
-  expect(second.mtpeCode).toBeGreaterThan(first.mtpeCode);
-  expect(first).toMatchObject({ state: "borrador", version: 1 });
+  expect(first).toMatchObject({ mtpeCode: 10001, state: "borrador", version: 1 });
 
   await getDb().delete(users).where(eq(users.id, user.id));
   expect((await getDb().select().from(programs).where(eq(programs.id, first.id)))[0].createdBy).toBeNull();
@@ -257,7 +268,7 @@ test("stores a promotion with label, hex color and a date range (R14)", async ()
 test("links programs to zones and departures to promotions; linked rows cannot be deleted", async () => {
   const [zone] = await getDb().insert(zones).values({ name: "Europa" }).returning();
   const [promotion] = await getDb().insert(promotions).values(PROMOTION).returning();
-  const [program] = await getDb().insert(programs).values({ title: "Perú", days: 8, nights: 7, zoneId: zone.id }).returning();
+  const [program] = await getDb().insert(programs).values({ mtpeCode: 10001, title: "Perú", days: 8, nights: 7, zoneId: zone.id }).returning();
   const departure = { programId: program.id, date: "2027-03-01", quotaVisible: true, priceDouble: "1999.00" };
   await getDb().insert(departures).values({ ...departure, promotionId: promotion.id });
 
@@ -271,7 +282,7 @@ test("links programs to zones and departures to promotions; linked rows cannot b
 
 test("bridges: deleting a program drops its links; a linked country cannot be deleted", async () => {
   const [country] = await getDb().insert(countries).values({ name: "Turquía" }).returning();
-  const [program] = await getDb().insert(programs).values({ title: "Turquía", days: 10, nights: 9 }).returning();
+  const [program] = await getDb().insert(programs).values({ mtpeCode: 10001, title: "Turquía", days: 10, nights: 9 }).returning();
   const link = { programId: program.id, targetId: country.id };
   await getDb().insert(programCountries).values(link);
 
@@ -300,7 +311,7 @@ test("spec 009: ISO and IATA codes are unique but optional; airline color is hex
 
 test("spec 009: a cruise line in use cannot be deleted", async () => {
   const [line] = await getDb().insert(cruiseLines).values({ name: "MSC" }).returning();
-  await getDb().insert(programs).values({ title: "Caribe", days: 8, nights: 7, isCruise: true, cruiseLineId: line.id });
+  await getDb().insert(programs).values({ mtpeCode: 10001, title: "Caribe", days: 8, nights: 7, isCruise: true, cruiseLineId: line.id });
 
   expect(await constraintOf(getDb().delete(cruiseLines))).toBe("programs_cruise_line_id_cruise_lines_id_fk");
 });
@@ -308,7 +319,7 @@ test("spec 009: a cruise line in use cannot be deleted", async () => {
 test("spec 009: related programs are unique pairs, never self, and drop with either program", async () => {
   const [a, b, c] = await getDb()
     .insert(programs)
-    .values(["Perú", "Chile", "Bolivia"].map((title) => ({ title, days: 8, nights: 7 })))
+    .values(["Perú", "Chile", "Bolivia"].map((title, index) => ({ mtpeCode: 10001 + index, title, days: 8, nights: 7 })))
     .returning();
   await getDb().insert(programRelated).values([
     { programId: a.id, relatedId: b.id, position: 0 },

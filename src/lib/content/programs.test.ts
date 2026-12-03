@@ -25,7 +25,7 @@ vi.mock(import("../auth/session"), async (original) => Object.assign({}, await o
 
 // Well-formed but unusable hash: these users never log in, the session is mocked.
 const HASH = `$argon2id$v=19$m=19456,t=2,p=1$${"A".repeat(22)}$${"A".repeat(43)}`;
-const PERU = { title: "Perú mágico", days: 8, nights: 7 };
+const PERU = { mtpeCode: 10038, title: "Perú mágico", days: 8, nights: 7 };
 const ids: Partial<Record<Role, string>> = {};
 const db = () => getDb();
 const allPrograms = () => db().select().from(programs);
@@ -48,7 +48,6 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await db().execute(sql`truncate ${programs}, ${stateChanges}, ${users} cascade`);
-  await db().execute(sql`alter sequence mtpe_code_seq restart`);
   // Truncating users cascades to settings; restore the single row the migration seeds.
   await db().insert(settings).values({ id: 1 }).onConflictDoNothing();
   for (const role of ["marketing", "producto", "administrador"] as const) {
@@ -65,14 +64,14 @@ afterAll(async () => {
   vi.unstubAllEnvs();
 });
 
-test("R13: the first program gets 10001, the next ones increasing codes, and notes copy the current templates", async () => {
+test("R13: a program keeps the MTPE code it was given, and notes copy the current templates", async () => {
   await db().update(settings).set({ notesKeepInMindTemplate: "Tener en cuenta v1", notesConditionsTemplate: "Condiciones v1" });
 
   const first = await created();
-  const second = await created({ ...PERU, title: "Turquía", cities: ["Estambul", " Capadocia "] });
+  const second = await created({ ...PERU, mtpeCode: 20001, title: "Turquía", cities: ["Estambul", " Capadocia "] });
 
-  expect(first).toMatchObject({ mtpeCode: 10001, version: 1 });
-  expect(second.mtpeCode).toBeGreaterThan(first.mtpeCode);
+  expect(first).toMatchObject({ mtpeCode: 10038, version: 1 });
+  expect(second).toMatchObject({ mtpeCode: 20001, version: 1 });
   const [row] = await db().select().from(programs).where(eq(programs.id, second.id));
   expect(row).toMatchObject({
     state: "borrador",
@@ -83,8 +82,22 @@ test("R13: the first program gets 10001, the next ones increasing codes, and not
   });
 });
 
+test("R13: a code already in use is DUPLICATE_CODE and nothing is written", async () => {
+  await created();
+
+  expect(await createProgram({ ...PERU, title: "Turquía" })).toEqual({ error: "DUPLICATE_CODE" });
+
+  expect(await allPrograms()).toMatchObject([{ mtpeCode: 10038, title: PERU.title }]);
+});
+
 test.each([
-  ["no title", { days: 8, nights: 7 }],
+  ["no MTPE code", { title: "Perú", days: 8, nights: 7 }],
+  ["MTPE code 0", { ...PERU, mtpeCode: 0 }],
+  ["negative MTPE code", { ...PERU, mtpeCode: -10038 }],
+  ["decimal MTPE code", { ...PERU, mtpeCode: 10038.5 }],
+  ["MTPE code as text", { ...PERU, mtpeCode: "10038" }],
+  ["MTPE code too big for integer", { ...PERU, mtpeCode: 2_147_483_648 }],
+  ["no title", { mtpeCode: 10038, days: 8, nights: 7 }],
   ["blank title", { ...PERU, title: "  " }],
   ["zero days", { ...PERU, days: 0 }],
   ["negative lead days", { ...PERU, retirementLeadDays: -1 }],
@@ -115,6 +128,7 @@ test("updateProgram rejects bad ids, versions and data with validation", async (
     [id, 1, { days: 2_147_483_648 }],
     [id, 1, {}],
     [id, 1, { cities: ["Lima", ""] }],
+    [id, 1, { mtpeCode: 20001 }],
   ]) {
     expect(await updateProgram(badId, version, data)).toEqual({ error: "validation" });
   }

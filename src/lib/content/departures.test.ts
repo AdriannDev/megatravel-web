@@ -54,7 +54,7 @@ beforeEach(async () => {
     const [user] = await db().insert(users).values({ email: `${role}@d.test`, passwordHash: PASSWORD_HASH, role }).returning();
     users_[role] = user.id;
   }
-  [{ id: programId }] = await db().insert(programs).values({ title: "Europa", days: 14, nights: 13 }).returning();
+  [{ id: programId }] = await db().insert(programs).values({ mtpeCode: 10001, title: "Europa", days: 14, nights: 13 }).returning();
   as("producto");
 });
 

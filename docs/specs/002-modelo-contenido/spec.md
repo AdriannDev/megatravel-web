@@ -31,7 +31,7 @@ No hay pantallas nuevas: la interfaz va en 008 y 009.
 | R10 | **Cuando** cambie el cupo de una salida, por edición manual o por la fuente externa, el sistema **deberá** guardar en la misma transacción una fila de historial con cupo anterior, cupo nuevo, fecha y hora, origen (`manual` o `drive`) y autor o proceso (RF-46, RF-47). | Test: un cambio de cupo crea exactamente 1 fila; si la escritura falla, no queda ni el cupo ni la fila. |
 | R11 | **Mientras** hayan pasado más horas que la vigencia configurada (48 por defecto) desde la última revisión del cupo de una salida publicada, el sistema **deberá** marcarla como «cupo por revisar»; **cuando** se pulse «Revisar», **deberá** renovar la fecha de revisión sin cambiar el cupo (RF-63). | Tests de `quotaReviewStatus` en el límite de 48 h y de la acción `reviewQuota`. |
 | R12 | El sistema **deberá** marcar «Últimas plazas» por salida a mano; **donde** la salida tenga un umbral, **deberá** marcarlo también cuando el cupo sea mayor que 0 y no supere ese umbral; nunca mostrará «Agotado» (RF-13, RF-51 Could). | Tests de `showsLastSeats`: manual, umbral, cupo 0 (no disponible, sin etiqueta). |
-| R13 | **Cuando** se cree un programa, el sistema **deberá** asignarle el siguiente código MTPE de una secuencia propia de la BD y copiar las plantillas globales vigentes en sus campos de notas (RF-57). | Test: la primera alta en una BD vacía recibe 10001 y 2 altas seguidas dan códigos crecientes; el texto inicial coincide con `settings`. Se aceptan huecos si un alta falla (§6, «Gotchas»). |
+| R13 | **Cuando** se cree un programa, el sistema **deberá** exigir el código MTPE como entero positivo y único, y copiar las plantillas globales vigentes en sus campos de notas (RF-57). | Tests de `createProgram`: con código válido se guarda ese código; sin código, con 0, negativo, decimal o texto → `validation` y no se escribe nada; con un código ya usado → `DUPLICATE_CODE` y no se escribe nada; el texto inicial de las notas coincide con `settings`. |
 | R14 | El sistema **deberá** guardar promociones con etiqueta, color y rango de fechas, y permitir asignarlas a una salida o a varias en una sola acción; **mientras** hoy, en la zona de la agencia, esté fuera del rango, la promoción no se mostrará (RF-69). | Tests: asignación individual y en lote (todo o nada), y `isPromotionActive` en los bordes del rango. |
 | R15 | **Cuando** se pida un programa publicado por su código MTPE en `GET /api/programas/[codigo]`, el sistema **deberá** devolver JSON con campos tipados (texto plano, listas, números y fechas ISO), sin HTML, y solo con salidas disponibles; un programa no publicado responde 404 (RNF-04). | Test de la ruta: forma validada con el tipo exportado; ningún valor contiene `<`; borrador → 404. |
 | R16 | El sistema **deberá** calcular toda fecha de corte (retirada, vigencia de cupos, vigencia de promociones) con una única zona horaria guardada en `settings.timezone` (RNF-14). | Los tests de R3, R11 y R14 corren con `TZ=UTC` y con la zona de la agencia, y dan el mismo resultado; `grep -rn "new Date()" src/lib/content` solo aparece en `time.ts`. |
@@ -74,7 +74,7 @@ Sin grafo de código; búsqueda con `grep -rn` en `src/` y `scripts/` (2026-12-0
 |---|---|---|---|
 | P1 | ~~Decidir si la spec se divide~~ **Resuelto:** no se divide; se entrega por olas | Board | antes de la 1 |
 | P2 | ~~Zona horaria de la agencia~~ **Resuelto:** `America/Lima` | Board | 1 |
-| P3 | ~~Primer código MTPE~~ **Resuelto:** los códigos del prototipo son ficticios y no hay numeración previa que continuar. La secuencia empieza en `10001` (5 cifras, como el prototipo). Se aceptan huecos | Board | 2 |
+| P3 | ~~Primer código MTPE~~ **Sustituida** por la decisión del Board en MEG-93 (comentario 2adccc04): los códigos MTPE ya existen y los asigna la empresa (formato `MTPE-10038`, número `10038`). El CMS no los genera; `createProgram` recibe el código como dato obligatorio (R13, migración `0004`) | Board | 2 |
 | P4 | ~~Aprobar ADR-005~~ **Resuelto:** aceptado | Board | 2 |
 | P5 | ~~Aprobar ADR-004~~ **Resuelto:** aceptado; el Board pide implementar el cron (T7 y T8) | Board | 3 |
 | P6 | Crear el servicio cron en `develop` y `production`, con `DATABASE_URL` referenciada | DevOps (acceso a Railway) | 3 |
@@ -82,7 +82,7 @@ Sin grafo de código; búsqueda con `grep -rn` en `src/` y `scripts/` (2026-12-0
 ### Datos
 Ficheros: `src/db/schema.ts` reexporta `src/db/schema/catalog.ts` (programas y salidas) y `src/db/schema/taxonomy.ts` (taxonomías y promociones). Todas las tablas llevan `created_at`, `updated_at`, `created_by` y `updated_by` (FK a `users`, `ON DELETE SET NULL`).
 
-- `programs`: `id`; `mtpe_code` int único (secuencia `mtpe_code_seq`, `START WITH 10001`, P3); `state` (`content_state`); `title`; `days`, `nights`; `retirement_lead_days` int ≥ 0; `zone_id`; `cities` text[] ordenado; `is_cruise`; `flight_label`, `air_route`; `meganet_url`, `cafe_url`; `featured_label`; `origin` (no se muestra en el CMS principal); `notes_keep_in_mind`, `notes_conditions` (copiadas de plantillas, R13); `embed_url`; `version` int.
+- `programs`: `id`; `mtpe_code` int obligatorio y único, sin valor por defecto: lo asigna la empresa (R13, P3); `state` (`content_state`); `title`; `days`, `nights`; `retirement_lead_days` int ≥ 0; `zone_id`; `cities` text[] ordenado; `is_cruise`; `flight_label`, `air_route`; `meganet_url`, `cafe_url`; `featured_label`; `origin` (no se muestra en el CMS principal); `notes_keep_in_mind`, `notes_conditions` (copiadas de plantillas, R13); `embed_url`; `version` int.
 - `departures`: `id`; `program_id` (FK, cascada); `date` (date, sin hora); `quota` int nulo = no informado; `quota_visible`; `last_seats` bool; `last_seats_threshold` int nulo (RF-51); `price_double` numeric(10,2) (precio de referencia de RF-11); `price_previous` numeric nulo; `state`; `promotion_id` nulo; `quota_reviewed_at` timestamptz; `version` int.
 - `program_rates` (etiqueta libre de habitación, importe, posición) y `supplements` (etiqueta, importe, posición). La etiqueta es texto libre, como en la captura 13, para no fijar tipos de habitación.
 - Bloques tipados: `itinerary_days` (día, título, texto plano), `program_list_items` (tipo `incluye`/`no_incluye`/`requisito`/`condicion`, texto, posición), `program_hotels` (país, ciudad, hotel, categoría de hotel), `optional_tours` (nombre, texto, importe nulo).
@@ -112,12 +112,11 @@ Vitest. Las reglas puras, sin BD. Acceso a datos y script contra el Postgres de 
 |---|---|---|---|
 | Servicio cron nuevo en Railway | RF-22 cambia estado sin que nadie entre al CMS y RF-48 necesita registro de lo retirado | Calcular solo al leer: cubre RF-20 pero no deja estado ni registro; cron externo: otra credencial | ADR-004 |
 | Columna `version` en programas y salidas | RF-33 pide avisar del segundo guardado | Bloqueo al abrir el editor: deja bloqueos huérfanos; «último gana»: incumple RF-33 | ADR-005 |
-| Secuencia propia para MTPE | Consecutivo sin carreras entre dos altas | `max()+1`: duplica códigos con dos altas a la vez | — (nativo de Postgres) |
 
 ## 8. API (esbozo)
 | Método y ruta | Propósito | Permisos | Nuevo/cambia |
 |---|---|---|---|
-| Action `createProgram`, `updateProgram(id, version, datos)` | Alta (MTPE y plantillas) y edición con versión | producto, administrador | Nuevo |
+| Action `createProgram`, `updateProgram(id, version, datos)` | Alta (código MTPE obligatorio; repetido → `DUPLICATE_CODE`; plantillas) y edición con versión | producto, administrador | Nuevo |
 | Action `setProgramState`, `setDepartureState(id, estado, motivo)` | Retirar o republicar a mano | producto, administrador | Nuevo |
 | Action `upsertDeparture`, `updateQuota`, `reviewQuota` | Salidas, cupo con historial y revisión | producto, administrador | Nuevo |
 | Action `upsertPromotion`, `assignPromotion(ids[], promoId)` | Promociones, una o en lote | marketing, producto, administrador (no confirmado: RF-25 da promociones a Marketing y RF-69 las asigna a salidas) | Nuevo |
@@ -127,7 +126,7 @@ Vitest. Las reglas puras, sin BD. Acceso a datos y script contra el Postgres de 
 El contrato se documenta en `docs/specs/002-modelo-contenido/api.md` (T9).
 
 ## 9. UX
-Sin pantallas. Los errores de las acciones (`conflict`, `forbidden`, `validation`) son valores tipados que 008 y 009 traducen a mensajes.
+Sin pantallas. Los errores de las acciones (`conflict`, `forbidden`, `validation` y, en el alta, `DUPLICATE_CODE`) son valores tipados que 008 y 009 traducen a mensajes.
 
 ## 10. Tareas
 Perfil M: ≤ 8 ficheros y ≤ 400 líneas de diff por tarea. Los ficheros generados por `drizzle-kit` (`drizzle/meta/*`) no cuentan en las líneas. El Auditor revisa todas las tareas de Backend; el Arquitecto revisa DevOps.
@@ -151,7 +150,6 @@ Perfil M: ≤ 8 ficheros y ≤ 400 líneas de diff por tarea. Los ficheros gener
 4. Ola 4: T8 (tras T7; P5 resuelto) y T9. DevOps puede preparar P6 desde la ola 1.
 
 **Gotchas:**
-- Las secuencias de Postgres no garantizan números sin huecos: un alta que falla consume un código (fuente abajo). RF-57 pide «siguiente consecutivo», no «sin huecos», y el Board dejó libre la numeración (P3): se aceptan huecos.
 - La fecha de salida es `date`, sin hora. El corte se compara con «hoy en la zona de la agencia», nunca con `now()` del servidor (que corre en UTC).
 - El cron corre en UTC y puede saltarse una ejecución si la anterior sigue en marcha. Por eso la web filtra siempre con `isDepartureAvailable` al leer, y el cron solo persiste el estado y el registro.
 - `drizzle/meta/*` lo genera `drizzle-kit`: no se edita a mano.
@@ -159,5 +157,4 @@ Perfil M: ≤ 8 ficheros y ≤ 400 líneas de diff por tarea. Los ficheros gener
 
 ## Fuentes (consultadas el 2026-12-01)
 - Railway, «Cron Jobs»: https://docs.railway.com/reference/cron-jobs. Horario en UTC, mínimo 5 minutos entre ejecuciones, el servicio debe terminar al acabar y se salta la ejecución si la anterior sigue en marcha. Requisitos de plan o precio: no confirmado.
-- PostgreSQL 18, «Sequence Manipulation Functions»: https://www.postgresql.org/docs/18/functions-sequence.html. `nextval` no se recupera si la transacción aborta: «cannot be used to obtain "gapless" sequences».
 - Requisitos: `docs/producto/requisitos.md` (RF y RNF citados). Capturas 05 y 13 del prototipo (`docs/diseno/`).

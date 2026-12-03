@@ -15,7 +15,9 @@ type Editable = Pick<
   | "airRoute" | "meganetUrl" | "cafeUrl" | "featuredLabel" | "notesKeepInMind" | "notesConditions" | "embedUrl"
 >;
 export type ProgramInput = Partial<Editable>;
-export type NewProgram = ProgramInput & Pick<Editable, "title" | "days" | "nights">;
+export type NewProgram = ProgramInput & Pick<Editable, "title" | "days" | "nights"> & { mtpeCode: number };
+/** R13: the MTPE code given on create is already used by another program; nothing is written. */
+const DUPLICATE_CODE = { error: "DUPLICATE_CODE" } as const;
 
 const INVALID = Symbol("invalid");
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -46,9 +48,14 @@ const FIELDS: { [K in keyof Editable]-?: (value: unknown) => Editable[K] | typeo
   notesConditions: text,
   embedUrl: optional,
 };
-const REQUIRED_ON_CREATE = ["title", "days", "nights"] as const;
-// On create the notes come from the global templates (R13).
+// R13: on create the company's MTPE code is required (Board decision, MEG-93) and the notes come from the global
+// templates; the code is not editable afterwards.
 const TEMPLATE_FIELDS = ["notesKeepInMind", "notesConditions"];
+const CREATE_FIELDS = {
+  ...Object.fromEntries(Object.entries(FIELDS).filter(([key]) => !TEMPLATE_FIELDS.includes(key))),
+  mtpeCode: integer(1),
+};
+const REQUIRED_ON_CREATE = ["mtpeCode", "title", "days", "nights"] as const;
 
 export const isId = (value: unknown): value is string => typeof value === "string" && UUID.test(value);
 export const isVersion = (value: unknown): value is number => integer(1)(value) !== INVALID;
@@ -60,8 +67,9 @@ export function parseProgramInput(raw: unknown, mode: "create" | "update"): Prog
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
   const input: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(raw)) {
-    if (!Object.hasOwn(FIELDS, key) || (mode === "create" && TEMPLATE_FIELDS.includes(key))) return null;
-    const parsed = FIELDS[key as keyof Editable](value);
+    const fields: Record<string, (value: unknown) => unknown> = mode === "create" ? CREATE_FIELDS : FIELDS;
+    if (!Object.hasOwn(fields, key)) return null;
+    const parsed = fields[key](value);
     if (parsed === INVALID) return null;
     input[key] = parsed;
   }
@@ -69,7 +77,7 @@ export function parseProgramInput(raw: unknown, mode: "create" | "update"): Prog
   return input;
 }
 
-/** Next MTPE code from mtpe_code_seq (gaps allowed, Board P3) and notes copied from the current templates. */
+/** R13: stores the given MTPE code (DUPLICATE_CODE if taken, nothing written) and notes copied from the current templates. */
 export function createProgram(input: NewProgram, actor: string) {
   return getDb().transaction(async (tx) => {
     const [templates] = await tx
@@ -86,8 +94,9 @@ export function createProgram(input: NewProgram, actor: string) {
         createdBy: actor,
         updatedBy: actor,
       })
+      .onConflictDoNothing({ target: programs.mtpeCode })
       .returning({ id: programs.id, mtpeCode: programs.mtpeCode, version: programs.version });
-    return created;
+    return created ?? DUPLICATE_CODE;
   });
 }
 

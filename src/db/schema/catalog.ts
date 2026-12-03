@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, date, index, integer, numeric, pgEnum, pgSequence, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, date, index, integer, numeric, pgEnum, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { users } from "../schema.ts";
 import { cruiseLines, promotions, zones } from "./taxonomy.ts";
 
@@ -30,14 +30,12 @@ export const quotaSource = pgEnum("quota_source", ["manual", "drive"]);
 export const stateChangeSource = pgEnum("state_change_source", ["manual", "automatico"]);
 export const stateChangeEntity = pgEnum("state_change_entity", ["program", "departure"]);
 
-// Board P3: starts at 10001; gaps from failed inserts are accepted.
-export const mtpeCodeSeq = pgSequence("mtpe_code_seq", { startWith: 10001 });
-
 export const programs = pgTable(
   "programs",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    mtpeCode: integer("mtpe_code").notNull().unique().default(sql`nextval('mtpe_code_seq')`),
+    // Assigned by the company and required on create (Board decision, MEG-93); no sequence or default.
+    mtpeCode: integer("mtpe_code").notNull().unique(),
     state: contentState("state").notNull().default("borrador"),
     title: text("title").notNull(),
     days: integer("days").notNull(),
