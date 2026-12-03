@@ -1,6 +1,6 @@
 # Spec 009 · CMS: gestión de programas
 
-Estado: **propuesta**, pendiente del Board ([MEG-94](/MEG/issues/MEG-94)). Decisiones abiertas: P1 a P4 (§6).
+Estado: **aprobada** por el Board ([MEG-94](/MEG/issues/MEG-94)) · SHA aprobado: a98f797 · 2026-12-03 · P1 a P3 decididos según la recomendación (§6); P4 queda en manos del Orquestador.
 Autor: Arquitecto · Requisitos que cubre: RF-31, RF-32, RF-34, RF-48, RF-59, RF-61, RF-62, RF-64 a RF-67, y la interfaz de RF-58 y RF-63 · ADR: ADR-001 a ADR-005 (aceptados). No hace falta un ADR nuevo: no entra ninguna dependencia (§7).
 
 ## 1. Problema y objetivo
@@ -70,9 +70,9 @@ Al terminar esta spec:
 ### Prerrequisitos
 | ID | Qué | Dueño | Ola |
 |---|---|---|---|
-| P1 | Dividir o no la spec (20 R, 19 tareas). **Recomendación:** no dividir y entregar por olas, como en la 002 | Board | antes de la 1 |
-| P2 | Banderas y logos sin hotlinking. **Recomendación:** en la 009, código ISO/IATA + insignia con el código y color de respaldo; la imagen propia (`flag_key`, `logo_key` en R2) se sube con 005/010. Alternativa: un set de banderas SVG copiado al repo (exige ADR y revisar la licencia) | Board | 1 |
-| P3 | Bloques que dependen de medios (3 galería, 8 pasajeros, fotos del itinerario, modo «Imagen»). **Recomendación:** se ven con el aviso «Llega con la Biblioteca Visual» y cuentan como incompletos en X/9 hasta 005/010. «Destinos» del catálogo = tabla `zones` | Board | 1 |
+| P1 | Dividir o no la spec (20 R, 19 tareas). **Decidido (Board, 2026-12-03):** no dividir y entregar por olas, como en la 002 | Board | antes de la 1 |
+| P2 | Banderas y logos sin hotlinking. **Decidido (Board, 2026-12-03):** en la 009, código ISO/IATA + insignia con el código y color de respaldo; la imagen propia (`flag_key`, `logo_key` en R2) se sube con 005/010. Descartado: set de banderas SVG en el repo | Board | 1 |
+| P3 | Bloques que dependen de medios (3 galería, 8 pasajeros, fotos del itinerario, modo «Imagen»). **Decidido (Board, 2026-12-03):** se ven con el aviso «Llega con la Biblioteca Visual» y cuentan como incompletos en X/9 hasta 005/010. «Destinos» del catálogo = tabla `zones` | Board | 1 |
 | P4 | Card y detalle de 003 y 004 integrados en `develop` antes de la tarea de vista previa (T19) | Orquestador | 5 |
 
 ### Datos (migración `drizzle/0003_*`, aditiva)
