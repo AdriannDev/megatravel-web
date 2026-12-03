@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, date, integer, numeric, pgEnum, pgSequence, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, date, index, integer, numeric, pgEnum, pgSequence, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { users } from "../schema.ts";
-import { promotions, zones } from "./taxonomy.ts";
+import { cruiseLines, promotions, zones } from "./taxonomy.ts";
 
 const money = (name: string) => numeric(name, { precision: 10, scale: 2 });
 
@@ -56,6 +56,8 @@ export const programs = pgTable(
     notesKeepInMind: text("notes_keep_in_mind").notNull().default(""),
     notesConditions: text("notes_conditions").notNull().default(""),
     embedUrl: text("embed_url"),
+    // Spec 009 §6 (migration 0003).
+    cruiseLineId: uuid("cruise_line_id").references(() => cruiseLines.id, { onDelete: "restrict" }),
     // ADR-005: optimistic concurrency.
     version: integer("version").notNull().default(1),
     ...audit(),
@@ -135,6 +137,34 @@ export const optionalTours = pgTable("optional_tours", {
   position: integer("position").notNull(),
   ...audit(),
 });
+
+// Spec 009 §6: tours offered in the editor; picking one copies it into optional_tours, so later edits
+// here never change existing programs.
+export const tourCatalog = pgTable("tour_catalog", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull().unique(),
+  body: text("body").notNull(),
+  amount: money("amount"),
+  ...audit(),
+});
+
+// Spec 009 §6: hand-picked related programs; no rows means "automatic by zone".
+export const programRelated = pgTable(
+  "program_related",
+  {
+    programId: programId(),
+    relatedId: uuid("related_id")
+      .notNull()
+      .references(() => programs.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    ...audit(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.programId, table.relatedId] }),
+    index("program_related_related_id_idx").on(table.relatedId),
+    check("program_related_not_self", sql`${table.programId} <> ${table.relatedId}`),
+  ],
+);
 
 export const quotaHistory = pgTable("quota_history", {
   id: uuid("id").primaryKey().defaultRandom(),
