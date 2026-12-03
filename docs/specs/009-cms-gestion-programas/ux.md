@@ -1,6 +1,6 @@
 # UX · Gestión de programas y salidas
 
-Spec 009 · SHA aprobado `a98f797` · Borrador para revisión del Arquitecto · 2026-12-03
+Spec 009 · SHA aprobado `a98f797` · Contrato de UX para Frontend · 2026-12-03
 
 ## 1. Objetivo y flujo
 
@@ -9,7 +9,7 @@ Producto mantiene un programa desde su ficha y opera sus salidas desde Inicio. A
 ### Navegación y búsqueda (T9, T14)
 
 Tras entrar en `/admin`, mostrar «Inicio» con «Publicadas» activa. Menú en orden: Inicio, Programas, Catálogos, Automatizaciones. Junto a Inicio, insignia con el mismo recuento que «Próximas a retirarse», con nombre accesible «N salidas próximas a retirarse». Conservar «Cerrar sesión».
-La barra ofrece «Buscar programas», «Nuevo programa», «Importar Word» y «Ver catálogo público». Este último abre https://bloqueosmegatravel.pe/ en otra pestaña con `rel="noopener"` y lo anuncia en su nombre accesible. «Importar Word» es el acceso reservado a 011, desactivado con la ayuda «Disponible con la importación de Word» hasta que exista el flujo.
+La barra ofrece «Buscar programas», «Nuevo programa», «Importar Word» y «Ver catálogo público». Este último abre https://bloqueosmegatravel.pe/ en otra pestaña con `rel="noopener"` y lo anuncia en su nombre accesible. En la barra, en cada ficha del listado y en el editor, «Importar Word» es el mismo acceso reservado a 011, desactivado con la ayuda «Disponible con la importación de Word» hasta que exista el flujo.
 
 La búsqueda por MTPE, nombre, destino o ciudad presenta enlaces «MTPE {código} · {nombre}» con destino y ciudades debajo. Actualizar al escribir, ignorar mayúsculas y tildes, descartar respuestas anteriores a la consulta vigente. Elegir un resultado abre el bloque 1. «Nuevo programa» abre un borrador con su nuevo MTPE.
 
@@ -20,7 +20,7 @@ La búsqueda por MTPE, nombre, destino o ciudad presenta enlaces «MTPE {código
 - Orden de fila: selección, MTPE y programa, destino, fecha de salida y retiro, precio desde, precio anterior, cupo y revisión, Últimas plazas, promoción, estado, acciones. En vista agrupada, el encabezado desplegable muestra MTPE, nombre, número de salidas y precio mínimo del grupo. «Editar» abre el bloque 2 del programa. «Duplicar» crea un borrador con fecha +14 días y retiro recalculado. Anunciar la nueva fecha con enlace «Ver borrador».
 - Precio desde, precio anterior, cupo, Últimas plazas, promoción y estado admiten edición en línea (§5). Cupo sin informar se lee «Sin informar». Con cero, mostrar **«oculta en la web»** junto al 0 y desactivar «Últimas plazas», incluso en el editor y al asignar cupos en lote. «Por revisar» lleva «Revisar» solo si se puede escribir. Renovar la vigencia con la versión mostrada y conservar el número de plazas.
 - Con selección, mostrar «N salidas seleccionadas», «Asignar cupo» (valor y Últimas plazas opcional), «Confirmar cupos», «Aplicar promoción» (selector), «Quitar promoción», «Retirar», «Eliminar» según rol y «Limpiar selección». Seleccionar todo abarca las salidas filtradas, incluidos grupos cerrados. Limpiar selección al cambiar el conjunto filtrado. Mostrar cantidad y acción antes de aplicar. El lote se confirma una vez y completo.
-- «Retirar» desde la fila o el lote abre «Retirar salidas», identifica las fechas y pide «Motivo de retirada» (§6). «Cancelar» conserva estado y selección. «Eliminar» abre siempre el recuento de cascada descrito abajo.
+- «Retirar» desde la fila o el lote abre «Retirar salidas», identifica las fechas y pide «Motivo de retirada» (§6). Elegir «Retirada» en el selector en línea abre ese diálogo solo para la salida editada, incluso si hay otras seleccionadas. La celda conserva su estado hasta que se confirme con un motivo válido y se guarde la retirada. «Cancelar» conserva estado y selección. «Eliminar» abre siempre el recuento de cascada descrito abajo.
 - «Añadir salida rápida» abre un diálogo: programa por MTPE, precio doble, precio anterior opcional, cupo, días de anticipación y fecha. «Añadir otra fecha» y «Quitar fecha» actúan sobre la lista local. Junto a cada fecha válida, mostrar «Retiro: {fecha}» calculado con la regla de la 002. Pie: «Cancelar», «Guardar en borrador», «Publicar salidas». Un error en cualquier fecha conserva todas para corregir. Tras el éxito, cerrar, actualizar indicadores y anunciar «N salidas creadas en borrador» o «N salidas publicadas».
 
 ### Programas y eliminación (05, 07, T14)
@@ -45,7 +45,7 @@ El diálogo «Eliminar {nombre}» muestra MTPE o identificador visible, todos lo
 | 8. Experiencias de pasajeros | Mostrar título y aviso de medios. | Incompleto en 009. |
 | 9. Relacionados y condiciones | «Automático por destino» si la lista está vacía. «Selección manual por MTPE» permite buscar, añadir, ordenar y quitar. Mostrar condiciones heredadas y permitir personalizarlas. | Hay texto de condiciones. |
 
-Cada colección editable tiene «Guardar cambios» junto a sus filas. Guardar envía la colección completa con la versión del programa y actualiza la versión antes del siguiente guardado. Señalar «Cambios sin guardar» hasta confirmar. Al publicar, guardar primero las ediciones pendientes y detenerse en la primera que falle. Solo tras guardar, ejecutar `setProgramState` con destino `publicado` y motivo de §6. Conservar el estado vigente si falla la transición. Ofrecer en cada selector solo transiciones admitidas por la 002.
+Cada colección editable tiene «Guardar cambios» junto a sus filas. Guardar envía la colección completa con la versión del programa y actualiza la versión antes del siguiente guardado. Señalar «Cambios sin guardar» hasta confirmar. Al publicar, guardar primero las ediciones pendientes y detenerse en la primera que falle. Solo tras guardar, ejecutar `setProgramState` con destino `publicado` y motivo de §6. Conservar el estado vigente si falla la transición. En la 009, el estado del programa se muestra como texto y «Publicar» es la única acción que lo cambia. El selector de estado de cada salida ofrece solo las transiciones admitidas por la 002.
 
 ### Vista previa, catálogos y automatizaciones (17–20, 26–29, T13, T18–T19)
 
@@ -55,7 +55,7 @@ Cada colección editable tiene «Guardar cambios» junto a sus filas. Guardar en
 
 ## 2. Componentes y tokens
 
-HTML nativo y utilidades del tema Tailwind de `src/app/globals.css`. T2 fija los valores. Estos nombres semánticos propuestos para T2 son el contrato de diseño de T1; usar los equivalentes aprobados por el Arquitecto al integrar.
+HTML nativo y utilidades del tema Tailwind de `src/app/globals.css`. Las variantes de esta tabla usan los tokens de T2 (`fd21476`).
 
 | Patrón | Variante o token | Aplicación |
 |---|---|---|
@@ -94,7 +94,7 @@ Marketing ve «Solo lectura» junto al encabezado. Si una sesión pierde permiso
 
 - «Saltar al contenido» lleva al título de la vista. Orden de Tab: menú, búsqueda y accesos, encabezado, filtros o índice, contenido y acciones. Shift+Tab invierte el recorrido. En cambios de ruta, foco al título. En móvil, al cerrar menú o índice, devolver el foco al botón; al elegir bloque, enfocar su título.
 - Búsqueda: Tab desde el campo recorre los enlaces en orden; Enter abre el resultado y Escape cierra y devuelve al campo. En pestañas, flechas cambian de pestaña, Inicio/Fin activan primera/última, Tab entra al panel. En grupos, Enter o Espacio alterna y se anuncia expandido/contraído.
-- Edición en línea: botón con nombre «Editar {campo}, {MTPE}, {fecha}». Enter o Espacio abre; enfocar el campo con su valor vigente. Enter o «Guardar» envía solo ese campo con id y versión mostrada. Escape o «Cancelar» restaura el valor local. Cambiar el foco por sí solo conserva la edición. Al terminar, foco a la celda; si deja de pertenecer a la pestaña, a la siguiente fila o al encabezado de resultados.
+- Edición en línea: botón con nombre «Editar {campo}, {MTPE}, {fecha}». Enter o Espacio abre; enfocar el campo con su valor vigente. Para «Retirada», seguir el diálogo de §1. Para los demás valores, Enter o «Guardar» envía solo ese campo con id y versión mostrada. Escape o «Cancelar» restaura el valor local. Cambiar el foco por sí solo conserva la edición. Al terminar, foco a la celda; si deja de pertenecer a la pestaña, a la siguiente fila o al encabezado de resultados.
 - En un diálogo, identificarlo por su título, mantener Tab y Shift+Tab dentro, enfocar el primer campo (Cancelar en eliminación). Escape cancela mientras no se haya enviado la operación y devuelve el foco al disparador. Al guardar, impedir envíos repetidos, indicar «Guardando…» y anunciar resultado en región de estado. Errores de envío se anuncian como alerta.
 - Validar un campo editado al salir y todo el formulario al confirmar. Asociar cada error al campo; en envío inválido, foco al primero. Cupo entero no negativo, precios y códigos según contrato; vacío opcional se conserva como tal. En «Otro», exigir texto tras quitar espacios. Al salir del editor con cambios, preguntar «¿Salir sin guardar los cambios?» con «Seguir editando» (foco) y «Salir sin guardar».
 - Pegado: «Pegar itinerario» muestra un área de texto y «Dividir por días». Reconocer encabezados Día N, también en mayúsculas y con dos puntos. En hoteles o tarifas, «Pegar desde Excel» abre texto y «Revisar filas»; aceptar tabulador, punto y coma o coma. Mostrar vista editable con número de línea y error asociado; bloquear guardado mientras quede una línea inválida. «Cancelar» conserva la colección previa. «Guardar cambios» persiste la colección revisada.
@@ -127,7 +127,7 @@ Marketing ve «Solo lectura» junto al encabezado. Si una sesión pierde permiso
 - [ ] UX-3. Las vistas reproducen los estados de §4. Marketing conserva lectura, navegación, búsqueda y filtros; Administrador es el único rol con acceso a «Eliminar».
 - [ ] UX-4. Inicio ofrece los cuatro indicadores, seis pestañas y filtros de §1. La insignia y la pestaña de retiros coinciden; cada grupo muestra su precio mínimo.
 - [ ] UX-5. Cambiar cupo a cero muestra «oculta en la web» y desactiva «Últimas plazas». «Revisar» renueva la vigencia y conserva el cupo. Un conflicto actualiza la fila sin reenviar.
-- [ ] UX-6. Retirar una o varias salidas exige uno de los cuatro motivos y texto para «Otro». Alta rápida muestra el retiro de cada fecha; duplicar crea un borrador a +14 días.
+- [ ] UX-6. Retirar una o varias salidas exige uno de los cuatro motivos y texto para «Otro». Al elegir «Retirada» en línea y cancelar, la salida conserva su estado. Alta rápida muestra el retiro de cada fecha; duplicar crea un borrador a +14 días.
 - [ ] UX-7. Ficha y listado presentan el mismo X/9 según los nueve criterios de §1. Los cuatro usos de medios muestran el aviso literal. «Publicar» registra el motivo fijo.
 - [ ] UX-8. El pegado permite revisar cada día o fila antes de guardar. Una línea inválida conserva los datos y recibe un mensaje localizado. Crear un tour desde la ficha lo deja disponible en el catálogo.
 - [ ] UX-9. Vista previa permite alternar card y detalle, consultar salidas en borrador disponibles y regresar a la ficha. Un programa retirado sigue siendo consultable con sesión.
