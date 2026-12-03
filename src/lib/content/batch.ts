@@ -1,0 +1,111 @@
+import { asc, eq, inArray, sql } from "drizzle-orm";
+import { getDb } from "../../db/client";
+import { departures, programs, quotaHistory, stateChanges } from "../../db/schema";
+import { type NewDeparture, parseDepartureInput } from "./departures";
+import { type ContentError, VALIDATION } from "./programs";
+import type { Target } from "./promotions";
+import { hoursSince } from "./time";
+
+// Server-only. Spec 009 R6, R7 and R8 (RF-64, RF-65). Callers check permissions first (permissions.ts).
+// Every function runs in 1 transaction: all targets change or none (ADR-005 version check on each).
+
+const CONFLICT: ContentError = { error: "conflict" };
+/** Reason logged in state_changes when a quick add publishes (spec 009 §6). */
+export const QUICK_ADD_REASON = "Alta rápida";
+
+type Tx = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
+const selected = { id: departures.id, version: departures.version, quota: departures.quota, state: departures.state };
+const returned = { id: departures.id, version: departures.version };
+const bump = (actor: string) => ({ updatedBy: actor, version: sql`${departures.version} + 1` });
+
+/** Locks the targets in id order; null (conflict) unless every one exists with the version the editor saw. */
+async function lock(tx: Tx, targets: Target[]) {
+  const ids = targets.map(({ id }) => id);
+  const rows = await tx.select(selected).from(departures).where(inArray(departures.id, ids)).orderBy(asc(departures.id)).for("update");
+  const seen = new Map(rows.map((row) => [row.id, row.version]));
+  return rows.length === targets.length && targets.every(({ id, version }) => seen.get(id) === version) ? { ids, rows } : null;
+}
+
+/** R6: same quota (and optionally «Últimas plazas») for all; each quota that changes leaves its quota_history row, as updateQuota. */
+export function updateQuotas(targets: Target[], quota: number | null, lastSeats: boolean | undefined, actor: string) {
+  return getDb().transaction(async (tx) => {
+    const locked = await lock(tx, targets);
+    if (!locked) return CONFLICT;
+    const set = { quota, ...(lastSeats === undefined ? {} : { lastSeats }), ...bump(actor) };
+    const updated = await tx.update(departures).set(set).where(inArray(departures.id, locked.ids)).returning(returned);
+    const changed = locked.rows.filter((row) => row.quota !== quota);
+    if (changed.length > 0) {
+      await tx.insert(quotaHistory).values(changed.map((row) => ({
+        departureId: row.id, oldQuota: row.quota, newQuota: quota, source: "manual" as const, actor, createdBy: actor, updatedBy: actor,
+      })));
+    }
+    return { departures: updated };
+  });
+}
+
+/** R6 «Confirmar cupos»: renews quota_reviewed_at of all without touching the quota (batch reviewQuota). */
+export function reviewQuotas(targets: Target[], actor: string) {
+  // Clock read through time.ts, the only module that reads it (spec 002 §6).
+  const now = new Date(Math.round(hoursSince(new Date(0)) * 3_600_000));
+  return getDb().transaction(async (tx) => {
+    const locked = await lock(tx, targets);
+    if (!locked) return CONFLICT;
+    const set = { quotaReviewedAt: now, ...bump(actor) };
+    return { departures: await tx.update(departures).set(set).where(inArray(departures.id, locked.ids)).returning(returned) };
+  });
+}
+
+/** R7: retires all with the same reason (trimmed, not blank), 1 `manual` state_changes row each. Blank reason or any already retired: validation, nothing changes. */
+export async function retireDepartures(targets: Target[], reason: unknown, actor: string) {
+  const why = typeof reason === "string" ? reason.trim() : "";
+  if (!why) return VALIDATION;
+  return getDb().transaction(async (tx) => {
+    const locked = await lock(tx, targets);
+    if (!locked) return CONFLICT;
+    if (locked.rows.some((row) => row.state === "retirado")) return VALIDATION;
+    const set = { state: "retirado" as const, ...bump(actor) };
+    const updated = await tx.update(departures).set(set).where(inArray(departures.id, locked.ids)).returning(returned);
+    await tx.insert(stateChanges).values(locked.rows.map((row) => ({
+      entity: "departure" as const, entityId: row.id, fromState: row.state, toState: "retirado" as const, reason: why, source: "manual" as const,
+      actor, createdBy: actor, updatedBy: actor,
+    })));
+    return { departures: updated };
+  });
+}
+
+/** R8: 1 or more distinct dates plus the shared fields of parseDepartureInput("create"); any invalid date or field: null. */
+function parseQuickDepartures(dates: unknown, common: unknown): NewDeparture[] | null {
+  if (!Array.isArray(dates) || dates.length === 0 || new Set(dates).size !== dates.length) return null;
+  if (typeof common !== "object" || common === null || Array.isArray(common) || "date" in common) return null;
+  const inputs = dates.map((date: unknown) => parseDepartureInput({ ...common, date }, "create"));
+  return inputs.every((input) => input !== null) ? inputs : null;
+}
+
+/**
+ * R8 «Añadir salida rápida» (spec 009 §6): `dates` "YYYY-MM-DD" (1+, distinct) plus `common` fields of createDeparture except `date`.
+ * Creates all in borrador, or publicado with 1 state_changes row each (QUICK_ADD_REASON). Any invalid date or field: validation, nothing created.
+ */
+export async function createDepartures(programId: string, dates: unknown, common: unknown, publish: boolean, actor: string) {
+  const inputs = parseQuickDepartures(dates, common);
+  if (!inputs) return VALIDATION;
+  return getDb().transaction(async (tx) => {
+    const [program] = await tx.select({ id: programs.id }).from(programs).where(eq(programs.id, programId)).for("share");
+    if (!program) return VALIDATION;
+    const state = publish ? ("publicado" as const) : ("borrador" as const);
+    const values = inputs.map((input) => ({ ...input, programId, state, createdBy: actor, updatedBy: actor }));
+    const created = await tx.insert(departures).values(values).returning({ ...returned, quota: departures.quota });
+    const quoted = created.filter((row) => row.quota !== null);
+    if (quoted.length > 0) {
+      await tx.insert(quotaHistory).values(quoted.map((row) => ({
+        departureId: row.id, oldQuota: null, newQuota: row.quota, source: "manual" as const, actor, createdBy: actor, updatedBy: actor,
+      })));
+    }
+    if (publish) {
+      await tx.insert(stateChanges).values(created.map((row) => ({
+        entity: "departure" as const, entityId: row.id, fromState: "borrador" as const, toState: state, reason: QUICK_ADD_REASON,
+        source: "manual" as const, actor, createdBy: actor, updatedBy: actor,
+      })));
+    }
+    return { departures: created.map(({ id, version }) => ({ id, version })) };
+  });
+}

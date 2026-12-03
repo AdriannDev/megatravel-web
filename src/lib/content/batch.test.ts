@@ -1,0 +1,204 @@
+import { sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { migrate } from "drizzle-orm/node-postgres/migrator";
+import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import * as salidas from "../../app/admin/salidas/actions";
+import { getDb } from "../../db/client";
+import { departures, programs, quotaHistory, stateChanges, users } from "../../db/schema";
+import type { Role } from "../auth/session";
+import { QUICK_ADD_REASON, createDepartures, retireDepartures } from "./batch";
+
+const pgUrl = process.env.TEST_DATABASE_URL;
+if (!pgUrl) throw new Error("TEST_DATABASE_URL is required for database tests");
+// Own database per file (others truncate users in a shared one). Real requireRole: only the session lookup is faked.
+const batchDb = `megatravel_test_batch_${process.pid}`;
+const admin = drizzle({ connection: pgUrl });
+const session = vi.hoisted(() => vi.fn());
+vi.mock("next/headers", async () => {
+  const { SESSION_COOKIE } = await vi.importActual<typeof import("../auth/session")>("../auth/session");
+  return { cookies: async () => new Map([[SESSION_COOKIE, { value: "batch" }]]) };
+});
+vi.mock(import("../auth/session"), async (real) => ({ ...(await real()), validateSessionToken: session }));
+
+const HASH = `$argon2id$v=19$m=19456,t=2,p=1$${"B".repeat(21)}A$${"B".repeat(42)}A`;
+const COMMON = { quotaVisible: true, priceDouble: 1499 };
+const NOBODY = "00000000-0000-4000-8000-000000000000";
+const staff: Partial<Record<Role, string>> = {};
+let mtpe = "";
+const pg = () => getDb();
+const signIn = (role: Role) => session.mockResolvedValue({ userId: staff[role]!, role });
+const all = () => pg().select().from(departures).orderBy(departures.date);
+const quotaLog = () => pg().select().from(quotaHistory).orderBy(quotaHistory.newQuota);
+const stateLog = () => pg().select().from(stateChanges);
+type Created = { departures: { id: string; version: number }[] };
+
+/** 3 borrador departures (no quota) through the action under test. */
+async function three() {
+  const result = await salidas.createDeparturesAction(mtpe, ["2027-05-01", "2027-05-08", "2027-05-15"], COMMON, false);
+  return (result as Created).departures;
+}
+
+beforeAll(async () => {
+  await admin.execute(sql.raw(`drop database if exists "${batchDb}"`));
+  await admin.execute(sql.raw(`create database "${batchDb}"`));
+  vi.stubEnv("DATABASE_URL", Object.assign(new URL(pgUrl), { pathname: `/${batchDb}` }).href);
+  await migrate(pg(), { migrationsFolder: "./drizzle" });
+});
+
+beforeEach(async () => {
+  await pg().execute(sql`truncate ${programs}, ${stateChanges}, ${users} cascade`);
+  for (const role of ["marketing", "producto", "administrador"] as const) {
+    staff[role] = (await pg().insert(users).values({ email: `${role}@batch.test`, passwordHash: HASH, role }).returning())[0].id;
+  }
+  mtpe = (await pg().insert(programs).values({ title: "Asia", days: 10, nights: 9 }).returning())[0].id;
+  signIn("producto");
+});
+
+afterAll(async () => {
+  await pg().$client.end();
+  await admin.execute(sql.raw(`drop database "${batchDb}"`));
+  await admin.$client.end();
+  vi.unstubAllEnvs();
+});
+
+test("R6: updateQuotas sets quota and «Últimas plazas» on all, bumps versions and logs 1 quota_history row per change", async () => {
+  const [a, b, c] = await three();
+  await pg().update(departures).set({ quota: 4 }).where(sql`${departures.id} = ${c.id}`);
+  const result = await salidas.updateQuotasAction([a, b, c], 4, true);
+  expect(result).toEqual({ departures: expect.arrayContaining([{ id: a.id, version: 2 }, { id: b.id, version: 2 }, { id: c.id, version: 2 }]) });
+  expect(await all()).toMatchObject([{ quota: 4, lastSeats: true }, { quota: 4, lastSeats: true }, { quota: 4, lastSeats: true }]);
+  // c already had 4: no history row, as updateQuota.
+  const log = await quotaLog();
+  expect(log).toHaveLength(2);
+  expect(log).toEqual(expect.arrayContaining([a.id, b.id].map((departureId) =>
+    expect.objectContaining({ departureId, oldQuota: null, newQuota: 4, source: "manual", actor: staff.producto }))));
+  expect(await salidas.updateQuotasAction([{ ...a, version: 2 }], null)).toMatchObject({ departures: [{ version: 3 }] });
+  expect((await all())[0]).toMatchObject({ quota: null, lastSeats: true });
+});
+
+test("R6: one stale version in the batch is a conflict and nothing changes in any action", async () => {
+  const [a, b] = await three();
+  expect(await salidas.updateQuotasAction([a, b], 9)).toMatchObject({ departures: expect.any(Array) });
+  const stale = [{ ...a, version: 2 }, b];
+  expect(await salidas.updateQuotasAction(stale, 1, true)).toEqual({ error: "conflict" });
+  expect(await salidas.reviewQuotasAction(stale)).toEqual({ error: "conflict" });
+  expect(await salidas.retireDeparturesAction(stale, "Sin stock")).toEqual({ error: "conflict" });
+  expect(await salidas.updateQuotasAction([{ id: NOBODY, version: 1 }], 1)).toEqual({ error: "conflict" });
+  expect(await all()).toMatchObject([
+    { quota: 9, lastSeats: false, state: "borrador", quotaReviewedAt: null, version: 2 },
+    { quota: 9, lastSeats: false, state: "borrador", quotaReviewedAt: null, version: 2 },
+    { quota: null, version: 1 },
+  ]);
+  expect(await pg().$count(quotaHistory)).toBe(2);
+  expect(await pg().$count(stateChanges)).toBe(0);
+});
+
+test("R6: reviewQuotas renews quota_reviewed_at of all without touching the quota", async () => {
+  const [a, b] = await three();
+  expect(await salidas.reviewQuotasAction([a, b])).toMatchObject({ departures: expect.arrayContaining([{ id: a.id, version: 2 }]) });
+  const [first, second, third] = await all();
+  for (const row of [first, second]) expect(Math.abs(row.quotaReviewedAt!.getTime() - Date.now())).toBeLessThan(60_000);
+  expect(third.quotaReviewedAt).toBeNull();
+  expect(await pg().$count(quotaHistory)).toBe(0);
+});
+
+test.each([undefined, "", "   ", 3])("R7: retiring with reason %j is a validation error and nothing changes", async (reason) => {
+  const [a, b] = await three();
+  expect(await salidas.retireDeparturesAction([a, b], reason)).toEqual({ error: "validation" });
+  // The module validates too: a direct call cannot retire without a reason.
+  expect(await retireDepartures([a, b], reason, staff.producto!)).toEqual({ error: "validation" });
+  expect(await all()).toMatchObject([{ state: "borrador", version: 1 }, { state: "borrador", version: 1 }, { state: "borrador" }]);
+  expect(await pg().$count(stateChanges)).toBe(0);
+});
+
+test("R7: with a reason each departure is retired with 1 manual state_changes row; retiring again is validation", async () => {
+  const [a, b] = await three();
+  await pg().update(departures).set({ state: "publicado" }).where(sql`${departures.id} = ${b.id}`);
+  expect(await salidas.retireDeparturesAction([a, b], " Solicitud del área ")).toMatchObject({ departures: expect.any(Array) });
+  const log = await stateLog();
+  expect(log).toHaveLength(2);
+  expect(log).toEqual(expect.arrayContaining([
+    expect.objectContaining({ entity: "departure", entityId: a.id, fromState: "borrador", toState: "retirado", reason: "Solicitud del área", source: "manual", actor: staff.producto }),
+    expect.objectContaining({ entityId: b.id, fromState: "publicado", toState: "retirado", source: "manual" }),
+  ]));
+  expect(await salidas.retireDeparturesAction([{ ...a, version: 2 }], "Otro")).toEqual({ error: "validation" });
+  expect(await pg().$count(stateChanges)).toBe(2);
+});
+
+test("R8: quick add creates every date in borrador in one go, with quota history for an initial quota", async () => {
+  const result = await salidas.createDeparturesAction(mtpe, ["2027-06-01", "2027-06-15"], { ...COMMON, quota: 12 }, false);
+  expect((result as Created).departures).toHaveLength(2);
+  expect(await all()).toMatchObject([
+    { programId: mtpe, date: "2027-06-01", state: "borrador", quota: 12, priceDouble: "1499.00", version: 1, createdBy: staff.producto },
+    { programId: mtpe, date: "2027-06-15", state: "borrador", quota: 12 },
+  ]);
+  expect(await pg().$count(quotaHistory)).toBe(2);
+  expect(await pg().$count(stateChanges)).toBe(0);
+});
+
+test("R8: quick add published logs 1 state_changes row per departure with the fixed reason", async () => {
+  await salidas.createDeparturesAction(mtpe, ["2027-07-01", "2027-07-15"], COMMON, true);
+  expect(await all()).toMatchObject([{ state: "publicado" }, { state: "publicado" }]);
+  expect(await stateLog()).toMatchObject([
+    { entity: "departure", fromState: "borrador", toState: "publicado", reason: QUICK_ADD_REASON, source: "manual", actor: staff.producto },
+    { entity: "departure", fromState: "borrador", toState: "publicado", reason: QUICK_ADD_REASON, source: "manual" },
+  ]);
+});
+
+test.each([
+  ["one impossible date", ["2027-06-01", "2027-02-30"], COMMON, false],
+  ["no dates", [], COMMON, false],
+  ["a repeated date", ["2027-06-01", "2027-06-01"], COMMON, false],
+  ["a date inside data", ["2027-06-01"], { ...COMMON, date: "2027-06-02" }, false],
+  ["missing price", ["2027-06-01"], { quotaVisible: true }, false],
+  ["publish not boolean", ["2027-06-01"], COMMON, "yes"],
+])("R8: quick add with %s is a validation error and creates nothing", async (_case, dates, data, publish) => {
+  expect(await salidas.createDeparturesAction(mtpe, dates, data, publish)).toEqual({ error: "validation" });
+  if (typeof publish === "boolean") expect(await createDepartures(mtpe, dates, data, publish, staff.producto!)).toEqual({ error: "validation" });
+  expect(await salidas.createDeparturesAction(NOBODY, ["2027-06-01"], COMMON, false)).toEqual({ error: "validation" });
+  expect(await pg().$count(departures)).toBe(0);
+});
+
+test("batch targets must be a non-empty list of distinct { id, version } and quota an integer >= 0 or null", async () => {
+  const [a] = await three();
+  for (const targets of [[], [a, a], [{ id: "x", version: 1 }], a]) {
+    expect(await salidas.updateQuotasAction(targets, 1)).toEqual({ error: "validation" });
+  }
+  expect(await salidas.updateQuotasAction([a], -1)).toEqual({ error: "validation" });
+  expect(await salidas.updateQuotasAction([a], 1, "true")).toEqual({ error: "validation" });
+  expect(await salidas.reviewQuotasAction("all")).toEqual({ error: "validation" });
+  expect(await pg().$count(quotaHistory)).toBe(0);
+});
+
+test("R8: createDepartures(programId, dates, common, publish) creates every date; one invalid date creates none", async () => {
+  expect(await createDepartures(mtpe, ["2027-09-01", "2027-13-01"], COMMON, true, staff.producto!)).toEqual({ error: "validation" });
+  expect(await pg().$count(departures)).toBe(0);
+  expect(await pg().$count(stateChanges)).toBe(0);
+  const result = await createDepartures(mtpe, ["2027-09-01", "2027-09-15"], COMMON, true, staff.producto!);
+  expect((result as Created).departures).toHaveLength(2);
+  expect(await all()).toMatchObject([{ date: "2027-09-01", state: "publicado" }, { date: "2027-09-15", state: "publicado" }]);
+  expect(await pg().$count(stateChanges)).toBe(2);
+});
+
+const WRITES = {
+  updateQuotasAction: (t: object[]) => salidas.updateQuotasAction(t, 2, true),
+  reviewQuotasAction: (t: object[]) => salidas.reviewQuotasAction(t),
+  retireDeparturesAction: (t: object[]) => salidas.retireDeparturesAction(t, "Cambio de precio"),
+  createDeparturesAction: () => salidas.createDeparturesAction(mtpe, ["2027-08-01"], COMMON, true),
+};
+const ROLES: [Role, boolean][] = [["marketing", false], ["producto", true], ["administrador", true]];
+
+test.each(ROLES.flatMap(([role, can]) => Object.keys(WRITES).map((name) => [role, name, can] as const)))(
+  "R19: %s calling %s → allowed %s; a rejected role writes nothing",
+  async (role, name, can) => {
+    const targets = await three();
+    signIn(role);
+    const result = await WRITES[name as keyof typeof WRITES](targets);
+    if (can) expect(result).not.toHaveProperty("error");
+    else expect(result).toEqual({ error: "forbidden" });
+    if (!can) {
+      expect(await all()).toMatchObject(targets.map(() => ({ state: "borrador", quota: null, quotaReviewedAt: null, version: 1 })));
+      expect(await pg().$count(stateChanges)).toBe(0);
+    }
+  },
+);
