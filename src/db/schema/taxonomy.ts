@@ -1,12 +1,15 @@
 import { sql } from "drizzle-orm";
-import { char, check, date, index, pgTable, primaryKey, text, uuid, varchar, type AnyPgColumn, type PgColumnBuilderBase } from "drizzle-orm/pg-core";
+import { char, check, date, index, pgTable, primaryKey, text, uuid, varchar, type AnyPgColumn, type PgColumnBuilderBase, type PgTableExtraConfigValue } from "drizzle-orm/pg-core";
 import { audit, programs } from "./catalog.ts";
 
 const hexColor = (column: AnyPgColumn) => sql`${column} ~ '^#[0-9A-Fa-f]{6}$'`;
 
 // Spec 002 §6: taxonomies are named lists picked in the program form; spec 009 §6 adds columns to some.
-// A taxonomy with a color column checks it is a #RRGGBB hex like promotions.color.
-const taxonomy = <T extends Record<string, PgColumnBuilderBase> = Record<never, never>>(name: string, extra = {} as T) =>
+const taxonomy = <T extends Record<string, PgColumnBuilderBase> = Record<never, never>>(
+  name: string,
+  extra = {} as T,
+  constraints?: (table: Record<keyof T, AnyPgColumn>) => PgTableExtraConfigValue[],
+) =>
   pgTable(
     name,
     {
@@ -15,7 +18,7 @@ const taxonomy = <T extends Record<string, PgColumnBuilderBase> = Record<never, 
       ...extra,
       ...audit(),
     },
-    (table) => ("color" in table ? [check(`${name}_color_hex`, hexColor(table.color as AnyPgColumn))] : []),
+    (table) => constraints?.(table) ?? [],
   );
 
 export const zones = taxonomy("zones");
@@ -25,12 +28,16 @@ export const countries = taxonomy("countries", {
   flagKey: text("flag_key"),
 });
 export const categories = taxonomy("categories");
-// Spec 009 §6: logo_key is an own copy; without it the UI shows a badge with the IATA code on color.
-export const airlines = taxonomy("airlines", {
-  iata: varchar("iata", { length: 3 }).unique(),
-  color: text("color"),
-  logoKey: text("logo_key"),
-});
+// Spec 009 §6: logo_key is an own copy; without it the UI shows a badge with the IATA code on color (#RRGGBB like promotions).
+export const airlines = taxonomy(
+  "airlines",
+  {
+    iata: varchar("iata", { length: 3 }).unique(),
+    color: text("color"),
+    logoKey: text("logo_key"),
+  },
+  (table) => [check("airlines_color_hex", hexColor(table.color))],
+);
 export const hotelCategories = taxonomy("hotel_categories");
 // Spec 009 §6: the editor suggests origin names; programs.origin keeps the text.
 export const origins = taxonomy("origins");
