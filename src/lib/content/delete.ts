@@ -1,5 +1,5 @@
 import { createHmac, hkdfSync, timingSafeEqual } from "node:crypto";
-import { eq, getTableName, inArray } from "drizzle-orm";
+import { eq, getTableName, inArray, or } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import * as t from "../../db/schema";
 import type { ContentError } from "./programs";
@@ -19,6 +19,10 @@ const LEAVES = {
   category: [t.categories, t.programCategories, t.programCategories.targetId],
   airline: [t.airlines, t.programAirlines, t.programAirlines.targetId],
   hotelCategory: [t.hotelCategories, null, null],
+  // Spec 009 §6: programs.origin is free text and optional_tours are copies, so origins and tours are never in use.
+  origin: [t.origins, null, null],
+  cruiseLine: [t.cruiseLines, t.programs, t.programs.cruiseLineId],
+  tour: [t.tourCatalog, null, null],
 } as const;
 const PROGRAM_PARTS = [t.departures, t.programRates, t.supplements, t.itineraryDays, t.programListItems, t.programHotels, t.optionalTours,
   t.programCountries, t.programCategories, t.programAirlines] as const;
@@ -41,6 +45,9 @@ async function cascade(tx: Tx, entity: Entity, id: string, lock: boolean): Promi
     for (const part of PROGRAM_PARTS) counts[getTableName(part)] = await tx.$count(part, eq(part.programId, id));
     const ownDepartures = tx.select({ id: t.departures.id }).from(t.departures).where(eq(t.departures.programId, id));
     counts[getTableName(t.quotaHistory)] = await tx.$count(t.quotaHistory, inArray(t.quotaHistory.departureId, ownDepartures));
+    // Spec 009 §6: related links cascade from both sides; the program row lock above keeps new links out (their FK needs it).
+    const related = t.programRelated;
+    counts[getTableName(related)] = await tx.$count(related, or(eq(related.programId, id), eq(related.relatedId, id)));
   } else if (entity === "departure") {
     counts[getTableName(t.quotaHistory)] = await tx.$count(t.quotaHistory, eq(t.quotaHistory.departureId, id));
   } else {

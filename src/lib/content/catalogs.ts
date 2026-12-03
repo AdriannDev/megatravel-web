@@ -1,0 +1,74 @@
+import { eq } from "drizzle-orm";
+import { getDb } from "../../db/client";
+import * as t from "../../db/schema";
+import { type ContentError, VALIDATION } from "./programs";
+
+// Server-only. Spec 009 R16 (RF-67): create or rename catalog entries; deleting goes through delete.ts. Callers check
+// taxonomies.write. Flags and logos are own copies (flag_key, logo_key, filled by 005/010), never third-party URLs.
+
+const CONFLICT: ContentError = { error: "conflict" };
+const INVALID = Symbol("invalid");
+type Field = (value: unknown) => unknown;
+
+const name: Field = (value) => (typeof value === "string" && value.trim() ? value.trim() : INVALID);
+// Optional codes: null clears; stored upper-case so "it" and "IT" are the same (unique) code.
+const code = (pattern: RegExp): Field => (value) =>
+  value === null ? null : typeof value === "string" && pattern.test(value.trim()) ? value.trim().toUpperCase() : INVALID;
+const color: Field = (value) => (value === null || (typeof value === "string" && /^#[0-9A-Fa-f]{6}$/.test(value)) ? value : INVALID);
+const body: Field = (value) => (typeof value === "string" ? value.trim() : INVALID);
+const amount: Field = (value) => {
+  if (value === null) return null;
+  const text = typeof value === "number" && Number.isFinite(value) ? String(value) : value;
+  return typeof text === "string" && /^\d{1,8}(\.\d{1,2})?$/.test(text) ? text : INVALID;
+};
+
+// Whitelist per kind: table, editable fields and those required on create (others default to null).
+const KINDS = {
+  country: { table: t.countries, fields: { name, iso2: code(/^[A-Za-z]{2}$/) }, required: ["name"] },
+  airline: { table: t.airlines, fields: { name, iata: code(/^[A-Za-z0-9]{2,3}$/), color }, required: ["name"] },
+  hotelCategory: { table: t.hotelCategories, fields: { name }, required: ["name"] },
+  zone: { table: t.zones, fields: { name }, required: ["name"] },
+  category: { table: t.categories, fields: { name }, required: ["name"] },
+  origin: { table: t.origins, fields: { name }, required: ["name"] },
+  cruiseLine: { table: t.cruiseLines, fields: { name }, required: ["name"] },
+  tour: { table: t.tourCatalog, fields: { name, body, amount }, required: ["name", "body"] },
+} as const satisfies Record<string, { table: unknown; fields: Record<string, Field>; required: readonly string[] }>;
+
+export type CatalogKind = keyof typeof KINDS;
+export type CatalogInput = Record<string, unknown>;
+
+export const isCatalogKind = (value: unknown): value is CatalogKind => typeof value === "string" && Object.hasOwn(KINDS, value);
+
+/** Known fields of `kind` only; on create the required ones must be present, on update at least one field. */
+export function parseCatalogInput(kind: CatalogKind, raw: unknown, mode: "create" | "update"): CatalogInput | null {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
+  const { fields, required } = KINDS[kind];
+  const input: CatalogInput = {};
+  for (const [key, value] of Object.entries(raw)) {
+    if (!Object.hasOwn(fields, key)) return null;
+    const parsed = (fields as Record<string, Field>)[key](value);
+    if (parsed === INVALID) return null;
+    input[key] = parsed;
+  }
+  if (mode === "create" ? required.some((key) => !(key in input)) : Object.keys(input).length === 0) return null;
+  return input;
+}
+
+const isUniqueViolation = (error: unknown) => {
+  const { code, cause } = error as { code?: unknown; cause?: { code?: unknown } };
+  return code === "23505" || cause?.code === "23505";
+};
+
+/** Creates when `id` is null, else sets the given fields. A repeated name or code is validation; a missing id, conflict. */
+export async function upsertCatalogItem(kind: CatalogKind, id: string | null, input: CatalogInput, actor: string) {
+  // One code path for 8 tables with different columns: the input is already whitelisted per kind.
+  const table = KINDS[kind].table as typeof t.zones;
+  try {
+    if (id === null) return (await getDb().insert(table).values({ ...input, createdBy: actor, updatedBy: actor } as typeof table.$inferInsert).returning({ id: table.id }))[0];
+    const [updated] = await getDb().update(table).set({ ...input, updatedBy: actor }).where(eq(table.id, id)).returning({ id: table.id });
+    return updated ?? CONFLICT;
+  } catch (error) {
+    if (isUniqueViolation(error)) return VALIDATION;
+    throw error;
+  }
+}
