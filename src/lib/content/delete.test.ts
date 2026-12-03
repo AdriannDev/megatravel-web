@@ -30,7 +30,8 @@ let [program, departure, country, promotion] = ["", "", "", ""];
 
 // A program with 2 departures (one with 2 quota changes), 1 rate and 1 country link.
 const PROGRAM_CASCADE = { programs: 1, departures: 2, quota_history: 2, program_rates: 1, supplements: 0, itinerary_days: 0,
-  program_list_items: 0, program_hotels: 0, optional_tours: 0, program_countries: 1, program_categories: 0, program_airlines: 0 };
+  program_list_items: 0, program_hotels: 0, optional_tours: 0, program_countries: 1, program_categories: 0, program_airlines: 0,
+  program_related: 0 };
 
 beforeAll(async () => {
   await maintenance.execute(sql.raw(`drop database if exists "${own}"`));
@@ -40,7 +41,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  await q().execute(sql`truncate ${s.programs}, ${s.promotions}, ${s.countries}, ${s.zones}, ${s.users} cascade`);
+  await q().execute(sql`truncate ${s.programs}, ${s.promotions}, ${s.countries}, ${s.zones}, ${s.cruiseLines}, ${s.origins}, ${s.tourCatalog}, ${s.users} cascade`);
   const rows = (["marketing", "producto", "administrador"] as const).map((role) => ({ email: `${role}@x.test`, passwordHash: HASHED, role }));
   for (const user of await q().insert(s.users).values(rows).returning()) team[user.role] = user.id;
   [{ id: promotion }] = await q().insert(s.promotions).values({ label: "Hot", color: "#000000", startsOn: "2027-01-01", endsOn: "2027-01-02" }).returning();
@@ -130,6 +131,44 @@ test("a departure goes with its quota history; a promotion or term in use is a c
   expect(await confirmDelete("promotion", promotion, unused)).toEqual({ deleted: { promotions: 1 } });
   const [{ id: zone }] = await q().insert(s.zones).values({ name: "Europa" }).returning();
   expect(await confirmDelete("zone", zone, await preview("zone", zone))).toEqual({ deleted: { zones: 1 } });
+});
+
+test.each(["producto", "marketing"] as const)("spec 009: %s cannot preview or delete the new catalog entities", async (role) => {
+  const [{ id: origin }] = await q().insert(s.origins).values({ name: "CDMX" }).returning();
+  actAs(role);
+  expect(await previewDelete("origin", origin)).toEqual({ error: "forbidden" });
+  expect(await confirmDelete("origin", origin, { counts: { origins: 1 }, token: "x" })).toEqual({ error: "forbidden" });
+  expect(await q().$count(s.origins)).toBe(1);
+});
+
+test("spec 009: a cruise line in use is a conflict; origins, tours and unused cruise lines delete alone", async () => {
+  const [{ id: line }] = await q().insert(s.cruiseLines).values({ name: "MSC" }).returning();
+  const [{ id: origin }] = await q().insert(s.origins).values({ name: "CDMX" }).returning();
+  const [{ id: tour }] = await q().insert(s.tourCatalog).values({ name: "Capri", body: "Barco", amount: "90.00" }).returning();
+  await q().update(s.programs).set({ cruiseLineId: line, origin: "CDMX" });
+  await q().insert(s.optionalTours).values({ programId: program, name: "Capri", body: "Barco", position: 1 });
+  expect(await previewDelete("cruiseLine", line)).toEqual({ error: "conflict" });
+  expect(await confirmDelete("origin", origin, await preview("origin", origin))).toEqual({ deleted: { origins: 1 } });
+  expect(await confirmDelete("tour", tour, await preview("tour", tour))).toEqual({ deleted: { tour_catalog: 1 } });
+  await q().update(s.programs).set({ cruiseLineId: null });
+  expect(await confirmDelete("cruiseLine", line, await preview("cruiseLine", line))).toEqual({ deleted: { cruise_lines: 1 } });
+  expect(await q().$count(s.optionalTours)).toBe(1);
+});
+
+test("spec 009: a program's related links are counted and deleted from both sides", async () => {
+  const others = await q().insert(s.programs).values([
+    { mtpeCode: 10002, title: "Paris", days: 3, nights: 2 },
+    { mtpeCode: 10003, title: "Lisboa", days: 3, nights: 2 },
+  ]).returning();
+  await q().insert(s.programRelated).values([
+    { programId: program, relatedId: others[0].id, position: 1 },
+    { programId: others[1].id, relatedId: program, position: 1 },
+    { programId: others[0].id, relatedId: others[1].id, position: 1 },
+  ]);
+  const issued = await preview("program", program);
+  expect(issued.counts).toEqual({ ...PROGRAM_CASCADE, program_related: 2 });
+  expect(await confirmDelete("program", program, issued)).toEqual({ deleted: { ...PROGRAM_CASCADE, program_related: 2 } });
+  expect(await q().$count(s.programRelated)).toBe(1);
 });
 
 test("bad entity, id or confirmation is validation; an unknown id is conflict", async () => {

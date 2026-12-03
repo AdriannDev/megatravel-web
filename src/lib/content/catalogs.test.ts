@@ -1,0 +1,139 @@
+import { eq, sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { migrate } from "drizzle-orm/node-postgres/migrator";
+import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { upsertCatalogItemAction as upsert } from "../../app/admin/catalogos/actions";
+import { confirmDelete, previewDelete } from "../../app/admin/programas/actions";
+import { getDb } from "../../db/client";
+import * as s from "../../db/schema";
+import type { Role } from "../auth/session";
+
+const url = process.env.TEST_DATABASE_URL;
+if (!url) throw new Error("TEST_DATABASE_URL is required for database tests");
+// Own database per file (others truncate users in a shared one). Real requireRole: only the session lookup is faked.
+const catalogDb = `megatravel_test_catalogs_${process.pid}`;
+const server = drizzle({ connection: url });
+const lookup = vi.hoisted(() => vi.fn());
+vi.mock("next/headers", async () => {
+  const { SESSION_COOKIE: name } = await vi.importActual<typeof import("../auth/session")>("../auth/session");
+  return { cookies: async () => new Map([[name, { value: "catalogs" }]]) };
+});
+vi.mock(import("../auth/session"), async (real) => ({ ...(await real()), validateSessionToken: lookup }));
+
+const db = () => getDb();
+const staff: Partial<Record<Role, string>> = {};
+const as = (role: Role) => lookup.mockResolvedValue({ role, userId: staff[role]! });
+const TABLES = [s.countries, s.airlines, s.hotelCategories, s.zones, s.categories, s.origins, s.cruiseLines, s.tourCatalog];
+const sizes = () => Promise.all(TABLES.map((table) => db().$count(table)));
+
+// One valid new entry per kind.
+const NEW = {
+  country: { name: "Italia", iso2: "it" },
+  airline: { name: "Iberia", iata: "IB", color: "#D7192D" },
+  hotelCategory: { name: "Primera" },
+  zone: { name: "Europa" },
+  category: { name: "Cultural" },
+  origin: { name: "CDMX" },
+  cruiseLine: { name: "MSC" },
+  tour: { name: "Capri", body: "Excursión en barco", amount: "90.50" },
+};
+
+beforeAll(async () => {
+  for (const ddl of [`drop database if exists "${catalogDb}"`, `create database "${catalogDb}"`]) await server.execute(sql.raw(ddl));
+  vi.stubEnv("DATABASE_URL", Object.assign(new URL(url), { pathname: `/${catalogDb}` }).href);
+  await migrate(db(), { migrationsFolder: "./drizzle" });
+});
+
+beforeEach(async () => {
+  await db().execute(sql`truncate ${s.programs}, ${s.users}, ${sql.join(TABLES, sql`, `)} cascade`);
+  const hash = `$argon2id$v=19$m=19456,t=2,p=1$${"C".repeat(21)}A$${"C".repeat(42)}A`;
+  for (const role of ["marketing", "producto", "administrador"] as const)
+    [{ id: staff[role] }] = await db().insert(s.users).values({ role, email: `${role}@catalogs.test`, passwordHash: hash }).returning();
+  as("producto");
+});
+
+afterAll(async () => {
+  await db().$client.end();
+  await server.execute(sql.raw(`drop database "${catalogDb}"`));
+  await server.$client.end();
+  vi.unstubAllEnvs();
+});
+
+// R19: role × action. Marketing never writes; producto and administrador hold taxonomies.write.
+test.each([
+  ["marketing", { error: "forbidden" }],
+  ["producto", { id: expect.any(String) }],
+  ["administrador", { id: expect.any(String) }],
+] as const)("%s creating each catalog kind → %o", async (role, expected) => {
+  as(role);
+  for (const [kind, data] of Object.entries(NEW)) expect(await upsert(kind, null, data)).toEqual(expected);
+  expect(await sizes()).toEqual(TABLES.map(() => (role === "marketing" ? 0 : 1)));
+});
+
+test("Marketing cannot rename either: forbidden and nothing changes", async () => {
+  const { id } = (await upsert("zone", null, { name: "Europa" })) as { id: string };
+  as("marketing");
+  expect(await upsert("zone", id, { name: "Asia" })).toEqual({ error: "forbidden" });
+  expect((await db().select().from(s.zones))[0].name).toBe("Europa");
+});
+
+test("create stores the whitelisted fields, codes upper-case, and the actor", async () => {
+  for (const [kind, data] of Object.entries(NEW)) await upsert(kind, null, data);
+  expect(await db().select({ iso2: s.countries.iso2, flagKey: s.countries.flagKey, by: s.countries.createdBy }).from(s.countries))
+    .toEqual([{ iso2: "IT", flagKey: null, by: staff.producto }]);
+  expect(await db().select({ iata: s.airlines.iata, color: s.airlines.color }).from(s.airlines)).toEqual([{ iata: "IB", color: "#D7192D" }]);
+  expect(await db().select({ body: s.tourCatalog.body, amount: s.tourCatalog.amount }).from(s.tourCatalog))
+    .toEqual([{ body: "Excursión en barco", amount: "90.50" }]);
+});
+
+test("rename changes only the given fields; an unknown id is a conflict", async () => {
+  const { id } = (await upsert("airline", null, NEW.airline)) as { id: string };
+  as("administrador");
+  expect(await upsert("airline", id, { name: "Iberia Express" })).toEqual({ id });
+  expect(await db().select({ name: s.airlines.name, iata: s.airlines.iata, by: s.airlines.updatedBy }).from(s.airlines).where(eq(s.airlines.id, id)))
+    .toEqual([{ name: "Iberia Express", iata: "IB", by: staff.administrador }]);
+  expect(await upsert("airline", id, { iata: null })).toEqual({ id });
+  expect(await upsert("zone", "00000000-0000-4000-8000-000000000000", { name: "Asia" })).toEqual({ error: "conflict" });
+});
+
+test("a repeated name or code is validation and nothing is written", async () => {
+  for (const [kind, data] of Object.entries(NEW)) await upsert(kind, null, data);
+  const before = await sizes();
+  for (const [kind, data] of Object.entries(NEW)) expect(await upsert(kind, null, data)).toEqual({ error: "validation" });
+  expect(await upsert("country", null, { name: "Italy", iso2: "IT" })).toEqual({ error: "validation" });
+  expect(await upsert("airline", null, { name: "Otra", iata: "ib" })).toEqual({ error: "validation" });
+  const { id } = (await upsert("zone", null, { name: "Asia" })) as { id: string };
+  expect(await upsert("zone", id, { name: "Europa" })).toEqual({ error: "validation" });
+  expect(await sizes()).toEqual(before.map((n, i) => (TABLES[i] === s.zones ? n + 1 : n)));
+});
+
+test.each([
+  ["planet", null, { name: "X" }],
+  ["zone", "1", { name: "X" }],
+  ["zone", null, { name: "  " }],
+  ["zone", null, {}],
+  ["zone", null, { name: "X", iso2: "IT" }],
+  ["zone", null, [{ name: "X" }]],
+  ["country", null, { name: "X", iso2: "ITA" }],
+  ["country", null, { name: "X", flagKey: "https://example.com/it.svg" }],
+  ["airline", null, { name: "X", iata: "I" }],
+  ["airline", null, { name: "X", color: "red" }],
+  ["airline", null, { name: "X", logoKey: "logo.png" }],
+  ["tour", null, { name: "X" }],
+  ["tour", null, { name: "X", body: "", amount: "-1" }],
+  ["tour", null, { name: "X", body: "", amount: "1.234" }],
+] as const)("%s %s %o is validation", async (kind, id, data) => {
+  expect(await upsert(kind, id, data)).toEqual({ error: "validation" });
+  expect(await sizes()).toEqual(TABLES.map(() => 0));
+});
+
+test("deleting a catalog entry in use is a conflict; unused, it deletes", async () => {
+  as("administrador");
+  const { id: country } = (await upsert("country", null, NEW.country)) as { id: string };
+  const [{ id: program }] = await db().insert(s.programs).values({ mtpeCode: 10001, title: "Roma", days: 5, nights: 4 }).returning();
+  await db().insert(s.programCountries).values({ programId: program, targetId: country });
+  expect(await previewDelete("country", country)).toEqual({ error: "conflict" });
+  await db().delete(s.programCountries);
+  const issued = (await previewDelete("country", country)) as { counts: Record<string, number>; token: string };
+  expect(await confirmDelete("country", country, issued)).toEqual({ deleted: { countries: 1 } });
+});
