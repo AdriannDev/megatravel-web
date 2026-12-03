@@ -1,1 +1,20 @@
 @import "tailwindcss";
+
+/* CMS 009 reutiliza font-sans, text-sm/base/xl, la escala de --spacing y rounded-lg.
+   En controles usa focus-visible:outline-2 focus-visible:outline-offset-2
+   focus-visible:outline-cms-focus. */
+@theme inline {
+  --color-cms-page: var(--color-slate-50);
+  --color-cms-surface: var(--color-white);
+  --color-cms-ink: var(--color-slate-900);
+  --color-cms-muted: var(--color-slate-600);
+  --color-cms-border: var(--color-slate-500);
+
+  --color-cms-primary: var(--color-blue-800);
+  --color-cms-on-primary: var(--color-white);
+  --color-cms-danger: var(--color-red-800);
+  --color-cms-on-danger: var(--color-white);
+  --color-cms-success: var(--color-green-800);
+  --color-cms-warning: var(--color-amber-800);
+  --color-cms-focus: var(--color-blue-700);
+}
