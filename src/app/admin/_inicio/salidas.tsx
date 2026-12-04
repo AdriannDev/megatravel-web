@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { BoardGroup, BoardRow } from "@/lib/content/board";
-import { formatMtpe } from "@/lib/content/mtpe";
+import { formatMtpe } from "../../../lib/content/mtpe";
 
 const columns = [
   "Programa", "Destino", "Salida", "Retiro", "Precio desde", "Precio anterior",
