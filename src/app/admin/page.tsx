@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { verifySession } from "../../lib/auth/dal";
 import { indicators, listDepartures, listPromotions, TABS, type BoardFilters } from "../../lib/content/board";
+import { QuickAdd } from "./_inicio/alta";
 import { BoardControls, BoardRetry } from "./_inicio/controles";
 import { DepartureList } from "./_inicio/salidas";
 import { logout } from "./login/actions";
@@ -33,7 +34,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           </div>
         </div>
       }>
-        <Board searchParams={searchParams} canEdit={role !== "marketing"} />
+        <Board searchParams={searchParams} canEdit={role !== "marketing"} canDelete={role === "administrador"} />
       </Suspense>
       <form action={logout} className="in-[#contenido-admin]:hidden">
         <button type="submit" className="min-h-11 rounded-lg border border-cms-border bg-cms-surface px-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cms-focus">
@@ -44,7 +45,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   );
 }
 
-async function Board({ searchParams, canEdit }: { searchParams: Promise<SearchParams>; canEdit: boolean }) {
+async function Board({ searchParams, canEdit, canDelete }: { searchParams: Promise<SearchParams>; canEdit: boolean; canDelete: boolean }) {
   const params = await searchParams;
   const filters: BoardFilters = { tab: TABS.find((tab) => tab === params.tab) ?? "publicadas" };
   for (const name of ["zoneId", "promotionId", "month", "q"] as const) {
@@ -80,7 +81,10 @@ async function Board({ searchParams, canEdit }: { searchParams: Promise<SearchPa
       promotions={promotions}
       months={[...months].sort()}
     >
-      {results.length ? <DepartureList results={results} canEdit={canEdit} promotions={promotions} /> : (
+      {canEdit && <QuickAdd />}
+      <DepartureList key={JSON.stringify(filters)} results={results} currentRows={canEdit ? rows : undefined}
+        canEdit={canEdit} canDelete={canDelete} promotions={promotions} />
+      {!results.length && (
         <p role="status" className="rounded-lg bg-cms-surface p-4">No hay salidas en esta vista</p>
       )}
     </BoardControls>
