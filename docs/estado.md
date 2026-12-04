@@ -199,3 +199,46 @@ Validación sobre `2785316dda667ab8ab203b9c122dfad099ee131c` en Windows con Node
 | `Entorno.ps1 -Accion Check` | Código `0`. ESLint sin advertencias, TypeScript y Knip correctos y jscpd con 0 clones. Vitest `5.1.2` pasó 456 pruebas en 31 archivos. |
 | `Entorno.ps1 -Accion Build` | Código `0`. Next.js `16.4.6` con Turbopack compiló, validó TypeScript y generó 8 de 8 páginas. El build incluyó `/admin`, `/admin/catalogos/[tipo]` y `/admin/programas`. |
 | `graphify update .` | Código `0`. Grafo de 1104 nodos, 2339 aristas y 82 comunidades. Graphify omitió la extracción de seis archivos SQL por falta de `tree_sitter_sql`. |
+
+## Spec 009 · Ola 4 integrada en Windows
+
+El Orquestador resolvió el gate técnico `gate_3d10fc344a45` con seis dictámenes favorables y cero P0 o P1. DevOps integró desde `windows/continuidad` en `86f4e88`, con `git merge --no-ff` y en el orden de la tabla.
+
+| Entrega | Rama y SHA aprobados | Dictamen | SHA del merge local |
+|---|---|---|---|
+| T15b · Contratos de operaciones en lote | `windows/ola4-t15b-lote-contratos` · `979ddb0` | Auditor, R2 · **APROBADO** (`task_d569d275cad5`) | `9fd2592` |
+| Ajustes de QA | `windows/ola4-qa-ajustes` · `b88fc51` | Arquitecto, R1 · **APROBADO CON NOTAS** (`task_7f2bdadb8f73`) | `fc8fc23` |
+| T16b · Campos del programa | `windows/ola4-t16b-programa-campos` · `a06b143` | Auditor, R2 · **APROBADO** (`task_fefe54e1daec`) | `f5f72ec` |
+| T16 · Editor de programas | `windows/ola4-t16-editor` · `d88f16b` | Arquitecto, R2 · **APROBADO CON NOTAS** (`task_afd88dc93ed1`) | `5bc7ad8` |
+| T15c · Anticipación de retiro en la búsqueda | `windows/ola4-t15c-anticipacion` · `3764e98` | Auditor · **APROBADO** (`task_74163d1601b5`) | `9a62c2c` |
+| T15 · Acciones en lote y alta rápida de salidas | `windows/ola4-t15-lote` · `4194575` | Arquitecto, R1 · **APROBADO CON NOTAS** (`task_b02fa18442ad`) | `d3db2f9` |
+
+Los dos conflictos se limitaron a las últimas filas de `docs/specs/009-cms-gestion-programas/api.md`. La tabla conserva las entradas de T15b, T16b y T15c en ese orden. La fila de T16b recoge la retirada del límite de longitud de `origin`.
+
+| Hallazgo de QA cerrado | Ajuste integrado |
+|---|---|
+| QA-01 | El alta de programas valida al enviar, muestra los mensajes del CMS y enfoca el primer campo inválido. |
+| QA-02 | El diálogo de eliminación de programas enfoca «Cancelar» al abrirse. El diálogo nativo devuelve el foco al disparador al cerrar con Escape. |
+
+### Ajustes P2 y P3 pendientes de la Ola 4
+
+| Entrega | Ajustes pendientes |
+|---|---|
+| T15b | Reducir las dos consultas por salida bajo `FOR UPDATE` en `src/lib/content/delete.ts:110`. |
+| Ajustes de QA | Validar al salir del campo en `new.tsx` con `onBlur`. En `page.test.tsx`, cubrir MTPE inválido, días o noches fuera de rango y el foco del disparador antes de `showModal()`. |
+| T16 | Acotar la lectura global de salidas del bloque 2. Dar a «Reintentar» y «Volver a Programas» en `page.tsx` un área interactiva de 44 × 44 px y foco visible. Cubrir `Departures`, el bloque 3 y `returnHref` con pruebas. Alinear el mensaje de número fuera de rango de `general.tsx` con UX §6. |
+| T15 | Sustituir los avisos nativos de `reportValidity()` en `alta.tsx` y `lote.tsx` por los mensajes y estados de campo de UX §6. Mostrar «Ver datos actuales» ante un error de conexión. Incluir «oculta en la web» cuando el cupo es cero y mostrar la etiqueta de estado en los conflictos. Dar al enlace «Ver borrador» un área interactiva de 44 × 44 px y foco visible. |
+| T16 · P3 | Cerrar «Ir al bloque» con Escape y devolver el foco al control que lo abre. |
+
+El Board tiene pendiente decidir sobre las sugerencias de ciudades por país.
+
+### Evidencia local del 4 de diciembre de 2026
+
+Validación sobre `d3db2f9b2a64cca264b14a8de6c43b5b5b9dc8a2` en Windows con Node `v24.22.1` y npm `11.19.1`.
+
+| Comando | Resultado |
+|---|---|
+| `git diff --exit-code 4194575 HEAD` | Código `0`. El árbol integrado coincidió con el SHA aprobado de T15 antes del commit de documentación y grafo. |
+| `Entorno.ps1 -Accion Check` | Código `0`. ESLint sin advertencias, TypeScript y Knip correctos y jscpd con 0 clones. Vitest `5.1.2` pasó 492 pruebas en 32 archivos. |
+| `Entorno.ps1 -Accion Build` | Código `0`. Next.js `16.4.6` con Turbopack compiló, validó TypeScript y generó 9 de 9 páginas. El build incluyó `/admin`, `/admin/catalogos/[tipo]`, `/admin/programas` y `/admin/programas/[id]`. |
+| `graphify update .` | Código `0`. Grafo de 1193 nodos, 2670 aristas y 84 comunidades. Graphify omitió la extracción de seis archivos SQL por falta de `tree_sitter_sql`. |
