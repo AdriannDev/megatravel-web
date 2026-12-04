@@ -1,0 +1,164 @@
+import { asc, eq, sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { migrate } from "drizzle-orm/node-postgres/migrator";
+import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { saveBlockAction } from "../../app/admin/programas/actions";
+import { getDb } from "../../db/client";
+import * as t from "../../db/schema";
+import type { Role } from "../auth/session";
+import { type Block, blockAction } from "./blocks";
+
+const pgUrl = process.env.TEST_DATABASE_URL;
+if (!pgUrl) throw new Error("TEST_DATABASE_URL is required for database tests");
+// Own database per file; real requireRole, only the session lookup is faked (as batch.test.ts).
+const blocksDb = `megatravel_test_blocks_${process.pid}`;
+const root = drizzle({ connection: pgUrl });
+const sessionOf = vi.hoisted(() => vi.fn());
+vi.mock("next/headers", async () => {
+  const cookie = (await vi.importActual<typeof import("../auth/session")>("../auth/session")).SESSION_COOKIE;
+  return { cookies: () => Promise.resolve(new Map([[cookie, { value: "blk" }]])) };
+});
+vi.mock(import("../auth/session"), async (real) => ({ ...(await real()), validateSessionToken: sessionOf }));
+
+const HASH = `$argon2id$v=19$m=19456,t=2,p=1$${"K".repeat(21)}A$${"K".repeat(42)}A`;
+const NOBODY = "00000000-0000-4000-8000-000000000000";
+const staff: Partial<Record<Role, string>> = {};
+const pg = () => getDb();
+const signIn = (role: Role) => sessionOf.mockResolvedValue({ userId: staff[role]!, role });
+let program = "";
+let other = "";
+const ref: Record<"country" | "country2" | "category" | "airline", string> = { country: "", country2: "", category: "", airline: "" };
+const version = async () => (await pg().select({ v: t.programs.version }).from(t.programs).where(eq(t.programs.id, program)))[0].v;
+
+// Two valid row lists per block (first, then the replacement) and the stored columns to compare.
+const CASES: Record<Block, () => { first: unknown[]; second: unknown[]; read: () => Promise<unknown[]>; stored: unknown[] }> = {
+  rates: () => ({ first: [{ label: "Doble", amount: 1499 }, { label: "Triple", amount: 1399.5 }], second: [{ label: "Simple", amount: 1999.99 }],
+    read: () => pg().select({ label: t.programRates.label, amount: t.programRates.amount, position: t.programRates.position }).from(t.programRates),
+    stored: [{ label: "Simple", amount: "1999.99", position: 0 }] }),
+  supplements: () => ({ first: [{ label: "Aéreo", amount: 300 }], second: [{ label: "Seguro", amount: 45 }, { label: "Tren", amount: 0 }],
+    read: () => pg().select({ label: t.supplements.label, position: t.supplements.position }).from(t.supplements).orderBy(asc(t.supplements.position)),
+    stored: [{ label: "Seguro", position: 0 }, { label: "Tren", position: 1 }] }),
+  hotels: () => ({ first: [{ country: "España", city: "Madrid", hotel: "NH", hotelCategory: "4*" }], second: [{ country: "Francia", city: "París", hotel: "Ibis", hotelCategory: "3*" }],
+    read: () => pg().select({ city: t.programHotels.city, hotelCategory: t.programHotels.hotelCategory }).from(t.programHotels),
+    stored: [{ city: "París", hotelCategory: "3*" }] }),
+  itinerary: () => ({ first: [{ day: 1, title: "Lima", body: "Vuelo." }, { day: 2, title: "Madrid", body: "" }], second: [{ day: 1, title: "Cusco", body: "City tour." }],
+    read: () => pg().select({ day: t.itineraryDays.day, title: t.itineraryDays.title, body: t.itineraryDays.body }).from(t.itineraryDays),
+    stored: [{ day: 1, title: "Cusco", body: "City tour." }] }),
+  lists: () => ({ first: [{ kind: "incluye", body: "Vuelos" }], second: [{ kind: "no_incluye", body: "Propinas" }, { kind: "requisito", body: "Pasaporte" }],
+    read: () => pg().select({ kind: t.programListItems.kind, position: t.programListItems.position }).from(t.programListItems).orderBy(asc(t.programListItems.position)),
+    stored: [{ kind: "no_incluye", position: 0 }, { kind: "requisito", position: 1 }] }),
+  tours: () => ({ first: [{ name: "Toledo", body: "Medio día", amount: 60 }], second: [{ name: "Segovia", body: "", amount: null }],
+    read: () => pg().select({ name: t.optionalTours.name, amount: t.optionalTours.amount }).from(t.optionalTours),
+    stored: [{ name: "Segovia", amount: null }] }),
+  countries: () => ({ first: [ref.country, ref.country2], second: [ref.country2],
+    read: () => pg().select({ id: t.programCountries.targetId }).from(t.programCountries), stored: [{ id: ref.country2 }] }),
+  categories: () => ({ first: [ref.category], second: [], read: () => pg().select().from(t.programCategories), stored: [] }),
+  airlines: () => ({ first: [], second: [ref.airline],
+    read: () => pg().select({ id: t.programAirlines.targetId, by: t.programAirlines.createdBy }).from(t.programAirlines),
+    stored: [{ id: ref.airline, by: staff.producto }] }),
+  related: () => ({ first: [other], second: [other.toUpperCase()],
+    read: () => pg().select({ id: t.programRelated.relatedId, position: t.programRelated.position }).from(t.programRelated),
+    stored: [{ id: other, position: 0 }] }),
+};
+const BLOCKS = Object.keys(CASES) as Block[];
+
+beforeAll(async () => {
+  await root.execute(sql.raw(`drop database if exists "${blocksDb}"`));
+  await root.execute(sql.raw(`create database "${blocksDb}"`));
+  vi.stubEnv("DATABASE_URL", Object.assign(new URL(pgUrl), { pathname: `/${blocksDb}` }).href);
+  await migrate(pg(), { migrationsFolder: "./drizzle" });
+});
+
+beforeEach(async () => {
+  await pg().execute(sql`truncate ${t.programs}, ${t.countries}, ${t.categories}, ${t.airlines}, ${t.tourCatalog}, ${t.users} cascade`);
+  for (const role of ["marketing", "producto", "administrador"] as const) {
+    staff[role] = (await pg().insert(t.users).values({ email: `${role}@blocks.test`, passwordHash: HASH, role }).returning())[0].id;
+  }
+  [{ id: program }, { id: other }] = await pg().insert(t.programs).values([{ title: "Europa", days: 10, nights: 9 }, { title: "Asia", days: 8, nights: 7 }]).returning();
+  [{ id: ref.country }, { id: ref.country2 }] = await pg().insert(t.countries).values([{ name: "España" }, { name: "Francia" }]).returning();
+  ref.category = (await pg().insert(t.categories).values({ name: "Circuitos" }).returning())[0].id;
+  ref.airline = (await pg().insert(t.airlines).values({ name: "Iberia" }).returning())[0].id;
+  signIn("producto");
+});
+
+afterAll(async () => {
+  await pg().$client.end();
+  await root.execute(sql.raw(`drop database "${blocksDb}"`));
+  await root.$client.end();
+  vi.unstubAllEnvs();
+});
+
+test.each(BLOCKS)("R10: saving «%s» replaces all its rows and bumps the program version", async (block) => {
+  const { first, second, read, stored } = CASES[block]();
+  expect(await saveBlockAction(program, 1, block, first)).toEqual({ version: 2 });
+  expect(await read()).toHaveLength(first.length);
+  expect(await saveBlockAction(program, 2, block, second)).toEqual({ version: 3 });
+  expect(await read()).toEqual(stored);
+});
+
+test.each(BLOCKS)("R10: a stale version on «%s» is a conflict and nothing changes", async (block) => {
+  const { first, second, read } = CASES[block]();
+  await saveBlockAction(program, 1, block, first);
+  const before = await read();
+  expect(await saveBlockAction(program, 1, block, second)).toEqual({ error: "conflict" });
+  expect(await saveBlockAction(NOBODY, 1, block, second)).toEqual({ error: "conflict" });
+  expect(await read()).toEqual(before);
+  expect(await version()).toBe(2);
+});
+
+test.each<[Block, unknown]>([
+  ["rates", [{ label: "Doble", amount: -1 }]], ["rates", [{ label: "Doble", amount: 10.001 }]], ["rates", [{ label: " ", amount: 10 }]],
+  ["supplements", [{ label: "Aéreo", amount: "300" }]], ["hotels", [{ country: "España", city: "Madrid", hotel: "NH" }]],
+  ["itinerary", [{ day: 0, title: "Lima", body: "" }]], ["itinerary", [{ day: 1, title: "Lima", body: "", photo: "x" }]],
+  ["lists", [{ kind: "otro", body: "Vuelos" }]], ["tours", [{ name: "Toledo", body: "", amount: 60, addToCatalog: "sí" }]],
+  ["tours", [{ name: "Toledo", body: "", amount: 1, addToCatalog: true }, { name: "Toledo", body: "", amount: 2, addToCatalog: true }]],
+  ["countries", ["España"]], ["countries", [NOBODY]], ["airlines", [NOBODY]], ["related", "not-a-list"], ["unknown" as Block, []],
+])("R10: invalid «%s» rows are validation and nothing changes", async (block, rows) => {
+  expect(await saveBlockAction(program, 1, block, rows)).toEqual({ error: "validation" });
+  expect(await version()).toBe(1);
+});
+
+test("R10: ids must exist and not repeat; a program is not related to itself; bad program id or version is validation", async () => {
+  expect(await saveBlockAction(program, 1, "countries", [ref.country, ref.country])).toEqual({ error: "validation" });
+  expect(await saveBlockAction(program, 1, "countries", [ref.country, NOBODY])).toEqual({ error: "validation" });
+  expect(await saveBlockAction(program, 1, "related", [program])).toEqual({ error: "validation" });
+  expect(await saveBlockAction("x", 1, "rates", [])).toEqual({ error: "validation" });
+  expect(await saveBlockAction(program, 0, "rates", [])).toEqual({ error: "validation" });
+  expect(await pg().select().from(t.programCountries)).toEqual([]);
+  expect(await version()).toBe(1);
+});
+
+test("R17: a new tour is saved in tour_catalog and optional_tours in the same transaction; a taken name changes nothing", async () => {
+  const rows = [
+    { name: "Toledo", body: "Medio día", amount: 60, addToCatalog: true },
+    { name: "Ávila", body: "Del catálogo", amount: null },
+  ];
+  expect(await saveBlockAction(program, 1, "tours", rows)).toEqual({ version: 2 });
+  expect(await pg().select({ name: t.tourCatalog.name, body: t.tourCatalog.body, amount: t.tourCatalog.amount, by: t.tourCatalog.createdBy }).from(t.tourCatalog))
+    .toEqual([{ name: "Toledo", body: "Medio día", amount: "60.00", by: staff.producto }]);
+  const tours = () => pg().select({ name: t.optionalTours.name, position: t.optionalTours.position }).from(t.optionalTours).orderBy(asc(t.optionalTours.position));
+  expect(await tours()).toEqual([{ name: "Toledo", position: 0 }, { name: "Ávila", position: 1 }]);
+  // Same name again as new: already in the catalog, so validation and neither table nor the version change.
+  expect(await saveBlockAction(program, 2, "tours", [{ ...rows[0], body: "Otro" }])).toEqual({ error: "validation" });
+  expect(await pg().$count(t.tourCatalog)).toBe(1);
+  expect(await tours()).toHaveLength(2);
+  expect(await version()).toBe(2);
+});
+
+test("R19: role × block — Marketing is forbidden on every block; Producto and Administrador save", async () => {
+  expect(BLOCKS.map((block) => [block, blockAction(block)])).toEqual([
+    ["rates", "rates.write"], ["supplements", "rates.write"], ["hotels", "rates.write"],
+    ...["itinerary", "lists", "tours", "countries", "categories", "airlines", "related"].map((block) => [block, "programs.write"]),
+  ]);
+  let current = 1;
+  for (const role of ["marketing", "producto", "administrador"] as const) {
+    signIn(role);
+    for (const block of BLOCKS) {
+      const result = await saveBlockAction(program, current, block, CASES[block]().first);
+      if (role === "marketing") expect(result, block).toEqual({ error: "forbidden" });
+      else expect(result, `${role} ${block}`).toEqual({ version: ++current });
+    }
+  }
+  signIn("marketing");
+  expect(await saveBlockAction(program, current, "unknown", [])).toEqual({ error: "forbidden" });
+});
