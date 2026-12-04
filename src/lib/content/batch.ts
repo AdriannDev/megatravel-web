@@ -18,8 +18,8 @@ const selected = { id: departures.id, version: departures.version, quota: depart
 const returned = { id: departures.id, version: departures.version };
 const bump = (actor: string) => ({ updatedBy: actor, version: sql`${departures.version} + 1` });
 
-/** Locks the targets in id order; null (conflict) unless every one exists with the version the editor saw. */
-async function lock(tx: Tx, targets: Target[]) {
+/** Locks the targets in id order (delete.ts reuses it for R6 «Eliminar»); null (conflict) unless every one exists with the version the editor saw. */
+export async function lock(tx: Tx, targets: Target[]) {
   const ids = targets.map(({ id }) => id);
   const rows = await tx.select(selected).from(departures).where(inArray(departures.id, ids)).orderBy(asc(departures.id)).for("update");
   const seen = new Map(rows.map((row) => [row.id, row.version]));
@@ -128,4 +128,10 @@ export async function createDepartures(programId: string, dates: unknown, common
     }
     return { departures: created.map(({ id, version }) => ({ id, version })) };
   });
+}
+
+/** R8/R21 (enmienda 1): quick add by MTPE code; a code no program has is validation and nothing is created. */
+export async function createDeparturesByCode(code: number, dates: unknown, common: unknown, publish: boolean, actor: string) {
+  const [program] = await getDb().select({ id: programs.id }).from(programs).where(eq(programs.mtpeCode, code));
+  return program ? createDepartures(program.id, dates, common, publish, actor) : VALIDATION;
 }
