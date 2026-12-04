@@ -22,7 +22,7 @@ vi.mock("./actions", async (actual) => ({
   ...(await actual<typeof import("./actions")>()), createProgram: vi.fn(), previewDelete: vi.fn(), confirmDelete: vi.fn(),
 }));
 
-const program = { id: "peru", mtpeCode: 10038, title: "Circuito Perú", zone: "Perú", cities: ["Cusco"] };
+const program = { id: "peru", mtpeCode: 10038, title: "Circuito Perú", zone: "Perú", cities: ["Cusco"], retirementLeadDays: 0 };
 const confirmation = { counts: { departures: 3, program_rates: 0 }, token: "preview-token" };
 const connection = "No pudimos confirmar el guardado. Revisa los datos actuales antes de reintentar";
 const start = vi.fn((run: Parameters<ReturnType<typeof useTransition>[1]>[0]) => run());

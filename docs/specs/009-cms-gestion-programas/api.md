@@ -99,7 +99,8 @@ await cloneProgramAction(programId, 20001);        // → { error: "DUPLICATE_CO
 
 - Disponible en `src/app/admin/programas/actions.ts` para cualquier rol con sesión del CMS (R14).
 - Busca por código MTPE exacto (`MTPE-10038` o `10038`) o por coincidencia parcial en el nombre, destino o ciudad, sin distinguir mayúsculas ni tildes.
-- Devuelve `{ id: string, mtpeCode: number, title: string, zone: string | null, cities: string[] }[]` ordenado por `mtpeCode` ascendente. Una consulta vacía, de solo espacios, de otro tipo o sin coincidencias devuelve `[]`.
+- Devuelve `{ id: string, mtpeCode: number, title: string, zone: string | null, cities: string[], retirementLeadDays: number }[]` ordenado por `mtpeCode` ascendente. Una consulta vacía, de solo espacios, de otro tipo o sin coincidencias devuelve `[]`.
+- `retirementLeadDays` son los días de anticipación vigentes del programa (`programs.retirement_lead_days`), aunque no tenga salidas; «Añadir salida rápida» calcula con ellos «Retiro: {fecha}».
 - Una sesión ausente o inválida redirige a `/admin/login`. Un fallo al consultar programas rechaza la promesa con un error depurado.
 
 ## Lecturas de servidor (RSC)
@@ -118,3 +119,4 @@ Son puras y no guardan nada. Las líneas que no se entienden vuelven en `invalid
 | 2026-12-04 | `cloneProgramAction` | Alta (T11) | Nuevo |
 | 2026-12-04 | `setDepartureStateAction`, `assignPromotionAction`, `listPromotions`, `listCatalogItems` | Alta aditiva para Inicio y Catálogos (T12b) | Nuevo |
 | 2026-12-04 | `searchProgramsAction` | T14 añadió la búsqueda en `programas/actions.ts` (T8) y la conectó en `_shell/top-bar.tsx` (T9) | Nuevo |
+| 2026-12-04 | `searchProgramsAction` | Cada resultado añade `retirementLeadDays` para «Añadir salida rápida» (T15c) | Aditivo |
