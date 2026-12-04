@@ -137,7 +137,9 @@ export async function listPrograms(): Promise<ProgramListItem[]> {
 /** Lower case without accents: `unaccent` is not installed, so search folds in JS (§6). */
 const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
-export type ProgramSearchResult = { id: string; mtpeCode: number; title: string; zone: string | null; cities: string[] };
+export type ProgramSearchResult = {
+  id: string; mtpeCode: number; title: string; zone: string | null; cities: string[]; retirementLeadDays: number;
+};
 
 /**
  * R14: programs whose title, zone or a city contains `q` (ignoring case and accents), plus the program whose MTPE code
@@ -148,7 +150,8 @@ export async function searchPrograms(q: string): Promise<ProgramSearchResult[]> 
   const query = code === null ? fold(q.trim()) : String(code);
   if (!query) return [];
   const rows = await getDb().select({ id: programs.id, mtpeCode: programs.mtpeCode, title: programs.title, zone: zones.name,
-    cities: programs.cities }).from(programs).leftJoin(zones, eq(programs.zoneId, zones.id)).orderBy(asc(programs.mtpeCode));
+    cities: programs.cities, retirementLeadDays: programs.retirementLeadDays }).from(programs)
+    .leftJoin(zones, eq(programs.zoneId, zones.id)).orderBy(asc(programs.mtpeCode));
   return rows.filter((row) =>
     row.mtpeCode === code ||
     [row.title, row.zone ?? "", ...row.cities].some((text) => fold(text).includes(query)));

@@ -85,8 +85,9 @@ beforeEach(async () => {
   const [pe] = await conn().insert(countries).values({ name: "Perú" }).returning();
   [{ id: peru }] = await conn().insert(programs).values([
     { mtpeCode: 10038, title: "Perú Mágico", days: 8, nights: 7, zoneId: sudamerica.id, cities: ["Cusco", "Lima"],
-      notesConditions: "No reembolsable." },
-    { mtpeCode: 20001, state: "publicado", title: "Europa Clásica", days: 15, nights: 14, zoneId: europe.id, cities: ["París"] },
+      notesConditions: "No reembolsable.", retirementLeadDays: 4 },
+    { mtpeCode: 20001, state: "publicado", title: "Europa Clásica", days: 15, nights: 14, zoneId: europe.id, cities: ["París"],
+      retirementLeadDays: 6 },
     // Traps for the code search: a title holding the code and a code that contains it.
     { mtpeCode: 20002, title: "Viaje 10038", days: 3, nights: 2, zoneId: europe.id, cities: ["Roma"] },
     { mtpeCode: 110038, title: "Asia Express", days: 9, nights: 8, zoneId: europe.id, cities: ["Tokio"] },
@@ -156,5 +157,11 @@ describe("searchPrograms (R14)", () => {
 
   test("MTPE-10038 and 10038 give the same programs", async () => {
     expect(await searchPrograms("MTPE-10038")).toEqual(await searchPrograms("10038"));
+  });
+
+  test("gives the stored lead days, also for a program without departures (T15)", async () => {
+    const lead = async (q: string) => (await searchPrograms(q)).map((row) => [row.mtpeCode, row.retirementLeadDays]);
+    expect(await lead("MTPE-10038")).toEqual([[10038, 4], [20002, 0]]);
+    expect(await lead("20001")).toEqual([[20001, 6]]);
   });
 });
