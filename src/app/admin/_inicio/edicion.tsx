@@ -6,9 +6,10 @@ import type { BoardRow } from "../../../lib/content/board";
 import { reviewQuota, updateDeparture, updateQuota } from "../programas/actions";
 import { assignPromotionAction, setDepartureStateAction } from "../salidas/actions";
 
-const control = "min-h-11 min-w-11 max-w-full rounded-lg border border-cms-border px-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cms-focus";
-const secondary = `${control} bg-cms-surface text-cms-ink`;
-const errors = {
+export const control = "min-h-11 min-w-11 max-w-full rounded-lg border border-cms-border px-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cms-focus";
+export const secondary = `${control} bg-cms-surface text-cms-ink`;
+export const modal = "m-auto max-h-full w-full max-w-md overflow-auto rounded-lg border border-cms-border bg-cms-surface p-4 text-cms-ink";
+export const errors = {
   conflict: "Los datos cambiaron. Revisa la versión actual antes de guardar",
   forbidden: "Tu rol no permite realizar esta acción",
   validation: "Revisa los campos indicados antes de guardar",
@@ -16,7 +17,7 @@ const errors = {
 };
 
 type Field = "priceDouble" | "pricePrevious" | "quota" | "lastSeats" | "promotion" | "state";
-const reasons = ["Sin stock", "Solicitud del área", "Cambio de precio", "Otro"];
+export const reasons = ["Sin stock", "Solicitud del área", "Cambio de precio", "Otro"];
 
 export function InlineEdit({ row, field, label, name, children, options = [] }: {
   row: BoardRow; field: Field; label: string; name: string; children: ReactNode; options?: [string, string][];
@@ -193,7 +194,7 @@ export function InlineEdit({ row, field, label, name, children, options = [] }: 
       {retiring ? (
         <dialog ref={dialog} aria-labelledby={`${feedbackId}-title`}
           onCancel={(event) => { event.preventDefault(); cancel(); }}
-          className="m-auto max-h-full w-full max-w-sm overflow-auto rounded-lg border border-cms-border bg-cms-surface p-4 text-cms-ink">
+          className={modal}>
           {form}
         </dialog>
       ) : form ?? (

@@ -1,22 +1,26 @@
 import { redirect } from "next/navigation";
-import { Children, isValidElement, useId, useLayoutEffect, useRef, useState, useTransition, type ComponentProps, type ReactNode } from "react";
+import { Children, isValidElement, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useTransition, type ComponentProps, type ReactNode } from "react";
 import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { verifySession } from "../../lib/auth/dal";
 import { indicators, listDepartures, listPromotions, type BoardRow, type Tab } from "../../lib/content/board";
+import { retirementDate } from "../../lib/content/rules";
+import { DuplicateDeparture, QuickAdd } from "./_inicio/alta";
 import { BoardTabs } from "./_inicio/controles";
 import { InlineEdit } from "./_inicio/edicion";
+import { BatchDialog } from "./_inicio/lote";
 import { DepartureList } from "./_inicio/salidas";
 import { metadata } from "./layout";
 import { logout } from "./login/actions";
 import AdminPage from "./page";
-import { reviewQuota, updateDeparture, updateQuota } from "./programas/actions";
-import { setDepartureStateAction } from "./salidas/actions";
+import { reviewQuota, searchProgramsAction, updateDeparture, updateQuota } from "./programas/actions";
+import * as salidas from "./salidas/actions";
+const { setDepartureStateAction } = salidas;
 
 const refresh = vi.fn();
 vi.mock("react", async (original) => {
   const react = await original<typeof import("react")>();
-  return { ...react, useId: vi.fn(react.useId), useLayoutEffect: vi.fn(react.useLayoutEffect),
+  return { ...react, useEffect: vi.fn(react.useEffect), useId: vi.fn(react.useId), useLayoutEffect: vi.fn(react.useLayoutEffect), useMemo: vi.fn(react.useMemo),
     useRef: vi.fn(react.useRef), useState: vi.fn(react.useState), useTransition: vi.fn(react.useTransition) };
 });
 
@@ -25,10 +29,13 @@ vi.mock("../../lib/content/board", () => ({
   TABS: ["publicadas", "proximas", "por_revisar", "borradores", "retiradas", "todas"],
   indicators: vi.fn(), listDepartures: vi.fn(), listPromotions: vi.fn(),
 }));
-vi.mock("./salidas/actions", () => ({ assignPromotionAction: vi.fn(), setDepartureStateAction: vi.fn() }));
+vi.mock("./salidas/actions", () => ({
+  assignPromotionAction: vi.fn(), setDepartureStateAction: vi.fn(), updateQuotasAction: vi.fn(), reviewQuotasAction: vi.fn(),
+  retireDeparturesAction: vi.fn(), previewDeleteDeparturesAction: vi.fn(), deleteDeparturesAction: vi.fn(), createDeparturesAction: vi.fn(),
+}));
 vi.mock("./login/actions", () => ({ logout: vi.fn() }));
 vi.mock("./programas/actions", () => ({
-  reviewQuota: vi.fn(), updateDeparture: vi.fn(), updateQuota: vi.fn(),
+  reviewQuota: vi.fn(), updateDeparture: vi.fn(), updateQuota: vi.fn(), searchProgramsAction: vi.fn(),
 }));
 vi.mock("next/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/navigation")>()), useRouter: () => ({ push: vi.fn(), refresh }),
@@ -50,7 +57,7 @@ beforeEach(() => {
   vi.mocked(listDepartures).mockResolvedValue([row]);
   vi.mocked(listPromotions).mockResolvedValue([{ id: "promo", label: "Temporada", color: "#112233", startsOn: "2027-01-01", endsOn: "2027-12-31" }]);
 });
-afterEach(() => vi.resetAllMocks());
+afterEach(() => { vi.resetAllMocks(); vi.unstubAllGlobals(); });
 
 test("shows Inicio in read-only mode for Marketing without a departure origin filter or column", async () => {
   const markup = await html();
@@ -111,7 +118,7 @@ function elements(node: ReactNode): { type: unknown; props: Record<string, unkno
   return Children.toArray(node).flatMap((child) => isValidElement<{ children?: ReactNode }>(child)
     ? [child, ...elements(child.props.children)] : []);
 }
-function editor(field: ComponentProps<typeof InlineEdit>["field"], options?: [string, string][]) {
+function component(render: (version: number) => ReactNode) {
   let slot = 0;
   const state: unknown[] = [];
   vi.mocked(useId).mockReturnValue("feedback");
@@ -125,10 +132,12 @@ function editor(field: ComponentProps<typeof InlineEdit>["field"], options?: [st
   });
   return (version = row.version) => {
     slot = 0;
-    return elements(InlineEdit({ row: { ...row, version }, field, options, name: "MTPE-10038", label: field, children: "Actual" }));
+    return elements(render(version));
   };
 }
-type Event = { key?: string; target?: unknown; nativeEvent?: object; currentTarget?: { value: string }; preventDefault?: () => void };
+const editor = (field: ComponentProps<typeof InlineEdit>["field"], options?: [string, string][]) =>
+  component((version) => InlineEdit({ row: { ...row, version }, field, options, name: "MTPE-10038", label: field, children: "Actual" }));
+type Event = { key?: string; target?: unknown; nativeEvent?: object; currentTarget?: object; preventDefault?: () => void };
 function fire(tree: ReturnType<ReturnType<typeof editor>>, type: string, handler: string, event: Event = {}, index = 0) {
   const callback = tree.filter((element) => element.type === type)[index]?.props[handler];
   if (typeof callback !== "function") throw new Error(`Missing ${type}.${handler}`);
@@ -186,4 +195,67 @@ test("retiring requires a nonblank reason for Otro", async () => {
   fire(render(), "form", "onSubmit");
   await action;
   expect(setDepartureStateAction).toHaveBeenCalledExactlyOnceWith("departure", 1, "retirado", "Reprogramación");
+});
+
+const submitEvent = { currentTarget: { reportValidity: () => true, querySelector: () => null }, nativeEvent: {} };
+const change = (value: string) => ({ target: { value } });
+const confirmation = { counts: { departures: 2 }, token: "preview" };
+test.each([
+  ["Asignar cupo", salidas.updateQuotasAction, [0, undefined]], ["Confirmar cupos", salidas.reviewQuotasAction, []],
+  ["Aplicar promoción", salidas.assignPromotionAction, ["promo"]], ["Quitar promoción", salidas.assignPromotionAction, [null]],
+  ["Retirar", salidas.retireDeparturesAction, ["Motivo escrito"]], ["Eliminar", salidas.deleteDeparturesAction, [confirmation]],
+] as const)("%s submits all shown versions and stays open on conflict", async (name, method, args) => {
+  const write = vi.mocked(method).mockResolvedValue({ error: "conflict" });
+  vi.mocked(salidas.previewDeleteDeparturesAction).mockResolvedValue(confirmation);
+  vi.mocked(useEffect).mockImplementation((effect) => { effect(); });
+  const rows = [row, { ...row, id: "second", version: 4 }];
+  const close = vi.fn();
+  const render = component((version) => BatchDialog({ action: name, rows, close,
+    currentRows: [{ ...row, version, quota: 25 }, rows[1]], promotions: [["promo", "Temporada"]] }));
+  let targets: unknown; vi.mocked(useMemo).mockImplementation((factory) => targets ??= factory());
+  if (name === "Asignar cupo") fire(render(), "input", "onChange", change("0"));
+  if (name === "Aplicar promoción") fire(render(), "select", "onChange", change("promo"));
+  if (name === "Retirar") {
+    fire(render(), "form", "onSubmit", submitEvent);
+    fire(render(), "select", "onChange", change("Otro"));
+    fire(render(), "form", "onSubmit", submitEvent);
+    expect(write).not.toHaveBeenCalled();
+    fire(render(), "input", "onChange", change(" Motivo escrito "));
+  }
+  render(); await new Promise(setImmediate);
+  fire(render(), "form", "onSubmit", submitEvent); await action;
+  expect(write).toHaveBeenCalledExactlyOnceWith([{ id: row.id, version: 1 }, { id: "second", version: 4 }], ...args);
+  targets = undefined;
+  expect(render(8).some(({ props }) => props.role === "alert" && String(props.children).includes("Los datos cambiaron"))).toBe(true);
+  expect(close).not.toHaveBeenCalled();
+});
+
+test.each(["marketing", "producto", "administrador"])("restricts batch deletion for %s", (role) => {
+  const render = component(() => DepartureList({ results: [row], canEdit: role !== "marketing", canDelete: role === "administrador" }));
+  if (role !== "marketing") fire(render(), "input", "onChange");
+  expect(render().some(({ props }) => props.children === "Eliminar")).toBe(role === "administrador");
+});
+
+test.each(["10038", "MTPE-10038"])("quick adds by %s with the computed retirement date", async (mtpe) => {
+  vi.mocked(useEffect).mockImplementation((effect) => { effect(); });
+  vi.mocked(searchProgramsAction).mockResolvedValue([{ ...row.program, cities: [], retirementLeadDays: 7 }]);
+  vi.mocked(salidas.createDeparturesAction).mockResolvedValue({ departures: [{ id: "draft", version: 1 }] });
+  const render = component(() => QuickAdd({}));
+  fire(render(), "form", "onSubmit", submitEvent);
+  expect(render().some(({ props }) => props.children === "Añade una fecha de salida")).toBe(true);
+  expect(salidas.createDeparturesAction).not.toHaveBeenCalled();
+  fire(render(), "input", "onChange", change(mtpe));
+  fire(render(), "input", "onChange", change(row.date), 5); await Promise.resolve();
+  expect(render().some(({ props }) => Array.isArray(props.children) && props.children.join("") === `Retiro: ${retirementDate(row.date, 7)}`)).toBe(true);
+  vi.stubGlobal("FormData", vi.fn(function () { return new Map([["priceDouble", "1595"]]); }));
+  fire(render(), "form", "onSubmit", submitEvent); await action;
+  expect(salidas.createDeparturesAction).toHaveBeenCalledExactlyOnceWith(10038, [row.date], expect.objectContaining({ priceDouble: 1595 }), false);
+});
+
+test("duplicates a departure as a draft fourteen days later", async () => {
+  vi.mocked(salidas.createDeparturesAction).mockResolvedValue({ departures: [{ id: "draft", version: 1 }] });
+  const render = component(() => DuplicateDeparture({ row }));
+  fire(render(), "button", "onClick"); await action;
+  expect(salidas.createDeparturesAction).toHaveBeenCalledExactlyOnceWith(10038, ["2027-03-27"], expect.objectContaining({ priceDouble: row.priceDouble }), false);
+  expect(render().some(({ props }) => props.children === "Ver borrador" && props.href === "/admin/programas/program#salida-draft")).toBe(true);
 });

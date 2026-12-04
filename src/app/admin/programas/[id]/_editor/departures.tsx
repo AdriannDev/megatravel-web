@@ -1,16 +1,17 @@
 import type { BoardRow } from "../../../../../lib/content/board";
 import { formatMtpe } from "../../../../../lib/content/mtpe";
 import { returnDate } from "../../../../../lib/content/rules";
+import { QuickAdd } from "../../../_inicio/alta";
 import { InlineEdit } from "../../../_inicio/edicion";
 const date = new Intl.DateTimeFormat("es-PE", { dateStyle: "medium", timeZone: "UTC" });
 const price = new Intl.NumberFormat("es-PE", { style: "currency", currency: "USD", currencyDisplay: "code" });
 const states: [BoardRow["state"], string][] = [["borrador", "Borrador"], ["publicado", "Publicada"], ["retirado", "Retirada"]];
 const formatDate = (value: string) => date.format(new Date(`${value}T00:00:00Z`));
 export default function Departures({ rows, program, canEdit, promotions }: {
-  rows: BoardRow[]; program: { days: number; retirementLeadDays: number }; canEdit: boolean; promotions: [string, string][];
+  rows: BoardRow[]; program: { days: number; retirementLeadDays: number; mtpeCode: number }; canEdit: boolean; promotions: [string, string][];
 }) {
-  if (!rows.length) return <p>{canEdit ? "No hay salidas en esta vista" : "Sin datos"}</p>;
-  return <ul className="grid gap-4">{rows.map((row) => {
+  return <>{canEdit && <QuickAdd program={program} />}
+  {!rows.length ? <p>{canEdit ? "No hay salidas en esta vista" : "Sin datos"}</p> : <ul className="grid gap-4">{rows.map((row) => {
     const name = `${formatMtpe(row.program.mtpeCode)}, ${formatDate(row.date)}`;
     const fields = [
       ["priceDouble", "Precio desde", price.format(row.priceDouble)],
@@ -20,7 +21,7 @@ export default function Departures({ rows, program, canEdit, promotions }: {
       ["promotion", "Promoción", row.promotion?.label ?? "—"],
       ["state", "Estado", states.find(([state]) => state === row.state)?.[1]],
     ] as const;
-    return <li key={row.id} className="grid gap-2 rounded-lg border border-cms-border p-4 wrap-anywhere">
+    return <li key={row.id} id={`salida-${row.id}`} tabIndex={-1} className="grid gap-2 rounded-lg border border-cms-border p-4 wrap-anywhere">
       <h3 className="font-semibold">Salida <time dateTime={row.date}>{formatDate(row.date)}</time></h3>
       <dl className="grid gap-2 md:grid-cols-3">
         <div><dt>Regreso</dt><dd>{formatDate(returnDate(row.date, program.days))}</dd></div>
@@ -33,5 +34,5 @@ export default function Departures({ rows, program, canEdit, promotions }: {
         </dd></div>)}
       </dl>
     </li>;
-  })}</ul>;
+  })}</ul>}</>;
 }
