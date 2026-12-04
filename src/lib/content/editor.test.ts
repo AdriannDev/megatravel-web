@@ -6,7 +6,8 @@ import { getDb } from "../../db/client";
 import {
   countries, departures, itineraryDays, programCountries, programListItems, programRates, programs, settings, zones,
 } from "../../db/schema";
-import { completeness, type CompletenessInput, getProgramForEditor, listPrograms, previewProgram, searchPrograms } from "./editor";
+import { completeness, type CompletenessInput } from "./completeness";
+import { getProgramForEditor, listPrograms, previewProgram, searchPrograms } from "./editor";
 
 const base = process.env.TEST_DATABASE_URL;
 if (!base) throw new Error("TEST_DATABASE_URL is required for database tests");
