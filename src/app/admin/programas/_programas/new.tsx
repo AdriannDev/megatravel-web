@@ -7,6 +7,7 @@ import { createProgram } from "../actions";
 
 const DUPLICATE_CODE = "El código MTPE ya existe. Introduce otro código";
 const connectionError = "No pudimos confirmar el guardado. Revisa los datos actuales antes de reintentar";
+const maxDuration = 2147483647;
 const fields = [
   { name: "mtpeCode", label: "Código MTPE" }, { name: "title", label: "Título" },
   { name: "days", label: "Días", min: 1 }, { name: "nights", label: "Noches", min: 0 },
@@ -19,7 +20,14 @@ export async function submitProgram(data: FormData, openEditor: (href: string) =
   if (mtpeCode === null) return { field: "mtpeCode", message: code.trim() ? "Introduce un código MTPE válido" : "Completa este campo" };
   const title = String(data.get("title") ?? "").trim();
   if (!title) return { field: "title", message: "Completa este campo" };
-  const result = await createProgram({ mtpeCode, title, days: Number(data.get("days") || NaN), nights: Number(data.get("nights") || NaN) })
+  for (const { name, min } of fields.filter((field) => "min" in field)) {
+    const value = data.get(name);
+    const number = Number(value);
+    if (!value || !Number.isInteger(number) || number < min || number > maxDuration) {
+      return { field: name, message: value ? "Revisa los campos indicados antes de guardar" : "Completa este campo" };
+    }
+  }
+  const result = await createProgram({ mtpeCode, title, days: Number(data.get("days")), nights: Number(data.get("nights")) })
     .catch(() => ({ error: "connection" } as const));
   if ("id" in result) { openEditor(`/admin/programas/${result.id}`); return null; }
   if (result.error === "DUPLICATE_CODE") return { field: "mtpeCode", message: DUPLICATE_CODE };
@@ -48,7 +56,7 @@ export default function NewProgram({ returnHref }: { returnHref: string }) {
     <dialog ref={dialog} aria-labelledby="titulo-alta" onCancel={(event) => { event.preventDefault(); if (!pending) cancel(); }}
       className="[&:not(:modal)]:static m-auto max-h-full w-full max-w-md overflow-y-auto rounded-lg border border-cms-border bg-cms-surface p-4 text-cms-ink">
       <h2 id="titulo-alta" className="text-xl font-semibold">Nuevo programa</h2>
-      <form className="mt-4 grid gap-4" onSubmit={(event) => {
+      <form noValidate className="mt-4 grid gap-4" onSubmit={(event) => {
         event.preventDefault();
         if (pending || uncertain) return;
         const data = new FormData(event.currentTarget);
@@ -61,7 +69,7 @@ export default function NewProgram({ returnHref }: { returnHref: string }) {
           <div key={name} className="grid gap-2">
             <label htmlFor={`alta-${name}`}>{label}</label>
             <input id={`alta-${name}`} name={name} required type={"min" in range ? "number" : "text"} {...range}
-              max={"min" in range ? 2147483647 : undefined} aria-invalid={error?.field === name || undefined}
+              max={"min" in range ? maxDuration : undefined} aria-invalid={error?.field === name || undefined}
               aria-describedby={error?.field === name ? "error-alta" : undefined}
               className={`${control} w-full border border-cms-border`} />
             {error?.field === name && <p id="error-alta" role="alert" className="text-sm text-cms-danger">{error.message}</p>}
