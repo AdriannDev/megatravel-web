@@ -6,16 +6,16 @@ El Orquestador coordina el trabajo mediante el Run **Megatravel Windows | Retoma
 
 | Rol | Modelo y esfuerzo | Perfil |
 |---|---|---|
-| Orquestador | Claude Sonnet 5.5 · medium | Claude Code |
+| Orquestador | Claude Opus 5.5 · high | Claude Code |
 | Arquitecto | Claude Opus 5.5 · high | Claude Code |
-| Backend | Claude Sonnet 5.5 · high | Claude Code |
+| Backend | Claude Opus 5.5 · medium | Claude Code |
 | QA | Claude Sonnet 5.5 · medium | Claude Code |
 | Frontend | GPT‑6.2 Sol · xhigh | Codex-A |
 | UX/UI | GPT‑6.2 Astra · medium | Codex-B |
 | DevOps | GPT‑6.2 Sol · high | Codex-A |
 | Auditor | GPT‑6.2 Sol · high | Codex-B |
 
-Sonnet coordina y cubre Backend y QA. Opus se reserva para decisiones y revisiones de Arquitectura. Cada alternativa está registrada por rol y se elige explícitamente al reintentar una tarea. La revisión sigue siendo cruzada: Arquitecto revisa a Frontend, UX y DevOps. Auditor revisa a Backend y las pruebas de QA. Las aprobaciones de spec, ADR y alcance corresponden al Board.
+Opus cubre Orquestación, Arquitectura y Backend. Sonnet cubre QA. Cada alternativa está registrada por rol y se elige explícitamente al reintentar una tarea. La revisión sigue siendo cruzada: Arquitecto revisa a Frontend, UX y DevOps. Auditor revisa a Backend y las pruebas de QA. Las aprobaciones de spec, ADR y alcance corresponden al Board.
 
 ## Ejecutar y revisar
 
