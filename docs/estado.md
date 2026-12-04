@@ -109,3 +109,32 @@ El Auditor cerró la ronda 2 con «Aprobado con notas» sobre `1ae0ef9`. El Boar
 | [MEG-99](/MEG/issues/MEG-99) | T5 · Operaciones en lote y alta rápida de salidas | `4187c0f` |
 
 El Orquestador crea la ola 2 de la spec 009 con T6–T8 (Backend, tras T3) y T9–T10 (Frontend, tras T1, T2 y T4). [MEG-101](/MEG/issues/MEG-101) entra en esa ola con la migración `0004`.
+
+## Spec 009 · Ola 2 integrada en Windows
+
+MEG-110 integró la ola en `windows/continuidad` desde `52fc88d`, en el orden de la tabla.
+
+| Issue | Entrega | Referencia y SHA de origen | SHAs locales en orden |
+|---|---|---|---|
+| MEG-101 | Código MTPE asignado por la empresa y migración reversible `0004` | `windows/meg-101-mtpe` · `d3ce0cc` | `539e5b6`, `d3ce0cc` |
+| MEG-104 | T6 · Catálogos de orígenes, navieras y tours | `refs/checkpoints/MEG-104` · `78414a2` | `f81ae0f`, `4b7fb0f`, `9d538a9`, `7f02668` |
+| MEG-105 | T7 · Lecturas del editor, completitud y utilidades MTPE | `refs/checkpoints/MEG-105` · `40bb898` | `242accc`, `c4a95b2`, `dbd1476` |
+| MEG-106 | T8 · Guardado de bloques y pegado | `windows/meg-106-t8` · `7976029` | `cfe6ac9`, `d79578e`, `f13286f` |
+| MEG-107 | T9 · Navegación del CMS | `refs/checkpoints/MEG-107` · `1896020` | `5ba7463` |
+| MEG-108 | T10 · Tablero de salidas de solo lectura | `refs/checkpoints/MEG-108` · `d37d1d4` | `432d7c1`, `b79147d` |
+
+El Orquestador verificó los dictámenes de ronda 2 en `gate_9319a7034127`. MEG-101 quedó **APROBADO CON NOTAS**, sin P0 ni P1 (`task_fc5ae475f1b4`). MEG-106 quedó **APROBADO**, sin hallazgos (`task_3387c3b5128a`).
+
+Con autorización del Orquestador, MEG-104 usa códigos MTPE explícitos en los datos de prueba afectados por `0004` y MEG-108 usa el `formatMtpe` compartido exigido por R21. La primera comprobación pasó los sensores y 383 pruebas, pero Vitest no pudo resolver el alias del formateador en la suite del tablero. `b79147d` aplica la importación relativa autorizada.
+
+**P2 pendiente de MEG-101.** Acotar con `lock_timeout` o `statement_timeout` el `INSERT` de la segunda conexión en la prueba de reversión (`src/db/schema.test.ts:327`). Si reaparece la carrera, la sentencia puede quedar esperando más allá del plazo de Vitest.
+
+### Evidencia local del 4 de diciembre de 2026
+
+Validación sobre `b79147d386490c71e5081a3f7f650c34e6a71d3e` en Windows con Node `v24.22.1`, npm `11.19.1` y las dependencias instaladas del worktree.
+
+| Comando | Resultado |
+|---|---|
+| `Entorno.ps1 -Accion Check` | Código `0`. Lint sin advertencias, TypeScript y Knip correctos, jscpd con 0 clones. Vitest `5.1.2` pasó 388 pruebas en 28 archivos. |
+| `Entorno.ps1 -Accion Build` | Código `0`. Next.js `16.4.6` con Turbopack compiló, validó TypeScript, completó la generación estática (6/6) e incluyó la ruta dinámica `/admin`. |
+| `graphify update .` | Código `0`. Grafo de 987 nodos, 1966 aristas y 69 comunidades. El ajuste de importación no cambió su estructura. Graphify omitió la extracción de seis archivos SQL por falta de `tree_sitter_sql`. |
