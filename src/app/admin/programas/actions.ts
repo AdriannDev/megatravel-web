@@ -2,6 +2,7 @@
 
 import { ForbiddenError, requireRole } from "../../../lib/auth/dal";
 import { redactDbErrors } from "../../../lib/auth/session";
+import * as blocks from "../../../lib/content/blocks";
 import { type Action, PERMISSIONS } from "../../../lib/content/permissions";
 import * as remove from "../../../lib/content/delete";
 import * as departures from "../../../lib/content/departures";
@@ -41,6 +42,19 @@ export async function updateProgram(id: unknown, version: unknown, data: unknown
   const input = programs.parseProgramInput(data, "update");
   if (!programs.isId(id) || !programs.isVersion(version) || !input) return programs.VALIDATION;
   return redactDbErrors("updateProgram", () => programs.updateProgram(id, version, input, userId));
+}
+
+/**
+ * Spec 009 R10, R17, R19: replaces all rows of `block` (see blocks.ts for the row shapes) if `version` is current.
+ * rates, supplements and hotels need `rates.write`; the rest `programs.write`. An unknown block is `validation`.
+ */
+export async function saveBlockAction(programId: unknown, version: unknown, block: unknown, rows: unknown) {
+  const known = blocks.isBlock(block) ? block : null;
+  const userId = await actor(known ? blocks.blockAction(known) : "programs.write");
+  if (!userId) return FORBIDDEN;
+  const parsed = known && blocks.parseBlockRows(known, rows);
+  if (!known || !parsed || !programs.isId(programId) || !programs.isVersion(version)) return programs.VALIDATION;
+  return redactDbErrors("saveBlock", () => blocks.saveBlock(programId.toLowerCase(), version, known, parsed, userId));
 }
 
 export async function setProgramState(id: unknown, state: unknown, reason: unknown) {
