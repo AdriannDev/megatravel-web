@@ -16,6 +16,9 @@ vi.mock("@/lib/content/board", () => ({
   indicators: vi.fn(), listDepartures: vi.fn(),
 }));
 vi.mock("./login/actions", () => ({ logout: vi.fn() }));
+vi.mock("./programas/actions", () => ({
+  reviewQuota: vi.fn(), updateDeparture: vi.fn(), updateQuota: vi.fn(),
+}));
 vi.mock("next/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/navigation")>()), useRouter: () => ({ push: vi.fn() }),
 }));
@@ -48,6 +51,26 @@ test("shows Inicio in read-only mode for Marketing without a departure origin fi
   expect((await page()).props.children).toContainEqual(
     expect.objectContaining({ type: "form", props: expect.objectContaining({ action: logout }) }),
   );
+});
+
+test("enables inline controls for Producto and blocks last seats when quota is zero", async () => {
+  vi.mocked(verifySession).mockResolvedValue({ userId: "user", role: "producto" });
+  const markup = await html();
+
+  expect(markup).toMatch(/aria-label="Editar Precio desde, MTPE-10038,/u);
+  expect(markup).toMatch(/aria-label="Editar Últimas plazas, MTPE-10038,[^"]+"[^>]*disabled/u);
+  expect(markup).toContain("0 · oculta en la web");
+  expect(markup).toContain("Últimas plazas requiere un cupo mayor que cero");
+  expect(markup).not.toMatch(/[a]gotado|[p]rogramado/iu);
+  expect(markup).toMatch(/aria-label="Revisar cupo, MTPE-10038,/u);
+});
+
+test("offers review only for quotas marked for review", () => {
+  const result = { ...row, quotaReview: "vigente" } satisfies BoardRow;
+  const markup = renderToStaticMarkup(<DepartureList canEdit results={[result]} />);
+
+  expect(markup).not.toContain("Revisar cupo");
+  expect(markup).not.toContain("Por revisar");
 });
 
 test("activates the retiring departures tab when clicking its indicator", async () => {

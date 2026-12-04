@@ -33,7 +33,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           </div>
         </div>
       }>
-        <Board searchParams={searchParams} />
+        <Board searchParams={searchParams} canEdit={role !== "marketing"} />
       </Suspense>
       <form action={logout} className="in-[#contenido-admin]:hidden">
         <button type="submit" className="min-h-11 rounded-lg border border-cms-border bg-cms-surface px-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cms-focus">
@@ -44,7 +44,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   );
 }
 
-async function Board({ searchParams }: { searchParams: Promise<SearchParams> }) {
+async function Board({ searchParams, canEdit }: { searchParams: Promise<SearchParams>; canEdit: boolean }) {
   const params = await searchParams;
   const filters: BoardFilters = { tab: TABS.find((tab) => tab === params.tab) ?? "publicadas" };
   for (const name of ["zoneId", "promotionId", "month", "q"] as const) {
@@ -80,7 +80,7 @@ async function Board({ searchParams }: { searchParams: Promise<SearchParams> }) 
       promotions={[...promotions].sort(([, a], [, b]) => a.localeCompare(b, "es-PE"))}
       months={[...months].sort()}
     >
-      {results.length ? <DepartureList results={results} /> : (
+      {results.length ? <DepartureList results={results} canEdit={canEdit} /> : (
         <p role="status" className="rounded-lg bg-cms-surface p-4">No hay salidas en esta vista</p>
       )}
     </BoardControls>
