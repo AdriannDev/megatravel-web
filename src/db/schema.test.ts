@@ -226,47 +226,94 @@ test("the company's MTPE code is required and unique, with no sequence or defaul
 });
 
 // Own database: the rollback changes the schema, and the other test files share TEST_DATABASE_URL.
-test("the 0004 rollback keeps existing codes, lets the old insert work and is re-applied by the next migrate (002 §6)", async () => {
-  const name = `megatravel_test_rollback_${process.pid}`;
-  const admin = drizzle({ connection: testDatabaseUrl });
-  const own = new URL(testDatabaseUrl);
-  own.pathname = `/${name}`;
-  await admin.execute(sql.raw(`drop database if exists "${name}"`));
-  await admin.execute(sql.raw(`create database "${name}"`));
-  const db = drizzle({ connection: own.href });
-  const codes = () => db.execute<{ mtpe_code: number }>(sql`select mtpe_code from programs order by mtpe_code`).then((r) => r.rows.map((row: { mtpe_code: number }) => row.mtpe_code));
-  const mtpeDefault = () =>
-    db
-      .execute<{ column_default: string | null }>(sql`select column_default from information_schema.columns where table_name = 'programs' and column_name = 'mtpe_code'`)
-      .then((r) => r.rows[0].column_default);
-  try {
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await db.execute(sql`insert into programs (mtpe_code, title, days, nights) values (10038, 'Perú', 8, 7), (20500, 'Cuba', 5, 4)`);
-
+test(
+  "the 0004 rollback keeps existing codes, lets the old insert work and is re-applied by the next migrate (002 §6)",
+  async () => {
+    const name = `megatravel_test_rollback_${process.pid}`;
+    const admin = drizzle({ connection: testDatabaseUrl });
+    const own = new URL(testDatabaseUrl);
+    own.pathname = `/${name}`;
+    await admin.execute(sql.raw(`drop database if exists "${name}"`));
+    await admin.execute(sql.raw(`create database "${name}"`));
+    const db = drizzle({ connection: own.href });
     const down = readFileSync("drizzle/rollback/0004_mtpe_code_assigned.down.sql", "utf8").split("--> statement-breakpoint");
-    await db.transaction(async (tx) => {
-      for (const statement of down) await tx.execute(sql.raw(statement));
-    });
+    const rollback = () =>
+      db.transaction(async (tx) => {
+        for (const statement of down) await tx.execute(sql.raw(statement));
+      });
+    const codes = () =>
+      db.execute<{ mtpe_code: number }>(sql`select mtpe_code from programs order by mtpe_code`).then((r) => r.rows.map((row: { mtpe_code: number }) => row.mtpe_code));
+    const seed = (...mtpeCodes: number[]) =>
+      db.execute(sql.raw(`insert into programs (mtpe_code, title, days, nights) values ${mtpeCodes.map((c) => `(${c}, 'Perú', 8, 7)`).join(", ")}`));
     // The INSERT of the build before 0004 omits the code.
-    const { rows: old } = await db.execute<{ mtpe_code: number }>(sql`insert into programs (title, days, nights) values ('Chile', 6, 5) returning mtpe_code`);
-    const applied = await db.execute(sql`select 1 from drizzle.__drizzle_migrations`);
+    const oldInsert = () =>
+      db.execute<{ mtpe_code: number }>(sql`insert into programs (title, days, nights) values ('Chile', 6, 5) returning mtpe_code`).then((r) => r.rows[0].mtpe_code);
+    // Back to the state after 0004, with no programs.
+    const reset = async () => {
+      await migrate(db, { migrationsFolder: "./drizzle" });
+      await db.execute(sql`truncate programs cascade`);
+    };
+    try {
+      await reset();
+      await seed(10038, 20500);
+      await rollback();
+      const applied = await db.execute(sql`select 1 from drizzle.__drizzle_migrations`);
 
-    expect(old).toEqual([{ mtpe_code: 20501 }]);
-    expect(await codes()).toEqual([10038, 20500, 20501]);
-    expect(applied.rows).toHaveLength(4);
+      expect(applied.rows).toHaveLength(4);
+      expect(await oldInsert()).toBe(20501);
+      // The new build keeps running until the app rollback and sends company codes: the old insert skips them.
+      await seed(20502);
+      expect(await oldInsert()).toBe(20503);
+      expect(await codes()).toEqual([10038, 20500, 20501, 20502, 20503]);
 
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    const { rows: sequences } = await db.execute(sql`select 1 from pg_sequences where schemaname = 'public'`);
+      await migrate(db, { migrationsFolder: "./drizzle" });
+      const { rows: sequences } = await db.execute(sql`select 1 from pg_sequences where schemaname = 'public'`);
+      const { rows: functions } = await db.execute(sql`select 1 from pg_proc where proname = 'mtpe_code_next'`);
+      const { rows: columns } = await db.execute(
+        sql`select column_default from information_schema.columns where table_name = 'programs' and column_name = 'mtpe_code'`,
+      );
 
-    expect(await mtpeDefault()).toBeNull();
-    expect(sequences).toEqual([]);
-    expect(await codes()).toEqual([10038, 20500, 20501]);
-  } finally {
-    await db.$client.end();
-    await admin.execute(sql.raw(`drop database "${name}"`));
-    await admin.$client.end();
-  }
-});
+      expect(columns).toEqual([{ column_default: null }]);
+      expect(sequences).toEqual([]);
+      expect(functions).toEqual([]);
+      expect(await codes()).toEqual([10038, 20500, 20501, 20502, 20503]);
+
+      // The highest code is the column's limit: the old insert wraps to the lowest free code instead of failing with 22003.
+      await reset();
+      await seed(1, 2147483647);
+      await rollback();
+
+      expect(await oldInsert()).toBe(2);
+      expect(await codes()).toEqual([1, 2, 2147483647]);
+
+      // A program created while the rollback runs: the rollback waits for it and the old insert does not reuse its code (23505).
+      await reset();
+      await seed(20500);
+      const other = await db.$client.connect();
+      try {
+        await other.query("begin");
+        await other.query("insert into programs (mtpe_code, title, days, nights) values (20501, 'Cuba', 5, 4)");
+        const running = rollback();
+        await vi.waitFor(async () => {
+          const { rows } = await db.execute(sql`select 1 from pg_locks where relation = 'programs'::regclass and not granted`);
+          expect(rows).toHaveLength(1);
+        });
+        await other.query("commit");
+        await running;
+      } finally {
+        other.release();
+      }
+
+      expect(await oldInsert()).toBe(20502);
+      expect(await codes()).toEqual([20500, 20501, 20502]);
+    } finally {
+      await db.$client.end();
+      await admin.execute(sql.raw(`drop database "${name}"`));
+      await admin.$client.end();
+    }
+  },
+  30_000,
+);
 
 test("deleting a program deletes its departures, deleting a user keeps it", async () => {
   const [user] = await insertUser("ana@megatravel.test");
