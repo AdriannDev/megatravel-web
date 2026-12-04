@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, sql } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import { departures, programs, promotions, quotaHistory, settings, stateChanges, zones } from "../../db/schema";
 import { type ContentState, type QuotaReviewStatus, quotaReviewStatus, retirementDate, showsLastSeats } from "./rules";
@@ -114,6 +114,20 @@ export async function indicators(): Promise<Indicators> {
 /** R18: menu badge; same count as the «Próximas a retirarse» tab. */
 export async function retiringSoonCount(): Promise<number> {
   return (await load()).filter(({ tabs }) => tabs.includes("proximas")).length;
+}
+
+/** R1/R3: every promotion in the catalog (assigned or not), ordered for Inicio filters and inline selector. */
+export function listPromotions() {
+  return getDb()
+    .select({
+      id: promotions.id,
+      label: promotions.label,
+      color: promotions.color,
+      startsOn: promotions.startsOn,
+      endsOn: promotions.endsOn,
+    })
+    .from(promotions)
+    .orderBy(asc(promotions.label), asc(promotions.startsOn), asc(promotions.id));
 }
 
 /**

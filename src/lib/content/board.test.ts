@@ -4,7 +4,7 @@ import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { getDb } from "../../db/client";
 import { departures, programs, promotions, quotaHistory, settings, stateChanges, zones } from "../../db/schema";
-import { automationLog, indicators, listDepartures, retiringSoonCount, TABS, type Tab } from "./board";
+import { automationLog, indicators, listDepartures, listPromotions, retiringSoonCount, TABS, type Tab } from "./board";
 
 const base = process.env.TEST_DATABASE_URL;
 if (!base) throw new Error("TEST_DATABASE_URL is required for database tests");
@@ -137,5 +137,17 @@ test("R18: automationLog lists automatic retirements and quota changes of the la
   expect(quotas.map((row) => [row.departureId, row.oldQuota, row.newQuota, row.source, row.actor])).toEqual([
     [ids.a, 10, 4, "manual", "user-1"],
     [ids.a, null, 10, "manual", "user-1"],
+  ]);
+});
+
+test("R1/R3: listPromotions returns every catalog promotion (assigned or not) in consistent order", async () => {
+  const [black, early] = await conn().insert(promotions).values([
+    { label: "Black Friday", color: "#111111", startsOn: "2027-11-20", endsOn: "2027-11-30" },
+    { label: "Verano", color: "#0099CC", startsOn: "2026-12-15", endsOn: "2027-01-10" },
+  ]).returning();
+  expect(await listPromotions()).toEqual([
+    { id: black.id, label: "Black Friday", color: "#111111", startsOn: "2027-11-20", endsOn: "2027-11-30" },
+    { id: early.id, label: "Verano", color: "#0099CC", startsOn: "2026-12-15", endsOn: "2027-01-10" },
+    { id: promotionId, label: "Verano", color: "#FF6600", startsOn: "2027-01-01", endsOn: "2027-01-31" },
   ]);
 });
