@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { eq, getTableColumns, sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { getDb } from "./client";
@@ -207,20 +208,121 @@ test("stores the departure date without time and no return date (R17)", async ()
   expect(Object.keys(departureTypes).filter((column) => /return|regreso/.test(column))).toEqual([]);
 });
 
-test("assigns MTPE codes from 10001; deleting a program deletes its departures, deleting a user keeps it", async () => {
-  const [user] = await insertUser("ana@megatravel.test");
-  const { rows } = await getDb().execute<{ start_value: string }>(
-    sql`select start_value from pg_sequences where sequencename = 'mtpe_code_seq'`,
+test("the company's MTPE code is required and unique, with no sequence or default (R13)", async () => {
+  // The old MTPE sequence (dropped by 0004) was the only one in public: ids are uuid.
+  const { rows: sequences } = await getDb().execute(sql`select sequencename from pg_sequences where schemaname = 'public'`);
+  const { rows: columns } = await getDb().execute<{ column_default: string | null; is_nullable: string }>(
+    sql`select column_default, is_nullable from information_schema.columns where table_name = 'programs' and column_name = 'mtpe_code'`,
   );
-  const [first] = await getDb().insert(programs).values({ title: "Perú", days: 8, nights: 7, createdBy: user.id }).returning();
-  const [second] = await getDb().insert(programs).values({ title: "Turquía", days: 10, nights: 9 }).returning();
+  const insert = (mtpeCode: unknown) => getDb().execute(sql`insert into programs (mtpe_code, title, days, nights) values (${mtpeCode}, 'Perú', 8, 7)`);
+  await insert(10038);
+
+  expect(sequences).toEqual([]);
+  expect(columns).toEqual([{ column_default: null, is_nullable: "NO" }]);
+  expect(await constraintOf(insert(10038))).toBe("programs_mtpe_code_unique");
+  await expect(getDb().execute(sql`insert into programs (title, days, nights) values ('Perú', 8, 7)`)).rejects.toMatchObject({
+    cause: { code: "23502", column: "mtpe_code" },
+  });
+});
+
+// Own database: the rollback changes the schema, and the other test files share TEST_DATABASE_URL.
+test(
+  "the 0004 rollback keeps existing codes, lets the old insert work and is re-applied by the next migrate (002 §6)",
+  async () => {
+    const name = `megatravel_test_rollback_${process.pid}`;
+    const admin = drizzle({ connection: testDatabaseUrl });
+    const own = new URL(testDatabaseUrl);
+    own.pathname = `/${name}`;
+    await admin.execute(sql.raw(`drop database if exists "${name}"`));
+    await admin.execute(sql.raw(`create database "${name}"`));
+    const db = drizzle({ connection: own.href });
+    const down = readFileSync("drizzle/rollback/0004_mtpe_code_assigned.down.sql", "utf8").split("--> statement-breakpoint");
+    const rollback = () =>
+      db.transaction(async (tx) => {
+        for (const statement of down) await tx.execute(sql.raw(statement));
+      });
+    const codes = () =>
+      db.execute<{ mtpe_code: number }>(sql`select mtpe_code from programs order by mtpe_code`).then((r) => r.rows.map((row: { mtpe_code: number }) => row.mtpe_code));
+    const seed = (...mtpeCodes: number[]) =>
+      db.execute(sql.raw(`insert into programs (mtpe_code, title, days, nights) values ${mtpeCodes.map((c) => `(${c}, 'Perú', 8, 7)`).join(", ")}`));
+    // The INSERT of the build before 0004 omits the code.
+    const oldInsert = () =>
+      db.execute<{ mtpe_code: number }>(sql`insert into programs (title, days, nights) values ('Chile', 6, 5) returning mtpe_code`).then((r) => r.rows[0].mtpe_code);
+    // Back to the state after 0004, with no programs.
+    const reset = async () => {
+      await migrate(db, { migrationsFolder: "./drizzle" });
+      await db.execute(sql`truncate programs cascade`);
+    };
+    try {
+      await reset();
+      await seed(10038, 20500);
+      await rollback();
+      const applied = await db.execute(sql`select 1 from drizzle.__drizzle_migrations`);
+
+      expect(applied.rows).toHaveLength(4);
+      expect(await oldInsert()).toBe(20501);
+      // The new build keeps running until the app rollback and sends company codes: the old insert skips them.
+      await seed(20502);
+      expect(await oldInsert()).toBe(20503);
+      expect(await codes()).toEqual([10038, 20500, 20501, 20502, 20503]);
+
+      await migrate(db, { migrationsFolder: "./drizzle" });
+      const { rows: sequences } = await db.execute(sql`select 1 from pg_sequences where schemaname = 'public'`);
+      const { rows: functions } = await db.execute(sql`select 1 from pg_proc where proname = 'mtpe_code_next'`);
+      const { rows: columns } = await db.execute(
+        sql`select column_default from information_schema.columns where table_name = 'programs' and column_name = 'mtpe_code'`,
+      );
+
+      expect(columns).toEqual([{ column_default: null }]);
+      expect(sequences).toEqual([]);
+      expect(functions).toEqual([]);
+      expect(await codes()).toEqual([10038, 20500, 20501, 20502, 20503]);
+
+      // The highest code is the column's limit: the old insert wraps to the lowest free code instead of failing with 22003.
+      await reset();
+      await seed(1, 2147483647);
+      await rollback();
+
+      expect(await oldInsert()).toBe(2);
+      expect(await codes()).toEqual([1, 2, 2147483647]);
+
+      // A program created while the rollback runs: the rollback waits for it and the old insert does not reuse its code (23505).
+      await reset();
+      await seed(20500);
+      const other = await db.$client.connect();
+      try {
+        await other.query("begin");
+        await other.query("insert into programs (mtpe_code, title, days, nights) values (20501, 'Cuba', 5, 4)");
+        const running = rollback();
+        await vi.waitFor(async () => {
+          const { rows } = await db.execute(sql`select 1 from pg_locks where relation = 'programs'::regclass and not granted`);
+          expect(rows).toHaveLength(1);
+        });
+        await other.query("commit");
+        await running;
+      } finally {
+        other.release();
+      }
+
+      expect(await oldInsert()).toBe(20502);
+      expect(await codes()).toEqual([20500, 20501, 20502]);
+    } finally {
+      await db.$client.end();
+      await admin.execute(sql.raw(`drop database "${name}"`));
+      await admin.$client.end();
+    }
+  },
+  30_000,
+);
+
+test("deleting a program deletes its departures, deleting a user keeps it", async () => {
+  const [user] = await insertUser("ana@megatravel.test");
+  const [first] = await getDb().insert(programs).values({ mtpeCode: 10001, title: "Perú", days: 8, nights: 7, createdBy: user.id }).returning();
   await getDb()
     .insert(departures)
     .values({ programId: first.id, date: "2027-03-01", quotaVisible: true, priceDouble: "1999.00" });
 
-  expect(rows[0].start_value).toBe("10001");
-  expect(second.mtpeCode).toBeGreaterThan(first.mtpeCode);
-  expect(first).toMatchObject({ state: "borrador", version: 1 });
+  expect(first).toMatchObject({ mtpeCode: 10001, state: "borrador", version: 1 });
 
   await getDb().delete(users).where(eq(users.id, user.id));
   expect((await getDb().select().from(programs).where(eq(programs.id, first.id)))[0].createdBy).toBeNull();
@@ -257,7 +359,7 @@ test("stores a promotion with label, hex color and a date range (R14)", async ()
 test("links programs to zones and departures to promotions; linked rows cannot be deleted", async () => {
   const [zone] = await getDb().insert(zones).values({ name: "Europa" }).returning();
   const [promotion] = await getDb().insert(promotions).values(PROMOTION).returning();
-  const [program] = await getDb().insert(programs).values({ title: "Perú", days: 8, nights: 7, zoneId: zone.id }).returning();
+  const [program] = await getDb().insert(programs).values({ mtpeCode: 10001, title: "Perú", days: 8, nights: 7, zoneId: zone.id }).returning();
   const departure = { programId: program.id, date: "2027-03-01", quotaVisible: true, priceDouble: "1999.00" };
   await getDb().insert(departures).values({ ...departure, promotionId: promotion.id });
 
@@ -271,7 +373,7 @@ test("links programs to zones and departures to promotions; linked rows cannot b
 
 test("bridges: deleting a program drops its links; a linked country cannot be deleted", async () => {
   const [country] = await getDb().insert(countries).values({ name: "Turquía" }).returning();
-  const [program] = await getDb().insert(programs).values({ title: "Turquía", days: 10, nights: 9 }).returning();
+  const [program] = await getDb().insert(programs).values({ mtpeCode: 10001, title: "Turquía", days: 10, nights: 9 }).returning();
   const link = { programId: program.id, targetId: country.id };
   await getDb().insert(programCountries).values(link);
 
@@ -300,7 +402,7 @@ test("spec 009: ISO and IATA codes are unique but optional; airline color is hex
 
 test("spec 009: a cruise line in use cannot be deleted", async () => {
   const [line] = await getDb().insert(cruiseLines).values({ name: "MSC" }).returning();
-  await getDb().insert(programs).values({ title: "Caribe", days: 8, nights: 7, isCruise: true, cruiseLineId: line.id });
+  await getDb().insert(programs).values({ mtpeCode: 10001, title: "Caribe", days: 8, nights: 7, isCruise: true, cruiseLineId: line.id });
 
   expect(await constraintOf(getDb().delete(cruiseLines))).toBe("programs_cruise_line_id_cruise_lines_id_fk");
 });
@@ -308,7 +410,7 @@ test("spec 009: a cruise line in use cannot be deleted", async () => {
 test("spec 009: related programs are unique pairs, never self, and drop with either program", async () => {
   const [a, b, c] = await getDb()
     .insert(programs)
-    .values(["Perú", "Chile", "Bolivia"].map((title) => ({ title, days: 8, nights: 7 })))
+    .values(["Perú", "Chile", "Bolivia"].map((title, index) => ({ mtpeCode: 10001 + index, title, days: 8, nights: 7 })))
     .returning();
   await getDb().insert(programRelated).values([
     { programId: a.id, relatedId: b.id, position: 0 },

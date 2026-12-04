@@ -50,7 +50,7 @@ beforeEach(async () => {
   for (const role of ["marketing", "producto", "administrador"] as const) {
     staff[role] = (await pg().insert(users).values({ email: `${role}@batch.test`, passwordHash: HASH, role }).returning())[0].id;
   }
-  mtpe = (await pg().insert(programs).values({ title: "Asia", days: 10, nights: 9 }).returning())[0].id;
+  mtpe = (await pg().insert(programs).values({ mtpeCode: 10001, title: "Asia", days: 10, nights: 9 }).returning())[0].id;
   signIn("producto");
 });
 

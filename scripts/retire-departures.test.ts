@@ -62,10 +62,11 @@ function retireDepartures(databaseUrl = dbUrl.href) {
 
 type State = "borrador" | "publicado" | "retirado";
 
+let mtpeCode = 10000;
 async function program(title: string, state: State, retirementLeadDays = 0) {
   const [row] = await db
     .insert(programs)
-    .values({ title, state, days: 5, nights: 4, retirementLeadDays })
+    .values({ mtpeCode: ++mtpeCode, title, state, days: 5, nights: 4, retirementLeadDays })
     .returning({ id: programs.id });
   return row.id;
 }

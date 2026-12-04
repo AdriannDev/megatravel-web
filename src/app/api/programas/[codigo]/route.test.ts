@@ -29,10 +29,10 @@ beforeAll(async () => {
   await db.update(settings).set({ timezone: "America/Lima" });
   const [program, other] = await db.insert(programs).values([
     {
-      title: "Europa <i>clásica</i>", days: 14, nights: 13, state: "publicado", cities: ["Roma", "París"], isCruise: true,
+      mtpeCode: 10001, title: "Europa <i>clásica</i>", days: 14, nights: 13, state: "publicado", cities: ["Roma", "París"], isCruise: true,
       notesKeepInMind: "<p>Llevar pasaporte</p>", notesConditions: "Edad < 12 o > 65",
     },
-    { title: "Borrador", days: 5, nights: 4 },
+    { mtpeCode: 10002, title: "Borrador", days: 5, nights: 4 },
   ]).returning();
   [published, draft] = [program.mtpeCode, other.mtpeCode];
   await db.insert(departures).values([

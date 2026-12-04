@@ -41,7 +41,7 @@ beforeEach(async () => {
   await conn().execute(sql`truncate ${programs}, ${promotions}, ${users} cascade`);
   const staff = (["marketing", "producto", "administrador"] as const).map((role) => ({ email: `${role}@p.test`, passwordHash: ARGON, role }));
   (await conn().insert(users).values(staff).returning()).forEach((user) => (people[user.role] = user.id));
-  const [program] = await conn().insert(programs).values({ title: "Caribe", days: 6, nights: 5 }).returning();
+  const [program] = await conn().insert(programs).values({ mtpeCode: 10001, title: "Caribe", days: 6, nights: 5 }).returning();
   const rows = ["2027-01-10", "2027-02-10", "2027-03-10"].map((date) => ({ programId: program.id, date, quotaVisible: true, priceDouble: "999.00" }));
   trips = (await conn().insert(departures).values(rows).returning()).map((row) => row.id);
   login("marketing");
