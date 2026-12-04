@@ -111,6 +111,7 @@ Marketing ve «Solo lectura» junto al encabezado. Si una sesión pierde permiso
 | Editor | «X/9 bloques listos» · «Guardar borrador» · «Cambios guardados» · «Programa publicado». |
 | Medios del bloque 3, modo Imagen, fotos del itinerario y bloque 8 | «Llega con la Biblioteca Visual». Mostrar el aviso junto al elemento afectado. |
 | Campo obligatorio / cupo inválido / línea pegada inválida | «Completa este campo» / «Introduce un número entero igual o mayor que cero» / «Línea {n}: revisa los datos antes de guardar». |
+| «Nuevo programa» y diálogo de clonar / código MTPE no válido (no es `MTPE-NNNNN` ni un entero positivo) | «Introduce un código MTPE válido». Si el campo está vacío, usar «Completa este campo». Mostrar el mensaje junto al campo, sin enviar el formulario. |
 | Fallo de conexión al escribir | «No pudimos confirmar el guardado. Revisa los datos actuales antes de reintentar». Acción «Ver datos actuales». |
 
 | Código | Texto y recuperación |
@@ -118,6 +119,7 @@ Marketing ve «Solo lectura» junto al encabezado. Si una sesión pierde permiso
 | `conflict` | «Los datos cambiaron. Revisa la versión actual antes de guardar». Recargar la fila, bloque o lote afectado, sin repetir la escritura. En eliminación de catálogo en uso: «Este elemento está en uso. Quita sus referencias antes de eliminarlo». |
 | `forbidden` | «Tu rol no permite realizar esta acción». Volver a la vista de consulta. |
 | `validation` | «Revisa los campos indicados antes de guardar». Conservar valores y mostrar el error específico junto al campo. |
+| `DUPLICATE_CODE` («Nuevo programa» y diálogo de clonar) | «El código MTPE ya existe. Introduce otro código». Conservar el formulario abierto y sus valores, sin navegar ni crear nada. |
 | `NOT_FOUND` (lectura pública de la 002) | «No encontramos este programa». La vista previa usa la lectura privada. |
 
 ## 7. Criterios de aceptación UX
