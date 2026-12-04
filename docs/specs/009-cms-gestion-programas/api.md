@@ -95,6 +95,13 @@ await cloneProgramAction(programId, 20001);        // → { error: "DUPLICATE_CO
 - **Respuesta correcta:** `{ "departures": [{ "id": "...", "version": 2 }] }`.
 - **Errores:** `forbidden` · `validation` (`targets` inválidos, `promotionId` mal formado o promoción inexistente) · `conflict` (alguna salida inexistente o con `version` obsoleta; todo o nada).
 
+## Server action `searchProgramsAction(query: string): Promise<ProgramSearchResult[]>`
+
+- Disponible en `src/app/admin/programas/actions.ts` para cualquier rol con sesión del CMS (R14).
+- Busca por código MTPE exacto (`MTPE-10038` o `10038`) o por coincidencia parcial en el nombre, destino o ciudad, sin distinguir mayúsculas ni tildes.
+- Devuelve `{ id: string, mtpeCode: number, title: string, zone: string | null, cities: string[] }[]` ordenado por `mtpeCode` ascendente. Una consulta vacía, de solo espacios, de otro tipo o sin coincidencias devuelve `[]`.
+- Una sesión ausente o inválida redirige a `/admin/login`. Un fallo al consultar programas rechaza la promesa con un error depurado.
+
 ## Lecturas de servidor (RSC)
 - `listPromotions()` en `src/lib/content/board.ts`: devuelve todas las promociones (`id`, `label`, `color`, `startsOn`, `endsOn`) ordenadas por `label`, `startsOn`, `id` para el selector en línea y los filtros de Inicio.
 - `listCatalogItems(kind)` en `src/lib/content/catalogs.ts`: devuelve todas las entradas del catálogo `kind` ordenadas por `name` ascendente (`id`, `name`, más `iso2`, `flagKey` en `country`; `iata`, `color`, `logoKey` en `airline`; `body`, `amount` en `tour`).
@@ -110,3 +117,4 @@ Son puras y no guardan nada. Las líneas que no se entienden vuelven en `invalid
 | 2026-12-04 | `saveBlockAction`, `paste.ts` | Alta (T8, MEG-106) | Nuevo |
 | 2026-12-04 | `cloneProgramAction` | Alta (T11) | Nuevo |
 | 2026-12-04 | `setDepartureStateAction`, `assignPromotionAction`, `listPromotions`, `listCatalogItems` | Alta aditiva para Inicio y Catálogos (T12b) | Nuevo |
+| 2026-12-04 | `searchProgramsAction` | T14 añadió la búsqueda en `programas/actions.ts` (T8) y la conectó en `_shell/top-bar.tsx` (T9) | Nuevo |

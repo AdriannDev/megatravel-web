@@ -135,6 +135,18 @@ function fire(tree: ReturnType<ReturnType<typeof editor>>, type: string, handler
   callback(handler === "ref" ? event.target : { preventDefault: vi.fn(), ...event });
 }
 let action: unknown;
+test("renders every secondary inline control with the CMS surface and ink tokens", async () => {
+  vi.mocked(updateQuota).mockRejectedValue(new Error("offline"));
+  const render = editor("quota");
+  const classes = (label: string) => render().find(({ type, props }) => type === "button" && props.children === label)?.props.className;
+  for (const label of ["Actual", "Revisar"]) expect(classes(label)).toContain("bg-cms-surface text-cms-ink");
+  fire(render(), "button", "onClick");
+  expect(classes("Cancelar")).toContain("bg-cms-surface text-cms-ink");
+  fire(render(), "form", "onSubmit");
+  await action;
+  expect(classes("Ver datos actuales")).toContain("bg-cms-surface text-cms-ink");
+});
+
 test.each(["Enter", "Escape"])("%s uses the shown version or cancels, and a conflict refreshes once", async (key) => {
   vi.mocked(updateDeparture).mockResolvedValue({ error: "conflict" });
   const render = editor("priceDouble");

@@ -7,6 +7,7 @@ import { reviewQuota, updateDeparture, updateQuota } from "../programas/actions"
 import { assignPromotionAction, setDepartureStateAction } from "../salidas/actions";
 
 const control = "min-h-11 min-w-11 max-w-full rounded-lg border border-cms-border px-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cms-focus";
+const secondary = `${control} bg-cms-surface text-cms-ink`;
 const errors = {
   conflict: "Los datos cambiaron. Revisa la versión actual antes de guardar",
   forbidden: "Tu rol no permite realizar esta acción",
@@ -184,7 +185,7 @@ export function InlineEdit({ row, field, label, name, children, options = [] }: 
       <button type="submit" className={`${control} ${retiring ? "bg-cms-danger text-cms-on-danger" : "bg-cms-primary text-cms-on-primary"}`}
         disabled={pending || disabled || (state && edit.value === edit.state)}>
         {retiring ? "Confirmar retirada" : state ? "Publicar" : "Guardar"}</button>
-      <button type="button" className={control} disabled={pending} onClick={cancel}>Cancelar</button>
+      <button type="button" className={secondary} disabled={pending} onClick={cancel}>Cancelar</button>
     </form>
   );
   return (
@@ -196,7 +197,7 @@ export function InlineEdit({ row, field, label, name, children, options = [] }: 
           {form}
         </dialog>
       ) : form ?? (
-        <button ref={trigger} type="button" className={`${control} wrap-anywhere text-left`}
+        <button ref={trigger} type="button" className={`${secondary} wrap-anywhere text-left`}
           aria-label={`Editar ${label}, ${name}`} aria-describedby={description}
           disabled={disabled || pending || uncertain} onClick={() => {
             setError("");
@@ -211,12 +212,12 @@ export function InlineEdit({ row, field, label, name, children, options = [] }: 
       {quota && row.quotaReview === "por_revisar" && (
         <>
           <span className="text-cms-warning">Por revisar</span>
-          <button type="button" className={control} aria-label={`Revisar cupo, ${name}`}
+          <button type="button" className={secondary} aria-label={`Revisar cupo, ${name}`}
             disabled={isEditing || pending || uncertain} onClick={() => submit(true)}>Revisar</button>
         </>
       )}
       {!retiring && error && <p id={feedbackId} role="alert" className="text-cms-danger">{error}</p>}
-      {uncertain && <button type="button" className={control} disabled={pending} onClick={() => {
+      {uncertain && <button type="button" className={secondary} disabled={pending} onClick={() => {
         restoreFocus.current = true;
         startTransition(() => router.refresh());
         setUncertain(false);
