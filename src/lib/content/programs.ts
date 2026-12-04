@@ -32,7 +32,6 @@ const nonEmpty = (value: unknown) => (typeof value === "string" && value.trim() 
 const optional = (value: unknown) =>
   value === null ? null : typeof value === "string" ? value.trim() || null : INVALID;
 
-const ORIGIN_MAX = 200; // free text with suggestions (ux.md, block 1)
 const nullableId = (value: unknown) => (value === null || (typeof value === "string" && UUID.test(value)) ? value : INVALID);
 
 const FIELDS: { [K in keyof Editable]-?: (value: unknown) => Editable[K] | typeof INVALID } = {
@@ -52,10 +51,7 @@ const FIELDS: { [K in keyof Editable]-?: (value: unknown) => Editable[K] | typeo
   notesKeepInMind: text,
   notesConditions: text,
   embedUrl: optional,
-  origin: (value) => {
-    const parsed = optional(value);
-    return parsed !== INVALID && parsed !== null && parsed.length > ORIGIN_MAX ? INVALID : parsed;
-  },
+  origin: optional,
   cruiseLineId: nullableId,
 };
 // R13: on create the company's MTPE code is required (Board decision, MEG-93) and the notes come from the global

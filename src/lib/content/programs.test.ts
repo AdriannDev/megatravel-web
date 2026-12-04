@@ -127,11 +127,15 @@ test("T16b: origin and cruise line are saved, cleared to null, and a missing or 
   expect(await updateProgram(id, 2, { origin: "  ", cruiseLineId: null })).toEqual({ version: 3 });
   expect(await allPrograms()).toMatchObject([{ origin: null, cruiseLineId: null }]);
 
-  for (const data of [{ cruiseLineId: "00000000-0000-4000-8000-000000000000" }, { cruiseLineId: "royal" }, { origin: "x".repeat(201) }]) {
+  for (const data of [{ cruiseLineId: "00000000-0000-4000-8000-000000000000" }, { cruiseLineId: "royal" }]) {
     expect(await updateProgram(id, 3, { origin: "Cusco", ...data })).toEqual({ error: "validation" });
   }
   expect(await createProgram({ ...PERU, mtpeCode: 20001, cruiseLineId: "00000000-0000-4000-8000-000000000000" })).toEqual({ error: "validation" });
   expect(await allPrograms()).toMatchObject([{ origin: null, cruiseLineId: null, version: 3 }]);
+
+  const longOrigin = "x".repeat(201); // catalog names have no length cap (spec 009 §6)
+  expect(await updateProgram(id, 3, { origin: longOrigin })).toEqual({ version: 4 });
+  expect(await allPrograms()).toMatchObject([{ origin: longOrigin, version: 4 }]);
 });
 
 test("updateProgram rejects bad ids, versions and data with validation", async () => {
