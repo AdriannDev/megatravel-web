@@ -28,7 +28,9 @@ export function CascadeCounts({ counts }: { counts: Confirmation["counts"] }) {
   ))}</dl>;
 }
 
-export default function DeleteProgram({ program, nextId }: { program: Pick<ProgramListItem, "id" | "title" | "mtpeCode">; nextId?: string }) {
+export default function DeleteProgram({ program, nextId, returnHref }: {
+  program: Pick<ProgramListItem, "id" | "title" | "mtpeCode">; nextId?: string; returnHref?: string;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const request = useRef(0);
   const cancelButton = useRef<HTMLButtonElement>(null);
@@ -51,6 +53,7 @@ export default function DeleteProgram({ program, nextId }: { program: Pick<Progr
           if (current) setError("Los datos cambiaron. Revisa la versión actual antes de guardar");
         } else if ("deleted" in result || result.error === "conflict") {
           dialog.current.close();
+          if (returnHref) return router.replace(returnHref);
           (document.getElementById(`programa-${nextId}`) ?? document.getElementById("titulo-programas"))?.focus();
           router.refresh();
         } else {
