@@ -92,6 +92,13 @@ Ficheros: `src/db/schema.ts` reexporta `src/db/schema/catalog.ts` (programas y s
 - `state_changes`: entidad (`program`/`departure`), id, estado anterior y nuevo, `reason`, `source` (`manual`/`automatico`), `actor`, `changed_at`. Es el registro que leerá el panel de RF-48 en 009.
 - `settings`: fila única (`id = 1` con check): `timezone`, `quota_validity_hours` (48), plantillas globales de notas, WhatsApp y aviso legal.
 
+**Reversión de `0004`** (runbook, «Migraciones»). Un build anterior a `0004` crea programas sin código y falla con `23502` tras `0004`. Para volver a él:
+1. Ejecuta `drizzle/rollback/0004_mtpe_code_assigned.down.sql` en una transacción, **antes** del rollback de la app. Restaura la secuencia y el valor por defecto, empieza tras el mayor `mtpe_code` existente, no toca ningún programa y borra el registro de `0004` en `drizzle.__drizzle_migrations`. Mientras tanto, el build nuevo sigue funcionando porque siempre envía el código.
+2. Haz el rollback de la app en Railway.
+3. El siguiente despliegue con `0004` la vuelve a aplicar en el pre-deploy.
+
+`schema.test.ts` prueba los tres pasos en una base aparte.
+
 ### Módulos
 - `src/lib/content/time.ts`: `todayIn(tz)` y `hoursSince` con `Intl.DateTimeFormat`. Es el único sitio que lee el reloj, y recibe `now` inyectable para tests.
 - `src/lib/content/rules.ts` (puras, sin BD): `isDepartureAvailable`, `retirementDate`, `returnDate`, `fromPrice`, `showsLastSeats`, `quotaReviewStatus`, `isPromotionActive`.

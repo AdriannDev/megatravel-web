@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { eq, getTableColumns, sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { getDb } from "./client";
@@ -222,6 +223,49 @@ test("the company's MTPE code is required and unique, with no sequence or defaul
   await expect(getDb().execute(sql`insert into programs (title, days, nights) values ('Perú', 8, 7)`)).rejects.toMatchObject({
     cause: { code: "23502", column: "mtpe_code" },
   });
+});
+
+// Own database: the rollback changes the schema, and the other test files share TEST_DATABASE_URL.
+test("the 0004 rollback keeps existing codes, lets the old insert work and is re-applied by the next migrate (002 §6)", async () => {
+  const name = `megatravel_test_rollback_${process.pid}`;
+  const admin = drizzle({ connection: testDatabaseUrl });
+  const own = new URL(testDatabaseUrl);
+  own.pathname = `/${name}`;
+  await admin.execute(sql.raw(`drop database if exists "${name}"`));
+  await admin.execute(sql.raw(`create database "${name}"`));
+  const db = drizzle({ connection: own.href });
+  const codes = () => db.execute<{ mtpe_code: number }>(sql`select mtpe_code from programs order by mtpe_code`).then((r) => r.rows.map((row: { mtpe_code: number }) => row.mtpe_code));
+  const mtpeDefault = () =>
+    db
+      .execute<{ column_default: string | null }>(sql`select column_default from information_schema.columns where table_name = 'programs' and column_name = 'mtpe_code'`)
+      .then((r) => r.rows[0].column_default);
+  try {
+    await migrate(db, { migrationsFolder: "./drizzle" });
+    await db.execute(sql`insert into programs (mtpe_code, title, days, nights) values (10038, 'Perú', 8, 7), (20500, 'Cuba', 5, 4)`);
+
+    const down = readFileSync("drizzle/rollback/0004_mtpe_code_assigned.down.sql", "utf8").split("--> statement-breakpoint");
+    await db.transaction(async (tx) => {
+      for (const statement of down) await tx.execute(sql.raw(statement));
+    });
+    // The INSERT of the build before 0004 omits the code.
+    const { rows: old } = await db.execute<{ mtpe_code: number }>(sql`insert into programs (title, days, nights) values ('Chile', 6, 5) returning mtpe_code`);
+    const applied = await db.execute(sql`select 1 from drizzle.__drizzle_migrations`);
+
+    expect(old).toEqual([{ mtpe_code: 20501 }]);
+    expect(await codes()).toEqual([10038, 20500, 20501]);
+    expect(applied.rows).toHaveLength(4);
+
+    await migrate(db, { migrationsFolder: "./drizzle" });
+    const { rows: sequences } = await db.execute(sql`select 1 from pg_sequences where schemaname = 'public'`);
+
+    expect(await mtpeDefault()).toBeNull();
+    expect(sequences).toEqual([]);
+    expect(await codes()).toEqual([10038, 20500, 20501]);
+  } finally {
+    await db.$client.end();
+    await admin.execute(sql.raw(`drop database "${name}"`));
+    await admin.$client.end();
+  }
 });
 
 test("deleting a program deletes its departures, deleting a user keeps it", async () => {
