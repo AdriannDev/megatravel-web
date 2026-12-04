@@ -143,7 +143,7 @@ test("R8: quick add published logs 1 state_changes row per departure with the fi
   expect(await all()).toMatchObject([{ state: "publicado" }, { state: "publicado" }]);
   expect(await stateLog()).toMatchObject([
     { entity: "departure", fromState: "borrador", toState: "publicado", reason: QUICK_ADD_REASON, source: "manual", actor: staff.producto },
-    { entity: "departure", fromState: "borrador", toState: "publicado", reason: QUICK_ADD_REASON, source: "manual" },
+    { entity: "departure", fromState: "borrador", toState: "publicado", reason: QUICK_ADD_REASON, source: "manual", actor: staff.producto },
   ]);
 });
 
