@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useRef, useState } from "react";
+import ProgramSearch from "./search";
 
 const actionControl =
   "inline-flex min-h-11 min-w-11 items-center rounded-lg px-2 font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cms-focus";
@@ -15,7 +16,7 @@ export default function TopBar({ canCreate }: { canCreate: boolean }) {
 
   return (
     <header className="flex min-w-0 flex-wrap items-start gap-2 border-b border-cms-border bg-cms-surface p-4 xl:col-start-2 xl:row-start-1">
-      <div id="busqueda-global" className="min-w-0 flex-1" />
+      <div id="busqueda-global" className="min-w-0 flex-1"><ProgramSearch /></div>
       <button
         type="button"
         className={`${actionControl} xl:hidden`}

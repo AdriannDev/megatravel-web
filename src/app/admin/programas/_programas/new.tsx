@@ -1,0 +1,75 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { parseMtpe } from "../../../../lib/content/mtpe";
+import { createProgram } from "../actions";
+
+const DUPLICATE_CODE = "El código MTPE ya existe. Introduce otro código";
+const fields = [
+  { name: "mtpeCode", label: "Código MTPE" }, { name: "title", label: "Título" },
+  { name: "days", label: "Días", min: 1 }, { name: "nights", label: "Noches", min: 0 },
+] as const;
+const control = "min-h-11 min-w-11 rounded-lg px-2 focus-visible:outline-2 focus-visible:outline-cms-focus";
+
+export async function submitProgram(data: FormData, openEditor: (href: string) => void) {
+  const code = String(data.get("mtpeCode") ?? "");
+  const mtpeCode = parseMtpe(code);
+  if (mtpeCode === null) return { field: "mtpeCode", message: code.trim() ? "Introduce un código MTPE válido" : "Completa este campo" };
+  const title = String(data.get("title") ?? "").trim();
+  if (!title) return { field: "title", message: "Completa este campo" };
+  const result = await createProgram({ mtpeCode, title, days: Number(data.get("days") || NaN), nights: Number(data.get("nights") || NaN) });
+  if ("id" in result) { openEditor(`/admin/programas/${result.id}`); return null; }
+  if (result.error === "DUPLICATE_CODE") return { field: "mtpeCode", message: DUPLICATE_CODE };
+  return { message: result.error === "forbidden" ? "Tu rol no permite realizar esta acción" : "Revisa los campos indicados antes de guardar" };
+}
+
+export default function NewProgram({ returnHref }: { returnHref: string }) {
+  const router = useRouter();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [error, setError] = useState<Awaited<ReturnType<typeof submitProgram>>>(null);
+  const [pending, startTransition] = useTransition();
+  useEffect(() => { if (dialog.current && !dialog.current.open) dialog.current.showModal(); }, []);
+  useEffect(() => {
+    if (error?.field) document.getElementById(`alta-${error.field}`)?.focus();
+  }, [error]);
+
+  function cancel() {
+    dialog.current?.close();
+    if (document.activeElement === document.body) document.getElementById("nuevo-programa")?.focus();
+    router.replace(returnHref, { scroll: false });
+  }
+
+  return (
+    <dialog ref={dialog} aria-labelledby="titulo-alta" onCancel={(event) => { event.preventDefault(); if (!pending) cancel(); }}
+      className="m-auto max-h-full w-full max-w-md overflow-y-auto rounded-lg border border-cms-border bg-cms-surface p-4 text-cms-ink">
+      <h2 id="titulo-alta" className="text-xl font-semibold">Nuevo programa</h2>
+      <form className="mt-4 grid gap-4" onSubmit={(event) => {
+        event.preventDefault();
+        if (pending) return;
+        const data = new FormData(event.currentTarget);
+        setError(null);
+        startTransition(async () => {
+          try { setError(await submitProgram(data, (href) => router.replace(href))); }
+          catch { setError({ message: "No pudimos confirmar el guardado. Revisa los datos actuales antes de reintentar" }); }
+        });
+      }}>
+        {fields.map(({ name, label, ...range }) => (
+          <div key={name} className="grid gap-2">
+            <label htmlFor={`alta-${name}`}>{label}</label>
+            <input id={`alta-${name}`} name={name} required type={"min" in range ? "number" : "text"} {...range}
+              max={"min" in range ? 2147483647 : undefined} aria-invalid={error?.field === name || undefined}
+              aria-describedby={error?.field === name ? "error-alta" : undefined}
+              className={`${control} w-full border border-cms-border`} />
+            {error?.field === name && <p id="error-alta" role="alert" className="text-sm text-cms-danger">{error.message}</p>}
+          </div>
+        ))}
+        {error && !error.field && <p role="alert" className="text-sm text-cms-danger">{error.message}</p>}
+        <div className="flex flex-wrap gap-2">
+          <button type="button" disabled={pending} className={`${control} border border-cms-border`} onClick={cancel}>Cancelar</button>
+          <button disabled={pending} className={`${control} bg-cms-primary text-cms-on-primary`}>{pending ? "Guardando…" : "Guardar borrador"}</button>
+        </div>
+      </form>
+    </dialog>
+  );
+}
