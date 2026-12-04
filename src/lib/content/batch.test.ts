@@ -30,7 +30,7 @@ const pg = () => getDb();
 const signIn = (role: Role) => session.mockResolvedValue({ userId: staff[role]!, role });
 const all = () => pg().select().from(departures).orderBy(departures.date);
 const quotaLog = () => pg().select().from(quotaHistory).orderBy(quotaHistory.newQuota);
-const stateLog = () => pg().select().from(stateChanges);
+const stateLog = () => pg().select().from(stateChanges).orderBy(stateChanges.changedAt);
 type Created = { departures: { id: string; version: number }[] };
 
 /** 3 borrador departures (no quota) through the action under test. */
@@ -143,7 +143,7 @@ test("R8: quick add published logs 1 state_changes row per departure with the fi
   expect(await all()).toMatchObject([{ state: "publicado" }, { state: "publicado" }]);
   expect(await stateLog()).toMatchObject([
     { entity: "departure", fromState: "borrador", toState: "publicado", reason: QUICK_ADD_REASON, source: "manual", actor: staff.producto },
-    { entity: "departure", fromState: "borrador", toState: "publicado", reason: QUICK_ADD_REASON, source: "manual" },
+    { entity: "departure", fromState: "borrador", toState: "publicado", reason: QUICK_ADD_REASON, source: "manual", actor: staff.producto },
   ]);
 });
 
