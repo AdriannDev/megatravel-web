@@ -11,6 +11,8 @@ import { upsertCatalogItemAction } from "../actions";
 type Item = { id: string; name: string; iso2?: string | null; iata?: string | null; color?: string | null;
   body?: string; amount?: string | null };
 type Operation = { edit: Item | null } | { remove: Item };
+type CatalogError = { code?: ContentError["error"]; removing?: boolean; message?: string };
+type RemovalResult = { deleted: true } | { confirmation?: Confirmation | null; error?: CatalogError };
 
 const control = "inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg px-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cms-focus";
 const field = `${control} w-full border border-cms-border bg-cms-surface`;
@@ -23,7 +25,7 @@ const errors = {
 
 const itemHeading = (id: string) => `catalog-item-${id}`;
 
-export function CatalogAlert({ code, removing, message }: { code?: ContentError["error"]; removing?: boolean; message?: string }) {
+export function CatalogAlert({ code, removing, message }: CatalogError) {
   const text = removing && code === "conflict" ? "Este elemento está en uso. Quita sus referencias antes de eliminarlo"
     : code ? errors[code] : message;
   return text ? <p id="catalog-error" role="alert" className="text-cms-danger">{text}</p> : null;
@@ -67,6 +69,21 @@ export function saveCatalog(kind: CatalogKind, id: string | null, form: FormData
   return upsertCatalogItemAction(kind, id, data);
 }
 
+export async function removeCatalogItem(kind: CatalogKind, id: string, confirmation?: Confirmation): Promise<RemovalResult> {
+  if (confirmation) {
+    const { counts, token } = confirmation;
+    const result = await confirmDelete(kind, id, { counts, token }).catch(() => null);
+    if (!result) return { error: { message: writeFailure } };
+    if (!("error" in result)) return { deleted: true };
+    if (result.error !== "conflict") return { error: { code: result.error } };
+  }
+
+  const latest = await previewDelete(kind, id).catch(() => null);
+  if (!latest) return { confirmation: null, error: { message: "No se pudo cargar esta sección" } };
+  if ("error" in latest) return { confirmation: null, error: { code: latest.error, removing: true } };
+  return { confirmation: latest, error: confirmation ? { code: "conflict" } : undefined };
+}
+
 function CatalogFields({ kind, item, invalid }: { kind: CatalogKind; item: Item | null; invalid: boolean }) {
   const [missingName, setMissingName] = useState(false);
   const description = invalid ? "catalog-error" : undefined;
@@ -101,7 +118,7 @@ export function CatalogEditor({ kind, label, items, canWrite, canDelete }: {
   const [previewing, startPreview] = useTransition();
   const [operation, setOperation] = useState<Operation | null>(null);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
-  const [error, setError] = useState<{ code?: ContentError["error"]; removing?: boolean; message?: string }>();
+  const [error, setError] = useState<CatalogError>();
   const [notice, setNotice] = useState<string>();
   const dialog = useRef<HTMLDialogElement>(null);
   const active = useRef<Operation>(null);
@@ -144,22 +161,26 @@ export function CatalogEditor({ kind, label, items, canWrite, canDelete }: {
     if (code === "conflict") router.refresh();
   }
 
-  async function preview(item: Item) {
+  async function remove(item: Item, confirmed?: Confirmation) {
     const current = active.current;
-    setConfirmation(null);
-    setError(undefined);
-    const result = await previewDelete(kind, item.id).catch(() => null);
+    const result = await removeCatalogItem(kind, item.id, confirmed);
     if (active.current !== current) return;
-    if (!result) setError({ message: "No se pudo cargar esta sección" });
-    else if ("error" in result) fail(result.error);
-    else {
-      setConfirmation(result);
-      return result;
+    if ("deleted" in result) {
+      const next = items?.[items.findIndex(({ id }) => id === item.id) + 1];
+      close(next ? itemHeading(next.id) : "catalog-heading");
+      setNotice("Elemento eliminado");
+      router.refresh();
+      return;
     }
+    if (result.confirmation !== undefined) setConfirmation(result.confirmation);
+    if (result.error?.code) fail(result.error.code, result.error.removing);
+    else setError(result.error);
   }
 
   function requestPreview(item: Item) {
-    startPreview(async () => { await preview(item); });
+    setConfirmation(null);
+    setError(undefined);
+    startPreview(async () => { await remove(item); });
   }
 
   function open(next: Operation, button: HTMLButtonElement) {
@@ -174,29 +195,22 @@ export function CatalogEditor({ kind, label, items, canWrite, canDelete }: {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending || (deleting && (previewing || !confirmation))) return;
-    const data = new FormData(event.currentTarget);
     setError(undefined);
+    if (deleting && confirmation) {
+      startTransition(async () => { await remove(deleting, confirmation); });
+      return;
+    }
+    const data = new FormData(event.currentTarget);
     startTransition(async () => {
-      const result = deleting && confirmation
-        ? await confirmDelete(kind, deleting.id, confirmation).catch(() => null)
-        : await saveCatalog(kind, editing?.id ?? null, data).catch(() => null);
+      const result = await saveCatalog(kind, editing?.id ?? null, data).catch(() => null);
       if (!result) {
         setError({ message: writeFailure });
       } else if ("error" in result) {
-        if (deleting && confirmation && result.error === "conflict") {
-          const latest = await preview(deleting);
-          if (latest) {
-            const counts = Object.entries(latest.counts);
-            const unchanged = counts.length === Object.keys(confirmation.counts).length
-              && counts.every(([name, amount]) => confirmation.counts[name] === amount);
-            fail("conflict", unchanged);
-          }
-        } else fail(result.error, !!deleting);
+        fail(result.error);
       } else {
-        if ("id" in result && !editing) focusAfterRefresh.current = itemHeading(result.id);
-        const next = deleting && items?.[items.findIndex(({ id }) => id === deleting.id) + 1];
-        close(deleting ? (next ? itemHeading(next.id) : "catalog-heading") : undefined);
-        setNotice(deleting ? "Elemento eliminado" : "Cambios guardados");
+        if (!editing) focusAfterRefresh.current = itemHeading(result.id);
+        close();
+        setNotice("Cambios guardados");
         router.refresh();
       }
     });

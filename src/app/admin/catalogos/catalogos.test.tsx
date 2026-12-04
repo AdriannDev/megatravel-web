@@ -2,7 +2,8 @@ import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, test, vi } from "vitest";
 import { verifySession } from "../../../lib/auth/dal";
 import { listCatalogItems } from "../../../lib/content/catalogs";
-import { CatalogAlert, saveCatalog } from "./_catalogos/editor";
+import { confirmDelete, previewDelete } from "../programas/actions";
+import { CatalogAlert, removeCatalogItem, saveCatalog } from "./_catalogos/editor";
 import CatalogPage from "./[tipo]/page";
 import { upsertCatalogItemAction } from "./actions";
 
@@ -74,6 +75,42 @@ test("sends catalog creation and editing fields to the server action", async () 
   form.set("amount", "");
   await saveCatalog("tour", "to", form);
   expect(upsertCatalogItemAction).toHaveBeenLastCalledWith("tour", "to", { name: "Visita", body: "Recorrido", amount: null });
+});
+
+test("shows the in-use alert from a deletion preview and leaves deletion unavailable", async () => {
+  vi.mocked(previewDelete).mockResolvedValueOnce({ error: "conflict" });
+
+  const preview = await removeCatalogItem("country", country.id);
+
+  expect(preview).toMatchObject({ confirmation: null });
+  if (!("error" in preview)) throw new Error("Expected a blocked deletion preview");
+  expect(renderToStaticMarkup(<CatalogAlert {...preview.error} />)).toContain(
+    'role="alert" class="text-cms-danger">Este elemento está en uso. Quita sus referencias antes de eliminarlo',
+  );
+  expect(previewDelete).toHaveBeenCalledExactlyOnceWith("country", country.id);
+  expect(confirmDelete).not.toHaveBeenCalled();
+});
+
+test("uses the latest counts and token only after reconfirming a deletion conflict", async () => {
+  const counts = { countries: 1 };
+  const first = { counts, token: "first-token" };
+  const latest = { counts, token: "latest-token" };
+  vi.mocked(previewDelete).mockResolvedValueOnce(first).mockResolvedValueOnce(latest);
+  vi.mocked(confirmDelete).mockResolvedValueOnce({ error: "conflict" }).mockResolvedValueOnce({ deleted: counts });
+
+  expect(await removeCatalogItem("country", country.id)).toMatchObject({ confirmation: first });
+  expect(confirmDelete).not.toHaveBeenCalled();
+  const retry = await removeCatalogItem("country", country.id, first);
+  if (!("confirmation" in retry) || !retry.confirmation) throw new Error("Expected a fresh deletion preview");
+  expect(retry.confirmation).toEqual(latest);
+  expect(renderToStaticMarkup(<CatalogAlert {...retry.error} />)).toContain(
+    'role="alert" class="text-cms-danger">Los datos cambiaron. Revisa la versión actual antes de guardar',
+  );
+  expect(previewDelete).toHaveBeenCalledTimes(2);
+  expect(confirmDelete).toHaveBeenCalledExactlyOnceWith("country", country.id, { counts, token: first.token });
+
+  expect(await removeCatalogItem("country", country.id, retry.confirmation)).toEqual({ deleted: true });
+  expect(confirmDelete).toHaveBeenNthCalledWith(2, "country", country.id, { counts, token: latest.token });
 });
 
 test.each([
