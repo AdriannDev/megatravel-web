@@ -24,7 +24,8 @@ const HASH = `$argon2id$v=19$m=19456,t=2,p=1$${"B".repeat(21)}A$${"B".repeat(42)
 const COMMON = { quotaVisible: true, priceDouble: 1499 };
 const NOBODY = "00000000-0000-4000-8000-000000000000";
 const staff: Partial<Record<Role, string>> = {};
-let mtpe = "";
+let mtpe = ""; // program id
+const CODE = "MTPE-10001";
 let promo = "";
 const pg = () => getDb();
 const signIn = (role: Role) => session.mockResolvedValue({ userId: staff[role]!, role });
@@ -35,7 +36,7 @@ type Created = { departures: { id: string; version: number }[] };
 
 /** 3 borrador departures (no quota) through the action under test. */
 async function three() {
-  const result = await salidas.createDeparturesAction(mtpe, ["2027-05-01", "2027-05-08", "2027-05-15"], COMMON, false);
+  const result = await salidas.createDeparturesAction(CODE, ["2027-05-01", "2027-05-08", "2027-05-15"], COMMON, false);
   return (result as Created).departures;
 }
 
@@ -128,7 +129,7 @@ test("R7: with a reason each departure is retired with 1 manual state_changes ro
 });
 
 test("R8: quick add creates every date in borrador in one go, with quota history for an initial quota", async () => {
-  const result = await salidas.createDeparturesAction(mtpe, ["2027-06-01", "2027-06-15"], { ...COMMON, quota: 12 }, false);
+  const result = await salidas.createDeparturesAction(CODE, ["2027-06-01", "2027-06-15"], { ...COMMON, quota: 12 }, false);
   expect((result as Created).departures).toHaveLength(2);
   expect(await all()).toMatchObject([
     { programId: mtpe, date: "2027-06-01", state: "borrador", quota: 12, priceDouble: "1499.00", version: 1, createdBy: staff.producto },
@@ -139,7 +140,7 @@ test("R8: quick add creates every date in borrador in one go, with quota history
 });
 
 test("R8: quick add published logs 1 state_changes row per departure with the fixed reason", async () => {
-  await salidas.createDeparturesAction(mtpe, ["2027-07-01", "2027-07-15"], COMMON, true);
+  await salidas.createDeparturesAction(CODE, ["2027-07-01", "2027-07-15"], COMMON, true);
   expect(await all()).toMatchObject([{ state: "publicado" }, { state: "publicado" }]);
   expect(await stateLog()).toMatchObject([
     { entity: "departure", fromState: "borrador", toState: "publicado", reason: QUICK_ADD_REASON, source: "manual", actor: staff.producto },
@@ -155,10 +156,77 @@ test.each([
   ["missing price", ["2027-06-01"], { quotaVisible: true }, false],
   ["publish not boolean", ["2027-06-01"], COMMON, "yes"],
 ])("R8: quick add with %s is a validation error and creates nothing", async (_case, dates, data, publish) => {
-  expect(await salidas.createDeparturesAction(mtpe, dates, data, publish)).toEqual({ error: "validation" });
+  expect(await salidas.createDeparturesAction(CODE, dates, data, publish)).toEqual({ error: "validation" });
   if (typeof publish === "boolean") expect(await createDepartures(mtpe, dates, data, publish, staff.producto!)).toEqual({ error: "validation" });
-  expect(await salidas.createDeparturesAction(NOBODY, ["2027-06-01"], COMMON, false)).toEqual({ error: "validation" });
   expect(await pg().$count(departures)).toBe(0);
+});
+
+test.each(["MTPE-10002", "MTPE-", "10001a", "0", -5, 10001.5, NOBODY, null])(
+  "R8/R21: quick add with the unknown or malformed MTPE code %j is a validation error and creates nothing",
+  async (code) => {
+    expect(await salidas.createDeparturesAction(code, ["2027-06-01"], COMMON, false)).toEqual({ error: "validation" });
+    expect(await pg().$count(departures)).toBe(0);
+  },
+);
+
+test("R8/R21: MTPE-10038, 10038 and 10038 as a number add departures to the same program", async () => {
+  const [{ id }] = await pg().insert(programs).values({ mtpeCode: 10038, title: "Japón", days: 8, nights: 7 }).returning();
+  for (const [code, date] of [["MTPE-10038", "2027-06-01"], [" mtpe-10038 ", "2027-06-02"], ["10038", "2027-06-03"], [10038, "2027-06-04"]] as const) {
+    expect(await salidas.createDeparturesAction(code, [date], COMMON, false)).toMatchObject({ departures: [{ version: 1 }] });
+  }
+  expect(await all()).toMatchObject(["01", "02", "03", "04"].map((day) => ({ programId: id, date: `2027-06-${day}` })));
+});
+
+type Preview = { counts: Record<string, number>; token: string };
+const previewAll = async (targets: { id: string; version: number }[]) => (await salidas.previewDeleteDeparturesAction(targets)) as Preview;
+
+test("R6 «Eliminar»: the Administrador previews the aggregated cascade and deletes every target in one go", async () => {
+  const [a, b, c] = await three();
+  await salidas.updateQuotasAction([a], 5);
+  signIn("administrador");
+  const targets = [{ ...a, version: 2 }, b];
+  const preview = await previewAll(targets);
+  expect(preview).toEqual({ counts: { departures: 2, quota_history: 1 }, token: expect.any(String) });
+  expect(await pg().$count(departures)).toBe(3);
+  expect(await salidas.deleteDeparturesAction([b, { ...a, version: 2 }], preview)).toEqual({ deleted: preview.counts });
+  expect(await all()).toMatchObject([{ id: c.id }]);
+  expect(await pg().$count(quotaHistory)).toBe(0);
+  expect(await salidas.deleteDeparturesAction(targets, preview)).toEqual({ error: "conflict" });
+});
+
+test("R6 «Eliminar»: a stale version, another count, token or target set is a conflict and nothing is deleted", async () => {
+  const [a, b, c] = await three();
+  signIn("administrador");
+  const preview = await previewAll([a, b]);
+  expect(await salidas.previewDeleteDeparturesAction([{ ...a, version: 2 }, b])).toEqual({ error: "conflict" });
+  expect(await salidas.previewDeleteDeparturesAction([{ id: NOBODY, version: 1 }])).toEqual({ error: "conflict" });
+  for (const confirmation of [
+    { ...preview, counts: { departures: 1, quota_history: 0 } },
+    { ...preview, counts: { departures: 2, quota_history: 1 } },
+    { ...preview, token: "x" },
+  ]) expect(await salidas.deleteDeparturesAction([a, b], confirmation)).toEqual({ error: "conflict" });
+  expect(await salidas.deleteDeparturesAction([a, b, c], preview)).toEqual({ error: "conflict" });
+  expect(await salidas.deleteDeparturesAction([a, b], { counts: {}, token: "x" })).toEqual({ error: "validation" });
+  expect(await salidas.deleteDeparturesAction([], preview)).toEqual({ error: "validation" });
+  // The cascade grows after the preview at the same versions: the count no longer matches.
+  await pg().insert(quotaHistory).values({ departureId: a.id, newQuota: 3, source: "manual", actor: "x" });
+  expect(await salidas.deleteDeparturesAction([a, b], preview)).toEqual({ error: "conflict" });
+  await pg().delete(quotaHistory);
+  // A version that changes after the preview: the token no longer matches and no departure is deleted.
+  await salidas.reviewQuotasAction([b]);
+  expect(await salidas.deleteDeparturesAction([a, b], preview)).toEqual({ error: "conflict" });
+  expect(await salidas.deleteDeparturesAction([a, { ...b, version: 2 }], preview)).toEqual({ error: "conflict" });
+  expect(await pg().$count(departures)).toBe(3);
+});
+
+test.each(["producto", "marketing"] as const)("R13: %s cannot preview or delete in batch: forbidden and nothing is deleted", async (role) => {
+  const [a, b] = await three();
+  signIn("administrador");
+  const preview = await previewAll([a, b]);
+  signIn(role);
+  expect(await salidas.previewDeleteDeparturesAction([a, b])).toEqual({ error: "forbidden" });
+  expect(await salidas.deleteDeparturesAction([a, b], preview)).toEqual({ error: "forbidden" });
+  expect(await pg().$count(departures)).toBe(3);
 });
 
 test("batch targets must be a non-empty list of distinct { id, version } and quota an integer >= 0 or null", async () => {
@@ -228,7 +296,7 @@ const WRITES = {
   updateQuotasAction: (t: { id: string; version: number }[]) => salidas.updateQuotasAction(t, 2, true),
   reviewQuotasAction: (t: { id: string; version: number }[]) => salidas.reviewQuotasAction(t),
   retireDeparturesAction: (t: { id: string; version: number }[]) => salidas.retireDeparturesAction(t, "Cambio de precio"),
-  createDeparturesAction: () => salidas.createDeparturesAction(mtpe, ["2027-08-01"], COMMON, true),
+  createDeparturesAction: () => salidas.createDeparturesAction(CODE, ["2027-08-01"], COMMON, true),
   setDepartureStateAction: (t: { id: string; version: number }[]) => salidas.setDepartureStateAction(t[0].id, t[0].version, "publicado", "Publicar"),
   assignPromotionAction: (t: { id: string; version: number }[]) => salidas.assignPromotionAction(t, promo),
 };
