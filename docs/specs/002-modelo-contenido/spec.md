@@ -93,11 +93,11 @@ Ficheros: `src/db/schema.ts` reexporta `src/db/schema/catalog.ts` (programas y s
 - `settings`: fila única (`id = 1` con check): `timezone`, `quota_validity_hours` (48), plantillas globales de notas, WhatsApp y aviso legal.
 
 **Reversión de `0004`** (runbook, «Migraciones»). Un build anterior a `0004` crea programas sin código y falla con `23502` tras `0004`. Para volver a él:
-1. Ejecuta `drizzle/rollback/0004_mtpe_code_assigned.down.sql` en una transacción, **antes** del rollback de la app. Bloquea `programs` hasta el commit, así que un alta en curso termina antes o espera. Restaura un valor por defecto que sigue tras el mayor `mtpe_code`, salta los códigos ya usados y, al llegar a 2 147 483 647, vuelve al menor libre. No toca ningún programa y borra el registro de `0004` en `drizzle.__drizzle_migrations`. Mientras tanto, el build nuevo sigue funcionando porque siempre envía el código, y el anterior no repite los códigos que este cree.
+1. Ejecuta `drizzle/rollback/0004_mtpe_code_assigned.down.sql` en una transacción, **antes** del rollback de la app. Bloquea `programs` hasta el commit, así que un alta en curso termina antes o espera. Restaura un valor por defecto que sigue tras el mayor `mtpe_code`, salta los códigos ya usados y los reservados por altas en curso (bloqueo transaccional por código) y, al llegar a 2 147 483 647, vuelve al menor libre. No toca ningún programa y borra el registro de `0004` en `drizzle.__drizzle_migrations`. Mientras tanto, el build nuevo sigue funcionando porque siempre envía el código, y el anterior no repite ni colisiona con los códigos que este cree.
 2. Haz el rollback de la app en Railway.
-3. El siguiente despliegue con `0004` la vuelve a aplicar en el pre-deploy.
+3. El siguiente despliegue con `0004` la vuelve a aplicar en el pre-deploy y limpia la secuencia, funciones y trigger de reversión.
 
-`schema.test.ts` prueba los tres pasos en una base aparte, también con el código máximo y con un alta concurrente.
+`schema.test.ts` prueba los tres pasos en una base aparte, también con el código máximo, con un alta concurrente durante la reversión y con un alta explícita sin confirmar tras revertir.
 
 ### Módulos
 - `src/lib/content/time.ts`: `todayIn(tz)` y `hoursSince` con `Intl.DateTimeFormat`. Es el único sitio que lee el reloj, y recibe `now` inyectable para tests.

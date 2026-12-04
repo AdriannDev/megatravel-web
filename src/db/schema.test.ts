@@ -253,6 +253,21 @@ test(
       await migrate(db, { migrationsFolder: "./drizzle" });
       await db.execute(sql`truncate programs cascade`);
     };
+    const expectCleanAfter0004 = async () => {
+      const { rows: sequences } = await db.execute(sql`select 1 from pg_sequences where schemaname = 'public'`);
+      const { rows: functions } = await db.execute(sql`select proname from pg_proc where pronamespace = 'public'::regnamespace`);
+      const { rows: triggers } = await db.execute(
+        sql`select tgname from pg_trigger where tgrelid = '"public"."programs"'::regclass and not tgisinternal`,
+      );
+      const { rows: columns } = await db.execute(
+        sql`select column_default from information_schema.columns where table_name = 'programs' and column_name = 'mtpe_code'`,
+      );
+
+      expect(columns).toEqual([{ column_default: null }]);
+      expect(sequences).toEqual([]);
+      expect(functions).toEqual([]);
+      expect(triggers).toEqual([]);
+    };
     try {
       await reset();
       await seed(10038, 20500);
@@ -267,15 +282,7 @@ test(
       expect(await codes()).toEqual([10038, 20500, 20501, 20502, 20503]);
 
       await migrate(db, { migrationsFolder: "./drizzle" });
-      const { rows: sequences } = await db.execute(sql`select 1 from pg_sequences where schemaname = 'public'`);
-      const { rows: functions } = await db.execute(sql`select 1 from pg_proc where proname = 'mtpe_code_next'`);
-      const { rows: columns } = await db.execute(
-        sql`select column_default from information_schema.columns where table_name = 'programs' and column_name = 'mtpe_code'`,
-      );
-
-      expect(columns).toEqual([{ column_default: null }]);
-      expect(sequences).toEqual([]);
-      expect(functions).toEqual([]);
+      await expectCleanAfter0004();
       expect(await codes()).toEqual([10038, 20500, 20501, 20502, 20503]);
 
       // The highest code is the column's limit: the old insert wraps to the lowest free code instead of failing with 22003.
@@ -305,6 +312,35 @@ test(
       }
 
       expect(await oldInsert()).toBe(20502);
+      expect(await codes()).toEqual([20500, 20501, 20502]);
+
+      // After the rollback commits: conn 1 inserts the next sequence code explicitly (uncommitted) while conn 2 runs an old insert.
+      await reset();
+      await seed(20500);
+      await rollback();
+      const conn1 = await db.$client.connect();
+      const conn2 = await db.$client.connect();
+      let committed = false;
+      try {
+        await conn1.query("begin");
+        await conn1.query("insert into programs (mtpe_code, title, days, nights) values (20501, 'Cuba', 5, 4)");
+        const { rows } = await conn2.query<{ mtpe_code: number }>(
+          "insert into programs (title, days, nights) values ('Chile', 6, 5) returning mtpe_code",
+        );
+        await conn1.query("commit");
+        committed = true;
+
+        expect(rows[0].mtpe_code).toBe(20502);
+        expect(await codes()).toEqual([20500, 20501, 20502]);
+      } finally {
+        if (!committed) await conn1.query("rollback").catch(() => undefined);
+        conn1.release();
+        conn2.release();
+      }
+
+      // Re-applying 0004 after the concurrent window removes every rollback object without losing any code.
+      await migrate(db, { migrationsFolder: "./drizzle" });
+      await expectCleanAfter0004();
       expect(await codes()).toEqual([20500, 20501, 20502]);
     } finally {
       await db.$client.end();
