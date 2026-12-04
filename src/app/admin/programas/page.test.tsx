@@ -1,14 +1,21 @@
+import { Children, isValidElement, useId, useRef, useState, useTransition, type ReactNode } from "react";
 import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
-import { beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { verifySession } from "../../../lib/auth/dal";
 import { listPrograms, searchPrograms } from "../../../lib/content/editor";
 import { SearchResults } from "../_shell/search";
-import { CascadeCounts, removeProgram } from "./_programas/delete";
-import { submitProgram } from "./_programas/new";
+import DeleteProgram, { CascadeCounts, removeProgram } from "./_programas/delete";
+import NewProgram, { submitProgram } from "./_programas/new";
 import { confirmDelete, createProgram, previewDelete, searchProgramsAction } from "./actions";
 import ProgramsPage from "./page";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({}) }));
+const refresh = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+vi.mock("react", async (original) => {
+  const react = await original<typeof import("react")>();
+  return { ...react, useId: vi.fn(react.useId), useEffect: vi.fn(), useRef: vi.fn(react.useRef),
+    useState: vi.fn(react.useState), useTransition: vi.fn(react.useTransition) };
+});
 vi.mock("../../../lib/auth/dal", () => ({ verifySession: vi.fn() }));
 vi.mock("../../../lib/content/editor", () => ({ listPrograms: vi.fn(), searchPrograms: vi.fn() }));
 vi.mock("./actions", async (actual) => ({
@@ -17,9 +24,13 @@ vi.mock("./actions", async (actual) => ({
 
 const program = { id: "peru", mtpeCode: 10038, title: "Circuito Perú", zone: "Perú", cities: ["Cusco"] };
 const confirmation = { counts: { departures: 3, program_rates: 0 }, token: "preview-token" };
+const connection = "No pudimos confirmar el guardado. Revisa los datos actuales antes de reintentar";
+const start = vi.fn((run: Parameters<ReturnType<typeof useTransition>[1]>[0]) => run());
+afterEach(() => vi.unstubAllGlobals());
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.mocked(useTransition).mockReturnValue([false, start]);
   vi.mocked(listPrograms).mockResolvedValue([{
     ...program, state: "publicado", completeness: { blocks: [], ready: 4 }, activeDepartures: 3, minPrice: 300,
   }]);
@@ -75,4 +86,43 @@ test.each(["MTPE-10038", "10038"])("searches %s with a CMS session and links to 
   expect(verifySession).toHaveBeenCalledOnce();
   expect(searchPrograms).toHaveBeenCalledExactlyOnceWith(query);
   expect(renderToStaticMarkup(<SearchResults rows={rows} close={vi.fn()} />)).toMatch(/href="\/admin\/programas\/peru"[^>]*>MTPE-10038 · Circuito Perú/);
+});
+
+type ButtonProps = { children?: ReactNode; onClick?: () => void };
+function buttons(node: ReactNode): ButtonProps[] {
+  return Children.toArray(node).flatMap((child) => isValidElement<ButtonProps>(child)
+    ? child.type === "button" ? [child.props] : buttons(child.props.children) : []);
+}
+
+test("refreshes the list after an uncertain creation while keeping the form open", async () => {
+  const data = new FormData();
+  for (const [name, value] of Object.entries({ mtpeCode: "MTPE-10038", title: program.title, days: "2", nights: "0" })) data.set(name, value);
+  vi.mocked(createProgram).mockRejectedValue(new Error("offline"));
+  const error = await submitProgram(data, vi.fn());
+  vi.stubGlobal("document", { getElementById: vi.fn() });
+  vi.mocked(useRef).mockReturnValueOnce({ current: { close: vi.fn(), show: vi.fn() } });
+  vi.mocked(useState).mockReturnValueOnce([error, vi.fn()]);
+  const tree = NewProgram({ returnHref: "/admin/programas" });
+  expect(renderToStaticMarkup(tree)).toContain(connection);
+  buttons(tree).find(({ children }) => children === "Ver datos actuales")?.onClick?.();
+  expect(refresh).toHaveBeenCalledOnce();
+  expect(createProgram).toHaveBeenCalledOnce();
+});
+
+test("loads a fresh preview after an uncertain deletion", async () => {
+  const updated = { counts: { departures: 4 }, token: "updated-preview" };
+  vi.mocked(confirmDelete).mockRejectedValue(new Error("offline"));
+  vi.mocked(previewDelete).mockResolvedValue(updated);
+  await expect(removeProgram(program.id, confirmation)).resolves.toEqual({ error: "connection" });
+  const setConfirmation = vi.fn();
+  vi.mocked(useId).mockReturnValueOnce("delete");
+  vi.mocked(useRef).mockReturnValueOnce({ current: { open: true } }).mockReturnValueOnce({ current: 0 });
+  vi.mocked(useState).mockReturnValueOnce([undefined, setConfirmation]).mockReturnValueOnce([connection, vi.fn()]);
+  const tree = DeleteProgram({ program });
+  expect(renderToStaticMarkup(tree)).toContain(connection);
+  buttons(tree).find(({ children }) => children === "Ver datos actuales")?.onClick?.();
+  await start.mock.results[0]?.value;
+  expect(previewDelete).toHaveBeenCalledExactlyOnceWith("program", program.id);
+  expect(setConfirmation).toHaveBeenLastCalledWith(updated);
+  expect(confirmDelete).toHaveBeenCalledExactlyOnceWith("program", program.id, confirmation);
 });

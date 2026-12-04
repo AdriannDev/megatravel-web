@@ -14,10 +14,11 @@ const labels: Record<string, string> = {
   program_airlines: "Aerolíneas", quota_history: "Registros de cupos", program_related: "Programas relacionados",
 };
 const control = "min-h-11 min-w-11 rounded-lg px-2 focus-visible:outline-2 focus-visible:outline-cms-focus";
+const connectionError = "No pudimos confirmar el guardado. Revisa los datos actuales antes de reintentar";
 
 export async function removeProgram(id: string, confirmation?: Confirmation) {
   if (!confirmation) return previewDelete("program", id);
-  const result = await confirmDelete("program", id, confirmation);
+  const result = await confirmDelete("program", id, confirmation).catch(() => ({ error: "connection" } as const));
   return "error" in result && result.error === "conflict" ? previewDelete("program", id) : result;
 }
 
@@ -53,12 +54,13 @@ export default function DeleteProgram({ program, nextId }: { program: Pick<Progr
           router.refresh();
         } else {
           setConfirmation(undefined);
-          setError(result.error === "forbidden" ? "Tu rol no permite realizar esta acción" : "No se pudo cargar esta sección");
+          setError(result.error === "connection" ? connectionError
+            : result.error === "forbidden" ? "Tu rol no permite realizar esta acción" : "No se pudo cargar esta sección");
         }
       } catch {
         if (version !== request.current) return;
         setConfirmation(undefined);
-        setError(current ? "No pudimos confirmar el guardado. Revisa los datos actuales antes de reintentar" : "No se pudo cargar esta sección");
+        setError("No se pudo cargar esta sección");
       }
     });
   }
@@ -78,7 +80,8 @@ export default function DeleteProgram({ program, nextId }: { program: Pick<Progr
           {pending && <p role="status">{saving ? "Guardando…" : "Cargando"}</p>}
           <div className="flex flex-wrap gap-2">
             <button type="button" disabled={saving} className={`${control} border border-cms-border`} onClick={() => dialog.current?.close()}>Cancelar</button>
-            {error && !confirmation && <button type="button" className={`${control} underline`} onClick={() => load()}>Reintentar</button>}
+            {error && !confirmation && <button type="button" className={`${control} underline`} onClick={() => load()}>
+              {error === connectionError ? "Ver datos actuales" : "Reintentar"}</button>}
             <button type="button" disabled={pending || !confirmation} className={`${control} bg-cms-danger text-cms-on-danger`}
               onClick={() => { if (confirmation && !pending) load(confirmation); }}>Eliminar</button>
           </div>
