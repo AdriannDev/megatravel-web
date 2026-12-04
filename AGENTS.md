@@ -20,7 +20,7 @@ Rutas: web pública en `/` · CMS en `/admin`, en la misma app. **1 sola instanc
 | Orden de las specs | `docs/roadmap.md` |
 | Despliegue y rollback | `docs/ops/runbook.md` |
 
-**Repo y Orca en Windows:**
+**Repositorio y Orca**
 - En el repo va lo que un agente futuro necesita para construir: lo de la tabla de arriba, más el código y los tests.
 - Orca guarda el Run, las tareas, dependencias, decisiones del Board, despachos y reportes. Lee `docs/ops/orca-windows.md` para lanzar por rol y conservar el modelo, esfuerzo y perfil definidos. Las referencias a Paperclip en documentos históricos describen el trabajo anterior.
 
@@ -32,7 +32,7 @@ Rutas: web pública en `/` · CMS en `/admin`, en la misma app. **1 sola instanc
 5. **Ninguna dependencia nueva sin ADR** aprobado por el Board.
 6. **Tu alcance**: solo los archivos permitidos y dentro del presupuesto.
 7. **Evidencia**: salida de tests, lint o build, o capturas. Nunca solo "listo".
-8. **Trabaja en la rama `windows/` de tu tarea.** DevOps integra en `windows/continuidad` tras revisión y comprobaciones locales. `main`, `develop`, remotos y despliegues quedan fuera de este flujo.
+8. **Trabaja en la rama de tu tarea.** DevOps integra en `windows/continuidad` tras revisión y comprobaciones. GitHub y Railway se gestionan durante la publicación autorizada. Usa el remoto `origin` y el runbook para identificar las ramas y los servicios de destino.
 9. **No debilites la CI**: ni umbrales, ni tests saltados, ni `ignore` sin ADR.
 10. **No leas ni edites** `.env*` (salvo `.env.example`) ni secretos; pide el nombre de la variable. Los lockfiles solo los actualiza DevOps, con el gestor de paquetes y con ADR.
 
@@ -115,7 +115,7 @@ Rules:
 - `npm run dev` y `npm start` requieren `DATABASE_URL` y Node 24.7 o posterior con `crypto.argon2`. Para `npm run check`, configura `TEST_DATABASE_URL` con un Postgres 18 exclusivo para pruebas.
 - Next.js proporciona `NEXT_RUNTIME` y `NEXT_PHASE` a la instrumentación.
 
-## Continuidad en Windows
+## Continuidad en Orca
 
 - Lee `docs/ops/orca-windows.md` antes de despachar o tomar una tarea de Orca. Consulta la ficha de tu rol indicada en el equipo local. El worktree de integración parte del checkpoint `30fa64d` de la spec 009. Los commits de la ola 2 viven en `refs/checkpoints/MEG-*`.
 - Desde el worktree de tu tarea, usa `C:/Users/KelingMireyaMachacua/dev/megatravel-windows/Entorno.ps1 -Accion Sesion` para cargar Graphify y las conexiones locales. En una terminal nueva, ejecuta este paso en la misma llamada que necesite las variables de conexión.
