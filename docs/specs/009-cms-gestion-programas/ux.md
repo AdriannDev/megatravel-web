@@ -111,7 +111,7 @@ Marketing ve «Solo lectura» junto al encabezado. Si una sesión pierde permiso
 | Editor | «X/9 bloques listos» · «Guardar borrador» · «Cambios guardados» · «Programa publicado». |
 | Medios del bloque 3, modo Imagen, fotos del itinerario y bloque 8 | «Llega con la Biblioteca Visual». Mostrar el aviso junto al elemento afectado. |
 | Campo obligatorio / cupo inválido / línea pegada inválida | «Completa este campo» / «Introduce un número entero igual o mayor que cero» / «Línea {n}: revisa los datos antes de guardar». |
-| «Nuevo programa» y diálogo de clonar / código MTPE vacío o no válido (no es `MTPE-NNNNN` ni un entero positivo) | «Introduce un código MTPE válido». Mostrar junto al campo, sin enviar el formulario. |
+| «Nuevo programa» y diálogo de clonar / código MTPE no válido (no es `MTPE-NNNNN` ni un entero positivo) | «Introduce un código MTPE válido». Si el campo está vacío, usar «Completa este campo». Mostrar el mensaje junto al campo, sin enviar el formulario. |
 | Fallo de conexión al escribir | «No pudimos confirmar el guardado. Revisa los datos actuales antes de reintentar». Acción «Ver datos actuales». |
 
 | Código | Texto y recuperación |
