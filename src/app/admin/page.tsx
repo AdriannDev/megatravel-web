@@ -1,6 +1,6 @@
 import { Suspense } from "react";
-import { verifySession } from "@/lib/auth/dal";
-import { indicators, listDepartures, TABS, type BoardFilters } from "@/lib/content/board";
+import { verifySession } from "../../lib/auth/dal";
+import { indicators, listDepartures, listPromotions, TABS, type BoardFilters } from "../../lib/content/board";
 import { BoardControls, BoardRetry } from "./_inicio/controles";
 import { DepartureList } from "./_inicio/salidas";
 import { logout } from "./login/actions";
@@ -57,19 +57,19 @@ async function Board({ searchParams, canEdit }: { searchParams: Promise<SearchPa
   const data = await Promise.all([
     indicators(),
     allRows,
+    listPromotions(),
     grouped ? listDepartures({ ...filters, group: true })
       : filters.tab === "todas" && Object.keys(filters).length === 1 ? allRows
       : listDepartures(filters),
   ]).catch(() => null);
   if (!data) return <BoardRetry />;
 
-  const [counts, rows, results] = data;
+  const [counts, rows, catalog, results] = data;
   const zones = new Map<string, string>();
-  const promotions = new Map<string, string>();
+  const promotions = catalog.map(({ id, label }): [string, string] => [id, label]);
   const months = new Set<string>();
-  for (const { program, promotion, date } of rows) {
+  for (const { program, date } of rows) {
     if (program.zoneId && program.zone) zones.set(program.zoneId, program.zone);
-    if (promotion) promotions.set(promotion.id, promotion.label);
     months.add(date.slice(0, 7));
   }
 
@@ -77,10 +77,10 @@ async function Board({ searchParams, canEdit }: { searchParams: Promise<SearchPa
     <BoardControls
       filters={filters} grouped={grouped} counts={counts}
       zones={[...zones].sort(([, a], [, b]) => a.localeCompare(b, "es-PE"))}
-      promotions={[...promotions].sort(([, a], [, b]) => a.localeCompare(b, "es-PE"))}
+      promotions={promotions}
       months={[...months].sort()}
     >
-      {results.length ? <DepartureList results={results} canEdit={canEdit} /> : (
+      {results.length ? <DepartureList results={results} canEdit={canEdit} promotions={promotions} /> : (
         <p role="status" className="rounded-lg bg-cms-surface p-4">No hay salidas en esta vista</p>
       )}
     </BoardControls>

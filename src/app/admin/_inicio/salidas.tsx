@@ -10,12 +10,14 @@ const columns = [
 const price = new Intl.NumberFormat("es-PE", { style: "currency", currency: "USD", currencyDisplay: "code" });
 const date = new Intl.DateTimeFormat("es-PE", { dateStyle: "medium", timeZone: "UTC" });
 const states = { borrador: "Borrador", publicado: "Publicada", retirado: "Retirada" };
+const stateOptions = Object.entries(states);
+type Editable = { canEdit?: boolean; promotions?: [string, string][] };
 
 function DateLabel({ value }: { value: string }) {
   return <time dateTime={value}>{date.format(new Date(`${value}T00:00:00Z`))}</time>;
 }
 
-function DepartureTable({ rows, canEdit }: { rows: BoardRow[]; canEdit: boolean }) {
+function DepartureTable({ rows, canEdit, promotions }: { rows: BoardRow[] } & Editable) {
   return (
     <table aria-label="Salidas" role="table" className="block w-full text-left text-sm xl:table xl:table-fixed">
       <thead role="rowgroup" className="hidden bg-cms-page xl:table-header-group">
@@ -30,6 +32,8 @@ function DepartureTable({ rows, canEdit }: { rows: BoardRow[]; canEdit: boolean 
           const previous = row.pricePrevious === null ? "—" : price.format(row.pricePrevious);
           const quota = row.quota === 0 ? "0 · oculta en la web" : row.quota ?? "Sin informar";
           const lastSeats = row.quota !== 0 && row.lastSeats ? "Sí" : "No";
+          const promotion = row.promotion?.label ?? "—";
+          const state = states[row.state];
           const values = [
             <Link key="program" href={`/admin/programas/${row.program.id}`} prefetch={false}
               className="flex min-h-11 min-w-11 flex-col justify-center hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cms-focus">
@@ -46,8 +50,8 @@ function DepartureTable({ rows, canEdit }: { rows: BoardRow[]; canEdit: boolean 
               {!canEdit && row.quotaReview === "por_revisar" && <span className="block text-cms-warning">Por revisar</span>}
             </>,
             canEdit ? <InlineEdit row={row} name={name} field="lastSeats" label={columns[7]}>{lastSeats}</InlineEdit> : lastSeats,
-            row.promotion?.label ?? "—",
-            states[row.state],
+            canEdit ? <InlineEdit row={row} name={name} field="promotion" label={columns[8]} options={promotions}>{promotion}</InlineEdit> : promotion,
+            canEdit ? <InlineEdit row={row} name={name} field="state" label={columns[9]} options={stateOptions}>{state}</InlineEdit> : state,
           ];
           return (
             <tr key={row.id} role="row"
@@ -76,7 +80,7 @@ function DepartureTable({ rows, canEdit }: { rows: BoardRow[]; canEdit: boolean 
   );
 }
 
-export function DepartureList({ results, canEdit = false }: { results: BoardGroup[] | BoardRow[]; canEdit?: boolean }) {
+export function DepartureList({ results, canEdit, promotions }: { results: BoardGroup[] | BoardRow[] } & Editable) {
   if (!results.length) return null;
   if ("rows" in results[0]) {
     return (results as BoardGroup[]).map(({ program, rows, minPrice }) => (
@@ -85,9 +89,9 @@ export function DepartureList({ results, canEdit = false }: { results: BoardGrou
           <strong>{formatMtpe(program.mtpeCode)} · {program.title}</strong>
           {" · "}{rows.length} {rows.length === 1 ? "salida" : "salidas"} · desde {price.format(minPrice)}
         </summary>
-        <DepartureTable rows={rows} canEdit={canEdit} />
+        <DepartureTable rows={rows} canEdit={canEdit} promotions={promotions} />
       </details>
     ));
   }
-  return <DepartureTable rows={results as BoardRow[]} canEdit={canEdit} />;
+  return <DepartureTable rows={results as BoardRow[]} canEdit={canEdit} promotions={promotions} />;
 }
