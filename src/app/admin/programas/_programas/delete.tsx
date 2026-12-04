@@ -28,9 +28,12 @@ export function CascadeCounts({ counts }: { counts: Confirmation["counts"] }) {
   ))}</dl>;
 }
 
-export default function DeleteProgram({ program, nextId }: { program: Pick<ProgramListItem, "id" | "title" | "mtpeCode">; nextId?: string }) {
+export default function DeleteProgram({ program, nextId, returnHref }: {
+  program: Pick<ProgramListItem, "id" | "title" | "mtpeCode">; nextId?: string; returnHref?: string;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const request = useRef(0);
+  const cancelButton = useRef<HTMLButtonElement>(null);
   const title = useId();
   const router = useRouter();
   const [confirmation, setConfirmation] = useState<Confirmation>();
@@ -50,6 +53,7 @@ export default function DeleteProgram({ program, nextId }: { program: Pick<Progr
           if (current) setError("Los datos cambiaron. Revisa la versión actual antes de guardar");
         } else if ("deleted" in result || result.error === "conflict") {
           dialog.current.close();
+          if (returnHref) return router.replace(returnHref);
           (document.getElementById(`programa-${nextId}`) ?? document.getElementById("titulo-programas"))?.focus();
           router.refresh();
         } else {
@@ -69,7 +73,12 @@ export default function DeleteProgram({ program, nextId }: { program: Pick<Progr
   return (
     <>
       <button type="button" aria-label={`Eliminar ${program.title}`} className={`${control} text-cms-danger hover:underline`}
-        onClick={() => { load(); dialog.current?.showModal(); }}>Eliminar</button>
+        onClick={(event) => {
+          event.currentTarget.focus();
+          dialog.current?.showModal();
+          cancelButton.current?.focus();
+          load();
+        }}>Eliminar</button>
       <dialog ref={dialog} aria-labelledby={title} onCancel={(event) => { if (saving) event.preventDefault(); }}
         className="m-auto max-h-full w-full max-w-md overflow-y-auto rounded-lg border border-cms-border bg-cms-surface p-4 text-cms-ink">
         <div className="grid gap-2">
@@ -79,7 +88,7 @@ export default function DeleteProgram({ program, nextId }: { program: Pick<Progr
           {error && <p role="alert" className="text-cms-danger">{error}</p>}
           {pending && <p role="status">{saving ? "Guardando…" : "Cargando"}</p>}
           <div className="flex flex-wrap gap-2">
-            <button type="button" disabled={saving} className={`${control} border border-cms-border`} onClick={() => dialog.current?.close()}>Cancelar</button>
+            <button ref={cancelButton} type="button" disabled={saving} className={`${control} border border-cms-border`} onClick={() => dialog.current?.close()}>Cancelar</button>
             {error && !confirmation && <button type="button" className={`${control} underline`} onClick={() => load()}>
               {error === connectionError ? "Ver datos actuales" : "Reintentar"}</button>}
             <button type="button" disabled={pending || !confirmation} className={`${control} bg-cms-danger text-cms-on-danger`}

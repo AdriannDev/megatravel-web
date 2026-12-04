@@ -46,6 +46,7 @@ test.each(["administrador", "producto", "marketing"] as const)("renders the list
   expect(html).toContain('href="/admin/programas/peru"');
   expect(html.includes('aria-label="Eliminar Circuito Perú"')).toBe(role === "administrador");
   expect(html.includes('aria-labelledby="titulo-alta"')).toBe(role !== "marketing");
+  expect(/<form\b[^>]*\bnovalidate=""/i.test(html)).toBe(role !== "marketing");
   expect(html.includes("Solo lectura")).toBe(role === "marketing");
 });
 
@@ -54,7 +55,7 @@ test.each(["", "MTPE-10038", "10038"])("validates %j and submits numeric MTPE", 
   for (const [name, value] of Object.entries({ mtpeCode: code, title: program.title, days: "2", nights: "0" })) data.set(name, value);
   const navigate = vi.fn();
   if (!code) {
-    expect(await submitProgram(data, navigate)).toMatchObject({ field: "mtpeCode" });
+    expect(await submitProgram(new FormData(), navigate)).toEqual({ field: "mtpeCode", message: "Completa este campo" });
     expect(createProgram).not.toHaveBeenCalled();
     expect(navigate).not.toHaveBeenCalled();
     return;
@@ -94,6 +95,18 @@ function buttons(node: ReactNode): ButtonProps[] {
     ? child.type === "button" ? [child.props] : buttons(child.props.children) : []);
 }
 
+test("focuses Cancelar when the program deletion dialog opens", () => {
+  const showModal = vi.fn();
+  const focus = vi.fn();
+  vi.mocked(useId).mockReturnValueOnce("delete");
+  vi.mocked(useRef).mockReturnValueOnce({ current: { showModal } }).mockReturnValueOnce({ current: 0 }).mockReturnValueOnce({ current: { focus } });
+  vi.mocked(useState).mockReturnValueOnce([undefined, vi.fn()]).mockReturnValueOnce(["", vi.fn()]);
+  const [trigger, dialog] = DeleteProgram({ program }).props.children;
+  expect(buttons(dialog).find(({ children }) => children === "Cancelar")).toMatchObject({ ref: { current: { focus } } });
+  trigger.props.onClick({ currentTarget: { focus: vi.fn() } });
+  expect(showModal).toHaveBeenCalledBefore(focus);
+});
+
 test("refreshes the list after an uncertain creation while keeping the form open", async () => {
   const data = new FormData();
   for (const [name, value] of Object.entries({ mtpeCode: "MTPE-10038", title: program.title, days: "2", nights: "0" })) data.set(name, value);
@@ -117,6 +130,7 @@ test("loads a fresh preview after an uncertain deletion", async () => {
   const setConfirmation = vi.fn();
   vi.mocked(useId).mockReturnValueOnce("delete");
   vi.mocked(useRef).mockReturnValueOnce({ current: { open: true } }).mockReturnValueOnce({ current: 0 });
+  vi.mocked(useRef).mockReturnValueOnce({ current: null });
   vi.mocked(useState).mockReturnValueOnce([undefined, setConfirmation]).mockReturnValueOnce([connection, vi.fn()]);
   const tree = DeleteProgram({ program });
   expect(renderToStaticMarkup(tree)).toContain(connection);

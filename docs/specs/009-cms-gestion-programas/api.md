@@ -201,3 +201,4 @@ Son puras y no guardan nada. Las líneas que no se entienden vuelven en `invalid
 | 2026-12-04 | `setDepartureStateAction`, `assignPromotionAction`, `listPromotions`, `listCatalogItems` | Alta aditiva para Inicio y Catálogos (T12b) | Nuevo |
 | 2026-12-04 | `searchProgramsAction` | T14 añadió la búsqueda en `programas/actions.ts` (T8) y la conectó en `_shell/top-bar.tsx` (T9) | Nuevo |
 | 2026-12-04 | `createDeparturesAction`, `previewDeleteDeparturesAction`, `deleteDeparturesAction` | Enmienda 1: primer argumento `mtpeCode`; alta del borrado en lote (T15b) | Cambio de firma en `createDeparturesAction`; resto nuevo |
+| 2026-12-04 | `createProgram`, `updateProgram` | Aceptan `origin` (texto recortado, vacío → `null`) y `cruiseLineId` (UUID o `null`); una naviera inexistente es `validation` (T16b) | Aditivo |
