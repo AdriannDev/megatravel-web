@@ -1,6 +1,6 @@
 import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "../../db/client";
-import { programs, settings, stateChanges } from "../../db/schema";
+import { cruiseLines, programs, settings, stateChanges } from "../../db/schema";
 
 // Server-only. Spec 002 R6, R9 (ADR-005) and R13. Callers check permissions first (permissions.ts).
 
@@ -13,6 +13,7 @@ type Editable = Pick<
   ProgramRow,
   | "title" | "days" | "nights" | "retirementLeadDays" | "zoneId" | "cities" | "isCruise" | "flightLabel"
   | "airRoute" | "meganetUrl" | "cafeUrl" | "featuredLabel" | "notesKeepInMind" | "notesConditions" | "embedUrl"
+  | "origin" | "cruiseLineId"
 >;
 export type ProgramInput = Partial<Editable>;
 export type NewProgram = Omit<ProgramRow, "id" | "state" | "version" | "createdAt" | "updatedAt" | "createdBy" | "updatedBy">;
@@ -31,12 +32,14 @@ const nonEmpty = (value: unknown) => (typeof value === "string" && value.trim() 
 const optional = (value: unknown) =>
   value === null ? null : typeof value === "string" ? value.trim() || null : INVALID;
 
+const nullableId = (value: unknown) => (value === null || (typeof value === "string" && UUID.test(value)) ? value : INVALID);
+
 const FIELDS: { [K in keyof Editable]-?: (value: unknown) => Editable[K] | typeof INVALID } = {
   title: nonEmpty,
   days: integer(1),
   nights: integer(0),
   retirementLeadDays: integer(0),
-  zoneId: (value) => (value === null || (typeof value === "string" && UUID.test(value)) ? value : INVALID),
+  zoneId: nullableId,
   cities: (value) =>
     Array.isArray(value) && value.every((city) => nonEmpty(city) !== INVALID) ? value.map((city: string) => city.trim()) : INVALID,
   isCruise: (value) => (typeof value === "boolean" ? value : INVALID),
@@ -48,6 +51,8 @@ const FIELDS: { [K in keyof Editable]-?: (value: unknown) => Editable[K] | typeo
   notesKeepInMind: text,
   notesConditions: text,
   embedUrl: optional,
+  origin: optional,
+  cruiseLineId: nullableId,
 };
 // R13: on create the company's MTPE code is required (Board decision, MEG-93) and the notes come from the global
 // templates; the code is not editable afterwards.
@@ -57,6 +62,10 @@ const CREATE_FIELDS = {
   mtpeCode: integer(1),
 };
 const REQUIRED_ON_CREATE = ["mtpeCode", "title", "days", "nights"] as const;
+
+// A missing cruise line is `validation`, not a redacted FK error; KEY SHARE blocks its deletion until commit.
+const missingCruiseLine = async (tx: DbTx, id: string | null | undefined) =>
+  !!id && (await tx.select({ id: cruiseLines.id }).from(cruiseLines).where(eq(cruiseLines.id, id)).for("key share")).length === 0;
 
 export const isId = (value: unknown): value is string => typeof value === "string" && UUID.test(value);
 export const isVersion = (value: unknown): value is number => integer(1)(value) !== INVALID;
@@ -81,6 +90,7 @@ export function parseProgramInput(raw: unknown, mode: "create" | "update"): Prog
 /** R13: stores the given MTPE code (DUPLICATE_CODE if taken, nothing written) and notes copied from the current templates (unless preserved). */
 export function createProgram(input: NewProgram, actor: string, options?: { tx?: DbTx; preserveNotes?: boolean }) {
   const run = async (tx: DbTx) => {
+    if (await missingCruiseLine(tx, input.cruiseLineId)) return VALIDATION;
     let notes = { notesKeepInMind: input.notesKeepInMind ?? "", notesConditions: input.notesConditions ?? "" };
     if (!options?.preserveNotes) {
       const [templates] = await tx
@@ -108,13 +118,16 @@ export function createProgram(input: NewProgram, actor: string, options?: { tx?:
 }
 
 /** ADR-005: writes only if `version` is still current; otherwise nothing changes and the result is a conflict. */
-export async function updateProgram(id: string, version: number, input: ProgramInput, actor: string) {
-  const [updated] = await getDb()
-    .update(programs)
-    .set({ ...input, updatedBy: actor, version: sql`${programs.version} + 1` })
-    .where(and(eq(programs.id, id), eq(programs.version, version)))
-    .returning({ version: programs.version });
-  return updated ?? CONFLICT;
+export function updateProgram(id: string, version: number, input: ProgramInput, actor: string) {
+  return getDb().transaction(async (tx) => {
+    if (await missingCruiseLine(tx, input.cruiseLineId)) return VALIDATION;
+    const [updated] = await tx
+      .update(programs)
+      .set({ ...input, updatedBy: actor, version: sql`${programs.version} + 1` })
+      .where(and(eq(programs.id, id), eq(programs.version, version)))
+      .returning({ version: programs.version });
+    return updated ?? CONFLICT;
+  });
 }
 
 export const MANUAL_STATES = ["publicado", "retirado"] as const;

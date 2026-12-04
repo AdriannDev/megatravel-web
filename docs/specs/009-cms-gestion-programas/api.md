@@ -118,3 +118,4 @@ Son puras y no guardan nada. Las líneas que no se entienden vuelven en `invalid
 | 2026-12-04 | `cloneProgramAction` | Alta (T11) | Nuevo |
 | 2026-12-04 | `setDepartureStateAction`, `assignPromotionAction`, `listPromotions`, `listCatalogItems` | Alta aditiva para Inicio y Catálogos (T12b) | Nuevo |
 | 2026-12-04 | `searchProgramsAction` | T14 añadió la búsqueda en `programas/actions.ts` (T8) y la conectó en `_shell/top-bar.tsx` (T9) | Nuevo |
+| 2026-12-04 | `createProgram`, `updateProgram` | Aceptan `origin` (texto recortado, ≤ 200, vacío → `null`) y `cruiseLineId` (UUID o `null`); una naviera inexistente es `validation` (T16b) | Aditivo |
