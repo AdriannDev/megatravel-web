@@ -181,7 +181,8 @@ await deleteDeparturesAction(targets, preview);               // → { deleted: 
 
 - Disponible en `src/app/admin/programas/actions.ts` para cualquier rol con sesión del CMS (R14).
 - Busca por código MTPE exacto (`MTPE-10038` o `10038`) o por coincidencia parcial en el nombre, destino o ciudad, sin distinguir mayúsculas ni tildes.
-- Devuelve `{ id: string, mtpeCode: number, title: string, zone: string | null, cities: string[] }[]` ordenado por `mtpeCode` ascendente. Una consulta vacía, de solo espacios, de otro tipo o sin coincidencias devuelve `[]`.
+- Devuelve `{ id: string, mtpeCode: number, title: string, zone: string | null, cities: string[], retirementLeadDays: number }[]` ordenado por `mtpeCode` ascendente. Una consulta vacía, de solo espacios, de otro tipo o sin coincidencias devuelve `[]`.
+- `retirementLeadDays` son los días de anticipación vigentes del programa (`programs.retirement_lead_days`), aunque no tenga salidas; «Añadir salida rápida» calcula con ellos «Retiro: {fecha}».
 - Una sesión ausente o inválida redirige a `/admin/login`. Un fallo al consultar programas rechaza la promesa con un error depurado.
 
 ## Lecturas de servidor (RSC)
@@ -202,3 +203,4 @@ Son puras y no guardan nada. Las líneas que no se entienden vuelven en `invalid
 | 2026-12-04 | `searchProgramsAction` | T14 añadió la búsqueda en `programas/actions.ts` (T8) y la conectó en `_shell/top-bar.tsx` (T9) | Nuevo |
 | 2026-12-04 | `createDeparturesAction`, `previewDeleteDeparturesAction`, `deleteDeparturesAction` | Enmienda 1: primer argumento `mtpeCode`; alta del borrado en lote (T15b) | Cambio de firma en `createDeparturesAction`; resto nuevo |
 | 2026-12-04 | `createProgram`, `updateProgram` | Aceptan `origin` (texto recortado, vacío → `null`) y `cruiseLineId` (UUID o `null`); una naviera inexistente es `validation` (T16b) | Aditivo |
+| 2026-12-04 | `searchProgramsAction` | Cada resultado añade `retirementLeadDays` para «Añadir salida rápida» (T15c) | Aditivo |
