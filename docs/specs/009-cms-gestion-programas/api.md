@@ -1,6 +1,6 @@
 # API · Spec 009 · CMS: gestión de programas
 
-Estado: en revisión (rama `MEG-106-Backend-Engineer`) · Fuente única: este archivo. Las formas de fila están en `src/lib/content/blocks.ts`.
+Estado: en revisión (rama `windows/meg-106-t8`) · Fuente única: este archivo. Las formas de fila están en `src/lib/content/blocks.ts`.
 
 ## Server action: `saveBlockAction(programId, version, block, rows)`
 - **Propósito:** guardar un bloque del editor de programa. Sustituye **todas** las filas del bloque en una transacción y sube `programs.version` (R10, ADR-005). Los tours nuevos se guardan también en `tour_catalog` (R17).
@@ -35,7 +35,7 @@ Los textos se guardan recortados (trim). Las claves desconocidas en una fila →
 ### Errores
 | `error` | Cuándo |
 |---|---|
-| `forbidden` | Sin sesión o el rol no tiene el permiso del bloque (Marketing siempre) |
+| `forbidden` | El rol no tiene el permiso del bloque (Marketing siempre). Sin sesión, `requireRole` redirige a `/admin/login` |
 | `validation` | `block` desconocido, `programId`/`version` mal formados, una fila inválida, ids repetidos o inexistentes, relacionado consigo mismo, o un tour nuevo cuyo nombre ya está en `tour_catalog` (o repetido en la lista). No se escribe nada |
 | `conflict` | La versión cambió o el programa no existe. No se escribe nada |
 

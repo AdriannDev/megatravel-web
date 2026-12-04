@@ -18,9 +18,13 @@ test("R15: text before the first «Día N» header is flagged with its line and 
     days: [{ day: 1, title: "Cusco", body: "City tour." }],
     invalid: [{ line: 1, text: "Itinerario" }],
   });
-  expect(splitItinerary("Sin encabezados\nDía 0 tampoco")).toEqual({
+  expect(splitItinerary("Sin encabezados\nDía 0 tampoco\nDía 367 fuera")).toEqual({
     days: [],
-    invalid: [{ line: 1, text: "Sin encabezados" }, { line: 2, text: "Día 0 tampoco" }],
+    invalid: [
+      { line: 1, text: "Sin encabezados" },
+      { line: 2, text: "Día 0 tampoco" },
+      { line: 3, text: "Día 367 fuera" },
+    ],
   });
   expect(splitItinerary("")).toEqual({ days: [], invalid: [] });
 });

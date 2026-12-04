@@ -16,7 +16,7 @@ export function splitItinerary(text: string): { days: PastedDay[]; invalid: Inva
   lines(text).forEach((raw, index) => {
     const header = DAY_HEADER.exec(raw);
     const day = header ? Number(header[1]) : 0;
-    if (header && day >= 1) days.push({ day, title: header[2].trim(), body: "", lines: [] });
+    if (header && day >= 1 && day <= 366) days.push({ day, title: header[2].trim(), body: "", lines: [] });
     else if (days.length > 0) days[days.length - 1].lines.push(raw.trim());
     else if (raw.trim()) invalid.push({ line: index + 1, text: raw });
   });

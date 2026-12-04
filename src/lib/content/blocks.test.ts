@@ -74,7 +74,13 @@ beforeEach(async () => {
   for (const role of ["marketing", "producto", "administrador"] as const) {
     staff[role] = (await pg().insert(t.users).values({ email: `${role}@blocks.test`, passwordHash: HASH, role }).returning())[0].id;
   }
-  [{ id: program }, { id: other }] = await pg().insert(t.programs).values([{ title: "Europa", days: 10, nights: 9 }, { title: "Asia", days: 8, nights: 7 }]).returning();
+  [{ id: program }, { id: other }] = await pg()
+    .insert(t.programs)
+    .values([
+      { mtpeCode: 10001, title: "Europa", days: 10, nights: 9 },
+      { mtpeCode: 10002, title: "Asia", days: 8, nights: 7 },
+    ])
+    .returning();
   [{ id: ref.country }, { id: ref.country2 }] = await pg().insert(t.countries).values([{ name: "España" }, { name: "Francia" }]).returning();
   ref.category = (await pg().insert(t.categories).values({ name: "Circuitos" }).returning())[0].id;
   ref.airline = (await pg().insert(t.airlines).values({ name: "Iberia" }).returning())[0].id;
@@ -122,13 +128,22 @@ test("R10: ids must exist and not repeat; a program is not related to itself; ba
   expect(await saveBlockAction(program, 1, "countries", [ref.country, ref.country])).toEqual({ error: "validation" });
   expect(await saveBlockAction(program, 1, "countries", [ref.country, NOBODY])).toEqual({ error: "validation" });
   expect(await saveBlockAction(program, 1, "related", [program])).toEqual({ error: "validation" });
+  expect(await saveBlockAction(program.toUpperCase(), 1, "related", [program.toUpperCase()])).toEqual({ error: "validation" });
   expect(await saveBlockAction("x", 1, "rates", [])).toEqual({ error: "validation" });
   expect(await saveBlockAction(program, 0, "rates", [])).toEqual({ error: "validation" });
   expect(await pg().select().from(t.programCountries)).toEqual([]);
   expect(await version()).toBe(1);
 });
 
-test("R17: a new tour is saved in tour_catalog and optional_tours in the same transaction; a taken name changes nothing", async () => {
+test("R10: saving a block only replaces rows of that program", async () => {
+  expect(await saveBlockAction(other, 1, "rates", [{ label: "Asia Doble", amount: 2100 }])).toEqual({ version: 2 });
+  expect(await saveBlockAction(program, 1, "rates", [{ label: "Europa Doble", amount: 1500 }])).toEqual({ version: 2 });
+  expect(await saveBlockAction(program, 2, "rates", [])).toEqual({ version: 3 });
+  expect(await pg().select({ programId: t.programRates.programId, label: t.programRates.label }).from(t.programRates))
+    .toEqual([{ programId: other, label: "Asia Doble" }]);
+});
+
+test("R17: a new tour is saved in tour_catalog and optional_tours in the same transaction; a taken name or conflict changes nothing", async () => {
   const rows = [
     { name: "Toledo", body: "Medio día", amount: 60, addToCatalog: true },
     { name: "Ávila", body: "Del catálogo", amount: null },
@@ -140,9 +155,17 @@ test("R17: a new tour is saved in tour_catalog and optional_tours in the same tr
   expect(await tours()).toEqual([{ name: "Toledo", position: 0 }, { name: "Ávila", position: 1 }]);
   // Same name again as new: already in the catalog, so validation and neither table nor the version change.
   expect(await saveBlockAction(program, 2, "tours", [{ ...rows[0], body: "Otro" }])).toEqual({ error: "validation" });
+  // Stale version with a brand-new catalog tour: conflict and tour_catalog stays untouched.
+  expect(await saveBlockAction(program, 1, "tours", [{ name: "Segovia", body: "Día", amount: 80, addToCatalog: true }])).toEqual({ error: "conflict" });
   expect(await pg().$count(t.tourCatalog)).toBe(1);
   expect(await tours()).toHaveLength(2);
   expect(await version()).toBe(2);
+  // Concurrent race adding the same tour name on two programs: one wins, the other rolls back to validation.
+  const race = [{ name: "Córdoba", body: "Excursión", amount: 75, addToCatalog: true }];
+  const outcomes = await Promise.all([saveBlockAction(program, 2, "tours", race), saveBlockAction(other, 1, "tours", race)]);
+  expect(outcomes.filter((res) => "version" in res)).toHaveLength(1);
+  expect(outcomes.filter((res) => "error" in res)).toEqual([{ error: "validation" }]);
+  expect(await pg().$count(t.tourCatalog)).toBe(2);
 });
 
 test("R19: role × block — Marketing is forbidden on every block; Producto and Administrador save", async () => {
@@ -161,4 +184,7 @@ test("R19: role × block — Marketing is forbidden on every block; Producto and
   }
   signIn("marketing");
   expect(await saveBlockAction(program, current, "unknown", [])).toEqual({ error: "forbidden" });
+  sessionOf.mockResolvedValue(null);
+  await expect(saveBlockAction(program, current, "rates", [])).rejects.toThrow("NEXT_REDIRECT");
+  expect(await version()).toBe(current);
 });
