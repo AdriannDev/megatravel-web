@@ -9,15 +9,23 @@ const DAY_HEADER = /^\s*d[ií]a\s+(\d+)\s*[:.\-–—]?\s*(.*)$/iu;
 
 const lines = (text: string) => text.replace(/\r\n?/g, "\n").split("\n");
 
-/** Splits pasted itinerary text into days by their «Día N» headers; non-blank text before the first header is invalid. */
+/** Splits pasted itinerary text into days by their «Día N» headers; lines outside a valid 1..366 day are invalid. */
 export function splitItinerary(text: string): { days: PastedDay[]; invalid: InvalidLine[] } {
   const days: (PastedDay & { lines: string[] })[] = [];
   const invalid: InvalidLine[] = [];
+  let current: (PastedDay & { lines: string[] }) | null = null;
   lines(text).forEach((raw, index) => {
     const header = DAY_HEADER.exec(raw);
-    const day = header ? Number(header[1]) : 0;
-    if (header && day >= 1 && day <= 366) days.push({ day, title: header[2].trim(), body: "", lines: [] });
-    else if (days.length > 0) days[days.length - 1].lines.push(raw.trim());
+    if (header) {
+      const day = Number(header[1]);
+      if (day >= 1 && day <= 366) {
+        current = { day, title: header[2].trim(), body: "", lines: [] };
+        days.push(current);
+      } else {
+        current = null;
+        invalid.push({ line: index + 1, text: raw });
+      }
+    } else if (current) current.lines.push(raw.trim());
     else if (raw.trim()) invalid.push({ line: index + 1, text: raw });
   });
   return { days: days.map(({ lines: body, ...day }) => ({ ...day, body: body.join("\n").trim() })), invalid };

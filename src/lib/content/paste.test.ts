@@ -29,6 +29,24 @@ test("R15: text before the first «Día N» header is flagged with its line and 
   expect(splitItinerary("")).toEqual({ days: [], invalid: [] });
 });
 
+test("R15: out-of-range «Día N» headers after a valid day are flagged without contaminating the previous day", () => {
+  expect(splitItinerary("Día 1: Lima\nDía 367: Cusco")).toEqual({
+    days: [{ day: 1, title: "Lima", body: "" }],
+    invalid: [{ line: 2, text: "Día 367: Cusco" }],
+  });
+  expect(splitItinerary("Día 1: Lima\nVuelo.\nDía 0: Previa\nDetalle inválido.\nDía 367: Cusco\n\nDía 2: Arequipa\nLlegada.")).toEqual({
+    days: [
+      { day: 1, title: "Lima", body: "Vuelo." },
+      { day: 2, title: "Arequipa", body: "Llegada." },
+    ],
+    invalid: [
+      { line: 3, text: "Día 0: Previa" },
+      { line: 4, text: "Detalle inválido." },
+      { line: 5, text: "Día 367: Cusco" },
+    ],
+  });
+});
+
 test.each([
   ["tab", "Doble\t1499.00\nTriple\t1399.00"],
   ["semicolon", "Doble; 1499.00\nTriple ;1399.00"],

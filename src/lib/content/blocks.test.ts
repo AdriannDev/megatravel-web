@@ -114,14 +114,29 @@ test.each(BLOCKS)("R10: a stale version on «%s» is a conflict and nothing chan
 
 test.each<[Block, unknown]>([
   ["rates", [{ label: "Doble", amount: -1 }]], ["rates", [{ label: "Doble", amount: 10.001 }]], ["rates", [{ label: " ", amount: 10 }]],
+  ["rates", [{ label: "Doble", amount: 10.000000001 }]], ["rates", [{ label: "Doble", amount: 10.005 }]], ["rates", [{ label: "Doble", amount: 10.123 }]],
   ["supplements", [{ label: "Aéreo", amount: "300" }]], ["hotels", [{ country: "España", city: "Madrid", hotel: "NH" }]],
   ["itinerary", [{ day: 0, title: "Lima", body: "" }]], ["itinerary", [{ day: 1, title: "Lima", body: "", photo: "x" }]],
   ["lists", [{ kind: "otro", body: "Vuelos" }]], ["tours", [{ name: "Toledo", body: "", amount: 60, addToCatalog: "sí" }]],
+  ["tours", [{ name: "Toledo", body: "", amount: 10.000000001 }]],
   ["tours", [{ name: "Toledo", body: "", amount: 1, addToCatalog: true }, { name: "Toledo", body: "", amount: 2, addToCatalog: true }]],
   ["countries", ["España"]], ["countries", [NOBODY]], ["airlines", [NOBODY]], ["related", "not-a-list"], ["unknown" as Block, []],
 ])("R10: invalid «%s» rows are validation and nothing changes", async (block, rows) => {
   expect(await saveBlockAction(program, 1, block, rows)).toEqual({ error: "validation" });
   expect(await version()).toBe(1);
+});
+
+test("R10: valid monetary amounts with up to 2 decimals are saved and formatted", async () => {
+  const rows = [
+    { label: "Cero", amount: 0 },
+    { label: "Entero", amount: 10 },
+    { label: "Uno", amount: 10.5 },
+    { label: "Dos", amount: 10.99 },
+    { label: "Máximo", amount: 99_999_999.99 },
+  ];
+  expect(await saveBlockAction(program, 1, "rates", rows)).toEqual({ version: 2 });
+  expect(await pg().select({ amount: t.programRates.amount }).from(t.programRates).orderBy(asc(t.programRates.position)))
+    .toEqual([{ amount: "0.00" }, { amount: "10.00" }, { amount: "10.50" }, { amount: "10.99" }, { amount: "99999999.99" }]);
 });
 
 test("R10: ids must exist and not repeat; a program is not related to itself; bad program id or version is validation", async () => {
@@ -153,8 +168,11 @@ test("R17: a new tour is saved in tour_catalog and optional_tours in the same tr
     .toEqual([{ name: "Toledo", body: "Medio día", amount: "60.00", by: staff.producto }]);
   const tours = () => pg().select({ name: t.optionalTours.name, position: t.optionalTours.position }).from(t.optionalTours).orderBy(asc(t.optionalTours.position));
   expect(await tours()).toEqual([{ name: "Toledo", position: 0 }, { name: "Ávila", position: 1 }]);
-  // Same name again as new: already in the catalog, so validation and neither table nor the version change.
-  expect(await saveBlockAction(program, 2, "tours", [{ ...rows[0], body: "Otro" }])).toEqual({ error: "validation" });
+  // Repeating the same addToCatalog request with stale version 1 must be conflict, not validation, and write nothing.
+  expect(await saveBlockAction(program, 1, "tours", rows)).toEqual({ error: "conflict" });
+  // Same name again as new (even alongside a fresh tour): already in the catalog, so validation and full rollback.
+  expect(await saveBlockAction(program, 2, "tours", [{ ...rows[0], body: "Otro" }, { name: "Cuenca", body: "", amount: 50, addToCatalog: true }]))
+    .toEqual({ error: "validation" });
   // Stale version with a brand-new catalog tour: conflict and tour_catalog stays untouched.
   expect(await saveBlockAction(program, 1, "tours", [{ name: "Segovia", body: "Día", amount: 80, addToCatalog: true }])).toEqual({ error: "conflict" });
   expect(await pg().$count(t.tourCatalog)).toBe(1);
