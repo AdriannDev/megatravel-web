@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import * as t from "../../db/schema";
 import { assertCan } from "./permissions";
@@ -37,6 +37,35 @@ const KINDS = {
 
 export type CatalogKind = keyof typeof KINDS;
 export type CatalogInput = Record<string, unknown>;
+
+const COLUMNS = {
+  country: { id: t.countries.id, name: t.countries.name, iso2: t.countries.iso2, flagKey: t.countries.flagKey },
+  airline: { id: t.airlines.id, name: t.airlines.name, iata: t.airlines.iata, color: t.airlines.color, logoKey: t.airlines.logoKey },
+  hotelCategory: { id: t.hotelCategories.id, name: t.hotelCategories.name },
+  zone: { id: t.zones.id, name: t.zones.name },
+  category: { id: t.categories.id, name: t.categories.name },
+  origin: { id: t.origins.id, name: t.origins.name },
+  cruiseLine: { id: t.cruiseLines.id, name: t.cruiseLines.name },
+  tour: { id: t.tourCatalog.id, name: t.tourCatalog.name, body: t.tourCatalog.body, amount: t.tourCatalog.amount },
+} as const;
+
+type BaseItem = { id: string; name: string };
+type CatalogRow = {
+  country: BaseItem & { iso2: string | null; flagKey: string | null };
+  airline: BaseItem & { iata: string | null; color: string | null; logoKey: string | null };
+  hotelCategory: BaseItem;
+  zone: BaseItem;
+  category: BaseItem;
+  origin: BaseItem;
+  cruiseLine: BaseItem;
+  tour: BaseItem & { body: string; amount: string | null };
+};
+
+/** R16: all entries of a catalog ordered by name ascending, returning only the columns exposed per kind. */
+export async function listCatalogItems<K extends CatalogKind>(kind: K): Promise<CatalogRow[K][]> {
+  const table = KINDS[kind].table as typeof t.zones;
+  return (await getDb().select(COLUMNS[kind] as typeof COLUMNS.zone).from(table).orderBy(asc(table.name))) as unknown as CatalogRow[K][];
+}
 
 export const isCatalogKind = (value: unknown): value is CatalogKind => typeof value === "string" && Object.hasOwn(KINDS, value);
 
