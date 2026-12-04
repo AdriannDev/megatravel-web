@@ -15,7 +15,8 @@ type Editable = Pick<
   | "airRoute" | "meganetUrl" | "cafeUrl" | "featuredLabel" | "notesKeepInMind" | "notesConditions" | "embedUrl"
 >;
 export type ProgramInput = Partial<Editable>;
-export type NewProgram = ProgramInput & Pick<Editable, "title" | "days" | "nights"> & { mtpeCode: number };
+export type NewProgram = Omit<ProgramRow, "id" | "state" | "version" | "createdAt" | "updatedAt" | "createdBy" | "updatedBy">;
+type DbTx = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
 /** R13: the MTPE code given on create is already used by another program; nothing is written. */
 const DUPLICATE_CODE = { error: "DUPLICATE_CODE" } as const;
 
@@ -77,27 +78,33 @@ export function parseProgramInput(raw: unknown, mode: "create" | "update"): Prog
   return input;
 }
 
-/** R13: stores the given MTPE code (DUPLICATE_CODE if taken, nothing written) and notes copied from the current templates. */
-export function createProgram(input: NewProgram, actor: string) {
-  return getDb().transaction(async (tx) => {
-    const [templates] = await tx
-      .select({ keepInMind: settings.notesKeepInMindTemplate, conditions: settings.notesConditionsTemplate })
-      .from(settings)
-      .where(eq(settings.id, 1));
-    if (!templates) throw new Error("createProgram: settings row is missing");
+/** R13: stores the given MTPE code (DUPLICATE_CODE if taken, nothing written) and notes copied from the current templates (unless preserved). */
+export function createProgram(input: NewProgram, actor: string, options?: { tx?: DbTx; preserveNotes?: boolean }) {
+  const run = async (tx: DbTx) => {
+    let notes = { notesKeepInMind: input.notesKeepInMind ?? "", notesConditions: input.notesConditions ?? "" };
+    if (!options?.preserveNotes) {
+      const [templates] = await tx
+        .select({ keepInMind: settings.notesKeepInMindTemplate, conditions: settings.notesConditionsTemplate })
+        .from(settings)
+        .where(eq(settings.id, 1));
+      if (!templates) throw new Error("createProgram: settings row is missing");
+      notes = { notesKeepInMind: templates.keepInMind, notesConditions: templates.conditions };
+    }
     const [created] = await tx
       .insert(programs)
       .values({
         ...input,
-        notesKeepInMind: templates.keepInMind,
-        notesConditions: templates.conditions,
+        ...notes,
+        state: "borrador",
+        version: 1,
         createdBy: actor,
         updatedBy: actor,
       })
       .onConflictDoNothing({ target: programs.mtpeCode })
       .returning({ id: programs.id, mtpeCode: programs.mtpeCode, version: programs.version });
     return created ?? DUPLICATE_CODE;
-  });
+  };
+  return options?.tx ? run(options.tx) : getDb().transaction(run);
 }
 
 /** ADR-005: writes only if `version` is still current; otherwise nothing changes and the result is a conflict. */

@@ -3,13 +3,12 @@ import type { AnyPgColumn, PgTable } from "drizzle-orm/pg-core";
 import { getDb } from "../../db/client";
 import * as t from "../../db/schema";
 import { parseMtpe } from "./mtpe";
-import { VALIDATION, isId } from "./programs";
+import { VALIDATION, createProgram, isId } from "./programs";
 
 // Server-only. Spec 009 R12, R21: clones a program and all its children in one transaction with a user-supplied MTPE code.
 // Callers check permissions first (permissions.ts: `programs.write`).
 
 const MAX_INT = 2_147_483_647; // PostgreSQL integer (mtpe_code)
-const DUPLICATE_CODE = { error: "DUPLICATE_CODE" } as const;
 
 const PROGRAM_META = ["id", "mtpeCode", "state", "version", "createdAt", "updatedAt", "createdBy", "updatedBy"] as const;
 const DEPARTURE_META = ["id", "programId", "state", "version", "createdAt", "updatedAt", "createdBy", "updatedBy"] as const;
@@ -50,12 +49,8 @@ export async function cloneProgram(id: string, mtpeCode: number, actor: string) 
     // Share lock matches createDeparture/createDepartures: blocks concurrent delete/edits while cloning.
     const [source] = await tx.select().from(t.programs).where(eq(t.programs.id, sourceId)).for("share");
     if (!source) return VALIDATION;
-    const [created] = await tx
-      .insert(t.programs)
-      .values({ ...omit(source, PROGRAM_META), mtpeCode, state: "borrador", version: 1, ...audit })
-      .onConflictDoNothing({ target: t.programs.mtpeCode })
-      .returning({ id: t.programs.id, mtpeCode: t.programs.mtpeCode, version: t.programs.version });
-    if (!created) return DUPLICATE_CODE;
+    const created = await createProgram({ ...omit(source, PROGRAM_META), mtpeCode }, actor, { tx, preserveNotes: true });
+    if ("error" in created) return created;
 
     const sourceDepartures = await tx.select().from(t.departures).where(eq(t.departures.programId, sourceId));
     if (sourceDepartures.length > 0) {

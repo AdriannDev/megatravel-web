@@ -58,6 +58,11 @@ beforeAll(async () => {
 beforeEach(async () => {
   const db = pg();
   await db.execute(sql`truncate ${t.programs}, ${t.zones}, ${t.cruiseLines}, ${t.promotions}, ${t.countries}, ${t.categories}, ${t.airlines}, ${t.stateChanges}, ${t.users} cascade`);
+  await db.insert(t.settings).values({
+    id: 1,
+    notesKeepInMindTemplate: "Plantilla global tener en cuenta",
+    notesConditionsTemplate: "Plantilla global condiciones",
+  }).onConflictDoNothing();
   for (const role of ["marketing", "producto", "administrador"] as const) {
     staff[role] = (await db.insert(t.users).values({ email: `${role}@clone.test`, passwordHash: HASH, role }).returning())[0].id;
   }
@@ -236,4 +241,39 @@ test("R19: role matrix — Administrador and Producto succeed, Marketing gets fo
   sessionOf.mockResolvedValue(null);
   await expect(cloneProgramAction(ids.source, 20073)).rejects.toThrow("NEXT_REDIRECT");
   expect(await pg().$count(t.programs)).toBe(5);
+});
+
+test("R12: preserves custom and blank source notes over global templates and rolls back everything if program_related fails", async () => {
+  const db = pg();
+  const custom = await cloneProgramAction(ids.source, 20080);
+  const blank = await cloneProgramAction(ids.relB, 20081);
+  if ("error" in custom || "error" in blank) throw new Error("expected clone to succeed");
+  expect((await db.select().from(t.programs).where(eq(t.programs.id, custom.id)))[0]).toMatchObject({
+    notesKeepInMind: "Llevar pasaporte",
+    notesConditions: "No reembolsable",
+  });
+  expect((await db.select().from(t.programs).where(eq(t.programs.id, blank.id)))[0]).toMatchObject({
+    notesKeepInMind: "",
+    notesConditions: "",
+  });
+
+  await db.execute(sql`create or replace function fail_related_clone() returns trigger language plpgsql as $$ begin raise exception 'forced related failure' using errcode = 'P0001'; end; $$`);
+  await db.execute(sql`create trigger trg_fail_related_clone before insert on program_related for each row execute function fail_related_clone()`);
+  const counts = {
+    programs: await db.$count(t.programs),
+    departures: await db.$count(t.departures),
+    rates: await db.$count(t.programRates),
+    related: await db.$count(t.programRelated),
+  };
+  try {
+    await expect(cloneProgramAction(ids.source, 20082)).rejects.toThrow("cloneProgram: database error P0001");
+  } finally {
+    await db.execute(sql`drop trigger if exists trg_fail_related_clone on program_related`);
+    await db.execute(sql`drop function if exists fail_related_clone()`);
+  }
+  expect(await db.$count(t.programs)).toBe(counts.programs);
+  expect(await db.$count(t.departures)).toBe(counts.departures);
+  expect(await db.$count(t.programRates)).toBe(counts.rates);
+  expect(await db.$count(t.programRelated)).toBe(counts.related);
+  expect(await db.select().from(t.programs).where(eq(t.programs.mtpeCode, 20082))).toEqual([]);
 });
