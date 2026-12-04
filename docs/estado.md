@@ -138,3 +138,29 @@ Validación sobre `b79147d386490c71e5081a3f7f650c34e6a71d3e` en Windows con Node
 | `Entorno.ps1 -Accion Check` | Código `0`. Lint sin advertencias, TypeScript y Knip correctos, jscpd con 0 clones. Vitest `5.1.2` pasó 388 pruebas en 28 archivos. |
 | `Entorno.ps1 -Accion Build` | Código `0`. Next.js `16.4.6` con Turbopack compiló, validó TypeScript, completó la generación estática (6/6) e incluyó la ruta dinámica `/admin`. |
 | `graphify update .` | Código `0`. Grafo de 987 nodos, 1966 aristas y 69 comunidades. El ajuste de importación no cambió su estructura. Graphify omitió la extracción de seis archivos SQL por falta de `tree_sitter_sql`. |
+
+## Spec 009 · Ola 3 integrada en Windows
+
+El Orquestador resolvió el gate técnico `gate_3b1a836f8e6a` con los cuatro dictámenes favorables y autorizó integrar T12b antes de T12. DevOps partió de `windows/continuidad` en `c965233`, que incorpora dos commits de documentación de Orca sobre `8a63423`.
+
+| Entrega | Rama y SHA aprobados | Dictamen | SHA del merge local |
+|---|---|---|---|
+| T11 · Clonado de programas | `windows/ola3-t11-clone` · `1f8b12d` | Auditor, R2 · **APROBADO** (`task_045a8d604f95`) | `cce2919` |
+| T12b · Contratos para Inicio y Catálogos | `windows/ola3-t12b-inicio-contratos` · `bbbcdb5` | Auditor · **APROBADO CON NOTAS** (`task_be6328c41eba`) | `a758476` |
+| T12 y T12c · Edición en Inicio | `windows/ola3-t12-inicio-edicion` · `b6a8f29` | Arquitecto · **APROBADO CON NOTAS** (`task_faa9b14bb153`) | `d83ccfe` |
+| T13 · Edición de catálogos | `windows/ola3-t13-catalogos` · `2a4327a` | Arquitecto, R2 · **APROBADO** (`task_762bcee98c67`) | `b1f70e1` |
+| T14 · Listado, alta, eliminación y búsqueda de programas | `windows/ola3-t14-programas` · `b771e04` | Arquitecto · **APROBADO CON NOTAS** (`task_b9244d005b57`) | `6aed9c2` |
+
+El merge de T12b conservó las secciones de T11 y T12b en `docs/specs/009-cms-gestion-programas/api.md`. Fue el único conflicto. El orden de los merges resolvió T12 P2-1, la dependencia de los contratos de T12b.
+
+El Orquestador registró los P2 y P3 en el issue `task_598d7d6a2d35` de Orca. El gate del Board `gate_aa7557ba7198` decidirá los textos de `DUPLICATE_CODE` y de código MTPE inválido, y la ola de los ajustes.
+
+### Evidencia local del 4 de diciembre de 2026
+
+Validación sobre `6aed9c28b7e38a83f764f913b1a425fb20ea86f2` en Windows con Node `v24.22.1` y npm `11.19.1`.
+
+| Comando | Resultado |
+|---|---|
+| `Entorno.ps1 -Accion Check` | Código `0`. ESLint sin advertencias, TypeScript y Knip correctos, jscpd con 0 clones. Vitest `5.1.2` pasó 453 pruebas en 31 archivos. |
+| `Entorno.ps1 -Accion Build` | Código `0`. Next.js `16.4.6` con Turbopack compiló, validó TypeScript, completó la generación estática (8/8) e incluyó `/admin`, `/admin/catalogos/[tipo]` y `/admin/programas`. |
+| `graphify update .` | Código `0`. Grafo de 1096 nodos, 2333 aristas y 82 comunidades. Graphify omitió la extracción de seis archivos SQL por falta de `tree_sitter_sql`. |
