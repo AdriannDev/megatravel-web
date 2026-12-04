@@ -4,7 +4,7 @@
 
 ## Qué es
 Web pública de programas de viaje de la agencia y CMS a medida para mantenerlos (Producto, Marketing y Administrador). Brief: `docs/producto/brief.md`.
-Perfil: **M** (ver `docs/00-proyecto.md`). Marco del equipo: `/home/producto/dev/marco-equipo`.
+Perfil: **M** (ver `docs/00-proyecto.md`). Marco del equipo: `C:/Users/KelingMireyaMachacua/dev/megatravel-windows/marco-equipo`.
 Stack (ADR-001): 1 app Next.js 16 + React + Tailwind v4 + TypeScript · backend integrado (Server Actions y Route Handlers) + Drizzle · PostgreSQL en Railway · medios en Cloudflare R2. Tokens: `src/app/globals.css`. Preview de `develop`: https://megatravel-web-develop-develop.up.railway.app.
 Rutas: web pública en `/` · CMS en `/admin`, en la misma app. **1 sola instancia** de la app (más instancias exigen ADR de caché compartida).
 
@@ -20,9 +20,9 @@ Rutas: web pública en `/` · CMS en `/admin`, en la misma app. **1 sola instanc
 | Orden de las specs | `docs/roadmap.md` |
 | Despliegue y rollback | `docs/ops/runbook.md` |
 
-**Repo y Paperclip:**
+**Repo y Orca en Windows:**
 - En el repo va lo que un agente futuro necesita para construir: lo de la tabla de arriba, más el código y los tests.
-- En Paperclip va el proceso: contratos, handoffs, veredictos, documentos `qa` y `dictamen`, capturas y estado de las tareas.
+- Orca guarda el Run, las tareas, dependencias, decisiones del Board, despachos y reportes. Lee `docs/ops/orca-windows.md` para lanzar por rol y conservar el modelo, esfuerzo y perfil definidos. Las referencias a Paperclip en documentos históricos describen el trabajo anterior.
 
 ## Cómo se trabaja (siempre)
 1. **El issue es tu contrato.** Su `Tipo` dice qué skill usar. Lee solo su *Lectura mínima*: no explores el repo.
@@ -32,15 +32,15 @@ Rutas: web pública en `/` · CMS en `/admin`, en la misma app. **1 sola instanc
 5. **Ninguna dependencia nueva sin ADR** aprobado por el Board.
 6. **Tu alcance**: solo los archivos permitidos y dentro del presupuesto.
 7. **Evidencia**: salida de tests, lint o build, o capturas. Nunca solo "listo".
-8. **Nunca toques `main`.** Trabajas en la rama de tu issue; solo DevOps integra en `develop`.
+8. **Trabaja en la rama `windows/` de tu tarea.** DevOps integra en `windows/continuidad` tras revisión y comprobaciones locales. `main`, `develop`, remotos y despliegues quedan fuera de este flujo.
 9. **No debilites la CI**: ni umbrales, ni tests saltados, ni `ignore` sin ADR.
 10. **No leas ni edites** `.env*` (salvo `.env.example`) ni secretos; pide el nombre de la variable. Los lockfiles solo los actualiza DevOps, con el gestor de paquetes y con ADR.
 
 ## Cómo respondes
 - **Formato**: solo la plantilla de tu skill. No repites el contrato, no explicas teoría ni resumes lo que ya está enlazado.
 - **Comentarios**: 15 líneas como máximo, salvo las tablas de evidencia.
-- **Preguntas al Board**: con tarjetas (`ask_user_questions` o `request_confirmation`), todas en una y con opciones concretas. Después, el issue va a `in_review`.
-- **`complain` y `suggestion-box`**: Paperclip las monta siempre, pero este equipo no las usa. Las propuestas de mejora van en la "Salud del proceso" del dictamen pre-merge.
+- **Preguntas al Board**: agrúpalas en una decisión de Orca con opciones concretas. El Orquestador mantiene bloqueada la tarea hasta que el Board registre su respuesta.
+- Las propuestas de mejora van en la "Salud del proceso" del dictamen pre-merge.
 
 ## Severidad y veredictos (únicos para todo el equipo)
 | Nivel | Significa | Efecto |
@@ -68,9 +68,8 @@ Rutas: web pública en `/` · CMS en `/admin`, en la misma app. **1 sola instanc
 Una tarea que no cabe en una sesión estaba mal dimensionada.
 
 ## Handoff (al cerrar cada run)
-La skill puede aparecer con sufijo (p. ej. `handoff--7f46fe5d96`). Si no la encuentras, este formato basta.
-- **Comentario en el issue**: **Hecho · Pendiente · Archivos tocados · Comandos y resultado · Siguiente paso · Contexto**.
-- **Rama**: push de tu rama.
+- **Reporte de Orca**: **Hecho · Pendiente · Archivos tocados · Comandos y resultado · Siguiente paso · Contexto**.
+- **Rama**: indica rama, SHA local y veredicto cuando corresponda. Usa los reportes del despacho para hacer el handoff.
 - **Commits**: Conventional Commits, en inglés, en imperativo, **sin Co-Authored-By ni menciones a herramientas de IA**.
 
 ## Comandos
@@ -92,7 +91,7 @@ La skill puede aparecer con sufijo (p. ej. `handoff--7f46fe5d96`). Si no la encu
 
 ## Convenciones
 <!-- Solo lo que difiera de los defaults del formateador. Se rellena en la spec 001. -->
-- Ramas: `main` (solo el Board) ← `develop` (solo DevOps) ← rama de issue `<ID>-<slug>`.
+- Ramas locales: `windows/continuidad` (integración de DevOps) ← `windows/<id>-<slug>` (worktree por tarea).
 - Estructura: ver `docs/arquitectura/mapa-de-codigo.md`.
 
 ## graphify
@@ -115,3 +114,8 @@ Rules:
 - Mantén `@types/node` en la misma versión mayor que Node. Con `@types/node@^20`, `vitest@5` no instala.
 - `npm run dev` y `npm start` requieren `DATABASE_URL` y Node 24.7 o posterior con `crypto.argon2`. Para `npm run check`, configura `TEST_DATABASE_URL` con un Postgres 18 exclusivo para pruebas.
 - Next.js proporciona `NEXT_RUNTIME` y `NEXT_PHASE` a la instrumentación.
+
+## Continuidad en Windows
+
+- Lee `docs/ops/orca-windows.md` antes de despachar o tomar una tarea de Orca. Consulta la ficha de tu rol indicada en el equipo local. El worktree de integración parte del checkpoint `30fa64d` de la spec 009. Los commits de la ola 2 viven en `refs/checkpoints/MEG-*`.
+- Desde el worktree de tu tarea, usa `C:/Users/KelingMireyaMachacua/dev/megatravel-windows/Entorno.ps1 -Accion Sesion` para cargar Graphify y las conexiones locales. En una terminal nueva, ejecuta este paso en la misma llamada que necesite las variables de conexión.
