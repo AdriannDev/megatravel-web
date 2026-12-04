@@ -1,4 +1,4 @@
-import { asc, eq, inArray, sql } from "drizzle-orm";
+import { type SQL, asc, eq, inArray, sql } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import { departures, programs, quotaHistory, stateChanges } from "../../db/schema";
 import { type NewDeparture, parseDepartureInput } from "./departures";
@@ -18,8 +18,8 @@ const selected = { id: departures.id, version: departures.version, quota: depart
 const returned = { id: departures.id, version: departures.version };
 const bump = (actor: string) => ({ updatedBy: actor, version: sql`${departures.version} + 1` });
 
-/** Locks the targets in id order; null (conflict) unless every one exists with the version the editor saw. */
-async function lock(tx: Tx, targets: Target[]) {
+/** Locks the targets in id order (delete.ts reuses it for R6 «Eliminar»); null (conflict) unless every one exists with the version the editor saw. */
+export async function lock(tx: Tx, targets: Target[]) {
   const ids = targets.map(({ id }) => id);
   const rows = await tx.select(selected).from(departures).where(inArray(departures.id, ids)).orderBy(asc(departures.id)).for("update");
   const seen = new Map(rows.map((row) => [row.id, row.version]));
@@ -105,14 +105,24 @@ function parseQuickDepartures(dates: unknown, common: unknown): NewDeparture[] |
  * R8 «Añadir salida rápida» (spec 009 §6): `dates` "YYYY-MM-DD" (1+, distinct) plus `common` fields of createDeparture except `date`.
  * Creates all in borrador, or publicado with 1 state_changes row each (QUICK_ADD_REASON). Any invalid date or field: validation, nothing created.
  */
-export async function createDepartures(programId: string, dates: unknown, common: unknown, publish: boolean, actor: string) {
+export function createDepartures(programId: string, dates: unknown, common: unknown, publish: boolean, actor: string) {
+  return quickAdd(eq(programs.id, programId), dates, common, publish, actor);
+}
+
+/** R8/R21 (enmienda 1): quick add by MTPE code; a code no program has is validation and nothing is created. */
+export function createDeparturesByCode(code: number, dates: unknown, common: unknown, publish: boolean, actor: string) {
+  return quickAdd(eq(programs.mtpeCode, code), dates, common, publish, actor);
+}
+
+/** Finds and share-locks the program (`which`) in the same transaction as the inserts (spec 009 §6). */
+async function quickAdd(which: SQL, dates: unknown, common: unknown, publish: boolean, actor: string) {
   const inputs = parseQuickDepartures(dates, common);
   if (!inputs) return VALIDATION;
   return getDb().transaction(async (tx) => {
-    const [program] = await tx.select({ id: programs.id }).from(programs).where(eq(programs.id, programId)).for("share");
+    const [program] = await tx.select({ id: programs.id }).from(programs).where(which).for("share");
     if (!program) return VALIDATION;
     const state = publish ? ("publicado" as const) : ("borrador" as const);
-    const values = inputs.map((input) => ({ ...input, programId, state, createdBy: actor, updatedBy: actor }));
+    const values = inputs.map((input) => ({ ...input, programId: program.id, state, createdBy: actor, updatedBy: actor }));
     const created = await tx.insert(departures).values(values).returning({ ...returned, quota: departures.quota });
     const quoted = created.filter((row) => row.quota !== null);
     if (quoted.length > 0) {

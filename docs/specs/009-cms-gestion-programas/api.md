@@ -79,6 +79,88 @@ await cloneProgramAction(programId, "MTPE-20001"); // → { id: "...", mtpeCode:
 await cloneProgramAction(programId, 20001);        // → { error: "DUPLICATE_CODE" }
 ```
 
+## Server action: `createDeparturesAction(mtpeCode, dates, data, publish)`
+- **Propósito:** alta rápida de una o más salidas del programa con ese código MTPE en una única transacción (R8, R21, enmienda 1). El programa se resuelve en el servidor a partir del código.
+- **Dónde:** `src/app/admin/salidas/actions.ts` (`"use server"`), respaldada por `createDeparturesByCode` y `createDepartures` en `src/lib/content/batch.ts`.
+- **Permisos:** `departures.write`; con `publish: true`, también `departures.state`. Producto y Administrador pueden; Marketing → `forbidden` (R19). Sin sesión, `requireRole` redirige a `/admin/login`.
+- **Idempotencia:** no. Cada llamada crea salidas nuevas.
+- **Compatibilidad:** Cambio de firma (enmienda 1): el primer argumento pasa de `programId` (UUID) a `mtpeCode`.
+
+### Entrada
+| Campo | Tipo | Reglas |
+|---|---|---|
+| `mtpeCode` | entero o string | Entero positivo `1..2147483647` o texto `MTPE-10038` / `10038` (vía `parseMtpe`, sin distinguir mayúsculas y sin espacios a los lados) |
+| `dates` | string[] | 1 o más fechas `YYYY-MM-DD` válidas y distintas |
+| `data` | objeto | Campos de `createDeparture` salvo `date` (precio doble obligatorio) |
+| `publish` | boolean | `true` crea en `publicado` con 1 fila `manual` en `state_changes` por salida (motivo «Alta rápida»); `false`, en `borrador` |
+
+### Respuesta correcta
+`{ "departures": [{ "id": "<uuid>", "version": 1 }] }`, una por fecha.
+
+### Errores
+| `error` | Cuándo |
+|---|---|
+| `forbidden` | El rol no tiene `departures.write` (o `departures.state` si `publish`) |
+| `validation` | Código mal escrito o de ningún programa, fecha inválida o repetida, campo inválido o `publish` no booleano. No se crea nada |
+
+### Ejemplo
+```ts
+await createDeparturesAction("MTPE-10038", ["2027-06-01", "2027-06-15"], { quotaVisible: true, priceDouble: 1499 }, false);
+// → { departures: [{ id: "...", version: 1 }, { id: "...", version: 1 }] }
+await createDeparturesAction("MTPE-99999", ["2027-06-01"], { quotaVisible: true, priceDouble: 1499 }, false); // → { error: "validation" }
+```
+
+## Server action: `previewDeleteDeparturesAction(targets)`
+- **Propósito:** paso 1 de «Eliminar» en lote (R6): devuelve lo que borraría eliminar todas las salidas, sumado por tabla, y el `token` que exige el paso 2. No escribe nada.
+- **Dónde:** `src/app/admin/salidas/actions.ts` (`"use server"`), respaldada por `previewDeleteDepartures` en `src/lib/content/delete.ts` (misma cascada que `previewDelete`).
+- **Permisos:** solo Administrador (R13). Producto y Marketing → `forbidden`. Sin sesión → redirect a `/admin/login`.
+- **Idempotencia:** sí; no escribe.
+- **Compatibilidad:** Nuevo.
+
+### Entrada
+| Campo | Tipo | Reglas |
+|---|---|---|
+| `targets` | `{ id, version }[]` | No vacío, UUID sin repetir y la versión mostrada (ADR-005) |
+
+### Respuesta correcta
+`{ "counts": { "departures": 2, "quota_history": 1 }, "token": "<hmac>" }`. El `token` vale solo para este Administrador, estas salidas y estas versiones.
+
+### Errores
+| `error` | Cuándo |
+|---|---|
+| `forbidden` | Quien llama no es Administrador |
+| `validation` | `targets` inválidos |
+| `conflict` | Alguna salida no existe o su versión cambió |
+
+## Server action: `deleteDeparturesAction(targets, confirmation)`
+- **Propósito:** paso 2 de «Eliminar» en lote (R6): borra todas las salidas y su cascada (`quota_history`) en una única transacción, o ninguna.
+- **Dónde:** `src/app/admin/salidas/actions.ts` (`"use server"`), respaldada por `confirmDeleteDepartures` en `src/lib/content/delete.ts`.
+- **Permisos:** solo Administrador (R13). Producto y Marketing → `forbidden`. Sin sesión → redirect a `/admin/login`.
+- **Idempotencia:** no. Repetirla tras borrar devuelve `conflict` sin escribir.
+- **Compatibilidad:** Nuevo.
+
+### Entrada
+| Campo | Tipo | Reglas |
+|---|---|---|
+| `targets` | `{ id, version }[]` | Los mismos de la previsión (el orden no importa) |
+| `confirmation` | `{ counts, token }` | Tal como lo devolvió `previewDeleteDeparturesAction` |
+
+### Respuesta correcta
+`{ "deleted": { "departures": 2, "quota_history": 1 } }`.
+
+### Errores
+| `error` | Cuándo |
+|---|---|
+| `forbidden` | Quien llama no es Administrador |
+| `validation` | `targets` o `confirmation` mal formados |
+| `conflict` | `token` ajeno o de otras salidas o versiones, alguna salida inexistente o con versión cambiada, o el recuento actual distinto de `counts`. No se borra nada |
+
+### Ejemplo
+```ts
+const preview = await previewDeleteDeparturesAction(targets); // → { counts: { departures: 2, quota_history: 1 }, token }
+await deleteDeparturesAction(targets, preview);               // → { deleted: { departures: 2, quota_history: 1 } }
+```
+
 ## Server action: `setDepartureStateAction(id, version, state, reason)`
 - **Propósito:** cambiar manualmente el estado de una salida (`publicado` o `retirado`) con control de versión optimista (`FOR UPDATE`, ADR-005) y registro `manual` en `state_changes` (R3, R7). No altera `setDepartureState` de spec 002.
 - **Dónde:** `src/app/admin/salidas/actions.ts` (`"use server"`), respaldada por `setDepartureStateVersioned` en `src/lib/content/batch.ts`.
@@ -118,3 +200,4 @@ Son puras y no guardan nada. Las líneas que no se entienden vuelven en `invalid
 | 2026-12-04 | `cloneProgramAction` | Alta (T11) | Nuevo |
 | 2026-12-04 | `setDepartureStateAction`, `assignPromotionAction`, `listPromotions`, `listCatalogItems` | Alta aditiva para Inicio y Catálogos (T12b) | Nuevo |
 | 2026-12-04 | `searchProgramsAction` | T14 añadió la búsqueda en `programas/actions.ts` (T8) y la conectó en `_shell/top-bar.tsx` (T9) | Nuevo |
+| 2026-12-04 | `createDeparturesAction`, `previewDeleteDeparturesAction`, `deleteDeparturesAction` | Enmienda 1: primer argumento `mtpeCode`; alta del borrado en lote (T15b) | Cambio de firma en `createDeparturesAction`; resto nuevo |

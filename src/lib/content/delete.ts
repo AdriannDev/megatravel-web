@@ -2,7 +2,9 @@ import { createHmac, hkdfSync, timingSafeEqual } from "node:crypto";
 import { eq, getTableName, inArray, or } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import * as t from "../../db/schema";
+import { lock } from "./batch";
 import type { ContentError } from "./programs";
+import type { Target } from "./promotions";
 
 // Server-only. Spec 002 R8 (RF-58): only the Administrador deletes (callers check); preview the cascade, then delete only if it is repeated.
 
@@ -83,15 +85,50 @@ export function parseConfirmation(raw: unknown): Confirmation | null {
   return entries.length > 0 && entries.every(([, n]) => Number.isInteger(n) && n >= 0) ? { counts: counts as Cascade, token } : null;
 }
 
+const signed = (actor: string, entity: Entity, id: string, { counts, token }: Confirmation) => {
+  const expected = Buffer.from(sign(actor, entity, id, counts));
+  return expected.length === Buffer.byteLength(token) && timingSafeEqual(expected, Buffer.from(token));
+};
+
 /** Step 2: deletes in one transaction only if the token is this actor's preview and `counts` equals the current count. */
-export function confirmDelete(entity: Entity, id: string, { counts: confirmed, token }: Confirmation, actor: string) {
-  const expected = Buffer.from(sign(actor, entity, id, confirmed));
-  if (expected.length !== Buffer.byteLength(token) || !timingSafeEqual(expected, Buffer.from(token))) return Promise.resolve(CONFLICT);
+export function confirmDelete(entity: Entity, id: string, confirmation: Confirmation, actor: string) {
+  if (!signed(actor, entity, id, confirmation)) return Promise.resolve(CONFLICT);
   return getDb().transaction(async (tx) => {
     const counts = await cascade(tx, entity, id, true);
-    if (!counts || !sameCounts(counts, confirmed)) return CONFLICT;
+    if (!counts || !sameCounts(counts, confirmation.counts)) return CONFLICT;
     const root = ROOTS[entity];
     await tx.delete(root).where(eq(root.id, id));
+    return { deleted: counts };
+  });
+}
+
+// Spec 009 R6 «Eliminar» en lote (R13: only the Administrador, callers check): same two steps over 1+ departures at the versions shown.
+// The token covers every id@version, so a version that changes after the preview is a conflict too.
+const batchKey = (targets: Target[]) => targets.map(({ id, version }) => `${id}@${version}`).sort().join(",");
+
+/** Locks the targets (ADR-005 version check) and adds up their cascades; null (conflict) if any is missing or stale. */
+async function batchCascade(tx: Tx, targets: Target[]): Promise<Cascade | null> {
+  if (!(await lock(tx, targets))) return null;
+  const total: Cascade = {};
+  for (const { id } of targets) {
+    for (const [table, n] of Object.entries((await cascade(tx, "departure", id, false))!)) total[table] = (total[table] ?? 0) + n;
+  }
+  return total;
+}
+
+/** Step 1 for a batch: the aggregated count and its token. Writes nothing (the row locks end with the transaction). */
+export async function previewDeleteDepartures(targets: Target[], actor: string) {
+  const counts = await getDb().transaction((tx) => batchCascade(tx, targets));
+  return counts ? { counts, token: sign(actor, "departure", batchKey(targets), counts) } : CONFLICT;
+}
+
+/** Step 2 for a batch: deletes every target in one transaction, or none (conflict) if the token, a version or the count changed. */
+export function confirmDeleteDepartures(targets: Target[], confirmation: Confirmation, actor: string) {
+  if (!signed(actor, "departure", batchKey(targets), confirmation)) return Promise.resolve(CONFLICT);
+  return getDb().transaction(async (tx) => {
+    const counts = await batchCascade(tx, targets);
+    if (!counts || !sameCounts(counts, confirmation.counts)) return CONFLICT;
+    await tx.delete(t.departures).where(inArray(t.departures.id, targets.map(({ id }) => id)));
     return { deleted: counts };
   });
 }
