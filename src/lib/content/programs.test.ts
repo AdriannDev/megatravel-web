@@ -4,7 +4,7 @@ import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { createProgram, setProgramState, updateProgram } from "../../app/admin/programas/actions";
 import { getDb } from "../../db/client";
-import { programs, settings, stateChanges, users } from "../../db/schema";
+import { cruiseLines, programs, settings, stateChanges, users } from "../../db/schema";
 import type { Role } from "../auth/session";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -116,6 +116,22 @@ test("R9: of two saves from the same version the first wins and the second is a 
   expect(await updateProgram(id, 1, { title: "Segundo", nights: 1 })).toEqual({ error: "conflict" });
 
   expect(await allPrograms()).toMatchObject([{ title: "Primero", days: 9, nights: 7, version: 2 }]);
+});
+
+test("T16b: origin and cruise line are saved, cleared to null, and a missing or malformed cruise line writes nothing", async () => {
+  const { id } = await created();
+  const [line] = await db().insert(cruiseLines).values({ name: "Royal Caribbean", createdBy: ids.producto!, updatedBy: ids.producto! }).returning();
+
+  expect(await updateProgram(id, 1, { origin: "  Lima ", cruiseLineId: line.id })).toEqual({ version: 2 });
+  expect(await allPrograms()).toMatchObject([{ origin: "Lima", cruiseLineId: line.id }]);
+  expect(await updateProgram(id, 2, { origin: "  ", cruiseLineId: null })).toEqual({ version: 3 });
+  expect(await allPrograms()).toMatchObject([{ origin: null, cruiseLineId: null }]);
+
+  for (const data of [{ cruiseLineId: "00000000-0000-4000-8000-000000000000" }, { cruiseLineId: "royal" }, { origin: "x".repeat(201) }]) {
+    expect(await updateProgram(id, 3, { origin: "Cusco", ...data })).toEqual({ error: "validation" });
+  }
+  expect(await createProgram({ ...PERU, mtpeCode: 20001, cruiseLineId: "00000000-0000-4000-8000-000000000000" })).toEqual({ error: "validation" });
+  expect(await allPrograms()).toMatchObject([{ origin: null, cruiseLineId: null, version: 3 }]);
 });
 
 test("updateProgram rejects bad ids, versions and data with validation", async () => {
