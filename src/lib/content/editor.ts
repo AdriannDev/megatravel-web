@@ -4,55 +4,19 @@ import {
   airlines, categories, countries, cruiseLines, departures, itineraryDays, optionalTours, programAirlines, programCategories,
   programCountries, programHotels, programListItems, programRates, programRelated, programs, promotions, settings, supplements, zones,
 } from "../../db/schema";
+import { type Completeness, completeness } from "./completeness";
 import { type ProgramJson, type ProgramRows, serializeProgram } from "./export";
 import { isId } from "./programs";
+import { parseMtpe } from "./mtpe";
 import { type ContentState, fromPrice, isDepartureAvailable } from "./rules";
 import { hoursSince } from "./time";
 
-// Server-only, except `completeness` (pure). Spec 009 §6 `editor.ts`: reads for the program list, search, editor and preview.
+// Server-only. Spec 009 §6 `editor.ts`: reads for the program list, search, editor and preview.
+// `completeness` lives in completeness.ts so Client Components can import it without the database (R9).
 // ~70 programs (not confirmed): search folds case and accents in JS because `unaccent` is not installed (§6).
-
-type ListKind = (typeof programListItems.$inferSelect)["kind"];
-
-/** Fields `completeness` reads; the result of getProgramForEditor satisfies it. */
-export type CompletenessInput = {
-  program: { title: string; days: number; nights: number; zoneId: string | null; cities: readonly string[]; notesConditions: string };
-  countries: readonly unknown[];
-  departures: readonly { state: ContentState }[];
-  listItems: readonly { kind: ListKind }[];
-  itinerary: readonly unknown[];
-  rates: readonly unknown[];
-};
-/** `blocks[0]` is block 1 of RF-31; `ready` is the X of «X/9». */
-export type Completeness = { blocks: boolean[]; ready: number };
-
-/** R9: ready state of the 9 editor blocks (§6). Blocks 3 and 8 need media and are never ready in 009 (P3). */
-export function completeness({ program, countries: linked, departures: rows, listItems, itinerary, rates }: CompletenessInput): Completeness {
-  const blocks = [
-    program.title.trim() !== "" && program.days > 0 && program.nights >= 0 && program.zoneId !== null &&
-      linked.length > 0 && program.cities.length > 0,
-    rows.some((departure) => departure.state !== "retirado"),
-    false,
-    listItems.some((item) => item.kind === "incluye"),
-    itinerary.length > 0,
-    rates.length > 0,
-    // An empty list is shown as «Sin tours opcionales» (ux.md, block 7), so it always counts.
-    true,
-    false,
-    program.notesConditions.trim() !== "",
-  ];
-  return { blocks, ready: blocks.filter(Boolean).length };
-}
 
 /** Current instant, read through time.ts (the only module that reads the clock, spec 002 §6). */
 const now = () => new Date(Math.round(hoursSince(new Date(0)) * 3_600_000));
-const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-/** `MTPE-10038` or `10038` (any case, outer spaces) → 10038; anything else → null. Same contract as `parseMtpe` (§6, R21). */
-const mtpeCode = (text: string) => {
-  const match = /^\s*(?:mtpe-)?(\d+)\s*$/i.exec(text);
-  const code = match ? Number(match[1]) : 0;
-  return code > 0 && code <= 2_147_483_647 ? code : null;
-};
 const clock = async () => {
   const [config] = await getDb().select({ timezone: settings.timezone }).from(settings);
   return { timezone: config.timezone, now: now() };
@@ -170,6 +134,9 @@ export async function listPrograms(): Promise<ProgramListItem[]> {
   });
 }
 
+/** Lower case without accents: `unaccent` is not installed, so search folds in JS (§6). */
+const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
 export type ProgramSearchResult = { id: string; mtpeCode: number; title: string; zone: string | null; cities: string[] };
 
 /**
@@ -177,7 +144,7 @@ export type ProgramSearchResult = { id: string; mtpeCode: number; title: string;
  * is exactly `q`, by MTPE code. `MTPE-10038` searches as `10038`, so both forms give the same result. Blank → [].
  */
 export async function searchPrograms(q: string): Promise<ProgramSearchResult[]> {
-  const code = mtpeCode(q);
+  const code = parseMtpe(q);
   const query = code === null ? fold(q.trim()) : String(code);
   if (!query) return [];
   const rows = await getDb().select({ id: programs.id, mtpeCode: programs.mtpeCode, title: programs.title, zone: zones.name,
