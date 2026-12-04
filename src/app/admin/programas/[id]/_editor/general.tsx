@@ -1,7 +1,8 @@
 import { useState } from "react";
 import type { getProgramForEditor } from "../../../../../lib/content/editor";
+const requiredFields = [["title", "Título"], ["days", "Días", 1], ["nights", "Noches", 0]] as const;
 const fields = [
-  ["title", "Título"], ["days", "Días", 1], ["nights", "Noches", 0],
+  ...requiredFields,
   ["airRoute", "Ruta aérea"], ["flightLabel", "Etiqueta de vuelo"], ["featuredLabel", "Etiqueta destacada"],
   ["meganetUrl", "Enlace Meganet"], ["cafeUrl", "Enlace Café Megatravel"],
 ] as const;
@@ -13,8 +14,31 @@ export type GeneralData = Pick<Loaded["program"], (typeof fields)[number][0] | (
 export type Catalogs = { id: string; name: string }[][];
 export const control = "min-h-11 min-w-11 rounded-lg border border-cms-border px-2 focus-visible:outline-2 focus-visible:outline-cms-focus";
 const input = `${control} w-full bg-cms-surface`;
-export default function General({ data, catalogs = [], changed, blocked, cruiseError }: {
-  data: GeneralData; catalogs?: Catalogs; changed?: () => void; blocked?: boolean; cruiseError?: string;
+const maxInteger = 2_147_483_647;
+export type GeneralErrors = Partial<Record<string, string>>;
+
+export function validateGeneralField(name: string, value: FormDataEntryValue | null) {
+  const field = requiredFields.find(([key]) => key === name);
+  if (!field) return;
+  if (typeof value !== "string" || !value.trim()) return "Completa este campo";
+  const min = field[2];
+  const number = Number(value);
+  if (min !== undefined && (!Number.isInteger(number) || number < min || number > maxInteger)) {
+    return `Introduce un número entero entre ${min} y ${maxInteger}`;
+  }
+}
+
+export function validateGeneral(data: FormData) {
+  const errors: GeneralErrors = {};
+  for (const [name] of requiredFields) {
+    const error = validateGeneralField(name, data.get(name));
+    if (error) errors[name] = error;
+  }
+  return errors;
+}
+
+export default function General({ data, catalogs = [], changed, blocked, errors = {} }: {
+  data: GeneralData; catalogs?: Catalogs; changed?: () => void; blocked?: boolean; errors?: GeneralErrors;
 }) {
   const [cities, setCities] = useState(data.cities);
   const focus = (index: number) => requestAnimationFrame(() => document.getElementById(`ciudad-${index}`)?.focus());
@@ -35,14 +59,16 @@ export default function General({ data, catalogs = [], changed, blocked, cruiseE
     <div className="grid gap-2 md:grid-cols-2">
       {fields.map(([key, label, min]) => <label key={key} className="grid gap-2">{label}
         <input className={input} name={key} defaultValue={data[key] ?? ""} required={key === "title" || min !== undefined}
-          pattern={key === "title" ? ".*\\S.*" : undefined} type={min === undefined ? "text" : "number"} min={min} max={min === undefined ? undefined : 2147483647} />
+          type={min === undefined ? "text" : "number"} min={min} max={min === undefined ? undefined : maxInteger}
+          aria-invalid={errors[key] ? true : undefined} aria-describedby={errors[key] ? `error-${key}` : undefined} />
+        {errors[key] && <span id={`error-${key}`} className="text-cms-danger">{errors[key]}</span>}
       </label>)}
       {selects.map(([key, label], index) => <label key={key} className="grid gap-2">{label}
-        <select className={input} name={key} defaultValue={data[key] ?? ""} aria-invalid={key === "cruiseLineId" && !!cruiseError || undefined}
-          aria-describedby={key === "cruiseLineId" && cruiseError ? "error-naviera" : undefined}><option value="">Sin datos</option>
+        <select className={input} name={key} defaultValue={data[key] ?? ""} aria-invalid={errors[key] ? true : undefined}
+          aria-describedby={errors[key] ? `error-${key}` : undefined}><option value="">Sin datos</option>
           {catalogs[index]?.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
         </select>
-        {key === "cruiseLineId" && cruiseError && <span id="error-naviera" role="alert" className="text-cms-danger">{cruiseError}</span>}
+        {errors[key] && <span id={`error-${key}`} className="text-cms-danger">{errors[key]}</span>}
       </label>)}
       <label className="grid gap-2">Origen<input name="origin" list="origenes" className={input} defaultValue={data.origin ?? ""} /></label>
       <datalist id="origenes">{catalogs[2]?.map(({ id, name }) => <option key={id} value={name} />)}</datalist>
