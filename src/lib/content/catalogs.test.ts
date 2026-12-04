@@ -77,6 +77,12 @@ test("Marketing cannot rename either: forbidden and nothing changes", async () =
   expect((await db().select().from(s.zones))[0].name).toBe("Europa");
 });
 
+test("role lost between the action check and the write: forbidden, nothing stored", async () => {
+  lookup.mockResolvedValueOnce({ role: "producto", userId: staff.producto }).mockResolvedValueOnce({ role: "marketing", userId: staff.marketing });
+  expect(await upsert("zone", null, { name: "Europa" })).toEqual({ error: "forbidden" });
+  expect(await db().$count(s.zones)).toBe(0);
+});
+
 test("create stores the whitelisted fields, codes upper-case, and the actor", async () => {
   for (const [kind, data] of Object.entries(NEW)) await upsert(kind, null, data);
   expect(await db().select({ iso2: s.countries.iso2, flagKey: s.countries.flagKey, by: s.countries.createdBy }).from(s.countries))

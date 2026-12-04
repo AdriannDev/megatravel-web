@@ -24,5 +24,11 @@ export async function upsertCatalogItemAction(kind: unknown, id: unknown, data: 
   if (!catalogs.isCatalogKind(kind) || (id !== null && !isId(id))) return VALIDATION;
   const input = catalogs.parseCatalogInput(kind, data, id === null ? "create" : "update");
   if (!input) return VALIDATION;
-  return redactDbErrors("upsertCatalogItem", () => catalogs.upsertCatalogItem(kind, id, input));
+  // The role may change between both checks; the second denial is still forbidden, not a redacted database error (R19).
+  return redactDbErrors("upsertCatalogItem", () =>
+    catalogs.upsertCatalogItem(kind, id, input).catch((error: unknown) => {
+      if (error instanceof ForbiddenError) return FORBIDDEN;
+      throw error;
+    }),
+  );
 }
