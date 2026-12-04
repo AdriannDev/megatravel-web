@@ -4,9 +4,9 @@ import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import * as salidas from "../../app/admin/salidas/actions";
 import { getDb } from "../../db/client";
-import { departures, programs, quotaHistory, stateChanges, users } from "../../db/schema";
+import { departures, programs, promotions, quotaHistory, stateChanges, users } from "../../db/schema";
 import type { Role } from "../auth/session";
-import { QUICK_ADD_REASON, createDepartures, retireDepartures } from "./batch";
+import { QUICK_ADD_REASON, createDepartures, retireDepartures, setDepartureStateVersioned } from "./batch";
 
 const pgUrl = process.env.TEST_DATABASE_URL;
 if (!pgUrl) throw new Error("TEST_DATABASE_URL is required for database tests");
@@ -25,6 +25,7 @@ const COMMON = { quotaVisible: true, priceDouble: 1499 };
 const NOBODY = "00000000-0000-4000-8000-000000000000";
 const staff: Partial<Record<Role, string>> = {};
 let mtpe = "";
+let promo = "";
 const pg = () => getDb();
 const signIn = (role: Role) => session.mockResolvedValue({ userId: staff[role]!, role });
 const all = () => pg().select().from(departures).orderBy(departures.date);
@@ -46,11 +47,12 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  await pg().execute(sql`truncate ${programs}, ${stateChanges}, ${users} cascade`);
+  await pg().execute(sql`truncate ${programs}, ${promotions}, ${stateChanges}, ${users} cascade`);
   for (const role of ["marketing", "producto", "administrador"] as const) {
     staff[role] = (await pg().insert(users).values({ email: `${role}@batch.test`, passwordHash: HASH, role }).returning())[0].id;
   }
   mtpe = (await pg().insert(programs).values({ mtpeCode: 10001, title: "Asia", days: 10, nights: 9 }).returning())[0].id;
+  promo = (await pg().insert(promotions).values({ label: "Verano", color: "#FF6600", startsOn: "2027-01-01", endsOn: "2027-12-31" }).returning())[0].id;
   signIn("producto");
 });
 
@@ -180,11 +182,55 @@ test("R8: createDepartures(programId, dates, common, publish) creates every date
   expect(await pg().$count(stateChanges)).toBe(2);
 });
 
+test("R3/R7: setDepartureStateAction enforces version, valid transitions, reason and logs manual state_changes", async () => {
+  const [a] = await three();
+  expect(await salidas.setDepartureStateAction(a.id.toUpperCase(), 1, "publicado", " Listo ")).toEqual({ version: 2 });
+  expect(await salidas.setDepartureStateAction(a.id, 1, "retirado", "Stale")).toEqual({ error: "conflict" });
+  expect(await salidas.setDepartureStateAction(NOBODY, 1, "publicado", "Missing")).toEqual({ error: "conflict" });
+  for (const [id, version, state, reason] of [
+    [a.id, 2, "publicado", "Mismo estado"], [a.id, 2, "borrador", "No manual"],
+    [a.id, 2, "retirado", "   "], ["bad-id", 2, "retirado", "Ok"], [a.id, 0, "retirado", "Ok"],
+  ] as const) expect(await salidas.setDepartureStateAction(id, version, state, reason)).toEqual({ error: "validation" });
+  expect(await setDepartureStateVersioned(a.id, 2, "borrador", "", staff.producto!)).toEqual({ error: "validation" });
+  expect(await salidas.setDepartureStateAction(a.id, 2, "retirado", "Sin cupo")).toEqual({ version: 3 });
+  expect(await salidas.setDepartureStateAction(a.id, 3, "publicado", "Reapertura")).toEqual({ version: 4 });
+  expect(await stateLog()).toMatchObject([
+    { entity: "departure", entityId: a.id, fromState: "borrador", toState: "publicado", reason: "Listo", source: "manual", actor: staff.producto },
+    { entity: "departure", entityId: a.id, fromState: "publicado", toState: "retirado", reason: "Sin cupo", source: "manual" },
+    { entity: "departure", entityId: a.id, fromState: "retirado", toState: "publicado", reason: "Reapertura", source: "manual" },
+  ]);
+});
+
+test("R3/R6: assignPromotionAction assigns or clears promotions with version check and validation", async () => {
+  const [a, b] = await three();
+  expect(await salidas.assignPromotionAction([a, b], promo.toUpperCase())).toEqual({
+    departures: expect.arrayContaining([{ id: a.id, version: 2 }, { id: b.id, version: 2 }]),
+  });
+  expect(await all()).toMatchObject([{ promotionId: promo, version: 2 }, { promotionId: promo, version: 2 }, { promotionId: null, version: 1 }]);
+  expect(await salidas.assignPromotionAction([{ ...a, version: 2 }, b], null)).toEqual({ error: "conflict" });
+  for (const [targets, promotionId] of [[[], promo], [[{ ...a, version: 2 }], "bad"], [[{ ...a, version: 2 }], NOBODY]] as const) {
+    expect(await salidas.assignPromotionAction(targets, promotionId)).toEqual({ error: "validation" });
+  }
+  expect(await salidas.assignPromotionAction([{ ...a, version: 2 }], null)).toEqual({ departures: [{ id: a.id, version: 3 }] });
+  expect((await all())[0]).toMatchObject({ promotionId: null, version: 3 });
+});
+
+test("R19: setDepartureStateAction and assignPromotionAction redirect without a session", async () => {
+  const [a] = await three();
+  session.mockResolvedValueOnce(null);
+  await expect(salidas.setDepartureStateAction(a.id, 1, "publicado", "Sin sesión")).rejects.toThrow("NEXT_REDIRECT");
+  session.mockResolvedValueOnce(null);
+  await expect(salidas.assignPromotionAction([a], promo)).rejects.toThrow("NEXT_REDIRECT");
+  expect((await all())[0]).toMatchObject({ state: "borrador", promotionId: null, version: 1 });
+});
+
 const WRITES = {
-  updateQuotasAction: (t: object[]) => salidas.updateQuotasAction(t, 2, true),
-  reviewQuotasAction: (t: object[]) => salidas.reviewQuotasAction(t),
-  retireDeparturesAction: (t: object[]) => salidas.retireDeparturesAction(t, "Cambio de precio"),
+  updateQuotasAction: (t: { id: string; version: number }[]) => salidas.updateQuotasAction(t, 2, true),
+  reviewQuotasAction: (t: { id: string; version: number }[]) => salidas.reviewQuotasAction(t),
+  retireDeparturesAction: (t: { id: string; version: number }[]) => salidas.retireDeparturesAction(t, "Cambio de precio"),
   createDeparturesAction: () => salidas.createDeparturesAction(mtpe, ["2027-08-01"], COMMON, true),
+  setDepartureStateAction: (t: { id: string; version: number }[]) => salidas.setDepartureStateAction(t[0].id, t[0].version, "publicado", "Publicar"),
+  assignPromotionAction: (t: { id: string; version: number }[]) => salidas.assignPromotionAction(t, promo),
 };
 const ROLES: [Role, boolean][] = [["marketing", false], ["producto", true], ["administrador", true]];
 
@@ -197,7 +243,7 @@ test.each(ROLES.flatMap(([role, can]) => Object.keys(WRITES).map((name) => [role
     if (can) expect(result).not.toHaveProperty("error");
     else expect(result).toEqual({ error: "forbidden" });
     if (!can) {
-      expect(await all()).toMatchObject(targets.map(() => ({ state: "borrador", quota: null, quotaReviewedAt: null, version: 1 })));
+      expect(await all()).toMatchObject(targets.map(() => ({ state: "borrador", quota: null, quotaReviewedAt: null, promotionId: null, version: 1 })));
       expect(await pg().$count(stateChanges)).toBe(0);
     }
   },

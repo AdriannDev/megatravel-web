@@ -50,6 +50,26 @@ await saveBlockAction(id, 4, "tours", [
 await saveBlockAction(id, 4, "rates", []); // → { error: "conflict" }
 ```
 
+## Server action: `setDepartureStateAction(id, version, state, reason)`
+- **Propósito:** cambiar manualmente el estado de una salida (`publicado` o `retirado`) con control de versión optimista (`FOR UPDATE`, ADR-005) y registro `manual` en `state_changes` (R3, R7). No altera `setDepartureState` de spec 002.
+- **Dónde:** `src/app/admin/salidas/actions.ts` (`"use server"`), respaldada por `setDepartureStateVersioned` en `src/lib/content/batch.ts`.
+- **Permisos:** `departures.state` (Producto y Administrador). Marketing → `forbidden` (R19). Sin sesión → redirect a `/admin/login`.
+- **Entrada:** `id` (UUID), `version` (entero ≥ 1), `state` (`"publicado" | "retirado"`), `reason` (texto no vacío, recortado).
+- **Respuesta correcta:** `{ "version": 2 }`.
+- **Errores:** `forbidden` · `validation` (`id`, `version`, `state` o `reason` inválidos, o transición al mismo estado) · `conflict` (salida inexistente o `version` obsoleta). Nada se escribe ante error.
+
+## Server action: `assignPromotionAction(targets, promotionId)`
+- **Propósito:** asignar (`promotionId` UUID) o quitar (`null`) una promoción en una o más salidas desde Inicio (R3, R6, R19), sin modificar `src/app/admin/promociones/actions.ts` de spec 002.
+- **Dónde:** `src/app/admin/salidas/actions.ts` (`"use server"`), delega en `promotions.assignPromotion`.
+- **Permisos:** `departures.write` (Producto y Administrador). Marketing → `forbidden` (R19). Sin sesión → redirect a `/admin/login`.
+- **Entrada:** `targets` (array no vacío de `{ id, version }` sin ids repetidos), `promotionId` (UUID existente o `null`).
+- **Respuesta correcta:** `{ "departures": [{ "id": "...", "version": 2 }] }`.
+- **Errores:** `forbidden` · `validation` (`targets` inválidos, `promotionId` mal formado o promoción inexistente) · `conflict` (alguna salida inexistente o con `version` obsoleta; todo o nada).
+
+## Lecturas de servidor (RSC)
+- `listPromotions()` en `src/lib/content/board.ts`: devuelve todas las promociones (`id`, `label`, `color`, `startsOn`, `endsOn`) ordenadas por `label`, `startsOn`, `id` para el selector en línea y los filtros de Inicio.
+- `listCatalogItems(kind)` en `src/lib/content/catalogs.ts`: devuelve todas las entradas del catálogo `kind` ordenadas por `name` ascendente (`id`, `name`, más `iso2`, `flagKey` en `country`; `iata`, `color`, `logoKey` en `airline`; `body`, `amount` en `tour`).
+
 ## Utilidades de cliente: `src/lib/content/paste.ts` (R15)
 Son puras y no guardan nada. Las líneas que no se entienden vuelven en `invalid: { line, text }[]` (línea desde 1) para señalarlas.
 - `splitItinerary(text)` → `{ days: { day, title, body }[], invalid }`. Encabezados `Día N` / `DÍA N:` / `dia N -` (con tilde o sin ella, cualquier mayúscula). El resto de la línea es el título. El texto previo al primer encabezado es `invalid`.
@@ -59,3 +79,4 @@ Son puras y no guardan nada. Las líneas que no se entienden vuelven en `invalid
 | Fecha | Endpoint | Cambio | Compatibilidad |
 |---|---|---|---|
 | 2026-12-04 | `saveBlockAction`, `paste.ts` | Alta (T8, MEG-106) | Nuevo |
+| 2026-12-04 | `setDepartureStateAction`, `assignPromotionAction`, `listPromotions`, `listCatalogItems` | Alta aditiva para Inicio y Catálogos (T12b) | Nuevo |

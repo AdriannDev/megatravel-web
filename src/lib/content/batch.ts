@@ -2,7 +2,7 @@ import { asc, eq, inArray, sql } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import { departures, programs, quotaHistory, stateChanges } from "../../db/schema";
 import { type NewDeparture, parseDepartureInput } from "./departures";
-import { type ContentError, VALIDATION } from "./programs";
+import { type ContentError, MANUAL_STATES, VALIDATION } from "./programs";
 import type { Target } from "./promotions";
 import { hoursSince } from "./time";
 
@@ -70,6 +70,26 @@ export async function retireDepartures(targets: Target[], reason: unknown, actor
       actor, createdBy: actor, updatedBy: actor,
     })));
     return { departures: updated };
+  });
+}
+
+/** R3/R7 (ADR-005): single departure manual state change with FOR UPDATE version check and 1 `manual` state_changes row. */
+export async function setDepartureStateVersioned(id: string, version: number, state: unknown, reason: unknown, actor: string) {
+  const target = MANUAL_STATES.find((candidate) => candidate === state);
+  const why = typeof reason === "string" ? reason.trim() : "";
+  if (!target || !why) return VALIDATION;
+  const departureId = id.toLowerCase();
+  return getDb().transaction(async (tx) => {
+    const locked = await lock(tx, [{ id: departureId, version }]);
+    if (!locked) return CONFLICT;
+    const [current] = locked.rows;
+    if (current.state === target) return VALIDATION;
+    const [updated] = await tx.update(departures).set({ state: target, ...bump(actor) }).where(eq(departures.id, departureId)).returning({ version: departures.version });
+    await tx.insert(stateChanges).values({
+      entity: "departure", entityId: departureId, fromState: current.state, toState: target, reason: why, source: "manual",
+      actor, createdBy: actor, updatedBy: actor,
+    });
+    return updated;
   });
 }
 

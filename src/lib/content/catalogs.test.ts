@@ -7,6 +7,7 @@ import { confirmDelete, previewDelete } from "../../app/admin/programas/actions"
 import { getDb } from "../../db/client";
 import * as s from "../../db/schema";
 import type { Role } from "../auth/session";
+import { type CatalogKind, listCatalogItems } from "./catalogs";
 
 const url = process.env.TEST_DATABASE_URL;
 if (!url) throw new Error("TEST_DATABASE_URL is required for database tests");
@@ -142,4 +143,36 @@ test("deleting a catalog entry in use is a conflict; unused, it deletes", async 
   await db().delete(s.programCountries);
   const issued = (await previewDelete("country", country)) as { counts: Record<string, number>; token: string };
   expect(await confirmDelete("country", country, issued)).toEqual({ deleted: { countries: 1 } });
+});
+
+test("R16: listCatalogItems returns every catalog sorted by name ascending with its own columns", async () => {
+  await upsert("country", null, { name: "Perú", iso2: "pe" });
+  await upsert("country", null, { name: "Argentina", iso2: "ar" });
+  await upsert("airline", null, { name: "LATAM", iata: "la", color: "#1B0088" });
+  await upsert("airline", null, { name: "Aeroméxico" });
+  await upsert("tour", null, { name: "Toledo", body: "Medio día", amount: 60 });
+  await upsert("tour", null, { name: "Alcalá", body: "Incluido", amount: null });
+  for (const kind of ["hotelCategory", "zone", "category", "origin", "cruiseLine"] as const) {
+    await upsert(kind, null, { name: "Zeta" });
+    await upsert(kind, null, { name: "Alfa" });
+  }
+  as("marketing");
+  expect(await listCatalogItems("country")).toEqual([
+    { id: expect.any(String), name: "Argentina", iso2: "AR", flagKey: null },
+    { id: expect.any(String), name: "Perú", iso2: "PE", flagKey: null },
+  ]);
+  expect(await listCatalogItems("airline")).toEqual([
+    { id: expect.any(String), name: "Aeroméxico", iata: null, color: null, logoKey: null },
+    { id: expect.any(String), name: "LATAM", iata: "LA", color: "#1B0088", logoKey: null },
+  ]);
+  expect(await listCatalogItems("tour")).toEqual([
+    { id: expect.any(String), name: "Alcalá", body: "Incluido", amount: null },
+    { id: expect.any(String), name: "Toledo", body: "Medio día", amount: "60.00" },
+  ]);
+  for (const kind of ["hotelCategory", "zone", "category", "origin", "cruiseLine"] satisfies CatalogKind[]) {
+    expect(await listCatalogItems(kind)).toEqual([
+      { id: expect.any(String), name: "Alfa" },
+      { id: expect.any(String), name: "Zeta" },
+    ]);
+  }
 });
