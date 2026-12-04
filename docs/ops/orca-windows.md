@@ -6,22 +6,22 @@ El Orquestador coordina el trabajo mediante el Run **Megatravel Windows | Retoma
 
 | Rol | Modelo y esfuerzo | Perfil |
 |---|---|---|
-| Orquestador | Gemini 4 Neon · high | Antigravity |
-| Arquitecto | Gemini 4 Carbon · high | Antigravity |
-| Backend | Gemini 4 Neon · high | Antigravity |
-| QA | Gemini 4 Neon · medium | Antigravity |
+| Orquestador | Claude Sonnet 5.5 · medium | Claude Code |
+| Arquitecto | Claude Opus 5.5 · high | Claude Code |
+| Backend | Claude Sonnet 5.5 · high | Claude Code |
+| QA | Claude Sonnet 5.5 · medium | Claude Code |
 | Frontend | GPT‑6.2 Sol · xhigh | Codex-A |
 | UX/UI | GPT‑6.2 Astra · medium | Codex-B |
 | DevOps | GPT‑6.2 Sol · high | Codex-A |
 | Auditor | GPT‑6.2 Sol · high | Codex-B |
 
-Neon coordina en Orca y se usa para Backend y QA. Carbon se reserva para decisiones de Arquitectura con mayor alcance. Cada alternativa está registrada por rol y se elige explícitamente al reintentar una tarea. La revisión sigue siendo cruzada: Arquitecto revisa a Frontend, UX y DevOps. Auditor revisa a Backend y las pruebas de QA. Las aprobaciones de spec, ADR y alcance corresponden al Board.
+Sonnet coordina y cubre Backend y QA. Opus se reserva para decisiones y revisiones de Arquitectura. Cada alternativa está registrada por rol y se elige explícitamente al reintentar una tarea. La revisión sigue siendo cruzada: Arquitecto revisa a Frontend, UX y DevOps. Auditor revisa a Backend y las pruebas de QA. Las aprobaciones de spec, ADR y alcance corresponden al Board.
 
 ## Ejecutar y revisar
 
 1. El Orquestador registra un contrato por tarea con objetivo, criterios, lectura, archivos, presupuesto, dependencias y evidencia. El Board resuelve las decisiones antes del despacho.
 2. Usa un worktree nativo de Orca por tarea que escriba código, con rama `windows/<id>-<slug>` desde `windows/continuidad`. Instala dependencias mediante `npm ci`. Ejecuta `Entorno.ps1 -Accion Sesion` en ese worktree antes de usar Graphify o acceder a PostgreSQL.
-3. Despacha mediante `Orca-Proyecto.ps1 -Accion Despachar -Rol <rol> -Tarea <id> -Worktree <selector>`. Los trabajadores Gemini usan el proveedor de Antigravity. Para Codex, el lanzador inicia su terminal con el perfil fijo y Orca adjunta esa terminal a la tarea. El formato de salida es el reporte nativo del despacho.
+3. Despacha mediante `Orca-Proyecto.ps1 -Accion Despachar -Rol <rol> -Tarea <id> -Worktree <selector>`. Para Claude Code, Orca lanza el agente con el modelo y el esfuerzo del rol. Para Codex, el lanzador inicia su terminal con el perfil fijo y Orca adjunta esa terminal a la tarea. El formato de salida es el reporte nativo del despacho.
 4. El autor entrega hechos, pendientes, archivos, comandos, resultados, SHA, contexto y siguiente paso. El Orquestador verifica el veredicto antes de abrir un dependiente. Que un despacho termine y que la entrega quede aprobada son decisiones distintas. Se mantienen hasta dos rondas, independencia autor/revisor y severidades P0–P3.
 5. Tras la revisión de la ola, DevOps integra exclusivamente en `windows/continuidad`, ejecuta `Entorno.ps1 -Accion Check` y `-Accion Build`, y registra evidencia y SHAs en `docs/estado.md`. QA usa la web de Windows y el navegador del worktree con capturas locales. Reserva la base de pruebas compartida en Windows para una comprobación completa a la vez.
 
