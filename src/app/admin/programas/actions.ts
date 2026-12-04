@@ -1,11 +1,12 @@
 "use server";
 
-import { ForbiddenError, requireRole } from "../../../lib/auth/dal";
+import { ForbiddenError, requireRole, verifySession } from "../../../lib/auth/dal";
 import { redactDbErrors } from "../../../lib/auth/session";
 import * as blocks from "../../../lib/content/blocks";
 import { type Action, PERMISSIONS } from "../../../lib/content/permissions";
 import * as remove from "../../../lib/content/delete";
 import * as departures from "../../../lib/content/departures";
+import { searchPrograms } from "../../../lib/content/editor";
 import * as programs from "../../../lib/content/programs";
 
 // Errors are codes, never UI text (spec 002 §9): { error: "conflict" | "forbidden" | "validation" }.
@@ -29,7 +30,7 @@ const administrador = () =>
     throw error;
   });
 
-export async function createProgram(data: unknown) {
+export async function createProgram(data: unknown): Promise<Awaited<ReturnType<typeof programs.createProgram>> | programs.ContentError | { error: "DUPLICATE_CODE" }> {
   const userId = await actor("programs.write");
   if (!userId) return FORBIDDEN;
   const input = programs.parseProgramInput(data, "create");
@@ -120,4 +121,11 @@ export async function confirmDelete(entity: unknown, id: unknown, confirmation: 
   const parsed = remove.parseConfirmation(confirmation);
   if (!remove.isEntity(entity) || !programs.isId(id) || !parsed) return programs.VALIDATION;
   return redactDbErrors("confirmDelete", () => remove.confirmDelete(entity, id, parsed, userId));
+}
+
+export async function searchProgramsAction(query: string) {
+  await verifySession();
+  return typeof query === "string" && query.trim()
+    ? redactDbErrors("searchPrograms", () => searchPrograms(query))
+    : [];
 }
