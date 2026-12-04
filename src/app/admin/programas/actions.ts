@@ -3,6 +3,7 @@
 import { ForbiddenError, requireRole } from "../../../lib/auth/dal";
 import { redactDbErrors } from "../../../lib/auth/session";
 import * as blocks from "../../../lib/content/blocks";
+import * as clone from "../../../lib/content/clone";
 import { type Action, PERMISSIONS } from "../../../lib/content/permissions";
 import * as remove from "../../../lib/content/delete";
 import * as departures from "../../../lib/content/departures";
@@ -55,6 +56,15 @@ export async function saveBlockAction(programId: unknown, version: unknown, bloc
   const parsed = known && blocks.parseBlockRows(known, rows);
   if (!known || !parsed || !programs.isId(programId) || !programs.isVersion(version)) return programs.VALIDATION;
   return redactDbErrors("saveBlock", () => blocks.saveBlock(programId.toLowerCase(), version, known, parsed, userId));
+}
+
+/** Spec 009 R12, R19, R21: clones a program into `borrador` with the user-supplied MTPE code (`MTPE-10038` or `10038`). */
+export async function cloneProgramAction(id: unknown, mtpeCode: unknown) {
+  const userId = await actor("programs.write");
+  if (!userId) return FORBIDDEN;
+  const code = clone.parseMtpeCode(mtpeCode);
+  if (!programs.isId(id) || code === null) return programs.VALIDATION;
+  return redactDbErrors("cloneProgram", () => clone.cloneProgram(id.toLowerCase(), code, userId));
 }
 
 export async function setProgramState(id: unknown, state: unknown, reason: unknown) {

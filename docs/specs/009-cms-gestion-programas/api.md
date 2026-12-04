@@ -1,6 +1,6 @@
 # API · Spec 009 · CMS: gestión de programas
 
-Estado: en revisión (rama `windows/meg-106-t8`) · Fuente única: este archivo. Las formas de fila están en `src/lib/content/blocks.ts`.
+Estado: en revisión (rama `windows/ola3-t11-clone`) · Fuente única: este archivo. Las formas de fila están en `src/lib/content/blocks.ts`.
 
 ## Server action: `saveBlockAction(programId, version, block, rows)`
 - **Propósito:** guardar un bloque del editor de programa. Sustituye **todas** las filas del bloque en una transacción y sube `programs.version` (R10, ADR-005). Los tours nuevos se guardan también en `tour_catalog` (R17).
@@ -50,6 +50,35 @@ await saveBlockAction(id, 4, "tours", [
 await saveBlockAction(id, 4, "rates", []); // → { error: "conflict" }
 ```
 
+## Server action: `cloneProgramAction(id, mtpeCode)`
+- **Propósito:** clonar un programa existente en una única transacción con el código MTPE nuevo indicado por el usuario (R12, R21). Crea el clon en estado `borrador` (`version = 1`), copia todos sus bloques hijos (`PROGRAM_PARTS`) y `program_related`, y pone todas las salidas copiadas en `borrador` (`version = 1`) sin copiar `quota_history` ni `state_changes`. El programa origen no se modifica.
+- **Dónde:** `src/app/admin/programas/actions.ts` (`"use server"`).
+- **Permisos:** `programs.write`. Producto y Administrador pueden; Marketing → `forbidden` (R19). Sin sesión, `requireRole` redirige a `/admin/login`.
+- **Idempotencia:** no. Repetir con el mismo `mtpeCode` devuelve `DUPLICATE_CODE` sin escribir nada.
+- **Compatibilidad:** Nuevo.
+
+### Entrada
+| Campo | Tipo | Reglas |
+|---|---|---|
+| `id` | UUID | Programa origen (mayúsculas o minúsculas) |
+| `mtpeCode` | entero o string | Entero positivo `1..2147483647` o texto en formato `MTPE-10038` / `10038` (vía `parseMtpe`, sin distinguir mayúsculas y sin espacios a los lados) |
+
+### Respuesta correcta
+`{ "id": "<uuid>", "mtpeCode": 20001, "version": 1 }`: identificador, código numérico guardado y versión inicial del programa clonado.
+
+### Errores
+| `error` | Cuándo |
+|---|---|
+| `forbidden` | El rol no tiene `programs.write` (Marketing siempre). Sin sesión, `requireRole` redirige a `/admin/login` |
+| `validation` | `id` o `mtpeCode` vacío, 0, negativo, no entero, fuera de rango o mal escrito, o programa origen inexistente (consistente con `createDeparture` / `createDepartures`). No se escribe nada |
+| `DUPLICATE_CODE` | El `mtpeCode` ya está en uso por otro programa (incluido el origen). Rollback completo: no se escribe programa ni hijos |
+
+### Ejemplo
+```ts
+await cloneProgramAction(programId, "MTPE-20001"); // → { id: "...", mtpeCode: 20001, version: 1 }
+await cloneProgramAction(programId, 20001);        // → { error: "DUPLICATE_CODE" }
+```
+
 ## Utilidades de cliente: `src/lib/content/paste.ts` (R15)
 Son puras y no guardan nada. Las líneas que no se entienden vuelven en `invalid: { line, text }[]` (línea desde 1) para señalarlas.
 - `splitItinerary(text)` → `{ days: { day, title, body }[], invalid }`. Encabezados `Día N` / `DÍA N:` / `dia N -` (con tilde o sin ella, cualquier mayúscula). El resto de la línea es el título. El texto previo al primer encabezado es `invalid`.
@@ -59,3 +88,4 @@ Son puras y no guardan nada. Las líneas que no se entienden vuelven en `invalid
 | Fecha | Endpoint | Cambio | Compatibilidad |
 |---|---|---|---|
 | 2026-12-04 | `saveBlockAction`, `paste.ts` | Alta (T8, MEG-106) | Nuevo |
+| 2026-12-04 | `cloneProgramAction` | Alta (T11) | Nuevo |
