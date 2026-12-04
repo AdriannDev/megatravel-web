@@ -153,7 +153,7 @@ El Orquestador resolvió el gate técnico `gate_3b1a836f8e6a` con los cuatro dic
 
 El merge de T12b conservó las secciones de T11 y T12b en `docs/specs/009-cms-gestion-programas/api.md`. Fue el único conflicto. El orden de los merges resolvió T12 P2-1, la dependencia de los contratos de T12b.
 
-El Orquestador registró los P2 y P3 en el issue `task_598d7d6a2d35` de Orca. El gate del Board `gate_aa7557ba7198` decidirá los textos de `DUPLICATE_CODE` y de código MTPE inválido, y la ola de los ajustes.
+El Orquestador registró los P2 y P3 en el issue `task_598d7d6a2d35` de Orca y llevó al Board los textos de `DUPLICATE_CODE` y de código MTPE inválido, y el momento de integrar los ajustes.
 
 ### Evidencia local del 4 de diciembre de 2026
 
@@ -164,3 +164,38 @@ Validación sobre `6aed9c28b7e38a83f764f913b1a425fb20ea86f2` en Windows con Node
 | `Entorno.ps1 -Accion Check` | Código `0`. ESLint sin advertencias, TypeScript y Knip correctos, jscpd con 0 clones. Vitest `5.1.2` pasó 453 pruebas en 31 archivos. |
 | `Entorno.ps1 -Accion Build` | Código `0`. Next.js `16.4.6` con Turbopack compiló, validó TypeScript, completó la generación estática (8/8) e incluyó `/admin`, `/admin/catalogos/[tipo]` y `/admin/programas`. |
 | `graphify update .` | Código `0`. Grafo de 1096 nodos, 2333 aristas y 82 comunidades. Graphify omitió la extracción de seis archivos SQL por falta de `tree_sitter_sql`. |
+
+## Spec 009 · Ajustes P2 de la Ola 3 integrados en Windows
+
+El Board ratificó los textos MTPE y ordenó integrar los P2 antes de la Ola 4 en `gate_aa7557ba7198`. El Orquestador resolvió el gate técnico `gate_67ec2560dbd1` con los tres dictámenes favorables y confirmó `307bd86` como base de `windows/continuidad`. Los tres merges se hicieron con `--no-ff`, en el orden de la tabla y sin conflictos.
+
+| Entrega | Rama y SHA aprobados | Dictamen | SHA del merge local |
+|---|---|---|---|
+| Backend | `windows/ajustes009-backend` · `aa991ef` | Auditor, R2 · **APROBADO** (`task_7cc1260f1ceb`) | `3d4ca35` |
+| UX | `windows/ajustes009-ux` · `8a3dc57` | Arquitecto, R1 · **APROBADO** (`task_2bf1280f3a31`) | `419cacf` |
+| Frontend | `windows/ajustes009-frontend` · `046dfb9` | Arquitecto, R1 · **APROBADO CON NOTAS** (`task_2bf1280f3a31`) | `2785316` |
+
+| P2 cerrado | Ajuste integrado |
+|---|---|
+| T12 P2-2 | Los botones secundarios de Inicio usan `bg-cms-surface` y `text-cms-ink`. |
+| T12b P2 | `batch.test.ts` ordena las transiciones por `changedAt`. |
+| T14 P2-1 | `api.md` documenta `searchProgramsAction` y registra los archivos de T8 y T9 que modificó T14. |
+| T14 P2-2 | `ux.md` §6 recoge los textos del código MTPE duplicado, vacío e inválido. |
+| T14 P2-3 | El alta y la eliminación ofrecen «Ver datos actuales» cuando falla la confirmación de una escritura. La acción vuelve a leer los datos sin repetir la escritura. |
+| Auditoría de Backend | `batch.test.ts:144–146` exige el actor en las dos filas que pueden empatar en `changedAt`. |
+
+Los cinco P2 de `task_598d7d6a2d35` y el P2 adicional de Auditoría quedan cerrados. T12 P2-1 ya se había cerrado con el orden de integración de la Ola 3.
+
+**P3 en backlog.** T12 conserva la nota sobre los hooks sustituidos en los tests y una región `role=status` por celda. En T13 quedan el primer recuento del diálogo de borrado y `flagKey` y `logoKey`, que se ignoran hasta las specs 005 y 010. En T14 quedan el tipo de retorno explícito de `createProgram`, la región de estado para «Guardando…», el `autoFocus` de Cancelar al eliminar, `aria-expanded` en la búsqueda y el borde `border-cms-border` de «Ver datos actuales» en `new.tsx:73`. También quedan los mensajes de merge imprecisos de `cce2919` y `6aed9c2`.
+
+**Pendiente de QA.** Verificar en navegador T12, T13 y T14 con teclado, foco y ancho de 360 px. Comprobar el foco nativo del diálogo de alta y guardar capturas locales.
+
+### Evidencia local del 4 de diciembre de 2026
+
+Validación sobre `2785316dda667ab8ab203b9c122dfad099ee131c` en Windows con Node `v24.22.1` y npm `11.19.1`.
+
+| Comando | Resultado |
+|---|---|
+| `Entorno.ps1 -Accion Check` | Código `0`. ESLint sin advertencias, TypeScript y Knip correctos y jscpd con 0 clones. Vitest `5.1.2` pasó 456 pruebas en 31 archivos. |
+| `Entorno.ps1 -Accion Build` | Código `0`. Next.js `16.4.6` con Turbopack compiló, validó TypeScript y generó 8 de 8 páginas. El build incluyó `/admin`, `/admin/catalogos/[tipo]` y `/admin/programas`. |
+| `graphify update .` | Código `0`. Grafo de 1104 nodos, 2339 aristas y 82 comunidades. Graphify omitió la extracción de seis archivos SQL por falta de `tree_sitter_sql`. |

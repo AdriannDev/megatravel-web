@@ -60,9 +60,9 @@
     "semantic_hash": ""
   },
   "AGENTS.md": {
-    "mtime": 1796399271.0832412,
-    "seen": 1796406197.866692,
-    "ast_hash": "ad00f4261955869f78d03df17f95bfdf",
+    "mtime": 1796417605.627131,
+    "seen": 1796419263.5134094,
+    "ast_hash": "6bb2b239790595da411506a2a8bac5c1",
     "semantic_hash": ""
   },
   "CLAUDE.md": {
@@ -180,9 +180,9 @@
     "semantic_hash": ""
   },
   "src/app/admin/page.test.tsx": {
-    "mtime": 1796416658.501399,
-    "seen": 1796416685.7777638,
-    "ast_hash": "e23ce5c11fb67d03267f4e98848c1699",
+    "mtime": 1796419212.9946368,
+    "seen": 1796419263.5031147,
+    "ast_hash": "59b0dd43acc23fc9bff728fac55e6713",
     "semantic_hash": ""
   },
   "src/app/admin/page.tsx": {
@@ -258,9 +258,9 @@
     "semantic_hash": ""
   },
   "docs/estado.md": {
-    "mtime": 1796406579.617912,
-    "seen": 1796416685.7904453,
-    "ast_hash": "7dbb15d2d2f2777ca2b9c99f7adae484",
+    "mtime": 1796416923.5322485,
+    "seen": 1796419263.518375,
+    "ast_hash": "0cea02e8a5066061e80eda1ed2db95ef",
     "semantic_hash": ""
   },
   "drizzle/meta/0000_snapshot.json": {
@@ -804,9 +804,9 @@
     "semantic_hash": ""
   },
   "src/lib/content/batch.test.ts": {
-    "mtime": 1796416612.9046555,
-    "seen": 1796416685.7777638,
-    "ast_hash": "b631e0c0248e4a13e2589ac640ec0890",
+    "mtime": 1796419211.2322133,
+    "seen": 1796419263.5098178,
+    "ast_hash": "160c4f9593b8e84a326ecd644df88a79",
     "semantic_hash": ""
   },
   "src/lib/content/batch.ts": {
@@ -834,9 +834,9 @@
     "semantic_hash": ""
   },
   "docs/specs/009-cms-gestion-programas/ux.md": {
-    "mtime": 1796397504.9022083,
-    "seen": 1796406197.866692,
-    "ast_hash": "2b3e6b6c2563cb63b9c18cffac9b2020",
+    "mtime": 1796419212.028502,
+    "seen": 1796419263.5199027,
+    "ast_hash": "b3de331ca469cb6062ad7fe658c1e202",
     "semantic_hash": ""
   },
   "drizzle/meta/0004_snapshot.json": {
@@ -948,21 +948,21 @@
     "semantic_hash": ""
   },
   "docs/ops/orca-windows.md": {
-    "mtime": 1796414853.748203,
-    "seen": 1796416685.7904453,
-    "ast_hash": "349a3f75e23f478a3f02e6b9b0c71bd3",
+    "mtime": 1796417605.6301534,
+    "seen": 1796419263.518375,
+    "ast_hash": "e55c349a8f779ecc73a16de3a9d8ab3a",
     "semantic_hash": ""
   },
   "docs/specs/009-cms-gestion-programas/api.md": {
-    "mtime": 1796416635.2517107,
-    "seen": 1796416685.792031,
-    "ast_hash": "2f53fe305504311cee851a173ba3d59d",
+    "mtime": 1796419212.9946368,
+    "seen": 1796419263.5188835,
+    "ast_hash": "d4bfac8681faa643457ce31da3a5e39e",
     "semantic_hash": ""
   },
   "src/app/admin/_inicio/edicion.tsx": {
-    "mtime": 1796416658.4970841,
-    "seen": 1796416685.7777638,
-    "ast_hash": "1d1ce8745540f2cfee2e4208443373d7",
+    "mtime": 1796419212.9946368,
+    "seen": 1796419263.5014966,
+    "ast_hash": "f024525bf7329efa321d23cb8cb8ca34",
     "semantic_hash": ""
   },
   "src/app/admin/_shell/search.tsx": {
@@ -990,21 +990,21 @@
     "semantic_hash": ""
   },
   "src/app/admin/programas/_programas/delete.tsx": {
-    "mtime": 1796416660.080542,
-    "seen": 1796416685.7777638,
-    "ast_hash": "8f474b2e0845f0385a7f7b4004f3a2e7",
+    "mtime": 1796419212.9999237,
+    "seen": 1796419263.505242,
+    "ast_hash": "d131abebab4bfd2cda929d49e49d8981",
     "semantic_hash": ""
   },
   "src/app/admin/programas/_programas/new.tsx": {
-    "mtime": 1796416660.0831368,
-    "seen": 1796416685.7777638,
-    "ast_hash": "ca6e009180bad4ffe09d45e6babeb3e8",
+    "mtime": 1796419212.9999237,
+    "seen": 1796419263.505242,
+    "ast_hash": "a3993e2a6642f44c9af7e8c6ceebadd1",
     "semantic_hash": ""
   },
   "src/app/admin/programas/page.test.tsx": {
-    "mtime": 1796416660.0866842,
-    "seen": 1796416685.7777638,
-    "ast_hash": "ba4cbbcfd861dd3b491c718201d36aea",
+    "mtime": 1796419213.001442,
+    "seen": 1796419263.505242,
+    "ast_hash": "8758d8062cc3226838a7a8b9cae5500d",
     "semantic_hash": ""
   },
   "src/app/admin/programas/page.tsx": {
