@@ -173,16 +173,16 @@ export async function listPrograms(): Promise<ProgramListItem[]> {
 export type ProgramSearchResult = { id: string; mtpeCode: number; title: string; zone: string | null; cities: string[] };
 
 /**
- * R14: programs whose MTPE code (`MTPE-10038` or `10038`, also partial), title, zone or a city contains `q`,
- * ignoring case and accents, by MTPE code. A blank query returns [].
+ * R14: programs whose title, zone or a city contains `q` (ignoring case and accents), plus the program whose MTPE code
+ * is exactly `q`, by MTPE code. `MTPE-10038` searches as `10038`, so both forms give the same result. Blank → [].
  */
 export async function searchPrograms(q: string): Promise<ProgramSearchResult[]> {
-  const query = fold(q.trim());
-  if (!query) return [];
   const code = mtpeCode(q);
+  const query = code === null ? fold(q.trim()) : String(code);
+  if (!query) return [];
   const rows = await getDb().select({ id: programs.id, mtpeCode: programs.mtpeCode, title: programs.title, zone: zones.name,
     cities: programs.cities }).from(programs).leftJoin(zones, eq(programs.zoneId, zones.id)).orderBy(asc(programs.mtpeCode));
   return rows.filter((row) =>
-    (code !== null && String(row.mtpeCode).includes(String(code))) ||
+    row.mtpeCode === code ||
     [row.title, row.zone ?? "", ...row.cities].some((text) => fold(text).includes(query)));
 }

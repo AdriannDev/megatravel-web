@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
-import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { getDb } from "../../db/client";
 import {
   countries, departures, itineraryDays, programCountries, programListItems, programRates, programs, settings, zones,
@@ -66,6 +66,15 @@ beforeAll(async () => {
   await migrate(getDb(), { migrationsFolder: "./drizzle" });
 });
 
+afterEach(() => vi.useRealTimers());
+// Close the pool before dropping: no database is left behind per run.
+afterAll(async () => {
+  await conn().$client.end();
+  await root.execute(sql.raw(`drop database if exists "${testDb}" with (force)`));
+  await root.$client.end();
+  vi.unstubAllEnvs();
+});
+
 let peru = "";
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: NOW });
@@ -77,6 +86,9 @@ beforeEach(async () => {
     { mtpeCode: 10038, title: "Perú Mágico", days: 8, nights: 7, zoneId: sudamerica.id, cities: ["Cusco", "Lima"],
       notesConditions: "No reembolsable." },
     { mtpeCode: 20001, state: "publicado", title: "Europa Clásica", days: 15, nights: 14, zoneId: europe.id, cities: ["París"] },
+    // Traps for the code search: a title holding the code and a code that contains it.
+    { mtpeCode: 20002, title: "Viaje 10038", days: 3, nights: 2, zoneId: europe.id, cities: ["Roma"] },
+    { mtpeCode: 110038, title: "Asia Express", days: 9, nights: 8, zoneId: europe.id, cities: ["Tokio"] },
   ]).returning({ id: programs.id });
   await conn().insert(programCountries).values({ programId: peru, targetId: pe.id });
   await conn().insert(programListItems).values({ programId: peru, kind: "incluye", body: "Vuelos", position: 0 });
@@ -120,6 +132,8 @@ describe("listPrograms (R9)", () => {
       ({ mtpeCode, ready, activeDepartures, minPrice }))).toEqual([
       { mtpeCode: 10038, ready: 7, activeDepartures: 1, minPrice: 2300 },
       { mtpeCode: 20001, ready: 1, activeDepartures: 0, minPrice: null },
+      { mtpeCode: 20002, ready: 1, activeDepartures: 0, minPrice: null },
+      { mtpeCode: 110038, ready: 1, activeDepartures: 0, minPrice: null },
     ]);
   });
 });
@@ -127,14 +141,19 @@ describe("listPrograms (R9)", () => {
 describe("searchPrograms (R14)", () => {
   const codes = async (q: string) => (await searchPrograms(q)).map((row) => row.mtpeCode);
   test.each([
-    ["code with prefix", "mtpe-10038", [10038]],
-    ["code alone", " 10038 ", [10038]],
+    ["code with prefix", "mtpe-10038", [10038, 20002]],
+    ["code alone", " 10038 ", [10038, 20002]],
+    ["full code only, not a code containing it", "MTPE-110038", [110038]],
     ["title, any case and accents", "PERU MAGICO", [10038]],
     ["zone", "sudamerica", [10038]],
     ["city", "paris", [20001]],
-    ["no match", "Asia", []],
+    ["no match", "Oceanía", []],
     ["blank", "  ", []],
   ])("by %s", async (_, q, expected) => {
     expect(await codes(q)).toEqual(expected);
+  });
+
+  test("MTPE-10038 and 10038 give the same programs", async () => {
+    expect(await searchPrograms("MTPE-10038")).toEqual(await searchPrograms("10038"));
   });
 });
