@@ -1,6 +1,6 @@
 # UX · Card del programa
 
-Spec 003 · Parte 1 · Borrador para el Board · Base `97ad316` · 2026-12-05. [Spec](spec.md)
+Spec 003 · Parte 1 · Aprobada · 7cabff9 · 2026-12-05. [Spec](spec.md)
 
 ## 1. Objetivo y flujo
 
@@ -16,7 +16,7 @@ El agente de viajes identifica el programa, comprueba la próxima salida y el pr
 |---|---|
 | [NUEVO] Card reutilizable | Artículo con superficie, borde, `rounded-lg` y `p-4` en el cuerpo. Imagen `aspect-square`. Agrupar los datos con `gap-2` y separar precio y acciones con `gap-4`. |
 | Jerarquía | Tema de Tailwind importado en `src/app/globals.css`. Usar `font-sans`, `text-sm` para metadatos, `text-base` para cuerpo, `text-xl font-semibold` para título y precio vigente. |
-| Color público [NUEVO, propuesto para 003 T2] | Familia `--color-web-*`. Roles compartidos de superficie, texto, texto secundario, borde, marca azul, reserva naranja, texto sobre ambas acciones, aviso y foco. Aplicar estos roles también en 004. La paleta pública aún requiere P1. |
+| Color público [NUEVO, 003 T2] | Familia `--color-web-*` sin tocar `--color-cms-*` (P1 aprobada). Roles compartidos de superficie, texto, texto secundario, borde, marca azul, reserva naranja, texto sobre ambas acciones, aviso y foco. Aplicar estos roles también en 004. |
 | Estados | Etiquetas con texto sobre superficie opaca. El color editorial de promoción se limita a un acento de borde junto al nombre. Foco con `focus-visible:outline-2 focus-visible:outline-offset-2` y color de foco público. Acciones `min-h-11 min-w-11`. |
 
 ## 3. Responsive
@@ -47,11 +47,11 @@ Subrayar enlaces al pasar el puntero. Mantener visible el contorno de foco compl
 | Ubicación | Texto |
 |---|---|
 | Identificación y destino | «MTPE-{cinco dígitos}», «{días} días / {noches} noches», «Países», «Ciudades», «Próx. salida» y fecha corta en español de Perú, conservando el día civil. |
-| Importe | «Desde», «Por persona en habitación doble», «Precio anterior» y «Precio vigente» como etiquetas accesibles. La variante USD depende de P2. |
+| Importe | «Desde», «Por persona en habitación doble», «Precio anterior» y «Precio vigente» como etiquetas accesibles. Formato USD: «USD 1,499» en importes enteros y «USD 1,499.50» con céntimos (P2 aprobada). |
 | Respaldo y estados | «Sin imagen», «Precio no disponible», «Últimas plazas», «Crucero». Destacada y promoción usan su texto editorial. |
 | Acciones | «Reservar», «Ver salidas», «Ver descriptivo». Ayuda de reserva inactiva «Reserva no disponible». Aviso accesible de enlace externo «Se abre en una pestaña nueva». |
 
-**Decisiones abiertas.** Board, P1–P3 de la spec: confirmar paleta pública, importes enteros como «USD 1,499» o «USD 1,499.00» (con céntimos, «USD 1,499.50» en ambos casos) y respaldo cuadrado antes de 005. La captura 17 separa MTPE con espacio y muestra solo ciudades en la línea de ruta. R2 fija guion y ambos grupos de destinos. R2/§6 toma la próxima fecha de la primera salida, mientras R6 pide omitirla también con precio nulo. Confirmar para ese caso la omisión descrita en §4, aun si hay fechas.
+**Decisiones del Board aprobadas (2026-12-05, `task_059881548a11`, `gate_b1930816f89a`).** P1: paleta pública `--color-web-*` sin tocar `--color-cms-*`. P2: importes enteros sin decimales («USD 1,499») y dos decimales con céntimos («USD 1,499.50»). P3: marcador visual con tokens cuando falta imagen, sin enlazar imágenes externas. Código «MTPE-10038» con guion y ambos grupos de destinos (países y ciudades) según R2. Cuando el precio es nulo, se omite la próxima fecha según §4 y R6, aun si hay fechas.
 
 ## 7. Criterios de aceptación UX
 

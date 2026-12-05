@@ -1,6 +1,6 @@
 # UX · Detalle del programa
 
-Spec 004 · Parte 1 · Borrador para el Board · Base `97ad316` · 2026-12-05. [Spec](spec.md)
+Spec 004 · Parte 1 · Aprobada · 7cabff9 · 2026-12-05. [Spec](spec.md)
 
 ## 1. Objetivo y flujo
 
@@ -22,7 +22,7 @@ Desde «Ver descriptivo», el agente de viajes llega al título del programa. De
 | Elemento | Variante y aplicación |
 |---|---|
 | Superficies y lectura | Tema de `src/app/globals.css`, `font-sans`, `text-sm` secundario, `text-base` de cuerpo, `text-xl font-semibold` de sección y `text-3xl font-semibold` de título. Usar `rounded-lg`, `p-4`, `gap-2` dentro de un grupo, `gap-4` entre grupos y `gap-8` entre secciones. |
-| Acciones y estados | Roles públicos `--color-web-*` propuestos en 003 T2 para superficie, texto, texto secundario, borde, marca, reserva, texto sobre acción, aviso y foco. Reserva naranja, acción secundaria azul. Texto de promoción sobre superficie y color editorial como borde. [Contrato de la card, §2](../003-web-listado-programas/ux.md) |
+| Acciones y estados | Roles públicos `--color-web-*` de 003 T2 (sin tocar `--color-cms-*`; 003 P1 aprobada) para superficie, texto, texto secundario, borde, marca, reserva, texto sobre acción, aviso y foco. Reserva naranja, acción secundaria azul. Texto de promoción sobre superficie y color editorial como borde. [Contrato de la card, §2](../003-web-listado-programas/ux.md) |
 | [NUEVO] Calendario y lista | Botones de fecha con `min-h-11 min-w-11`. Un día disponible lleva marca y nombre accesible, últimas plazas lleva signo distinto explicado en la leyenda, la selección añade contorno y estado pulsado. |
 | [NUEVO] Barra y recurso visual | Botones para acciones locales y enlaces para navegación. Panel desplegable junto a Compartir. Fachada de reproducción con nombre del proveedor, botón y enlace de salida. Ambos reutilizan las variantes de superficie, acción y foco. |
 
@@ -39,9 +39,9 @@ Desde «Ver descriptivo», el agente de viajes llega al título del programa. De
 |---|---|
 | Ficha mínima | Conservar identificación y bloque de salidas. Omitir encabezado y espacio de cada bloque o subbloque opcional vacío de §1, incluidos vuelo, galería, notas, relacionados y contacto. Sin imagen principal mostrar las demás fotos recibidas. Si una imagen falla, omitirla y redistribuir el espacio. |
 | Sin fechas o precio | Con cero salidas visibles, conservar el ancla y mostrar el vacío de §6 en lugar del calendario, resumen mensual y botones por salida. Sin precio desde, mostrar «Precio no disponible» en el hero. El importe anterior solo acompaña a un vigente. |
-| Precio vigente y anterior | Hero con la primera salida que fija el mínimo, como en 003. En cada fila usar el precio de esa misma salida. Solo tachar el anterior si es mayor que el vigente. Acompañar ambos importes de etiquetas accesibles. El formato USD es el compartido de 003 P2. |
+| Precio vigente y anterior | Hero con la primera salida que fija el mínimo, como en 003. En cada fila usar el precio de esa misma salida. Solo tachar el anterior si es mayor que el vigente. Acompañar ambos importes de etiquetas accesibles. El formato USD es «USD 1,499» en importes enteros y «USD 1,499.50» con céntimos (003 P2 aprobada). |
 | Cupo y selección | Cupo positivo muestra «Disponibilidad: {n}». Cupo nulo omite el número. Cero excluye la salida también del calendario, del resumen y de sus recuentos. Mostrar «Últimas plazas» solo con la marca recibida. Omitir el origen de la fila. Si varias salidas comparten fecha, la selección las conserva todas. |
-| Acciones según datos | Omitir CTAs de reserva o WhatsApp cuando falte su destino válido. Sin URL pública válida, desactivar Copiar enlace y Compartir y explicar el motivo. Descargas con URL HTTPS válida funcionan. A falta de URL, aplicar la propuesta P2 de §6. |
+| Acciones según datos | Omitir CTAs de reserva o WhatsApp cuando falte su destino válido. Sin URL pública válida, desactivar Copiar enlace y Compartir y explicar el motivo. Descargas con URL HTTPS válida funcionan. A falta de URL, ocultar Word, PDF y «Contenido para redes» y mostrarlas desactivadas solo con `showPendingActions` (P2 aprobada). |
 | Multimedia | Recurso ausente o inválido libera la columna. Instagram, TikTok, Facebook, YouTube y Vimeo comienzan con fachada local. Con permisos bloqueados permanece el enlace externo y se muestra la ayuda de §6. En MP4, controles nativos y precarga desactivada. En modo imagen, usar la imagen recibida con su alternativa. |
 | Carga, fallos y volumen | El contenedor entrega los datos resueltos. Dentro del detalle, una copia fallida ofrece el enlace público seleccionable y un fallo de reproducción conserva el enlace al proveedor. Títulos largos, 51 salidas o más y listas extensas crecen verticalmente. |
 
@@ -59,15 +59,15 @@ Desde «Ver descriptivo», el agente de viajes llega al título del programa. De
 |---|---|
 | Hero | «MTPE-{cinco dígitos}», «días», «noches», «países», «ciudades», «Desde», «Por persona en habitación doble», «Precio anterior», «Precio vigente», «Precio no disponible», «Crucero», «Países», «Ciudades», «Ver salidas con precios». Vuelo, categorías y destacada usan sus valores editoriales. |
 | CTAs y contacto | «Reservar ahora», «Contactar asesor», «Reservar», «Cotizar ahora», «Se abre en una pestaña nueva». Mensaje de WhatsApp «Hola, quiero cotizar {título} ({MTPE}).» Desde una salida, «Hola, quiero cotizar {título} ({MTPE}) con salida el {fecha}.» |
-| Barra y panel | «Word», «PDF», «Contenido para redes», «Imprimir», «Copiar enlace», «Compartir». Panel «Copiar enlace», «WhatsApp», «Correo», «Facebook» (red propuesta). «Enlace copiado». Fallo «No se pudo copiar. Selecciona y copia el enlace». Sin URL pública «Este programa aún no tiene un enlace público para compartir». Descarga pendiente «Disponible próximamente». |
+| Barra y panel | «Word», «PDF», «Contenido para redes», «Imprimir», «Copiar enlace», «Compartir». Panel «Copiar enlace», «WhatsApp», «Correo», «Facebook». «Enlace copiado». Fallo «No se pudo copiar. Selecciona y copia el enlace». Sin URL pública «Este programa aún no tiene un enlace público para compartir». Descarga pendiente «Disponible próximamente». |
 | Calendario y lista | «Elige tu fecha de salida», «Mes anterior», «Mes siguiente», «Disponible», «Últimas plazas», «Disponibilidad: {n}», «Regreso: {fecha}», «Ver todas las salidas». Anuncio «{n} salidas» («1 salida» en singular). Vacío «No hay salidas disponibles». Formatear fechas en español de Perú conservando el día civil. |
 | Listas y recurso | «El viaje incluye», «El viaje no incluye», «Requisitos del viaje», «Reproducir», «Abrir en {proveedor}». Bloqueo «Para reproducir este contenido, acepta las cookies de terceros». |
 | Itinerario y tablas | «Día a día del programa», «Día {n} · {título}», «Hoteles previstos y precios por persona», «Hoteles», «País», «Ciudad», «Hotel», «Categoría», «Tarifas», «Tipo de habitación», «Precio por persona», «Suplementos», «Concepto», «Importe», «Ten en cuenta». |
 | Bloques finales | «Tours opcionales», «Experiencias de pasajeros», «Programas relacionados», «Condiciones del programa», «Ver términos y condiciones generales», «Contacto comercial», «Correo», «Teléfono», «WhatsApp». |
 
-**Decisiones abiertas para el Board.** P1 propone recibir email y teléfono por prop. P2 propone ocultar descargas sin URL y, con `showPendingActions`, mostrarlas desactivadas con su ayuda. La alternativa es mostrarlas siempre desactivadas. P3 deja pendiente el cotejo [FIG] con MEGA-TRAVEL-BLOQUEOS. P4 enlaza la entrega con los tokens, formatos y card de 003.
+**Decisiones del Board aprobadas (2026-12-05, `task_059881548a11`, `gate_b1930816f89a`).** P1: email y teléfono de contacto se reciben por prop `contact`, sin migración. P2: las descargas Word, PDF y «Contenido para redes» se ocultan sin URL y se muestran desactivadas con `showPendingActions` (T19). P3: el inventario se fija con las capturas del repo y el cotejo `[FIG]` con `MEGA-TRAVEL-BLOQUEOS` se hace en revisión. P4 enlaza la entrega con los tokens `--color-web-*` (sin tocar `--color-cms-*`), el formato USD («USD 1,499» en enteros y «USD 1,499.50» con céntimos) y la card de 003. El menú «Compartir» incluye «Copiar enlace», «WhatsApp», «Correo» y «Facebook», y el código usa guion («MTPE-10038»).
 
-**Diferencias para ese cotejo.** La captura 19 dibuja fechas de cupo cero y usa «Últimos cupos». R5 exige excluir esas fechas y usar «Últimas plazas». En la referencia web, relacionados presenta una sola acción y la cabecera muestra logos y banderas. R11 remite a las tres acciones de 003 y R2 permite identificar países y aerolíneas por nombre. Confirmar estas adaptaciones y la red del menú de R4, que la captura 18 muestra cerrado.
+**Diferencias documentadas para el cotejo en revisión.** La captura 19 dibuja fechas de cupo cero y usa «Últimos cupos»; R5 excluye esas fechas y usa «Últimas plazas». En la referencia web, relacionados presenta una sola acción y la cabecera muestra logos y banderas; R11 remite a las tres acciones de 003 y R2 identifica países y aerolíneas por nombre, sin enlazar imágenes externas.
 
 ## 7. Criterios de aceptación UX
 

@@ -1,6 +1,6 @@
 # Spec 004 · Web: detalle del programa (Parte 1 · componente reutilizable)
 
-Estado: **borrador para revisión del Board** · Decisión del Board (2026-12-05): preparar solo el detalle reutilizable del programa para desbloquear la vista previa T19 (spec 009, P4 y R11) y la futura página pública; la ruta pública `/programas/[codigo]`, el cargador desde BD con relacionados automáticos y el cierre con otras specs se especificarán en la Parte 2.
+Estado: **Aprobada · 7cabff9 · 2026-12-05** · Decisión del Board (2026-12-05): preparar solo el detalle reutilizable del programa para desbloquear la vista previa T19 (spec 009, P4 y R11) y la futura página pública; la ruta pública `/programas/[codigo]`, el cargador desde BD con relacionados automáticos y el cierre con otras specs se especificarán en la Parte 2.
 Autor: Arquitecto · Requisitos que cubre (Parte 1): RF-06, RF-07, RF-09, RF-10, RF-12 a RF-16, RF-53 (parte de detalle), RF-54 a RF-56 (presentación reutilizable sin acciones externas de 005/006/007/008/010), RNF-04, RNF-08, RNF-10 a RNF-13 y RNF-15 (carga bajo demanda de embeds) · ADR: ADR-001 a ADR-005 (aceptados). No hace falta un ADR nuevo: no entra ninguna dependencia (§7).
 
 ## 1. Problema y objetivo
@@ -65,12 +65,12 @@ Consultas ejecutadas con `graphify query` el 2026-12-05 sobre `graphify-out/grap
 
 ## 6. Diseño
 
-### Prerrequisitos (decisiones abiertas para el Board)
+### Prerrequisitos (decisiones del Board aprobadas el 2026-12-05 · `task_059881548a11`, `gate_b1930816f89a`)
 | ID | Qué | Dueño | Ola |
 |---|---|---|---|
-| P1 | **Origen de email y teléfono de la agencia (RF-15):** la tabla `settings` guarda hoy `whatsapp` y `legal_notice`, pero aún no tiene columnas `email` ni `phone`. Confirmar que en 004 Parte 1 `ProgramDetail` los recibe por prop `contact` (sin migración ahora) y su persistencia editable se añade en la spec 008 (recomendado: sí). | Board | 1 |
-| P2 | **Acciones Word, PDF y «Contenido para redes» (RF-55) antes de 006/010:** elegir cuando no se pase URL entre **(a) ocultarlos** por RF-09 en la web pública y mostrarlos desactivados solo si `showPendingActions` está activo (p. ej. en T19 para validar la barra), o **(b) mostrarlos siempre desactivados** con texto «Disponible próximamente» (como «Importar Word» en 009). Recomendado: opción (a), para cumplir RF-09 en la web pública y permitir validar la barra completa en T19. | Board | 1 |
-| P3 | **Inventario `[FIG]` contra Figma `MEGA-TRAVEL-BLOQUEOS` (RF-06 y RF-07):** confirmar que Parte 1 fija el inventario de bloques con las capturas versionadas (`17`–`20`, `11` y `detalle-programa.png`) y `ux.md` cierra el ajuste fino contra Figma antes de construir (recomendado: sí). | Board | 1 |
+| P1 | **Aprobada · Origen de email y teléfono de la agencia (RF-15):** la tabla `settings` guarda hoy `whatsapp` y `legal_notice`, pero aún no tiene columnas `email` ni `phone`. En 004 Parte 1 `ProgramDetail` recibe `email` y `phone` por prop `contact`, sin migración; su persistencia editable se añade en la spec 008. | Board | 1 |
+| P2 | **Aprobada · Acciones Word, PDF y «Contenido para redes» (RF-55) antes de 006/010:** opción (a); se ocultan cuando no reciben URL y se muestran desactivadas con «Disponible próximamente» solo si `showPendingActions` está activo (p. ej. en T19 para validar la barra). | Board | 1 |
+| P3 | **Aprobada · Inventario `[FIG]` contra Figma `MEGA-TRAVEL-BLOQUEOS` (RF-06 y RF-07):** Parte 1 fija el inventario de bloques con las capturas versionadas del repo (`17`–`20`, `11` y `detalle-programa.png`) y realiza el cotejo con Figma (`MEGA-TRAVEL-BLOQUEOS`) en revisión. | Board | 1 |
 | P4 | **Dependencia operativa con 003 Parte 1:** 004 T3/T4 usan `src/app/globals.css` (003 T2) y `src/lib/content/format.ts` (003 T3); 004 T5 reutiliza `ProgramCard` (003 T4). | Orquestador | 2 y 3 |
 
 ### Contrato de datos
@@ -183,7 +183,7 @@ Perfil M: ≤ 8 ficheros y ≤ 400 líneas de diff por tarea. El Arquitecto revi
 | T5 | Componente de servidor `ProgramDetail` (hero, secciones fijas, ocultación RF-09, relacionados con `ProgramCard`, condiciones y contacto) | Frontend | tarea | R1–R3, R8–R14 | `src/components/programs/program-detail.tsx`, `src/components/programs/program-detail-sections.tsx` (opcional si divide líneas), `src/components/programs/program-detail.test.tsx` | `npm run check`; grep de R2 y R5; revisión del Arquitecto | 3 | M | No |
 
 **Orden:**
-1. **Ola 1 (en paralelo con 003 Ola 1):** T1 y T2. Sin ficheros en común con 003 T1–T3. Necesitan aprobación de la spec y decisiones P1–P3 del Board.
+1. **Ola 1 (en paralelo con 003 Ola 1):** T1 y T2. Sin ficheros en común con 003 T1–T3. Spec y decisiones P1–P3 aprobadas por el Board el 2026-12-05.
 2. **Ola 2 (en paralelo con 003 T4):** T3 y T4 (necesitan T1, T2, 003 T2 tokens y 003 T3 `format.ts`). No comparten ficheros entre sí ni con 003 T4.
 3. **Ola 3:** T5 (necesita T3, T4 y 003 T4 `ProgramCard`). Al integrarse en `windows/continuidad`, queda cumplido P4 de la spec 009 y se desbloquea T19 (`vista-previa`).
 

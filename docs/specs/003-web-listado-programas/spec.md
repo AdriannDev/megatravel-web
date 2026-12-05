@@ -1,6 +1,6 @@
 # Spec 003 · Web: listado, buscador y filtros (Parte 1 · componente reutilizable)
 
-Estado: **borrador para revisión del Board** · Decisión del Board (2026-12-05): preparar solo la card reutilizable del programa para desbloquear la vista previa T19 (spec 009, P4 y R11) y la futura portada pública; el resto de la spec 003 (listado, buscador y filtros) se especificará en la Parte 2.
+Estado: **Aprobada · 7cabff9 · 2026-12-05** · Decisión del Board (2026-12-05): preparar solo la card reutilizable del programa para desbloquear la vista previa T19 (spec 009, P4 y R11) y la futura portada pública; el resto de la spec 003 (listado, buscador y filtros) se especificará en la Parte 2.
 Autor: Arquitecto · Requisitos que cubre (Parte 1): RF-01 (card), RF-04 (consumo seguro de salidas filtradas), RF-52, RF-53 (parte de card), RNF-08, RNF-10, RNF-11, RNF-12 y RNF-13 · ADR: ADR-001 a ADR-005 (aceptados). No hace falta un ADR nuevo: no entra ninguna dependencia (§7).
 
 ## 1. Problema y objetivo
@@ -57,12 +57,12 @@ Consultas ejecutadas con `graphify query` el 2026-12-05 sobre el grafo actualiza
 
 ## 6. Diseño
 
-### Prerrequisitos (decisiones abiertas para el Board)
+### Prerrequisitos (decisiones del Board aprobadas el 2026-12-05 · `task_059881548a11`, `gate_b1930816f89a`)
 | ID | Qué | Dueño | Ola |
 |---|---|---|---|
-| P1 | **Tokens públicos compartidos `--color-web-*` en `src/app/globals.css`:** definir la paleta pública (marca, CTA naranja de «Reservar», superficies y estados) en T2 de esta spec y reutilizarla en 004 sin tocar `--color-cms-*` (recomendado: sí, una sola tarea evita conflictos entre ramas paralelas). | Board | 1 |
-| P2 | **Formato único de precios USD (RNF-13):** elegir entre mostrar enteros sin decimales como en la captura `17-vista-previa-card-catalogo.png` (`USD 1,499`, y 2 decimales solo si hay céntimos) o siempre 2 decimales (`USD 1,499.00`). Recomendado: enteros sin decimales y 2 decimales solo cuando existan céntimos, en `formatUsd`. | Board | 1 |
-| P3 | **Imagen de la card antes de la spec 005:** hasta que 005/010 incorporen la Biblioteca Visual, mostrar un marcador visual con tokens de marca y relación de aspecto reservada cuando `image` sea nulo, sin hotlinking externo (recomendado: sí). | Board | 1 |
+| P1 | **Aprobada · Tokens públicos compartidos `--color-web-*` en `src/app/globals.css`:** definir la paleta pública `--color-web-*` (marca, CTA naranja de «Reservar», superficies y estados) en T2 de esta spec y reutilizarla en 004 sin tocar `--color-cms-*`. | Board | 1 |
+| P2 | **Aprobada · Formato único de precios USD (RNF-13):** mostrar importes enteros sin decimales (`USD 1,499`) y 2 decimales cuando existan céntimos (`USD 1,499.50`) en `formatUsd`. | Board | 1 |
+| P3 | **Aprobada · Imagen de la card antes de la spec 005:** hasta que 005/010 incorporen la Biblioteca Visual, mostrar un marcador visual con tokens y relación de aspecto reservada cuando falta imagen (`image` nulo), sin enlazar imágenes externas. | Board | 1 |
 
 ### Contrato de datos
 `ProgramCard` es un componente de servidor puro. Su contrato de entrada vive en `src/components/programs/program-card.tsx`:
@@ -96,7 +96,7 @@ export type ProgramCardProps = {
 
 ### Módulos
 - `src/lib/content/format.ts` (puro, sin BD, importable desde servidor y cliente):
-  - `formatUsd(amount: number): string`: formato único USD en español (según P2).
+  - `formatUsd(amount: number): string`: formato único USD en español (`USD 1,499` en importes enteros y `USD 1,499.50` con céntimos; P2 aprobada).
   - `formatShortDate(isoDate: string): string`: `YYYY-MM-DD` → fecha corta legible en español (`es-PE`, `timeZone: "UTC"` para evitar desfases de día).
   - `formatMonthYear(isoDate: string): string`: `YYYY-MM-DD` → «Enero 2027» (lo reutiliza 004).
   - `safeHttpsUrl(value: string | null | undefined): string | null`: valida `URL` con protocolo `https:` y sin credenciales; devuelve `null` si es inválida (constitución art. 12).
@@ -145,7 +145,7 @@ Perfil M: ≤ 8 ficheros y ≤ 400 líneas de diff por tarea. El Arquitecto revi
 | T4 | Componente de servidor `ProgramCard` y tests | Frontend | tarea | R1–R8 | `src/components/programs/program-card.tsx`, `src/components/programs/program-card.test.tsx`, `docs/arquitectura/mapa-de-codigo.md` | `npm run check`; grep de R4; revisión del Arquitecto | 2 | M | No |
 
 **Orden:**
-1. **Ola 1 (en paralelo):** T1, T2 y T3. No comparten ficheros entre sí ni con la Ola 1 de 004 Parte 1. Necesitan aprobación de la spec y decisiones P1–P3 del Board.
+1. **Ola 1 (en paralelo):** T1, T2 y T3. No comparten ficheros entre sí ni con la Ola 1 de 004 Parte 1. Spec y decisiones P1–P3 aprobadas por el Board el 2026-12-05.
 2. **Ola 2:** T4 (necesita T1, T2 y T3). Al integrarse en `windows/continuidad`, desbloquea el bloque de «Programas relacionados» de 004 T5 y la pestaña «Card del catálogo» de 009 T19.
 
 **Gotchas:**
