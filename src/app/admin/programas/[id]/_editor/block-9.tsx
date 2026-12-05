@@ -120,7 +120,7 @@ export default function Block9({ data, owner, editing }: { data: RelatedData; ow
       {editing ? <>
         <BlockField label="Condiciones" value={conditions} multiline readOnly={editing.blocked} change={(value) => {
           setConditions(value);
-          editing.stage("notesConditions", { value: value.trim() || null });
+          editing.stage("notesConditions", { value: value.trim() });
         }} />
         <button type="button" className={`${control} md:justify-self-start`} disabled={editing.blocked || !editing.isDirty("notesConditions")}
           onClick={() => editing.save("notesConditions")}>Guardar cambios</button>
