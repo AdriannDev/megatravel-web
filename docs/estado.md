@@ -226,6 +226,7 @@ Los dos conflictos se limitaron a las últimas filas de `docs/specs/009-cms-gest
 |---|---|
 | T15b | Reducir las dos consultas por salida bajo `FOR UPDATE` en `src/lib/content/delete.ts:110`. |
 | Ajustes de QA | Validar al salir del campo en `new.tsx` con `onBlur`. En `page.test.tsx`, cubrir MTPE inválido, días o noches fuera de rango y el foco del disparador antes de `showModal()`. |
+| QA-O4-02 · P2 | El foco de «Cancelar» cae en `BODY` al resolverse `previewDelete` en el diálogo «Eliminar». |
 | T16 | Acotar la lectura global de salidas del bloque 2. Dar a «Reintentar» y «Volver a Programas» en `page.tsx` un área interactiva de 44 × 44 px y foco visible. Cubrir `Departures`, el bloque 3 y `returnHref` con pruebas. Alinear el mensaje de número fuera de rango de `general.tsx` con UX §6. |
 | T15 | Sustituir los avisos nativos de `reportValidity()` en `alta.tsx` y `lote.tsx` por los mensajes y estados de campo de UX §6. Mostrar «Ver datos actuales» ante un error de conexión. Incluir «oculta en la web» cuando el cupo es cero y mostrar la etiqueta de estado en los conflictos. Dar al enlace «Ver borrador» un área interactiva de 44 × 44 px y foco visible. |
 | T16 · P3 | Cerrar «Ir al bloque» con Escape y devolver el foco al control que lo abre. |
@@ -242,3 +243,22 @@ Validación sobre `d3db2f9b2a64cca264b14a8de6c43b5b5b9dc8a2` en Windows con Node
 | `Entorno.ps1 -Accion Check` | Código `0`. ESLint sin advertencias, TypeScript y Knip correctos y jscpd con 0 clones. Vitest `5.1.2` pasó 492 pruebas en 32 archivos. |
 | `Entorno.ps1 -Accion Build` | Código `0`. Next.js `16.4.6` con Turbopack compiló, validó TypeScript y generó 9 de 9 páginas. El build incluyó `/admin`, `/admin/catalogos/[tipo]`, `/admin/programas` y `/admin/programas/[id]`. |
 | `graphify update .` | Código `0`. Grafo de 1193 nodos, 2670 aristas y 84 comunidades. Graphify omitió la extracción de seis archivos SQL por falta de `tree_sitter_sql`. |
+
+## Spec 009 · Ola 5 · Fix QA-O4-01 integrado en Windows
+
+DevOps integró la corrección del cierre de los diálogos de programas antes de navegar. El merge se hizo con `--no-ff` desde `windows/continuidad` en `70dfac6`, sin conflictos.
+
+| Entrega | Rama y SHA aprobados | Dictamen | SHA del merge local |
+|---|---|---|---|
+| QA-O4-01 · Cierre de diálogos de programas antes de navegar | `windows/ola5-fix-qa-o4-01` · `5c54be5b8da066491392a30b9b22506e9ea1b917` | Arquitecto, R1 · **APROBADO** sin hallazgos (`task_307200b2840c`, despacho `ctx_91fc2646e9ec`) | `c1e3c5ca912040756da27f581c0c102e99633bbc` |
+
+### Evidencia local del 4 de diciembre de 2026
+
+Validación del merge en Windows con Node `v24.22.1` y npm `11.19.1`.
+
+| Comando | Resultado |
+|---|---|
+| `git diff --exit-code 5c54be5 HEAD -- src` | Código `0`. El árbol de `src` coincide con el SHA aprobado. |
+| `Entorno.ps1 -Accion Check -Worktree (Get-Location).Path` | Código `0`. ESLint, TypeScript y Knip correctos. jscpd detectó 0 clones. Vitest `5.1.2` pasó 496 pruebas en 32 archivos. |
+| `Entorno.ps1 -Accion Build -Worktree (Get-Location).Path` | Código `0`. Next.js `16.4.6` con Turbopack compiló, validó TypeScript y generó 9 de 9 páginas, incluidos el listado y el editor de programas. |
+| `graphify update .` | Código `0`. Grafo de 1202 nodos, 2680 aristas y 77 comunidades. Graphify omitió seis archivos SQL por falta de `tree_sitter_sql`. |
