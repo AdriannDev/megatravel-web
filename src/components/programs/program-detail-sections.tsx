@@ -10,10 +10,10 @@ const block = "min-w-0 space-y-2";
 const panel = "rounded-lg border border-web-border p-4";
 export const detailLink = "inline-flex min-h-11 min-w-11 items-center font-semibold underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-web-focus";
 
-export function DetailPhoto({ image, caption }: { image: ProgramCardImage; caption?: string }) {
+export function DetailPhoto({ image, caption, preload }: { image: ProgramCardImage; caption?: string; preload?: boolean }) {
   if (!safeHttpsUrl(image.url)) return null;
   return <figure className="hidden min-w-0 space-y-2 has-[img]:block">
-    <VisualResource visualImage={image} />
+    <VisualResource visualImage={image} preload={preload} />
     {caption?.trim() && <figcaption className="text-sm text-web-muted">{caption}</figcaption>}
   </figure>;
 }

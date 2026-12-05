@@ -44,9 +44,11 @@ test("renders valid downloads and optionally shows disabled pending downloads", 
     <ProgramActionBar title={title} shareUrl={shareUrl} downloads={downloads} showPendingActions />,
   );
   expect(pending.match(/disabled=""/g)).toHaveLength(2);
-  expect(pending.match(/Disponible próximamente/g)).toHaveLength(2);
-  expect(pending).toContain(">PDF<");
-  expect(pending).toContain("Contenido para redes");
+  expect(pending.match(/Disponible próximamente/g)).toHaveLength(1);
+  const pendingId = pending.match(/<p id="([^"]+)"[^>]*>Disponible próximamente<\/p>/)?.[1];
+  expect(pendingId).toBeDefined();
+  expect(pending).toContain(`aria-describedby="${pendingId}">PDF</button>`);
+  expect(pending).toContain(`aria-describedby="${pendingId}">Contenido para redes</button>`);
   expect(pending).not.toContain(downloads.pdfUrl);
 });
 
@@ -60,6 +62,28 @@ function button(node: ReactNode, label: string): Control | undefined {
     if (found) return found;
   }
 }
+
+test("closes the share panel with Escape and returns focus to Compartir", () => {
+  const setExpanded = vi.fn();
+  const focusShare = vi.fn();
+  const focusFirstOption = vi.fn();
+  const stopPropagation = vi.fn();
+  vi.mocked(useId).mockReturnValue("actions");
+  vi.mocked(useState).mockReturnValueOnce([true, setExpanded]).mockReturnValueOnce([null, vi.fn()]);
+  vi.mocked(useRef)
+    .mockReturnValueOnce({ current: { focus: focusShare } })
+    .mockReturnValueOnce({ current: { focus: focusFirstOption } })
+    .mockReturnValueOnce({ current: null });
+  vi.mocked(useEffect).mockImplementation((effect) => { effect(); });
+
+  const panel = ProgramActionBar({ title, shareUrl });
+  expect(focusFirstOption).toHaveBeenCalledOnce();
+  panel.props.onKeyDown({ key: "Escape", stopPropagation });
+
+  expect(stopPropagation).toHaveBeenCalledOnce();
+  expect(setExpanded).toHaveBeenCalledExactlyOnceWith(false);
+  expect(focusShare).toHaveBeenCalledOnce();
+});
 
 test.each([true, false])("prints and reports the clipboard result (%s)", async (copied) => {
   const print = vi.fn();

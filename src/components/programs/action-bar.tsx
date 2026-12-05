@@ -26,6 +26,7 @@ export function ProgramActionBar({ title, shareUrl, downloads, showPendingAction
   const copyField = useRef<HTMLInputElement>(null);
   const id = useId();
   const panelId = `${id}-share`;
+  const pendingId = `${id}-pending`;
   const unavailableId = `${id}-unavailable`;
   const copyStatusId = `${id}-copy`;
   const open = expanded && Boolean(publicUrl);
@@ -60,10 +61,11 @@ export function ProgramActionBar({ title, shareUrl, downloads, showPendingAction
   }
 
   const downloadActions = [
-    ["Word", downloads?.wordUrl],
-    ["PDF", downloads?.pdfUrl],
-    ["Contenido para redes", downloads?.socialContentUrl],
+    ["Word", safeHttpsUrl(downloads?.wordUrl)],
+    ["PDF", safeHttpsUrl(downloads?.pdfUrl)],
+    ["Contenido para redes", safeHttpsUrl(downloads?.socialContentUrl)],
   ] as const;
+  const hasPendingDownloads = showPendingActions && downloadActions.some(([, href]) => !href);
   const encodedUrl = encodeURIComponent(publicUrl ?? "");
 
   return (
@@ -74,17 +76,11 @@ export function ProgramActionBar({ title, shareUrl, downloads, showPendingAction
       }
     }}>
       <div className="flex flex-wrap items-start gap-2">
-        {downloadActions.map(([label, value], index) => {
-          const href = safeHttpsUrl(value);
+        {downloadActions.map(([label, href]) => {
           if (href) return <a key={label} className={action} href={href} download>{label}</a>;
-          if (!showPendingActions) return null;
-          const pendingId = `${id}-pending-${index}`;
-          return (
-            <div key={label} className="grid justify-items-start gap-2">
-              <button className={action} type="button" disabled aria-describedby={pendingId}>{label}</button>
-              <span id={pendingId} className="text-sm text-web-muted">Disponible próximamente</span>
-            </div>
-          );
+          return showPendingActions
+            ? <button key={label} className={action} type="button" disabled aria-describedby={pendingId}>{label}</button>
+            : null;
         })}
         <button className={action} type="button" onClick={() => window.print()}>Imprimir</button>
         <button className={action} type="button" onClick={copyLink} disabled={!publicUrl}
@@ -105,6 +101,7 @@ export function ProgramActionBar({ title, shareUrl, downloads, showPendingAction
           )}
         </div>
       </div>
+      {hasPendingDownloads && <p id={pendingId} className="text-sm text-web-muted">Disponible próximamente</p>}
       {!publicUrl && (
         <p id={unavailableId} className="text-sm text-web-muted">Este programa aún no tiene un enlace público para compartir</p>
       )}

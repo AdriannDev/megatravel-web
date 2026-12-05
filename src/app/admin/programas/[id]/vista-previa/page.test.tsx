@@ -43,6 +43,8 @@ test("opens the catalogue card by default and links both actions to the protecte
 
   expect(previewProgram).toHaveBeenCalledExactlyOnceWith(id);
   expect(markup).toMatch(/aria-current="page"[^>]*>Card del catálogo<\/a>/);
+  expect(markup).toMatch(/<a class="[^"]* bg-cms-surface text-cms-ink [^"]*" href="[^"]*">Detalle del programa<\/a>/);
+  expect(markup).toContain(">Solo lectura</span>");
   expect(markup).toContain("MTPE-10038");
   expect(markup).toContain("Perú esencial");
   expect(markup).toContain(`href="${editorHref}"`);
@@ -56,6 +58,7 @@ test("renders the shared detail and keeps draft sharing and pending downloads di
 
   expect(previewProgram).toHaveBeenCalledExactlyOnceWith(id);
   expect(markup).toMatch(/aria-current="page"[^>]*>Detalle del programa<\/a>/);
+  expect(markup).toContain(">Solo lectura</span>");
   expect(markup).toContain('id="detalle-programa" tabindex="-1"');
   expect(markup).toContain('id="salidas"');
   expect(markup).toContain("Disponibilidad: 4");
@@ -63,6 +66,18 @@ test("renders the shared detail and keeps draft sharing and pending downloads di
   expect(markup).toContain("Reserva con depósito");
   expect(markup).toContain("Disponible próximamente");
   expect(markup).toMatch(/<button[^>]*disabled=""[^>]*>Compartir<\/button>/);
+  expect(markup).toMatch(/<button[^>]*disabled=""[^>]*>Copiar enlace<\/button>/);
+});
+
+test("keeps the empty departures section and editor link available", async () => {
+  vi.mocked(verifySession).mockResolvedValueOnce({ userId: "user", role: "producto" });
+  vi.mocked(previewProgram).mockResolvedValueOnce({ ...program, fromPrice: null, departures: [] });
+
+  const markup = await html("detalle");
+
+  expect(markup).toMatch(/<section id="salidas"[^>]*>.*No hay salidas disponibles.*<\/section>/);
+  expect(markup).toContain(`href="${editorHref}">Volver al editor`);
+  expect(markup).not.toContain("Solo lectura");
 });
 
 test("redirects unauthenticated visitors before reading the draft", async () => {
