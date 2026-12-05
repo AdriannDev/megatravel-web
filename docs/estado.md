@@ -345,10 +345,10 @@ Validación de `0eecbb1` en Windows con Node `v24.22.1` y npm `11.19.1`.
 
 | Destino | Entrega | Hallazgo |
 |---|---|---|
-| Ajustes de 003 · P2 | 003 T4 | `program-card.tsx:35–45`: el marcador se ve detrás de una imagen transparente. |
+| Spec 005 · P2 aplazado | 003 T4 | `program-card.tsx:35–45`: el marcador se ve detrás de una imagen transparente. Aplazado por decisión del Orquestador. |
 | Ajustes de 003 · P2 | 003 T4 | `program-card.tsx:118,120`: los enlaces usan `<a>` donde corresponde `next/link`. |
-| Ajustes de 004 · P2 | 004 T4 | `action-bar.tsx:82–87`: usar una sola nota «Disponible próximamente» y referenciarla con `aria-describedby`. |
-| Ajustes de 004 · P2 | 004 T4 | `action-bar.test.tsx:16–87`: comprobar Escape y el retorno de foco. |
+| [Resuelto](#ajustes-p2-integrados-en-windows) · P2 | 004 T4 | `action-bar.tsx:82–87`: usar una sola nota «Disponible próximamente» y referenciarla con `aria-describedby`. |
+| [Resuelto](#ajustes-p2-integrados-en-windows) · P2 | 004 T4 | `action-bar.test.tsx:16–87`: comprobar Escape y el retorno de foco. |
 | Backlog · P3 | 003 T4 | `program-card.tsx:37`: aplicar `aria-hidden` de forma condicional. |
 | Backlog · P3 | 004 T3 | `departures-calendar.tsx:98`: usar `bg-web-surface` en el estado vacío. |
 | Backlog · P3 | 004 T3 | `departures-calendar.test.tsx:11–23`: cubrir `pricePrevious: null`. |
@@ -386,7 +386,7 @@ P4 de la spec 009 quedó cumplido con la integración local de las specs 003 y 0
 
 | Nivel | Hallazgo | Destino |
 |---|---|---|
-| P2 | `program-detail.tsx:91` y `program-detail-sections.tsx:16`. `VisualResource` solicita el preload de `heroImage` antes de las imágenes reales (RNF-08). | Ajustes de 004 |
+| P2 | `program-detail.tsx:91` y `program-detail-sections.tsx:16`. `VisualResource` solicita el preload de `heroImage` antes de las imágenes reales (RNF-08). | [Resuelto](#ajustes-p2-integrados-en-windows) |
 | P2 | Las capturas `detalle-{360,768,1280}.png` omiten las secciones 3–8 y queda pendiente confirmar `[FIG]`. | [Cierre de las capturas en T19](#spec-009--ola-5--t19-integrada-en-windows). |
 | P3 | `program-detail-sections.tsx:23,31`. Revisar el uso de `border-collapse`. | Backlog |
 | P3 | `program-detail.tsx:90`. Usar `figure` para el recurso visual. | Backlog |
@@ -414,12 +414,36 @@ Validación en Windows con Node `v24.22.1` y npm `11.19.1`.
 
 | Nivel | Hallazgo | Destino |
 |---|---|---|
-| P2 | A la pestaña inactiva de `vista-previa/page.tsx:19` le faltan `bg-cms-surface text-cms-ink`. | Ajustes de 009 |
-| P2 | `vista-previa/page.tsx:22,60–68` omite «Solo lectura» para el rol Marketing. | Ajustes de 009 |
-| P2 | Faltan aserciones para el enlace «Vista previa» de `_editor/editor.tsx:202–204`, y para las salidas vacías y «Copiar enlace» desactivado en `vista-previa/page.test.tsx:41–83`. | Ajustes de 009 |
+| P2 | A la pestaña inactiva de `vista-previa/page.tsx:19` le faltan `bg-cms-surface text-cms-ink`. | [Resuelto](#ajustes-p2-integrados-en-windows) |
+| P2 | `vista-previa/page.tsx:22,60–68` omite «Solo lectura» para el rol Marketing. | [Resuelto](#ajustes-p2-integrados-en-windows) |
+| P2 | Faltan aserciones para el enlace «Vista previa» de `_editor/editor.tsx:202–204`, y para las salidas vacías y «Copiar enlace» desactivado en `vista-previa/page.test.tsx:41–83`. | [Resuelto](#ajustes-p2-integrados-en-windows) |
 | P3 | Al `h1` de `vista-previa/page.tsx:54` le faltan `text-xl font-semibold`. | Backlog |
 | P3 | Los encabezados saltan de `h1` a `h3` en modo card en `vista-previa/page.tsx:58,72`. | Backlog |
 
 El cotejo visual de T19 a 360, 768 y 1280 px cerró el P2 de 004 T5 sobre las capturas de las secciones 3–8. `[FIG]` sigue sin confirmar en Figma.
 
 La publicación de T19 en `develop` requiere una autorización aparte.
+
+## Ajustes P2 integrados en Windows
+
+El Board cerró el gate técnico `gate_ea476f62a532`. Arquitectura emitió **APROBADO CON NOTAS** en ronda 1 (`task_e7969d006f15`, despacho `ctx_db8b0205491e`), con 0 P0, 0 P1, 0 P2 y 1 P3. DevOps integró los ajustes en `windows/continuidad` desde `c1e972a66702f57358c17d503e1c77bc7b58bdeb`.
+
+| Rama y SHA aprobados | SHA del merge local |
+|---|---|
+| `windows/ajustes-p2-003-004-t19` · `4c6eed376ed0410d22c83a3d8d4c4c9c5bc63137` | `0c03ab6575c3fea4858a56b43c70c27eefa3c98a` |
+
+### Evidencia local del 5 de diciembre de 2026
+
+Validación en Windows con Node `v24.22.1` y npm `11.19.1`.
+
+| Comando | Resultado |
+|---|---|
+| `git merge --no-ff 4c6eed3` y `git diff --exit-code 4c6eed3 0c03ab6` | Ambos con código `0`. El merge se aplicó sin conflictos y su árbol coincide con el SHA aprobado. |
+| `Entorno.ps1 -Accion Check -PostgresDesechable -Worktree (Get-Location).Path` | Código `0`. ESLint, TypeScript y Knip pasaron. jscpd detectó 0 clones. Vitest `5.1.2` pasó 636 pruebas en 43 archivos en 175,76 s. PostgreSQL desechable se apagó correctamente. |
+| `Entorno.ps1 -Accion Build -Worktree (Get-Location).Path` | Código `0`. Next.js `16.4.6` con Turbopack compiló, validó TypeScript y generó 11 de 11 páginas. Incluyó `/admin/programas/[id]/vista-previa`. |
+
+### Backlog
+
+| Nivel | Entrega | Hallazgo |
+|---|---|---|
+| P3 | 004 T5 | En `program-detail.test.tsx:26–27`, usar URLs distintas para `heroImage` y `gallery`, y comprobar que el preload se aplica solo a `heroImage`. |
