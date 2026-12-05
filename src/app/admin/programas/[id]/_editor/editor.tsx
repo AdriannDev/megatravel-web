@@ -12,6 +12,9 @@ import { saveBlockAction, setProgramState, updateProgram } from "../../actions";
 import Block4, { type IncludesData } from "./block-4";
 import Block5 from "./block-5";
 import Block6, { type PricesData } from "./block-6";
+import Block7, { type ToursData } from "./block-7";
+import Block8 from "./block-8";
+import Block9, { type RelatedData } from "./block-9";
 import General, { collections, control, validateGeneral, validateGeneralField, type Catalogs, type GeneralData, type GeneralErrors } from "./general";
 import type { PastedDay } from "../../../../../lib/content/paste";
 const titles = ["General, ruta y vuelo", "Salidas y fechas", "Galería y recursos", "Incluye, no incluye y recurso visual",
@@ -34,15 +37,19 @@ export type BlockEditing = {
   save: (group: DraftGroup) => void;
   isDirty: (group: DraftGroup) => boolean;
 };
-type Content = { includes: IncludesData; itinerary: PastedDay[]; prices: PricesData };
+type Content = { includes: IncludesData; itinerary: PastedDay[]; prices: PricesData; tours: ToursData; related: RelatedData };
 const positions: Partial<Record<DraftGroup, number>> = {
   lists: 3, embedUrl: 3, itinerary: 4, hotels: 5, rates: 5, supplements: 5, notesKeepInMind: 5,
+  tours: 6, related: 8, notesConditions: 8,
 };
 
-function ContentBlock({ content, position, editing }: { content: Content; position: number; editing?: BlockEditing }) {
+function ContentBlock({ content, position, owner, editing }: { content: Content; position: number; owner: string; editing?: BlockEditing }) {
   if (position === 3) return <Block4 data={content.includes} editing={editing} />;
   if (position === 4) return <Block5 itinerary={content.itinerary} editing={editing} />;
-  return <Block6 data={content.prices} editing={editing} />;
+  if (position === 5) return <Block6 data={content.prices} editing={editing} />;
+  if (position === 6) return <Block7 data={content.tours} editing={editing} />;
+  if (position === 7) return <Block8 />;
+  return <Block9 data={content.related} owner={owner} editing={editing} />;
 }
 
 export function refreshCurrentData(open: boolean, refresh: () => void) {
@@ -204,7 +211,7 @@ export default function Editor({ general, role, progress, catalogs, content, chi
         refreshCurrentData(event.currentTarget.closest("details")?.open ?? false, () => startRefresh(() => router.refresh()))
       }>Ver datos actuales</summary>
         {refreshing ? <p role="status">Cargando</p> : recoveryPosition !== undefined && content ?
-          <ContentBlock content={content} position={recoveryPosition} /> : <General data={general} />}
+          <ContentBlock content={content} position={recoveryPosition} owner={id} /> : <General data={general} />}
         <button type="button" disabled={pending || refreshing} className={control} onClick={(event) => {
           event.currentTarget.closest("details")?.removeAttribute("open");
           version.current = general.version; drafts.current = {}; setDirty([]); setFieldErrors({});
@@ -241,10 +248,10 @@ export default function Editor({ general, role, progress, catalogs, content, chi
         {position === 1 && children}
         {position === 2 && <ul>{["Imagen principal", "Galería", "Recursos descargables"].map((item) =>
           <li key={item}>{item} · Llega con la Biblioteca Visual</li>)}<li>Los documentos estarán disponibles con las descargas</li></ul>}
-        {content && position >= 3 && position <= 5 && (canEdit ?
+        {content && position >= 3 && (canEdit ?
           <fieldset key={reset} disabled={pending} className="grid min-w-0 gap-4">
-            <ContentBlock content={content} position={position} editing={editing} />
-          </fieldset> : <ContentBlock content={content} position={position} />)}
+            <ContentBlock content={content} position={position} owner={id} editing={editing} />
+          </fieldset> : <ContentBlock content={content} position={position} owner={id} />)}
       </section>)}</div>
     </div>
   </>;

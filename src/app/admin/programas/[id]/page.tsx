@@ -30,9 +30,10 @@ async function ProgramEditor({ params }: Props) {
     listDepartures({ tab: "todas", q: String(program.mtpeCode) }), canEdit ? listPromotions() : [],
     canEdit ? Promise.all((["zone", "cruiseLine", "origin", "country", "category", "airline"] as const).map(listCatalogItems)) : [],
     canEdit ? listCatalogItems("hotelCategory") : [],
+    canEdit ? listCatalogItems("tour") : [],
   ]).catch(() => null);
   if (!sources) return failure;
-  const [rows, promotions, catalogs, hotelCategories] = sources;
+  const [rows, promotions, catalogs, hotelCategories, tourCatalog] = sources;
   const { title, mtpeCode, state, version, days, nights, cities, zoneId, origin, cruiseLineId,
     airRoute, flightLabel, featuredLabel, meganetUrl, cafeUrl } = program;
   const general = { id: program.id, title, mtpeCode, state, version, days, nights, cities, zoneId, origin, cruiseLineId,
@@ -46,6 +47,14 @@ async function ProgramEditor({ params }: Props) {
       supplements: data.supplements.map(({ label, amount }) => ({ label, amount })),
       notes: program.notesKeepInMind,
       categories: hotelCategories.map(({ name }) => name),
+    },
+    tours: {
+      saved: data.optionalTours.map(({ name, body, amount }) => ({ name, body, amount })),
+      catalog: tourCatalog.map(({ id, name, body, amount }) => ({ id, name, body, amount })),
+    },
+    related: {
+      programs: data.related.map(({ id, mtpeCode, title }) => ({ id, mtpeCode, title })),
+      conditions: program.notesConditions,
     },
   };
   return <Editor key={program.id} general={general} role={role} progress={completeness(data)} catalogs={catalogs} content={content}>
