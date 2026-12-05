@@ -9,11 +9,12 @@ type VisualResourceProps = {
   embedUrl?: string | null;
   embedsAllowed?: boolean;
   visualImage?: { url: string; alt: string } | null;
+  preload?: boolean;
 };
 
 const focus = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-web-focus";
 
-export function VisualResource({ embedUrl, embedsAllowed = true, visualImage }: VisualResourceProps) {
+export function VisualResource({ embedUrl, embedsAllowed = true, visualImage, preload }: VisualResourceProps) {
   const source = safeHttpsUrl(embedUrl);
   const resource = source && visualResource(source);
   const [playingSource, setPlayingSource] = useState<string | null>(null);
@@ -29,7 +30,7 @@ export function VisualResource({ embedUrl, embedsAllowed = true, visualImage }: 
   }, [playing]);
 
   const image = visualImage && imageUrl && imageUrl !== failedImage && (
-    <Image src={imageUrl} alt={visualImage.alt} width={640} height={360} unoptimized
+    <Image src={imageUrl} alt={visualImage.alt} width={640} height={360} unoptimized preload={preload}
       className="aspect-video w-full rounded-lg object-cover" onError={() => setFailedImage(imageUrl)} />
   );
   if (!source || !resource) return image || null;

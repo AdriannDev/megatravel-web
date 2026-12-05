@@ -65,6 +65,17 @@ test("falls back to a supplied image when the embed URL is invalid", () => {
   expect(html).not.toContain("javascript:");
 });
 
+test("preloads the image only when requested", () => {
+  const visualImage = { url: "https://cdn.example.com/viaje.jpg", alt: "Vista de Cusco" };
+  const lazy = renderToStaticMarkup(<VisualResource visualImage={visualImage} />);
+  const preloaded = renderToStaticMarkup(<VisualResource visualImage={visualImage} preload />);
+
+  expect(lazy).toContain('loading="lazy"');
+  expect(lazy).not.toContain('rel="preload"');
+  expect(preloaded).toContain(`<link rel="preload" as="image" href="${visualImage.url}"`);
+  expect(preloaded).not.toContain('loading="lazy"');
+});
+
 test.each([null, "javascript:alert(1)", "data:video/mp4;base64,AAAA"])("leaves no markup for %s", (url) => {
   expect(renderToStaticMarkup(<VisualResource embedUrl={url} />)).toBe("");
 });

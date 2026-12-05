@@ -88,7 +88,7 @@ export function ProgramDetail({
         </div>
         <div className="group/hero grid items-start gap-4 xl:has-[>figure_img]:grid-cols-[3fr_2fr] xl:has-[>figure_img]:[&>aside]:row-span-2 print:grid-cols-1">
           {(heroImage || gallery.length > 0) && <figure className="hidden min-w-0 space-y-2 has-[img]:block">
-            {heroImage && <DetailPhoto image={heroImage} />}
+            {heroImage && <DetailPhoto image={heroImage} preload />}
             {gallery.length > 0 && <div className="hidden grid-cols-3 gap-2 has-[img]:grid md:grid-cols-5">
               {gallery.map((photo, index) => <DetailPhoto key={index} image={photo} />)}
             </div>}
