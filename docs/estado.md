@@ -319,3 +319,37 @@ Validación de `a227108` en Windows con Node `v24.22.1` y npm `11.19.1`.
 | `graphify update .` | Código `0`. Grafo de código de 1361 nodos, 3064 aristas y 93 comunidades. Graphify omitió seis archivos SQL por falta de `tree_sitter_sql` y no extrajo símbolos de los dos archivos de pruebas nuevos. |
 
 `scripts/admin-create.test.ts`, `src/db/schema.test.ts` y las migraciones coinciden con el SHA base `e2297f9`. Queda pendiente un Check completo en verde antes de P4.
+
+## Specs 003 y 004 · Parte 1 · Ola 2 integrada en Windows
+
+El Board cerró el gate técnico `gate_d4b4abbad1b4`. DevOps aplicó tres merges `--no-ff` sin conflictos en `windows/continuidad` desde `03140fd24301cfd5131d6787c8f94622a2e1376d`. El Arquitecto aprobó las tres entregas con notas y registró 0 hallazgos P0 o P1.
+
+| Entrega | Rama y SHA aprobados | Revisión | SHA del merge local |
+|---|---|---|---|
+| 003 T4 · ProgramCard | `windows/spec003-card` · `ec4c2d8f13595fc88eb215155dadd9f68a4cfe33` | `task_d34f2a054ea8` | `3503bd0c058ffd87f33b28ba3211f468235f722b` |
+| 004 T3 · DeparturesCalendar | `windows/spec004-t3-calendar` · `b3f91a62485013ca4e036c149e0508a78ecff45f` | `task_e7009f486c74` | `6b85b594654a58feab6a8c13477274a0fbf94982` |
+| 004 T4 · ProgramActionBar y VisualResource | `windows/spec004-t4-actions` · `6186dcbbbe5b23b25eb7781e9e2e419aeedb7f5e` | `task_82894bcdccd9` | `0eecbb1df2eb864249bb5f863bdb6f09125589e9` |
+
+### Evidencia local del 5 de diciembre de 2026
+
+Validación de `0eecbb1` en Windows con Node `v24.22.1` y npm `11.19.1`.
+
+| Comando | Resultado |
+|---|---|
+| `git diff --exit-code` por entrega | Código `0` en las tres comparaciones. Los archivos integrados coinciden con sus SHA aprobados. |
+| `Entorno.ps1 -Accion Check -PostgresDesechable -Worktree (Get-Location).Path` | Código `0`. ESLint, TypeScript y Knip pasaron. jscpd detectó 0 clones. Vitest `5.1.2` pasó 623 pruebas en 41 archivos en 95,62 s. La instancia desechable se apagó correctamente. |
+| `Entorno.ps1 -Accion Build -Worktree (Get-Location).Path` | Código `0`. Next.js `16.4.6` con Turbopack compiló, validó TypeScript y generó 10 de 10 páginas. |
+| `graphify update .` | Código `0`. Grafo de 1403 nodos, 3174 aristas y 90 comunidades. Graphify omitió seis archivos SQL por falta de `tree_sitter_sql` y no extrajo símbolos de `visual-resource.test.tsx`. |
+
+### Ajustes de revisión
+
+| Destino | Entrega | Hallazgo |
+|---|---|---|
+| Ajustes de 003 · P2 | 003 T4 | `program-card.tsx:35–45`: el marcador se ve detrás de una imagen transparente. |
+| Ajustes de 003 · P2 | 003 T4 | `program-card.tsx:118,120`: los enlaces usan `<a>` donde corresponde `next/link`. |
+| Ajustes de 004 · P2 | 004 T4 | `action-bar.tsx:82–87`: usar una sola nota «Disponible próximamente» y referenciarla con `aria-describedby`. |
+| Ajustes de 004 · P2 | 004 T4 | `action-bar.test.tsx:16–87`: comprobar Escape y el retorno de foco. |
+| Backlog · P3 | 003 T4 | `program-card.tsx:37`: aplicar `aria-hidden` de forma condicional. |
+| Backlog · P3 | 004 T3 | `departures-calendar.tsx:98`: usar `bg-web-surface` en el estado vacío. |
+| Backlog · P3 | 004 T3 | `departures-calendar.test.tsx:11–23`: cubrir `pricePrevious: null`. |
+| Backlog · P3 | 004 T4 | `action-bar.tsx:92–106`: el panel desplaza «Compartir» a 768 px. |
