@@ -1,0 +1,71 @@
+"use client";
+
+import Image from "next/image";
+import { useEffect, useRef, useState } from "react";
+import { embedProvider, visualResource } from "../../lib/content/embed";
+import { safeHttpsUrl } from "../../lib/content/format";
+
+type VisualResourceProps = {
+  embedUrl?: string | null;
+  embedsAllowed?: boolean;
+  visualImage?: { url: string; alt: string } | null;
+};
+
+const focus = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-web-focus";
+
+export function VisualResource({ embedUrl, embedsAllowed = true, visualImage }: VisualResourceProps) {
+  const source = safeHttpsUrl(embedUrl);
+  const resource = source && visualResource(source);
+  const [playingSource, setPlayingSource] = useState<string | null>(null);
+  const [failedImage, setFailedImage] = useState<string | null>(null);
+  const player = useRef<HTMLIFrameElement>(null);
+  const imageUrl = safeHttpsUrl(visualImage?.url);
+  const playing = embedsAllowed && playingSource !== null && playingSource === source;
+
+  if (playingSource !== null && !playing) setPlayingSource(null);
+
+  useEffect(() => {
+    if (playing) player.current?.focus();
+  }, [playing]);
+
+  const image = visualImage && imageUrl && imageUrl !== failedImage && (
+    <Image src={imageUrl} alt={visualImage.alt} width={640} height={360} unoptimized
+      className="aspect-video w-full rounded-lg object-cover" onError={() => setFailedImage(imageUrl)} />
+  );
+  if (!source || !resource) return image || null;
+
+  const provider = embedProvider(resource);
+  return (
+    <div className="min-w-0 rounded-lg border border-web-border bg-web-surface p-4 font-sans text-web-ink print:hidden">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <p className="font-semibold">{provider}</p>
+        <a href={source} target="_blank" rel="noopener noreferrer"
+          className={`inline-flex min-h-11 min-w-11 items-center text-sm font-semibold text-web-brand underline ${focus}`}>
+          Abrir en {provider}
+        </a>
+      </div>
+      {resource.mp4 ? (
+        <video aria-label={provider} controls preload="none" src={resource.preview} width={640} height={360}
+          className={`aspect-video w-full rounded-lg bg-web-ink ${focus}`} />
+      ) : playing ? (
+        <iframe ref={player} src={resource.preview} title={provider} width={640} height={360}
+          sandbox="allow-scripts allow-same-origin allow-presentation" referrerPolicy="strict-origin-when-cross-origin"
+          loading="lazy" allowFullScreen className={`aspect-video w-full rounded-lg ${focus}`} />
+      ) : (
+        <div className="grid aspect-video place-items-center rounded-lg border border-web-border">
+          {image && <div className="col-start-1 row-start-1 w-full">{image}</div>}
+          {embedsAllowed ? (
+            <button type="button" onClick={() => setPlayingSource(source)}
+              className={`z-10 col-start-1 row-start-1 min-h-11 min-w-11 rounded-lg bg-web-brand px-4 py-2 text-sm font-semibold text-web-on-brand ${focus}`}>
+              Reproducir
+            </button>
+          ) : (
+            <p className="z-10 col-start-1 row-start-1 mx-2 rounded-lg bg-web-surface p-2 text-center text-sm text-web-ink">
+              Para reproducir este contenido, acepta las cookies de terceros
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
