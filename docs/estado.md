@@ -262,3 +262,35 @@ Validación del merge en Windows con Node `v24.22.1` y npm `11.19.1`.
 | `Entorno.ps1 -Accion Check -Worktree (Get-Location).Path` | Código `0`. ESLint, TypeScript y Knip correctos. jscpd detectó 0 clones. Vitest `5.1.2` pasó 496 pruebas en 32 archivos. |
 | `Entorno.ps1 -Accion Build -Worktree (Get-Location).Path` | Código `0`. Next.js `16.4.6` con Turbopack compiló, validó TypeScript y generó 9 de 9 páginas, incluidos el listado y el editor de programas. |
 | `graphify update .` | Código `0`. Grafo de 1202 nodos, 2680 aristas y 77 comunidades. Graphify omitió seis archivos SQL por falta de `tree_sitter_sql`. |
+
+## Spec 009 · Ola 5 · T17 y T18 integradas en Windows
+
+El gate técnico `gate_6b8ef1a4ca91` se cerró con los dos dictámenes favorables de Arquitectura y cero P0 o P1. DevOps integró ambas entregas en un solo merge `--no-ff` desde `windows/continuidad` en `13cbabf`. El SHA aprobado de T17 es ancestro del SHA aprobado de T18.
+
+| Entrega | Rama y SHA aprobados | Dictamen | SHA del merge local |
+|---|---|---|---|
+| T17 · Bloques 4–6 del editor | `windows/ola5-t17-bloques-4-6` · `104e5607fe74af84cf6d49de2fb55e488dfc87f3` | Arquitecto, R2 · **APROBADO** (`task_1110dd212382`, despacho `ctx_97719fa2c732`) | `87fc095113ca528eb4a62aa436c23f026ee5bee6` |
+| T18 · Bloques 7–9 del editor e historial de automatizaciones | `windows/ola5-t18-bloques-7-9` · `473f91f532984ba59c49bb9dd21c167e04cc6bde` | Arquitecto, R2 · **APROBADO** (`task_bb7f444b930d`, despacho `ctx_1a154b436a23`) | `87fc095113ca528eb4a62aa436c23f026ee5bee6` |
+
+### Ajustes P2 y P3 pendientes de la Ola 5
+
+| Entrega | Ajustes pendientes |
+|---|---|
+| T17 · P2 | Evitar que el foco vuelva al bloque con error de validación cuando cambien otros errores de campo en `editor.tsx:116-126`. Cubrir los avisos de medios de los bloques 4–5 con pruebas. |
+| T17 · P3 | Mostrar un mensaje específico al pegar un día duplicado en `block-5.tsx`. Revisar el presupuesto orientativo de 400 líneas de la spec ante el tamaño del diff `70dfac6..104e560` (+688/−35). |
+| T18 · P3 | Acotar la carga del historial de cupos desde 1970 en `automatizaciones/page.tsx` y usar `settings.timezone` donde se fija `America/Lima`. Resolver el importe que queda vacío al limpiar el campo en `block-7.tsx:56`. |
+| Documentación · P3 | Documentar la escritura parcial de `embedUrl` y `notesKeepInMind` en `docs/specs/009-cms-gestion-programas/api.md`. |
+
+T19 sigue bloqueada por P4.
+
+### Evidencia local del 5 de diciembre de 2026
+
+Validación del merge en Windows con Node `v24.22.1` y npm `11.19.1`.
+
+| Comando | Resultado |
+|---|---|
+| `git merge --no-ff windows/ola5-t18-bloques-7-9` | Código `0`. Merge sin conflictos. |
+| `git diff --exit-code 473f91f HEAD -- 'src/app/admin/programas/[id]' src/app/admin/automatizaciones` | Código `0`. Ambas rutas coinciden con el SHA aprobado. |
+| `Entorno.ps1 -Accion Check -Worktree (Get-Location).Path` | Código `0`. ESLint, TypeScript y Knip correctos. jscpd detectó 0 clones. Vitest `5.1.2` pasó 521 pruebas en 35 archivos. |
+| `Entorno.ps1 -Accion Build -Worktree (Get-Location).Path` | Código `0`. Next.js `16.4.6` con Turbopack compiló, validó TypeScript y generó 10 de 10 páginas. El build incluyó `/admin/automatizaciones` y `/admin/programas/[id]`. |
+| `graphify update .` | Código `0`. Grafo de 1288 nodos, 2922 aristas y 84 comunidades. Graphify omitió seis archivos SQL por falta de `tree_sitter_sql`. |
