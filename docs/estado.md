@@ -281,7 +281,7 @@ El gate técnico `gate_6b8ef1a4ca91` se cerró con los dos dictámenes favorable
 | T18 · P3 | Acotar la carga del historial de cupos desde 1970 en `automatizaciones/page.tsx` y usar `settings.timezone` donde se fija `America/Lima`. Resolver el importe que queda vacío al limpiar el campo en `block-7.tsx:56`. |
 | Documentación · P3 | Documentar la escritura parcial de `embedUrl` y `notesKeepInMind` en `docs/specs/009-cms-gestion-programas/api.md`. |
 
-T19 sigue bloqueada por P4.
+Al cierre de T17 y T18, T19 seguía bloqueada por P4.
 
 ### Evidencia local del 5 de diciembre de 2026
 
@@ -380,13 +380,46 @@ Validación de `a553051` en Windows con Node `v24.22.1` y npm `11.19.1`.
 | `Entorno.ps1 -Accion Build -Worktree (Get-Location).Path` | Código `0`. Next.js `16.4.6` con Turbopack compiló, validó TypeScript y generó 10 de 10 páginas. |
 | `graphify update .` | Código `0`. El grafo de código quedó con 1423 nodos, 3254 aristas y 97 comunidades. Graphify omitió seis archivos SQL por falta de `tree_sitter_sql`. |
 
-P4 de la spec 009 queda cumplido con la integración local de las specs 003 y 004 Parte 1. T19 queda desbloqueada y pendiente de la publicación en `develop`, que se realiza en una tarea aparte.
+P4 de la spec 009 quedó cumplido con la integración local de las specs 003 y 004 Parte 1. Esta integración desbloqueó T19.
 
 ### Ajustes de revisión de 004 T5
 
 | Nivel | Hallazgo | Destino |
 |---|---|---|
 | P2 | `program-detail.tsx:91` y `program-detail-sections.tsx:16`. `VisualResource` solicita el preload de `heroImage` antes de las imágenes reales (RNF-08). | Ajustes de 004 |
-| P2 | Las capturas `detalle-{360,768,1280}.png` omiten las secciones 3–8 y queda pendiente confirmar `[FIG]`. | Repetir las capturas y confirmar `[FIG]` en T19 o en 004 Parte 2. |
+| P2 | Las capturas `detalle-{360,768,1280}.png` omiten las secciones 3–8 y queda pendiente confirmar `[FIG]`. | [Cierre de las capturas en T19](#spec-009--ola-5--t19-integrada-en-windows). |
 | P3 | `program-detail-sections.tsx:23,31`. Revisar el uso de `border-collapse`. | Backlog |
 | P3 | `program-detail.tsx:90`. Usar `figure` para el recurso visual. | Backlog |
+
+## Spec 009 · Ola 5 · T19 integrada en Windows
+
+El Board cerró el gate técnico `gate_08aec14973dd` para integrar T19 localmente. Arquitectura emitió **APROBADO CON NOTAS** en ronda 1 (`task_0f11ee73060a`, despacho `ctx_6f1d24ceaa5d`), con 0 P0, 0 P1, 3 P2 y 2 P3.
+
+| Entrega | Rama y SHA aprobados | SHA del merge en `windows/continuidad` |
+|---|---|---|
+| T19 · Vista previa | `windows/ola5-t19-vista-previa` · `c5179baed336db560d5248ece7bc7833f40c004e` | `a9943793af26ba1af8602037a308dd23dbcac002` |
+
+### Evidencia local del 5 de diciembre de 2026
+
+Validación en Windows con Node `v24.22.1` y npm `11.19.1`.
+
+| Comando | Resultado |
+|---|---|
+| `git merge --no-ff windows/ola5-t19-vista-previa` | Código `0`. Merge sin conflictos desde `4b5a2c6d1592a3393a3c0b82165f1ea795fa5e5d`. |
+| `git diff --exit-code c5179ba a994379` | Código `0`. El árbol del merge coincide con el SHA aprobado. |
+| `Entorno.ps1 -Accion Check -PostgresDesechable -Worktree (Get-Location).Path` | Código `0`. ESLint, TypeScript y Knip pasaron. jscpd detectó 0 clones. Vitest `5.1.2` pasó 633 pruebas en 43 archivos en 109,95 s. PostgreSQL desechable se apagó correctamente. |
+| `Entorno.ps1 -Accion Build -Worktree (Get-Location).Path` | Código `0`. Next.js `16.4.6` con Turbopack compiló, validó TypeScript y generó 11 de 11 páginas. Incluyó `/admin/programas/[id]/vista-previa`. |
+
+### Ajustes de revisión de T19
+
+| Nivel | Hallazgo | Destino |
+|---|---|---|
+| P2 | A la pestaña inactiva de `vista-previa/page.tsx:19` le faltan `bg-cms-surface text-cms-ink`. | Ajustes de 009 |
+| P2 | `vista-previa/page.tsx:22,60–68` omite «Solo lectura» para el rol Marketing. | Ajustes de 009 |
+| P2 | Faltan aserciones para el enlace «Vista previa» de `_editor/editor.tsx:202–204`, y para las salidas vacías y «Copiar enlace» desactivado en `vista-previa/page.test.tsx:41–83`. | Ajustes de 009 |
+| P3 | Al `h1` de `vista-previa/page.tsx:54` le faltan `text-xl font-semibold`. | Backlog |
+| P3 | Los encabezados saltan de `h1` a `h3` en modo card en `vista-previa/page.tsx:58,72`. | Backlog |
+
+El cotejo visual de T19 a 360, 768 y 1280 px cerró el P2 de 004 T5 sobre las capturas de las secciones 3–8. `[FIG]` sigue sin confirmar en Figma.
+
+La publicación de T19 en `develop` requiere una autorización aparte.
