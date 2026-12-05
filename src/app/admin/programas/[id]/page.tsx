@@ -29,14 +29,35 @@ async function ProgramEditor({ params }: Props) {
   const sources = await Promise.all([
     listDepartures({ tab: "todas", q: String(program.mtpeCode) }), canEdit ? listPromotions() : [],
     canEdit ? Promise.all((["zone", "cruiseLine", "origin", "country", "category", "airline"] as const).map(listCatalogItems)) : [],
+    canEdit ? listCatalogItems("hotelCategory") : [],
+    canEdit ? listCatalogItems("tour") : [],
   ]).catch(() => null);
   if (!sources) return failure;
-  const [rows, promotions, catalogs] = sources;
+  const [rows, promotions, catalogs, hotelCategories, tourCatalog] = sources;
   const { title, mtpeCode, state, version, days, nights, cities, zoneId, origin, cruiseLineId,
     airRoute, flightLabel, featuredLabel, meganetUrl, cafeUrl } = program;
   const general = { id: program.id, title, mtpeCode, state, version, days, nights, cities, zoneId, origin, cruiseLineId,
     airRoute, flightLabel, featuredLabel, meganetUrl, cafeUrl, zone, cruiseLine, countries, categories, airlines };
-  return <Editor key={program.id} general={general} role={role} progress={completeness(data)} catalogs={catalogs}>
+  const content = {
+    includes: { items: data.listItems.map(({ kind, body }) => ({ kind, body })), embedUrl: program.embedUrl },
+    itinerary: data.itinerary.map(({ day, title, body }) => ({ day, title, body })),
+    prices: {
+      hotels: data.hotels.map(({ country, city, hotel, hotelCategory }) => ({ country, city, hotel, hotelCategory })),
+      rates: data.rates.map(({ label, amount }) => ({ label, amount })),
+      supplements: data.supplements.map(({ label, amount }) => ({ label, amount })),
+      notes: program.notesKeepInMind,
+      categories: hotelCategories.map(({ name }) => name),
+    },
+    tours: {
+      saved: data.optionalTours.map(({ name, body, amount }) => ({ name, body, amount })),
+      catalog: tourCatalog.map(({ id, name, body, amount }) => ({ id, name, body, amount })),
+    },
+    related: {
+      programs: data.related.map(({ id, mtpeCode, title }) => ({ id, mtpeCode, title })),
+      conditions: program.notesConditions,
+    },
+  };
+  return <Editor key={program.id} general={general} role={role} progress={completeness(data)} catalogs={catalogs} content={content}>
     <Departures rows={rows.filter((row) => row.program.id === program.id)} program={program}
       canEdit={canEdit} promotions={promotions.map(({ id, label }) => [id, label])} />
   </Editor>;
