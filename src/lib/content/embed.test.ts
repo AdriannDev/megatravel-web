@@ -25,6 +25,21 @@ describe("visualResource (spec 004 R7, R14)", () => {
     expect(resource && embedProvider(resource)).toBe("Video MP4");
   });
 
+  test("gives MP4 precedence over the Facebook post plugin", () => {
+    const resource = visualResource("https://www.facebook.com/media/viaje.mp4");
+    expect(resource).toEqual({ mode: "Video", preview: "https://www.facebook.com/media/viaje.mp4", mp4: true });
+    expect(resource && embedProvider(resource)).toBe("Video MP4");
+  });
+
+  test.each([
+    ["https://www.youtube.com/embed/abc", "https://www.youtube-nocookie.com/embed/abc"],
+    ["https://www.youtube.com/live/abc", "https://www.youtube-nocookie.com/embed/abc"],
+    ["https://www.youtube-nocookie.com/embed/abc", "https://www.youtube-nocookie.com/embed/abc"],
+    ["https://vimeo.com/123456/", "https://player.vimeo.com/video/123456"],
+  ])("accepts the provider route %s", (url, preview) => {
+    expect(visualResource(url)).toEqual({ mode: "Video", preview });
+  });
+
   test.each([
     "http://youtu.be/abc",
     "javascript:alert(1)",
@@ -35,6 +50,12 @@ describe("visualResource (spec 004 R7, R14)", () => {
     "https://youtu.be/<script>",
     "https://www.youtube.com/watch",
     "https://vimeo.com/abc",
+    "https://www.youtube.com/channel/UCsample",
+    "https://www.youtube.com/user/abc",
+    "https://www.youtube.com/shorts/abc/extra",
+    "https://youtu.be/abc/extra",
+    "https://player.vimeo.com/other/123456",
+    "https://vimeo.com/123456/extra",
     "https://www.instagram.com/agencia/",
     "https://www.tiktok.com/@agencia/photo/7301",
     "https://www.facebook.com/",

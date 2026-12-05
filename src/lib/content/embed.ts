@@ -11,15 +11,20 @@ export function visualResource(value: string): VisualResource | undefined {
   let url: URL;
   try { url = new URL(value); } catch { return; }
   if (url.protocol !== "https:" || url.username || url.password || url.port) return;
+  // R7: a direct MP4 file always gets the native player, even on a provider host.
+  if (url.pathname.toLowerCase().endsWith(".mp4")) return { mode: "Video", preview: url.href, mp4: true };
   const host = url.hostname.replace(/^www\./, "");
-  const [first, second, third] = url.pathname.split("/").slice(1);
+  const path = url.pathname;
+  const [first, second, third] = path.split("/").slice(1);
   if (["youtube.com", "m.youtube.com", "youtu.be", "youtube-nocookie.com"].includes(host)) {
-    const video = host === "youtu.be" ? first : first === "watch" ? url.searchParams.get("v") : second;
+    const video = host === "youtu.be" ? /^\/([\w-]+)\/?$/.exec(path)?.[1]
+      : /^\/watch\/?$/.test(path) ? url.searchParams.get("v")
+      : /^\/(?:shorts|embed|live)\/([\w-]+)\/?$/.exec(path)?.[1];
     if (video && safeId.test(video)) return { mode: "Video", preview: `https://www.youtube-nocookie.com/embed/${video}` };
   }
   if (host === "vimeo.com" || host === "player.vimeo.com") {
-    const video = host === "vimeo.com" ? first : second;
-    if (/^\d+$/.test(video ?? "")) return { mode: "Video", preview: `https://player.vimeo.com/video/${video}` };
+    const video = (host === "vimeo.com" ? /^\/(\d+)\/?$/ : /^\/video\/(\d+)\/?$/).exec(path)?.[1];
+    if (video) return { mode: "Video", preview: `https://player.vimeo.com/video/${video}` };
   }
   if (host === "instagram.com" && ["p", "reel", "tv"].includes(first) && second && safeId.test(second)) {
     return { mode: "Red social", preview: `https://www.instagram.com/${first}/${second}/embed/` };
@@ -31,7 +36,6 @@ export function visualResource(value: string): VisualResource | undefined {
   if (["facebook.com", "m.facebook.com", "fb.watch"].includes(host) && first) {
     return { mode: "Red social", preview: `https://www.facebook.com/plugins/post.php?href=${encodeURIComponent(url.href)}` };
   }
-  if (url.pathname.toLowerCase().endsWith(".mp4")) return { mode: "Video", preview: url.href, mp4: true };
 }
 
 const providers: [prefix: string, name: EmbedProvider][] = [
