@@ -18,3 +18,18 @@
   --color-cms-warning: var(--color-amber-800);
   --color-cms-focus: var(--color-blue-700);
 }
+
+/* Web pública 003 y 004: catálogo y detalle del programa. */
+@theme inline {
+  --color-web-surface: var(--color-white);
+  --color-web-ink: var(--color-slate-900);
+  --color-web-muted: var(--color-slate-600);
+  --color-web-border: var(--color-slate-500);
+
+  --color-web-brand: var(--color-blue-800);
+  --color-web-on-brand: var(--color-white);
+  --color-web-reserve: var(--color-orange-700);
+  --color-web-on-reserve: var(--color-white);
+  --color-web-warning: var(--color-amber-800);
+  --color-web-focus: var(--color-blue-700);
+}
