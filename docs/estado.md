@@ -353,3 +353,40 @@ Validación de `0eecbb1` en Windows con Node `v24.22.1` y npm `11.19.1`.
 | Backlog · P3 | 004 T3 | `departures-calendar.tsx:98`: usar `bg-web-surface` en el estado vacío. |
 | Backlog · P3 | 004 T3 | `departures-calendar.test.tsx:11–23`: cubrir `pricePrevious: null`. |
 | Backlog · P3 | 004 T4 | `action-bar.tsx:92–106`: el panel desplaza «Compartir» a 768 px. |
+
+## Specs 003 y 004 · Parte 1 integrada en Windows
+
+El Board cerró el gate técnico `gate_e6167d6ee124`. DevOps integró 004 T5 en `windows/continuidad` desde `e28a147230dfe47f7a084a22d609bdeba7d37085` con `git merge --no-ff`.
+
+| Ola | Entrega | SHA aprobado | Dictamen | SHA del merge local |
+|---|---|---|---|---|
+| 1 | Specs 003 y 004 · Parte 1 | `ac70e9486c854448417165fec58c1bff5c5881f2` | Aprobación del Board registrada por Arquitectura | `5014a2fb797fb61b1fbbc2bc7252b7aa7301d149` |
+| 1 | 003 T2 · Tokens de color público | `4b2d66448a8b57fae6a1764dee3c40ca3802e33b` | Arquitecto, R1 · **APROBADO** (`task_6ba5e2190c93`) | `48a7e1b82e5c0a07ef52ff1948d5a87d71614935` |
+| 1 | 003 T3 · Formatos reutilizables | `4b8f62e7a86cd924c6bd2d6f2badbe3d3b775a95` | Arquitecto, R1 · **APROBADO** (`task_790fc6c339a1`) | `eee049df0d46142aa8415679123fb051259e7894` |
+| 1 | 004 T2 · Vídeos embebidos | `47d16f574779a154a13e9c8fe63b1b5ad20da336` | Auditor, R2 · **APROBADO** (`task_14db911dc6a1`) | `a227108eff079e10450f39b5b5ca57e1882eba19` |
+| 2 | 003 T4 · ProgramCard | `ec4c2d8f13595fc88eb215155dadd9f68a4cfe33` | Arquitecto · **APROBADO CON NOTAS** (`task_d34f2a054ea8`) | `3503bd0c058ffd87f33b28ba3211f468235f722b` |
+| 2 | 004 T3 · DeparturesCalendar | `b3f91a62485013ca4e036c149e0508a78ecff45f` | Arquitecto · **APROBADO CON NOTAS** (`task_e7009f486c74`) | `6b85b594654a58feab6a8c13477274a0fbf94982` |
+| 2 | 004 T4 · ProgramActionBar y VisualResource | `6186dcbbbe5b23b25eb7781e9e2e419aeedb7f5e` | Arquitecto · **APROBADO CON NOTAS** (`task_82894bcdccd9`) | `0eecbb1df2eb864249bb5f863bdb6f09125589e9` |
+| 3 | 004 T5 · ProgramDetail | `0d61eb610f66f361181edfdaa503b8bba25a7731` | Arquitecto · **APROBADO CON NOTAS** (`task_5c6c8e612e16`) | `a55305145111cee0fcc1982273e8d633e3394f4f` |
+
+### Evidencia local del 5 de diciembre de 2026
+
+Validación de `a553051` en Windows con Node `v24.22.1` y npm `11.19.1`.
+
+| Comando | Resultado |
+|---|---|
+| `git diff --exit-code 0d61eb6 a553051` | Código `0`. El árbol del merge coincide con el SHA aprobado de 004 T5. |
+| `Entorno.ps1 -Accion Check -PostgresDesechable -Worktree (Get-Location).Path` | Código `0`. ESLint, TypeScript y Knip pasaron. jscpd detectó 0 clones. Vitest `5.1.2` pasó 629 pruebas en 42 archivos en 108,46 s. La instancia desechable se apagó correctamente. |
+| `Entorno.ps1 -Accion Build -Worktree (Get-Location).Path` | Código `0`. Next.js `16.4.6` con Turbopack compiló, validó TypeScript y generó 10 de 10 páginas. |
+| `graphify update .` | Código `0`. El grafo de código quedó con 1423 nodos, 3254 aristas y 97 comunidades. Graphify omitió seis archivos SQL por falta de `tree_sitter_sql`. |
+
+P4 de la spec 009 queda cumplido con la integración local de las specs 003 y 004 Parte 1. T19 queda desbloqueada y pendiente de la publicación en `develop`, que se realiza en una tarea aparte.
+
+### Ajustes de revisión de 004 T5
+
+| Nivel | Hallazgo | Destino |
+|---|---|---|
+| P2 | `program-detail.tsx:91` y `program-detail-sections.tsx:16`. `VisualResource` solicita el preload de `heroImage` antes de las imágenes reales (RNF-08). | Ajustes de 004 |
+| P2 | Las capturas `detalle-{360,768,1280}.png` omiten las secciones 3–8 y queda pendiente confirmar `[FIG]`. | Repetir las capturas y confirmar `[FIG]` en T19 o en 004 Parte 2. |
+| P3 | `program-detail-sections.tsx:23,31`. Revisar el uso de `border-collapse`. | Backlog |
+| P3 | `program-detail.tsx:90`. Usar `figure` para el recurso visual. | Backlog |
