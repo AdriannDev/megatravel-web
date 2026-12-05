@@ -294,3 +294,28 @@ Validación del merge en Windows con Node `v24.22.1` y npm `11.19.1`.
 | `Entorno.ps1 -Accion Check -Worktree (Get-Location).Path` | Código `0`. ESLint, TypeScript y Knip correctos. jscpd detectó 0 clones. Vitest `5.1.2` pasó 521 pruebas en 35 archivos. |
 | `Entorno.ps1 -Accion Build -Worktree (Get-Location).Path` | Código `0`. Next.js `16.4.6` con Turbopack compiló, validó TypeScript y generó 10 de 10 páginas. El build incluyó `/admin/automatizaciones` y `/admin/programas/[id]`. |
 | `graphify update .` | Código `0`. Grafo de 1288 nodos, 2922 aristas y 84 comunidades. Graphify omitió seis archivos SQL por falta de `tree_sitter_sql`. |
+
+## Specs 003 y 004 · Parte 1 · Ola 1 integrada en Windows
+
+El Board cerró el gate técnico `gate_b09025468932` (decisión `msg_90290e3eb327`). DevOps aplicó cuatro merges `--no-ff` sin conflictos en `windows/continuidad` desde `e2297f99aa39d19b502b34808654b6dea111030c`. La publicación corresponde a P4.
+
+| Entrega | Rama y SHA aprobados | Aprobación | SHA del merge local |
+|---|---|---|---|
+| Specs 003 y 004 · Parte 1 | `windows/spec003-004-minimas` · `ac70e9486c854448417165fec58c1bff5c5881f2` | Aprobación del Board registrada por Arquitectura | `5014a2fb797fb61b1fbbc2bc7252b7aa7301d149` |
+| 003 T2 · Tokens de color público | `windows/spec003-t2-tokens` · `4b2d66448a8b57fae6a1764dee3c40ca3802e33b` | Arquitecto, R1 · **APROBADO** (`task_6ba5e2190c93`) | `48a7e1b82e5c0a07ef52ff1948d5a87d71614935` |
+| 003 T3 · Formatos reutilizables | `windows/spec003-t3-format` · `4b8f62e7a86cd924c6bd2d6f2badbe3d3b775a95` | Arquitecto, R1 · **APROBADO** (`task_790fc6c339a1`) | `eee049df0d46142aa8415679123fb051259e7894` |
+| 004 T2 · Vídeos embebidos | `windows/spec004-t2-embed` · `47d16f574779a154a13e9c8fe63b1b5ad20da336` | Auditor, R2 · **APROBADO** (`task_14db911dc6a1`) | `a227108eff079e10450f39b5b5ca57e1882eba19` |
+
+### Evidencia local del 5 de diciembre de 2026
+
+Validación de `a227108` en Windows con Node `v24.22.1` y npm `11.19.1`.
+
+| Comando | Resultado |
+|---|---|
+| `git diff --exit-code` por entrega | Código `0` en las cuatro comparaciones. Los archivos de ambas specs y los archivos de código y pruebas de T2/T3/T2 coinciden con sus SHA aprobados. |
+| `Entorno.ps1 -Accion Check -Worktree (Get-Location).Path` · primer intento | Código `1`. ESLint, TypeScript y Knip pasaron. jscpd detectó 0 clones. Vitest `5.1.2` pasó las 582 pruebas, con 36 de 37 archivos aprobados. El `afterAll` de `scripts/admin-create.test.ts` agotó el límite de 10 000 ms. |
+| `Entorno.ps1 -Accion Check -Worktree (Get-Location).Path` · segundo intento | Código `1`. Antes de arrancar, PostgreSQL informó 0 sesiones en la base de pruebas y las bases temporales de `admin-create`. ESLint, TypeScript y Knip pasaron. jscpd detectó 0 clones. Vitest pasó 581 de 582 pruebas en 36 de 37 archivos. La prueba de rollback de la migración `0004` en `src/db/schema.test.ts:229` agotó el límite de 30 000 ms. |
+| `Entorno.ps1 -Accion Build -Worktree (Get-Location).Path` | Código `0`. Next.js `16.4.6` con Turbopack compiló, validó TypeScript y generó 10 de 10 páginas. |
+| `graphify update .` | Código `0`. Grafo de código de 1361 nodos, 3064 aristas y 93 comunidades. Graphify omitió seis archivos SQL por falta de `tree_sitter_sql` y no extrajo símbolos de los dos archivos de pruebas nuevos. |
+
+`scripts/admin-create.test.ts`, `src/db/schema.test.ts` y las migraciones coinciden con el SHA base `e2297f9`. Queda pendiente un Check completo en verde antes de P4.
