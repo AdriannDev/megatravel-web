@@ -3,26 +3,53 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import type { Role } from "../../../../../lib/auth/session";
+import type { Block } from "../../../../../lib/content/blocks";
 import type { Completeness } from "../../../../../lib/content/completeness";
 import { formatMtpe } from "../../../../../lib/content/mtpe";
 import DeleteProgram from "../../_programas/delete";
 import NewProgram from "../../_programas/new";
 import { saveBlockAction, setProgramState, updateProgram } from "../../actions";
+import Block4, { type IncludesData } from "./block-4";
+import Block5 from "./block-5";
+import Block6, { type PricesData } from "./block-6";
 import General, { collections, control, validateGeneral, validateGeneralField, type Catalogs, type GeneralData, type GeneralErrors } from "./general";
+import type { PastedDay } from "../../../../../lib/content/paste";
 const titles = ["General, ruta y vuelo", "Salidas y fechas", "Galería y recursos", "Incluye, no incluye y recurso visual",
   "Itinerario día a día", "Hoteles, tarifas y suplementos", "Tours opcionales", "Experiencias de pasajeros", "Relacionados y condiciones"];
 const states = { borrador: "Borrador", publicado: "Publicado", retirado: "Retirado" };
 export const errors = { conflict: "Los datos cambiaron. Revisa la versión actual antes de guardar",
   forbidden: "Tu rol no permite realizar esta acción", validation: "Revisa los campos indicados antes de guardar",
   connection: "No pudimos confirmar el guardado. Revisa los datos actuales antes de reintentar" };
-type Group = "general" | (typeof collections)[number][0];
-const groups: Group[] = ["general", ...collections.map(([key]) => key)];
+type GeneralGroup = "general" | (typeof collections)[number][0];
+const groups: GeneralGroup[] = ["general", ...collections.map(([key]) => key)];
+type ProgramField = "embedUrl" | "notesKeepInMind" | "notesConditions";
+type DraftGroup = Exclude<Block, GeneralGroup> | ProgramField;
+type Group = GeneralGroup | DraftGroup;
+type Write = { rows: unknown[] } | { value: string | null };
+type Drafts = Partial<Record<DraftGroup, Write | null>>;
+export type BlockEditing = {
+  blocked: boolean;
+  failed: DraftGroup | undefined;
+  stage: (group: DraftGroup, write: Write | null | undefined) => void;
+  save: (group: DraftGroup) => void;
+  isDirty: (group: DraftGroup) => boolean;
+};
+type Content = { includes: IncludesData; itinerary: PastedDay[]; prices: PricesData };
+const positions: Partial<Record<DraftGroup, number>> = {
+  lists: 3, embedUrl: 3, itinerary: 4, hotels: 5, rates: 5, supplements: 5, notesKeepInMind: 5,
+};
+
+function ContentBlock({ content, position, editing }: { content: Content; position: number; editing?: BlockEditing }) {
+  if (position === 3) return <Block4 data={content.includes} editing={editing} />;
+  if (position === 4) return <Block5 itinerary={content.itinerary} editing={editing} />;
+  return <Block6 data={content.prices} editing={editing} />;
+}
 
 export function refreshCurrentData(open: boolean, refresh: () => void) {
   if (!open) refresh();
 }
 
-export async function saveEditor(id: string, version: number, data: FormData, dirty: Group[], publish: boolean) {
+export async function saveEditor(id: string, version: number, data: FormData, dirty: Group[], publish: boolean, drafts: Drafts = {}) {
   const saved: Group[] = [];
   if (dirty.includes("general")) {
     const fieldErrors = validateGeneral(data);
@@ -31,6 +58,7 @@ export async function saveEditor(id: string, version: number, data: FormData, di
   const fields = Array.from(data).filter(([key]) => key !== "cities" && !groups.some((block) => block === key));
   const general = Object.fromEntries(fields.map(([key, value]) =>
     [key, key === "days" || key === "nights" ? Number(value) : String(value).trim() || null]));
+  let active: DraftGroup | undefined;
   try {
     for (const group of groups.filter((group) => dirty.includes(group))) {
       const result = await (group === "general" ? updateProgram(id, version, { ...general,
@@ -42,23 +70,38 @@ export async function saveEditor(id: string, version: number, data: FormData, di
       version = result.version;
       saved.push(group);
     }
+    for (const group of Object.keys(drafts) as DraftGroup[]) {
+      if (!dirty.includes(group)) continue;
+      active = group;
+      const draft = drafts[group];
+      if (!draft) return { version, saved, error: "validation" as const, failed: group };
+      const result = await ("rows" in draft ? saveBlockAction(id, version, group, draft.rows) :
+        updateProgram(id, version, { [group]: draft.value }));
+      if ("error" in result) return { version, saved, error: result.error, failed: group };
+      version = result.version;
+      saved.push(group);
+    }
+    active = undefined;
     if (!publish) return { version, saved };
     const result = await setProgramState(id, "publicado", "Publicación desde el CMS");
     return "error" in result ? { version, saved, error: result.error } : { version: result.version, saved };
   } catch {
-    return { version, saved, error: "connection" as const };
+    return { version, saved, error: "connection" as const, failed: active };
   }
 }
 
-export default function Editor({ general, role, progress, catalogs, children }: {
-  general: GeneralData; role: Role; progress: Completeness; catalogs: Catalogs; children: ReactNode;
+export default function Editor({ general, role, progress, catalogs, content, children }: {
+  general: GeneralData; role: Role; progress: Completeness; catalogs: Catalogs; content?: Content; children: ReactNode;
 }) {
   const { id, title, mtpeCode, state } = general;
   const router = useRouter();
   const version = useRef(general.version);
+  const drafts = useRef<Drafts>({});
+  const saving = useRef(false);
   const [dirty, setDirty] = useState<Group[]>([]);
   const [error, setError] = useState<keyof typeof errors>();
   const [fieldErrors, setFieldErrors] = useState<GeneralErrors>({});
+  const [failed, setFailed] = useState<DraftGroup>();
   const [status, setStatus] = useState("");
   const [reset, setReset] = useState(general.version);
   const leave = useRef<HTMLDialogElement>(null);
@@ -72,10 +115,15 @@ export default function Editor({ general, role, progress, catalogs, children }: 
   const mark = (group: Group) => setDirty((previous) => previous.includes(group) ? previous : [...previous, group]);
   useEffect(() => {
     const name = focusField.current;
-    if (pending || !name) return;
-    form.current?.querySelector<HTMLElement>(`[name="${name}"]`)?.focus();
-    focusField.current = undefined;
-  }, [pending, fieldErrors]);
+    if (pending) return;
+    if (name) {
+      form.current?.querySelector<HTMLElement>(`[name="${name}"]`)?.focus();
+      focusField.current = undefined;
+    } else if (failed && error === "validation") {
+      const group = document.querySelector<HTMLElement>(`[data-editor-group="${failed}"]`);
+      (group?.querySelector<HTMLElement>('[aria-invalid="true"]') ?? group)?.focus();
+    }
+  }, [pending, fieldErrors, failed, error]);
   useEffect(() => {
     if (!dirty.length || !canEdit) return;
     const scope = new AbortController();
@@ -91,6 +139,43 @@ export default function Editor({ general, role, progress, catalogs, children }: 
     document.addEventListener("click", follow, { capture: true, signal: scope.signal });
     return () => scope.abort();
   }, [dirty.length, canEdit]);
+  const submit = (target?: Group | "publish") => {
+    if (!form.current || saving.current || review || !canEdit) return;
+    const data = new FormData(form.current);
+    const publish = target === "publish";
+    saving.current = true;
+    start(async () => {
+      const result = await saveEditor(id, version.current, data, dirty.filter((group) => !target || publish || group === target), publish, drafts.current);
+      version.current = result.version;
+      for (const group of result.saved) if (Object.hasOwn(drafts.current, group)) delete drafts.current[group as DraftGroup];
+      setDirty((previous) => previous.filter((group) => !result.saved.includes(group)));
+      focusField.current = Object.keys(result.fieldErrors ?? {})[0];
+      if (result.fieldErrors || result.saved.includes("general")) setFieldErrors(result.fieldErrors ?? {});
+      setError(result.error);
+      setFailed(result.failed);
+      setStatus(result.error ? "" : publish ? "Programa publicado" : "Cambios guardados");
+      if ((result.saved.length || !result.error || result.fieldErrors?.cruiseLineId) &&
+        result.error !== "conflict" && result.error !== "connection") router.refresh();
+      saving.current = false;
+    });
+  };
+  const editing: BlockEditing | undefined = canEdit ? {
+    blocked: review,
+    failed,
+    stage(group, write) {
+      if (saving.current || review) return;
+      if (write === undefined) {
+        delete drafts.current[group];
+        setDirty((previous) => previous.filter((entry) => entry !== group));
+        return;
+      }
+      drafts.current[group] = write;
+      mark(group);
+    },
+    save: submit,
+    isDirty: (group) => dirty.includes(group),
+  } : undefined;
+  const recoveryPosition = failed ? positions[failed] : undefined;
   const index = <ol>{titles.map((title, position) => <li key={title}>
     <a href={`#bloque-${position + 1}`} className={`${control} flex items-center border-transparent hover:underline`} onClick={(event) => {
       event.currentTarget.closest("details")?.removeAttribute("open");
@@ -115,6 +200,18 @@ export default function Editor({ general, role, progress, catalogs, children }: 
       </fieldset>}
       {canEdit && <p role="status">{pending ? "Guardando…" : refreshing ? "Cargando" : [dirty.length ? "Cambios sin guardar" : "", status].filter(Boolean).join(" · ")}</p>}
       {error && <p role="alert" className="text-cms-danger">{errors[error]}</p>}
+      {review && <details className="min-w-0" key={failed}><summary className={control} onClick={(event) =>
+        refreshCurrentData(event.currentTarget.closest("details")?.open ?? false, () => startRefresh(() => router.refresh()))
+      }>Ver datos actuales</summary>
+        {refreshing ? <p role="status">Cargando</p> : recoveryPosition !== undefined && content ?
+          <ContentBlock content={content} position={recoveryPosition} /> : <General data={general} />}
+        <button type="button" disabled={pending || refreshing} className={control} onClick={(event) => {
+          event.currentTarget.closest("details")?.removeAttribute("open");
+          version.current = general.version; drafts.current = {}; setDirty([]); setFieldErrors({});
+          setError(undefined); setFailed(undefined); setReset(reset + 1);
+          document.getElementById(`bloque-${(recoveryPosition ?? 0) + 1}`)?.focus();
+        }}>Volver a editar</button>
+      </details>}
     </header>
     <div className="grid gap-4 xl:grid-cols-[auto_minmax(0,1fr)]">
       <nav aria-label="Bloques del programa" className="max-w-full rounded-lg bg-cms-surface p-4 xl:self-start">
@@ -135,37 +232,19 @@ export default function Editor({ general, role, progress, catalogs, children }: 
           mark(groups.find((group) => group === name) ?? "general");
         }} onSubmit={(event) => {
           event.preventDefault();
-          if (pending || review) return;
-          const data = new FormData(event.currentTarget);
           const target = ((event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value;
-          const publish = target === "publish";
-          start(async () => {
-            const result = await saveEditor(id, version.current, data, dirty.filter((group) => !target || publish || group === target), publish);
-            version.current = result.version;
-            setDirty((previous) => previous.filter((group) => !result.saved.includes(group)));
-            focusField.current = Object.keys(result.fieldErrors ?? {})[0];
-            if (result.fieldErrors || result.saved.includes("general")) setFieldErrors(result.fieldErrors ?? {});
-            setError(result.error);
-            setStatus(result.error ? "" : publish ? "Programa publicado" : "Cambios guardados");
-            if (result.error !== "conflict" && result.error !== "connection" &&
-              (!result.fieldErrors || result.fieldErrors.cruiseLineId)) router.refresh();
-          });
+          submit((target || undefined) as Group | "publish" | undefined);
         }}>
           <fieldset disabled={pending} className="grid gap-4"><General data={general} catalogs={catalogs} blocked={review}
             errors={fieldErrors} changed={() => mark("general")} /></fieldset>
-          {review && <details><summary className={control} onClick={(event) =>
-            refreshCurrentData(event.currentTarget.closest("details")?.open ?? false, () => startRefresh(() => router.refresh()))
-          }>Ver datos actuales</summary>
-            {!refreshing && <General data={general} />}
-            <button type="button" disabled={pending || refreshing} className={control} onClick={() => {
-              version.current = general.version; setDirty([]); setFieldErrors({}); setError(undefined); setReset(reset + 1);
-              document.getElementById("bloque-1")?.focus();
-            }}>Volver a editar</button>
-          </details>}
         </form> : <General data={general} />)}
         {position === 1 && children}
         {position === 2 && <ul>{["Imagen principal", "Galería", "Recursos descargables"].map((item) =>
           <li key={item}>{item} · Llega con la Biblioteca Visual</li>)}<li>Los documentos estarán disponibles con las descargas</li></ul>}
+        {content && position >= 3 && position <= 5 && (canEdit ?
+          <fieldset key={reset} disabled={pending} className="grid min-w-0 gap-4">
+            <ContentBlock content={content} position={position} editing={editing} />
+          </fieldset> : <ContentBlock content={content} position={position} />)}
       </section>)}</div>
     </div>
   </>;

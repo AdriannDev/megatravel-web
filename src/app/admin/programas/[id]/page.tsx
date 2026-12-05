@@ -29,14 +29,23 @@ async function ProgramEditor({ params }: Props) {
   const sources = await Promise.all([
     listDepartures({ tab: "todas", q: String(program.mtpeCode) }), canEdit ? listPromotions() : [],
     canEdit ? Promise.all((["zone", "cruiseLine", "origin", "country", "category", "airline"] as const).map(listCatalogItems)) : [],
+    canEdit ? listCatalogItems("hotelCategory") : [],
   ]).catch(() => null);
   if (!sources) return failure;
-  const [rows, promotions, catalogs] = sources;
+  const [rows, promotions, catalogs, hotelCategories] = sources;
   const { title, mtpeCode, state, version, days, nights, cities, zoneId, origin, cruiseLineId,
     airRoute, flightLabel, featuredLabel, meganetUrl, cafeUrl } = program;
   const general = { id: program.id, title, mtpeCode, state, version, days, nights, cities, zoneId, origin, cruiseLineId,
     airRoute, flightLabel, featuredLabel, meganetUrl, cafeUrl, zone, cruiseLine, countries, categories, airlines };
-  return <Editor key={program.id} general={general} role={role} progress={completeness(data)} catalogs={catalogs}>
+  const content = {
+    includes: { items: data.listItems, embedUrl: program.embedUrl },
+    itinerary: data.itinerary,
+    prices: {
+      hotels: data.hotels, rates: data.rates, supplements: data.supplements, notes: program.notesKeepInMind,
+      categories: hotelCategories.map(({ name }) => name),
+    },
+  };
+  return <Editor key={program.id} general={general} role={role} progress={completeness(data)} catalogs={catalogs} content={content}>
     <Departures rows={rows.filter((row) => row.program.id === program.id)} program={program}
       canEdit={canEdit} promotions={promotions.map(({ id, label }) => [id, label])} />
   </Editor>;
