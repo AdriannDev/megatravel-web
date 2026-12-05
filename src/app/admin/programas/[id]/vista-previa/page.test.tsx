@@ -1,0 +1,83 @@
+import { redirect } from "next/navigation";
+import { renderToReadableStream } from "react-dom/server";
+import { beforeEach, expect, test, vi } from "vitest";
+import { verifySession } from "../../../../../lib/auth/dal";
+import { previewProgram } from "../../../../../lib/content/editor";
+import type { ProgramJson } from "../../../../../lib/content/export";
+import PreviewPage from "./page";
+
+vi.mock("../../../../../lib/auth/dal", () => ({ verifySession: vi.fn() }));
+vi.mock("../../../../../lib/content/editor", () => ({ previewProgram: vi.fn() }));
+
+const id = "056d04a0-38e6-4a64-9a06-89bd4c1a89d0";
+const editorHref = `/admin/programas/${id}`;
+const cardHref = `${editorHref}/vista-previa`;
+const detailHref = `${cardHref}?vista=detalle`;
+const program: ProgramJson = {
+  code: 10038, title: "Perú esencial", days: 8, nights: 7,
+  zone: "Perú", featuredLabel: null, flightLabel: null, airRoute: null, isCruise: false,
+  countries: ["Perú"], cities: ["Cusco"], categories: [], airlines: [],
+  meganetUrl: null, cafeUrl: null, embedUrl: null, fromPrice: 1499,
+  departures: [{ date: "2027-03-12", returnDate: "2027-03-19", priceDouble: 1499,
+    pricePrevious: null, quota: 4, lastSeats: false, promotion: null }],
+  includes: ["Traslado al hotel"], excludes: [], requirements: [], itinerary: [], hotels: [], rates: [], supplements: [],
+  optionalTours: [], conditions: [], notes: { keepInMind: "", conditions: "Reserva con depósito" },
+};
+
+const page = (vista?: string) => PreviewPage({ params: Promise.resolve({ id }), searchParams: Promise.resolve({ vista }) });
+
+async function html(vista?: string) {
+  const stream = await renderToReadableStream(await page(vista));
+  await stream.allReady;
+  return new Response(stream).text();
+}
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.mocked(verifySession).mockResolvedValue({ userId: "user", role: "marketing" });
+  vi.mocked(previewProgram).mockResolvedValue(program);
+});
+
+test("opens the catalogue card by default and links both actions to the protected detail", async () => {
+  const markup = await html();
+
+  expect(previewProgram).toHaveBeenCalledExactlyOnceWith(id);
+  expect(markup).toMatch(/aria-current="page"[^>]*>Card del catálogo<\/a>/);
+  expect(markup).toContain("MTPE-10038");
+  expect(markup).toContain("Perú esencial");
+  expect(markup).toContain(`href="${editorHref}"`);
+  expect(markup).toContain(`href="${detailHref}#salidas"`);
+  expect(markup).toContain(`href="${detailHref}#detalle-programa"`);
+  expect(markup).not.toContain('id="salidas"');
+});
+
+test("renders the shared detail and keeps draft sharing and pending downloads disabled", async () => {
+  const markup = await html("detalle");
+
+  expect(previewProgram).toHaveBeenCalledExactlyOnceWith(id);
+  expect(markup).toMatch(/aria-current="page"[^>]*>Detalle del programa<\/a>/);
+  expect(markup).toContain('id="detalle-programa" tabindex="-1"');
+  expect(markup).toContain('id="salidas"');
+  expect(markup).toContain("Disponibilidad: 4");
+  expect(markup).toContain("Traslado al hotel");
+  expect(markup).toContain("Reserva con depósito");
+  expect(markup).toContain("Disponible próximamente");
+  expect(markup).toMatch(/<button[^>]*disabled=""[^>]*>Compartir<\/button>/);
+});
+
+test("redirects unauthenticated visitors before reading the draft", async () => {
+  vi.mocked(verifySession).mockImplementationOnce(async () => redirect("/admin/login"));
+
+  await expect(page()).rejects.toHaveProperty("digest", expect.stringContaining(";/admin/login;"));
+  expect(previewProgram).not.toHaveBeenCalled();
+});
+
+test("shows recovery links on a missing draft or a failed read", async () => {
+  vi.mocked(previewProgram).mockResolvedValueOnce(null).mockRejectedValueOnce(new Error("unavailable"));
+
+  expect(await html()).toContain("No encontramos este programa");
+  const markup = await html("detalle");
+  expect(markup).toContain("No se pudo cargar esta sección");
+  expect(markup).toContain(`href="${detailHref}">Reintentar`);
+  expect(markup).toContain(`href="${editorHref}">Volver al editor`);
+});
