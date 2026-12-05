@@ -66,7 +66,10 @@ export default function NewProgram({ returnHref, cloneId }: { returnHref: string
         const data = new FormData(event.currentTarget);
         setError(null);
         startTransition(async () => {
-          setError(await submitProgram(data, (href) => router.replace(href), cloneId));
+          setError(await submitProgram(data, (href) => {
+            dialog.current?.close();
+            router.replace(href);
+          }, cloneId));
         });
       }}>
         {(cloneId ? fields.slice(0, 1) : fields).map(({ name, label, ...range }) => (

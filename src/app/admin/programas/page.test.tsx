@@ -6,11 +6,12 @@ import { listPrograms, searchPrograms } from "../../../lib/content/editor";
 import { SearchResults } from "../_shell/search";
 import DeleteProgram, { CascadeCounts, removeProgram } from "./_programas/delete";
 import NewProgram, { submitProgram } from "./_programas/new";
-import { confirmDelete, createProgram, previewDelete, searchProgramsAction } from "./actions";
+import { cloneProgramAction, confirmDelete, createProgram, previewDelete, searchProgramsAction } from "./actions";
 import ProgramsPage from "./page";
 
 const refresh = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+const replace = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, replace }) }));
 vi.mock("react", async (original) => {
   const react = await original<typeof import("react")>();
   return { ...react, useId: vi.fn(react.useId), useEffect: vi.fn(), useRef: vi.fn(react.useRef),
@@ -19,7 +20,7 @@ vi.mock("react", async (original) => {
 vi.mock("../../../lib/auth/dal", () => ({ verifySession: vi.fn() }));
 vi.mock("../../../lib/content/editor", () => ({ listPrograms: vi.fn(), searchPrograms: vi.fn() }));
 vi.mock("./actions", async (actual) => ({
-  ...(await actual<typeof import("./actions")>()), createProgram: vi.fn(), previewDelete: vi.fn(), confirmDelete: vi.fn(),
+  ...(await actual<typeof import("./actions")>()), cloneProgramAction: vi.fn(), createProgram: vi.fn(), previewDelete: vi.fn(), confirmDelete: vi.fn(),
 }));
 
 const program = { id: "peru", mtpeCode: 10038, title: "Circuito Perú", zone: "Perú", cities: ["Cusco"], retirementLeadDays: 0 };
@@ -68,6 +69,33 @@ test.each(["", "MTPE-10038", "10038"])("validates %j and submits numeric MTPE", 
   await submitProgram(data, navigate);
   expect(navigate).toHaveBeenCalledExactlyOnceWith("/admin/programas/peru");
 });
+
+test.each([["creation", "success"], ["clone", "success"], ["creation", "error"], ["clone", "error"]] as const)(
+  "handles %s dialog submission on %s", async (flow, outcome) => {
+    const cloneId = flow === "clone" ? program.id : undefined;
+    const data = new FormData();
+    for (const [name, value] of Object.entries({ mtpeCode: "20001", title: program.title, days: "2", nights: "0" })) data.set(name, value);
+    vi.stubGlobal("FormData", vi.fn(function () { return data; }));
+    const dialog = { open: true, close() { this.open = false; } };
+    const setError = vi.fn();
+    vi.mocked(useRef).mockReturnValueOnce({ current: dialog });
+    vi.mocked(useState).mockReturnValueOnce([null, setError]);
+    replace.mockImplementationOnce(() => expect(dialog.open).toBe(false));
+    vi.mocked(cloneId ? cloneProgramAction : createProgram).mockImplementationOnce(() =>
+      outcome === "success" ? Promise.resolve({ id: "draft", mtpeCode: 20001, version: 1 }) : Promise.reject(new Error("offline")));
+    const tree = NewProgram({ returnHref: "/admin/programas", cloneId });
+    const formDialog = cloneId ? tree.props.children[1] : tree;
+    formDialog.props.children[1].props.onSubmit({ preventDefault: vi.fn() });
+    await start.mock.results[0].value;
+    if (outcome === "success") {
+      expect(replace).toHaveBeenCalledExactlyOnceWith("/admin/programas/draft");
+    } else {
+      expect(replace).not.toHaveBeenCalled();
+      expect(dialog.open).toBe(true);
+      expect(setError).toHaveBeenLastCalledWith({ message: connection });
+    }
+  },
+);
 
 test("previews every cascade count and submits its unchanged confirmation only when requested", async () => {
   vi.mocked(previewDelete).mockResolvedValue(confirmation);
