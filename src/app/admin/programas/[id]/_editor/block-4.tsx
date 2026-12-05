@@ -2,43 +2,16 @@ import { useState } from "react";
 import { BlockField, blockInput, requiredText } from "./block-5";
 import type { BlockEditing } from "./editor";
 import { control } from "./general";
+import { visualResource, type VisualResource } from "../../../../../lib/content/embed";
+
+export { visualResource };
 
 const groups = [["incluye", "Incluye"], ["no_incluye", "No incluye"], ["requisito", "Requisitos"]] as const;
 type ListKind = (typeof groups)[number][0];
 export type IncludesData = { items: { kind: ListKind | "condicion"; body: string }[]; embedUrl: string | null };
 const modes = ["Red social", "Video", "Imagen", "Ocultar"] as const;
 type Mode = (typeof modes)[number];
-type Resource = { mode: "Red social" | "Video"; preview: string; mp4?: true };
-const safeId = /^[\w-]+$/;
-
-export function visualResource(value: string): Resource | undefined {
-  let url: URL;
-  try { url = new URL(value); } catch { return; }
-  if (url.protocol !== "https:" || url.username || url.password || url.port) return;
-  const host = url.hostname.replace(/^www\./, "");
-  const [first, second, third] = url.pathname.split("/").slice(1);
-  if (["youtube.com", "m.youtube.com", "youtu.be", "youtube-nocookie.com"].includes(host)) {
-    const video = host === "youtu.be" ? first : first === "watch" ? url.searchParams.get("v") : second;
-    if (video && safeId.test(video)) return { mode: "Video", preview: `https://www.youtube-nocookie.com/embed/${video}` };
-  }
-  if (host === "vimeo.com" || host === "player.vimeo.com") {
-    const video = host === "vimeo.com" ? first : second;
-    if (/^\d+$/.test(video ?? "")) return { mode: "Video", preview: `https://player.vimeo.com/video/${video}` };
-  }
-  if (host === "instagram.com" && ["p", "reel", "tv"].includes(first) && second && safeId.test(second)) {
-    return { mode: "Red social", preview: `https://www.instagram.com/${first}/${second}/embed/` };
-  }
-  if (host === "tiktok.com") {
-    const video = second === "video" || second === "v1" ? third : undefined;
-    if (video && /^\d+$/.test(video)) return { mode: "Red social", preview: `https://www.tiktok.com/player/v1/${video}` };
-  }
-  if (["facebook.com", "m.facebook.com", "fb.watch"].includes(host) && first) {
-    return { mode: "Red social", preview: `https://www.facebook.com/plugins/post.php?href=${encodeURIComponent(url.href)}` };
-  }
-  if (url.pathname.toLowerCase().endsWith(".mp4")) return { mode: "Video", preview: url.href, mp4: true };
-}
-
-function Preview({ resource, url }: { resource: Resource; url: string }) {
+function Preview({ resource, url }: { resource: VisualResource; url: string }) {
   return <div className="grid min-w-0 gap-2">
     {resource.mp4 ? <video src={resource.preview} controls preload="none" aria-label="Previsualización del recurso"
       width={480} height={270} className="aspect-video h-auto w-full" /> :
