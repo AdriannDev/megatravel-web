@@ -38,10 +38,13 @@ async function ProgramEditor({ params }: Props) {
   const general = { id: program.id, title, mtpeCode, state, version, days, nights, cities, zoneId, origin, cruiseLineId,
     airRoute, flightLabel, featuredLabel, meganetUrl, cafeUrl, zone, cruiseLine, countries, categories, airlines };
   const content = {
-    includes: { items: data.listItems, embedUrl: program.embedUrl },
-    itinerary: data.itinerary,
+    includes: { items: data.listItems.map(({ kind, body }) => ({ kind, body })), embedUrl: program.embedUrl },
+    itinerary: data.itinerary.map(({ day, title, body }) => ({ day, title, body })),
     prices: {
-      hotels: data.hotels, rates: data.rates, supplements: data.supplements, notes: program.notesKeepInMind,
+      hotels: data.hotels.map(({ country, city, hotel, hotelCategory }) => ({ country, city, hotel, hotelCategory })),
+      rates: data.rates.map(({ label, amount }) => ({ label, amount })),
+      supplements: data.supplements.map(({ label, amount }) => ({ label, amount })),
+      notes: program.notesKeepInMind,
       categories: hotelCategories.map(({ name }) => name),
     },
   };

@@ -121,7 +121,7 @@ export default function Block5({ itinerary, editing }: { itinerary: PastedDay[];
     Array.from({ length: 366 }, (_, index) => index + 1).find((day) => !days.some((row) => row.day === day));
   return <>
     <p>Fotos del itinerario · Llega con la Biblioteca Visual</p>
-    {!editing ? days.length ? <ol className="grid gap-2">{days.map(({ day, title, body, key }) => <li key={key} className="wrap-anywhere">
+    {!editing ? itinerary.length ? <ol className="grid gap-2">{itinerary.map(({ day, title, body }) => <li key={day} className="wrap-anywhere">
       <h3 className="font-semibold">Día {day} · {title}</h3><p className="whitespace-pre-wrap">{body}</p>
     </li>)}</ol> : <p>Sin datos</p> :
       <div data-editor-group="itinerary" tabIndex={-1} className="grid gap-2">

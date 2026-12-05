@@ -154,7 +154,7 @@ export default function Editor({ general, role, progress, catalogs, content, chi
       setError(result.error);
       setFailed(result.failed);
       setStatus(result.error ? "" : publish ? "Programa publicado" : "Cambios guardados");
-      if ((result.saved.length || !result.error || result.fieldErrors?.cruiseLineId) &&
+      if ((result.saved.length || !result.error || result.error === "forbidden" || result.fieldErrors?.cruiseLineId) &&
         result.error !== "conflict" && result.error !== "connection") router.refresh();
       saving.current = false;
     });

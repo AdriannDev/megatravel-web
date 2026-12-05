@@ -1,13 +1,21 @@
+import { Children, isValidElement, useEffect, useRef, useState, useTransition, type ComponentPropsWithRef, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { saveBlockAction, setProgramState, updateProgram } from "../../actions";
 import Block4, { visualResource } from "./block-4";
-import Block5, { moveDay, reviewItinerary } from "./block-5";
+import Block5, * as itineraryComponents from "./block-5";
 import Block6, { priceAmount, reviewTable } from "./block-6";
-import { saveEditor } from "./editor";
+import Editor, { saveEditor } from "./editor";
 
+const refresh = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+vi.mock("react", { spy: true });
 vi.mock("../../actions", () => ({ saveBlockAction: vi.fn(), setProgramState: vi.fn(), updateProgram: vi.fn() }));
 beforeEach(() => vi.resetAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 const itinerary = [
   { day: 1, title: "Llegada a Cusco", body: "Recogida en el aeropuerto" },
@@ -16,13 +24,23 @@ const itinerary = [
 const hotels = [{ country: "Perú", city: "Cusco", hotel: "Casa Andina", hotelCategory: "4 estrellas" }];
 const rates = [{ label: "Habitación doble", amount: 99.5 }];
 
+type FormProps = ComponentPropsWithRef<"form">;
+function editorForm(node: ReactNode): FormProps | undefined {
+  for (const child of Children.toArray(node)) {
+    if (!isValidElement<FormProps>(child)) continue;
+    if (child.type === "form" && child.props.id === "editor-general") return child.props;
+    const form = editorForm(child.props.children);
+    if (form) return form;
+  }
+}
+
 test("keeps original itinerary line numbers and swaps days without changing their numbering", () => {
   const pasted = "Circuito\r\nDÍA 1: Llegada a Cusco\r\nRecogida en el aeropuerto\r\n\r\nDía 3 - Valle Sagrado\r\nVisita a Pisac\r\nDía 367";
-  expect(reviewItinerary(pasted)).toEqual({
+  expect(itineraryComponents.reviewItinerary(pasted)).toEqual({
     rows: [{ line: 2, row: itinerary[0] }, { line: 5, row: itinerary[1] }],
     invalid: [{ line: 1, text: "Circuito" }, { line: 7, text: "Día 367" }],
   });
-  expect(moveDay(itinerary, 0, 1)).toEqual([{ ...itinerary[1], day: 1 }, { ...itinerary[0], day: 3 }]);
+  expect(itineraryComponents.moveDay(itinerary, 0, 1)).toEqual([{ ...itinerary[1], day: 1 }, { ...itinerary[0], day: 3 }]);
   expect(itinerary[0].title).toBe("Llegada a Cusco");
 });
 
@@ -74,6 +92,58 @@ test.each(["conflict", "validation"] as const)("keeps the unsaved block and stop
   expect(saveBlockAction).toHaveBeenCalledTimes(error === "validation" ? 1 : 2);
   expect(updateProgram).not.toHaveBeenCalled();
   expect(setProgramState).not.toHaveBeenCalled();
+});
+
+test("refreshes the editor when its first write is forbidden", async () => {
+  const general = { id: "programa", title: "Circuito", mtpeCode: 10038, version: 7, state: "borrador" as const,
+    days: 2, nights: 1, cities: [], zone: null, zoneId: null, origin: null, cruiseLine: null, cruiseLineId: null,
+    airRoute: null, flightLabel: null, featuredLabel: null, meganetUrl: null, cafeUrl: null,
+    countries: [], categories: [], airlines: [] };
+  const data = new FormData();
+  data.set("title", general.title);
+  data.set("days", String(general.days));
+  data.set("nights", String(general.nights));
+  vi.stubGlobal("FormData", class { constructor() { return data; } });
+  vi.mocked(updateProgram).mockResolvedValueOnce({ error: "forbidden" });
+  vi.mocked(useEffect).mockImplementation(() => {});
+  vi.mocked(useRef).mockImplementation((current) => ({ current }));
+  vi.mocked<(initial: unknown) => [unknown, (next: unknown) => void]>(useState)
+    .mockImplementation((initial) => [initial, vi.fn()]).mockReturnValueOnce([["general"], vi.fn()]);
+  const start = vi.fn((run: Parameters<ReturnType<typeof useTransition>[1]>[0]) => run());
+  vi.mocked(useTransition).mockReturnValue([false, start]);
+
+  const tree = Editor({ general, role: "producto", catalogs: [], progress: { blocks: [], ready: 0 }, children: null });
+  const form = editorForm(tree);
+  if (!form?.onSubmit || !form.ref || typeof form.ref === "function") throw new Error("Missing editor form");
+  form.ref.current = {} as HTMLFormElement;
+  form.onSubmit({ preventDefault: vi.fn(), nativeEvent: { submitter: null } } as unknown as Parameters<typeof form.onSubmit>[0]);
+  await start.mock.results[0]?.value;
+
+  expect(updateProgram).toHaveBeenCalledExactlyOnceWith(general.id, general.version,
+    { title: general.title, days: general.days, nights: general.nights, cities: [] });
+  expect(refresh).toHaveBeenCalledOnce();
+});
+
+test("shows hotel category options and rejects a pasted category outside the catalog", () => {
+  const dialog = vi.spyOn(itineraryComponents, "PasteDialog");
+  const editing = { blocked: false, failed: undefined, stage: vi.fn(), save: vi.fn(), isDirty: () => false };
+  const markup = renderToStaticMarkup(<Block6
+    data={{ hotels, rates: [], supplements: [], notes: "", categories: ["4 estrellas", "5 estrellas"] }} editing={editing} />);
+  expect(markup.match(/<select[^>]*>.*?<\/select>/)?.[0]).toMatch(/<option[^>]*>4 estrellas<\/option><option[^>]*>5 estrellas<\/option>/);
+
+  const [paste] = dialog.mock.calls[0];
+  const text = "Perú\tCusco\tHotel Ejemplo\tCategoría ajena";
+  vi.mocked(useState).mockReturnValueOnce([text, vi.fn()]).mockReturnValueOnce([paste.parse(text), vi.fn()]);
+  const preview = renderToStaticMarkup(<itineraryComponents.PasteDialog {...paste} />);
+  expect(preview).toContain("Elige una categoría del catálogo");
+  expect(preview).toMatch(/<button[^>]+disabled=""[^>]*>Usar filas<\/button>/);
+});
+
+test("shows the current saved itinerary when a read-only view already has local state", () => {
+  vi.mocked(useState).mockReturnValueOnce([itinerary.map((row, key) => ({ ...row, key })), vi.fn()]);
+  const markup = renderToStaticMarkup(<Block5 itinerary={[{ day: 1, title: "Salida actualizada", body: "Traslado al hotel" }]} />);
+  expect(markup).toContain("Salida actualizada");
+  expect(markup).not.toContain("Llegada a Cusco");
 });
 
 test("shows saved block content without write controls in read-only mode", () => {
