@@ -4,17 +4,22 @@ import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { embedProvider, visualResource } from "../../lib/content/embed";
 import { safeHttpsUrl } from "../../lib/content/format";
+import type { ProgramCardImage } from "./program-card";
 
 type VisualResourceProps = {
   embedUrl?: string | null;
   embedsAllowed?: boolean;
-  visualImage?: { url: string; alt: string } | null;
+  visualImage?: ProgramCardImage | null;
   preload?: boolean;
+  sizes?: string;
 };
 
 const focus = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-web-focus";
 
-export function VisualResource({ embedUrl, embedsAllowed = true, visualImage, preload }: VisualResourceProps) {
+export function VisualResource({
+  embedUrl, embedsAllowed = true, visualImage, preload,
+  sizes = "(min-width: 1280px) 1248px, calc(100vw - 2rem)",
+}: VisualResourceProps) {
   const source = safeHttpsUrl(embedUrl);
   const resource = source && visualResource(source);
   const [playingSource, setPlayingSource] = useState<string | null>(null);
@@ -30,8 +35,9 @@ export function VisualResource({ embedUrl, embedsAllowed = true, visualImage, pr
   }, [playing]);
 
   const image = visualImage && imageUrl && imageUrl !== failedImage && (
-    <Image src={imageUrl} alt={visualImage.alt} width={640} height={360} unoptimized preload={preload}
-      className="aspect-video w-full rounded-lg object-cover" onError={() => setFailedImage(imageUrl)} />
+    <Image src={imageUrl} alt={visualImage.alt} width={visualImage.width ?? 640} height={visualImage.height ?? 360}
+      sizes={sizes} preload={preload} className="aspect-video w-full rounded-lg bg-web-surface object-cover"
+      onError={() => setFailedImage(imageUrl)} />
   );
   if (!source || !resource) return image || null;
 

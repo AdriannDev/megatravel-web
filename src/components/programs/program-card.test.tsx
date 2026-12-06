@@ -82,15 +82,31 @@ describe("ProgramCard", () => {
     for (const image of images) {
       const html = render({}, { image });
       expect(html).toMatch(/aspect-square.*Sin imagen.*14 días \/ 13 noches/);
-      expect(html).not.toMatch(/background-image|media\.example/);
+      expect(html).toMatch(/bg-web-brand text-web-on-brand">Sin imagen/);
+      expect(html).not.toContain("<img");
     }
   });
 
-  test("renders a supplied image and gives it an accessible name", () => {
-    const image: ProgramCardImage = { url: "/programas/10038.webp", alt: "Vista de Atenas" };
+  test.each(["/programas/10038.webp", "https://media.example/card.webp"])("renders %s over an opaque surface", (url) => {
+    const image: ProgramCardImage = { url, alt: "Vista de Atenas" };
     const html = render({}, { image });
 
-    expect(html).toMatch(/role="img" aria-label="Vista de Atenas"[^>]*background-image:url\(&quot;\/programas\/10038.webp&quot;\)/);
+    expect(html).toMatch(/aspect-square[^>]*bg-web-surface[^>]*><img[^>]*alt="Vista de Atenas"[^>]*data-nimg="fill"/);
+    expect(html).toContain(`/_next/image?url=${encodeURIComponent(url)}`);
+    expect(html).toMatch(/<img[^>]*sizes="[^"]+"/);
+    expect(html).toContain("14 días / 13 noches");
+    expect(html).not.toContain("Sin imagen");
+  });
+
+  test("preloads the card image only on request", () => {
+    const image = { url: "https://media.example/card.webp", alt: "Vista de Atenas" };
+    const lazy = render({}, { image });
+    const preloaded = render({}, { image, preload: true });
+
+    expect(lazy).toContain('loading="lazy"');
+    expect(lazy).not.toContain('rel="preload"');
+    expect(preloaded).toContain('<link rel="preload" as="image"');
+    expect(preloaded).not.toContain('loading="lazy"');
   });
 
   test("uses the first departure at the minimum for the crossed-out price", () => {

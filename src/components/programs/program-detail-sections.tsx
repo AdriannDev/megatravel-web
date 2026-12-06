@@ -10,10 +10,19 @@ const block = "min-w-0 space-y-2";
 const panel = "rounded-lg border border-web-border p-4";
 export const detailLink = "inline-flex min-h-11 min-w-11 items-center font-semibold underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-web-focus";
 
-export function DetailPhoto({ image, caption, preload }: { image: ProgramCardImage; caption?: string; preload?: boolean }) {
-  if (!safeHttpsUrl(image.url)) return null;
+export function DetailPhoto({ image, caption, preload, sizes }: {
+  image: ProgramCardImage;
+  caption?: string;
+  preload?: boolean;
+  sizes?: string;
+}) {
+  const url = safeHttpsUrl(image.url);
+  if (!url || visualResource(url) || new URL(url).pathname.toLowerCase().endsWith(".webm")) return null;
+  const imageSizes = sizes ?? (preload
+    ? "(min-width: 1280px) 740px, calc(100vw - 2rem)"
+    : "(min-width: 1280px) 144px, (min-width: 768px) 20vw, 33vw");
   return <figure className="hidden min-w-0 space-y-2 has-[img]:block">
-    <VisualResource visualImage={image} preload={preload} />
+    <VisualResource visualImage={image} preload={preload} sizes={imageSizes} />
     {caption?.trim() && <figcaption className="text-sm text-web-muted">{caption}</figcaption>}
   </figure>;
 }
@@ -69,7 +78,8 @@ export function DetailSections({ program, media, downloads, legalNotice, embedsA
         </section>)}
       </div>}
       {hasResource && <aside className="hidden min-w-0 has-[img,a]:block print:hidden">
-        <VisualResource embedUrl={embedUrl} visualImage={media?.visualImage} embedsAllowed={embedsAllowed} />
+        <VisualResource embedUrl={embedUrl} visualImage={media?.visualImage} embedsAllowed={embedsAllowed}
+          sizes={`(min-width: 1280px) ${lists.length ? 616 : 1248}px, calc(100vw - 2rem)`} />
       </aside>}
     </div>}
     {itinerary.length > 0 && <section className="grid items-start gap-4 xl:has-[img]:grid-cols-[2fr_1fr] print:grid-cols-1">
@@ -82,7 +92,8 @@ export function DetailSections({ program, media, downloads, legalNotice, embedsA
         ))}</ol>
       </div>
       {media?.itineraryPhotos?.length ? <div className="hidden content-start gap-4 has-[img]:grid">
-        {media.itineraryPhotos.map((photo, index) => <DetailPhoto key={index} image={photo} caption={photo.caption} />)}
+        {media.itineraryPhotos.map((photo, index) => <DetailPhoto key={index} image={photo} caption={photo.caption}
+          sizes="(min-width: 1280px) 411px, calc(100vw - 2rem)" />)}
       </div> : null}
     </section>}
     {(hotels.length > 0 || rates.length > 0 || supplements.length > 0 || notes.keepInMind.trim()) && <section className="grid gap-4">
@@ -110,7 +121,10 @@ export function DetailSections({ program, media, downloads, legalNotice, embedsA
     </section>}
     {passengerPhotos?.some(({ url }) => safeHttpsUrl(url)) && <section className="hidden space-y-2 has-[img]:block">
       <h2 className={heading}>Experiencias de pasajeros</h2>
-      <div className="grid grid-cols-2 gap-4 xl:grid-cols-3">{passengerPhotos.map((photo, index) => <DetailPhoto key={index} image={photo} caption={photo.caption} />)}</div>
+      <div className="grid grid-cols-2 gap-4 xl:grid-cols-3">
+        {passengerPhotos.map((photo, index) => <DetailPhoto key={index} image={photo} caption={photo.caption}
+          sizes="(min-width: 1280px) 405px, 50vw" />)}
+      </div>
     </section>}
     {related && related.length > 0 && <section className={block}>
       <h2 className={heading}>Programas relacionados</h2>
