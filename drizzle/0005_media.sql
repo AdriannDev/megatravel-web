@@ -79,6 +79,7 @@ CREATE TABLE "media_assets" (
 	"updated_by" uuid,
 	CONSTRAINT "media_assets_object_key_unique" UNIQUE("object_key"),
 	CONSTRAINT "media_assets_source_location" CHECK (("media_assets"."source" = 'r2' AND "media_assets"."object_key" IS NOT NULL AND "media_assets"."external_url" IS NULL) OR ("media_assets"."source" = 'external' AND "media_assets"."external_url" IS NOT NULL AND "media_assets"."object_key" IS NULL AND "media_assets"."kind" = 'video')),
+	CONSTRAINT "media_assets_r2_image_metadata" CHECK ("media_assets"."source" = 'external' OR "media_assets"."kind" = 'video' OR ("media_assets"."width" IS NOT NULL AND "media_assets"."sha256" IS NOT NULL)),
 	CONSTRAINT "media_assets_bytes_non_negative" CHECK ("media_assets"."bytes" >= 0),
 	CONSTRAINT "media_assets_sha256_hex" CHECK ("media_assets"."sha256" ~ '^[0-9a-f]{64}$')
 );

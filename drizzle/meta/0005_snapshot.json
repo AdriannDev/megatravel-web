@@ -1,5 +1,5 @@
 {
-  "id": "ee817c24-ef79-4eab-ad8a-da3ee32b8670",
+  "id": "1e9a7380-1f88-4416-b23c-515179508621",
   "prevId": "8333cc4b-c3d9-4d1e-89ce-66ab44d6d982",
   "version": "7",
   "dialect": "postgresql",
@@ -3650,6 +3650,10 @@
         "media_assets_source_location": {
           "name": "media_assets_source_location",
           "value": "(\"media_assets\".\"source\" = 'r2' AND \"media_assets\".\"object_key\" IS NOT NULL AND \"media_assets\".\"external_url\" IS NULL) OR (\"media_assets\".\"source\" = 'external' AND \"media_assets\".\"external_url\" IS NOT NULL AND \"media_assets\".\"object_key\" IS NULL AND \"media_assets\".\"kind\" = 'video')"
+        },
+        "media_assets_r2_image_metadata": {
+          "name": "media_assets_r2_image_metadata",
+          "value": "\"media_assets\".\"source\" = 'external' OR \"media_assets\".\"kind\" = 'video' OR (\"media_assets\".\"width\" IS NOT NULL AND \"media_assets\".\"sha256\" IS NOT NULL)"
         },
         "media_assets_bytes_non_negative": {
           "name": "media_assets_bytes_non_negative",

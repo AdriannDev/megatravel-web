@@ -10,26 +10,17 @@ const contentState = pgEnum("content_state", ["borrador", "publicado", "retirado
 const stateChangeSource = pgEnum("state_change_source", ["manual", "automatico"]);
 
 // Spec 005 §6: exactly the 6 folders of RF-68.
-export const mediaFolder = pgEnum("media_folder", [
-  "programas",
-  "tours_opcionales",
-  "experiencias_pasajeros",
-  "aerolineas",
-  "paises_banderas",
-  "banners",
-]);
+export const mediaFolder = pgEnum("media_folder", ["programas", "tours_opcionales", "experiencias_pasajeros", "aerolineas", "paises_banderas", "banners"]);
 export const mediaKind = pgEnum("media_kind", ["image", "video"]);
 export const mediaSource = pgEnum("media_source", ["r2", "external"]);
 export const programMediaSlot = pgEnum("program_media_slot", ["hero", "card", "gallery", "visual", "itinerary", "passenger"]);
 export const bannerSlot = pgEnum("banner_slot", ["hero", "rompetrafico", "inicio_grilla", "popup"]);
 export const syncStatus = pgEnum("sync_status", ["ok", "error"]);
 
-const mediaAssetId = () =>
-  uuid("media_asset_id")
-    .notNull()
-    .references(() => mediaAssets.id, { onDelete: "restrict" });
+const mediaAssetId = () => uuid("media_asset_id").notNull().references(() => mediaAssets.id, { onDelete: "restrict" });
 
-// R2 objects carry their key; external videos (YouTube/Vimeo) only their URL.
+// R2 objects carry their key; external videos (YouTube/Vimeo) only their URL. R2 images also carry the width and SHA-256
+// that optimizeImage returns (T5); R2 videos are only checked by HeadObject and their first 64 bytes, so neither applies.
 export const mediaAssets = pgTable(
   "media_assets",
   {
@@ -50,10 +41,8 @@ export const mediaAssets = pgTable(
     ...audit(),
   },
   (table) => [
-    check(
-      "media_assets_source_location",
-      sql`(${table.source} = 'r2' AND ${table.objectKey} IS NOT NULL AND ${table.externalUrl} IS NULL) OR (${table.source} = 'external' AND ${table.externalUrl} IS NOT NULL AND ${table.objectKey} IS NULL AND ${table.kind} = 'video')`,
-    ),
+    check("media_assets_source_location", sql`(${table.source} = 'r2' AND ${table.objectKey} IS NOT NULL AND ${table.externalUrl} IS NULL) OR (${table.source} = 'external' AND ${table.externalUrl} IS NOT NULL AND ${table.objectKey} IS NULL AND ${table.kind} = 'video')`),
+    check("media_assets_r2_image_metadata", sql`${table.source} = 'external' OR ${table.kind} = 'video' OR (${table.width} IS NOT NULL AND ${table.sha256} IS NOT NULL)`),
     check("media_assets_bytes_non_negative", sql`${table.bytes} >= 0`),
     check("media_assets_sha256_hex", sql`${table.sha256} ~ '^[0-9a-f]{64}$'`),
     index("media_assets_folder_created_at_idx").on(table.folder, table.createdAt.desc()),
@@ -65,9 +54,7 @@ export const programMedia = pgTable(
   "program_media",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    programId: uuid("program_id")
-      .notNull()
-      .references(() => programs.id, { onDelete: "cascade" }),
+    programId: uuid("program_id").notNull().references(() => programs.id, { onDelete: "cascade" }),
     mediaAssetId: mediaAssetId(),
     slot: programMediaSlot("slot").notNull(),
     position: integer("position").notNull(),
@@ -76,9 +63,7 @@ export const programMedia = pgTable(
   },
   (table) => [
     check("program_media_position_non_negative", sql`${table.position} >= 0`),
-    uniqueIndex("program_media_single_slot_idx")
-      .on(table.programId, table.slot)
-      .where(sql`${table.slot} IN ('hero', 'card', 'visual')`),
+    uniqueIndex("program_media_single_slot_idx").on(table.programId, table.slot).where(sql`${table.slot} IN ('hero', 'card', 'visual')`),
     index("program_media_program_slot_position_idx").on(table.programId, table.slot, table.position),
     index("program_media_media_asset_id_idx").on(table.mediaAssetId),
   ],
