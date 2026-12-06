@@ -1,6 +1,6 @@
 # UX · Medios y promoción
 
-Spec 005 · Borrador para el Board sobre `926290a` · 2026-12-05. [Spec](spec.md) · [API](api.md)
+Spec 005 · Aprobada · `59fbba6` · 2026-12-05 (`gate_a83aaa1018d1`). [Spec](spec.md) · [API](api.md)
 
 ## 1. Objetivo y flujo
 
@@ -16,16 +16,11 @@ Quien visita la portada puede descubrir una promoción, reproducir su video o ab
 | Galería del programa | Foto principal y miniaturas de `gallery` por `position`. La principal del detalle recibe `preload`. Mostrar fotos con alternativa editorial y videos con controles de reproducción. Si falta la principal, presentar los medios disponibles. |
 | Collage | Bajo «Experiencias de pasajeros», presentar las fotos del slot `passenger` por `position`, cada una con su pie editorial en un `figcaption` cuando exista. El lector puede asociar cada pie a su foto incluso cuando el collage se apila. [Detalle 004](../004-web-detalle-programa/ux.md) |
 
-### Decisiones abiertas para el Board
+### Decisiones del Board aprobadas (2026-12-05, `gate_a83aaa1018d1`)
 
-| Punto por resolver | Opciones y recomendación UX |
-|---|---|
-| R5 devuelve todas las piezas activas por ubicación. R10 limita la franja a dos y describe un popup singular. | **A (recomendada)** tomar las dos primeras por posición en cada franja y solo el primer popup. Cerrar ese popup termina la intervención en esa visita. **B** permitir recorrer las piezas excedentes y definir navegación adicional para las franjas y el modal. |
-| R9 exige que la card siga siendo de servidor y que el respaldo esté ausente del DOM con URL válida. La 003 §4 también pide el texto de respaldo ante un fallo posterior de descarga. | **A (recomendada)** con URL ausente o inválida, presentar «Sin imagen». Si una URL válida falla en el navegador, conservar el cuadrado opaco, la alternativa y la duración. Así se evita una isla cliente. **B** exigir también el reemplazo literal tras el fallo y acordar con Arquitectura un mecanismo compatible con R9 antes de implementarlo. |
-
-### Impacto de alternativas
-
-Se toman como base las opciones recomendadas P1–P5 de la spec. Con P2-A, los videos subidos tienen controles nativos y carga bajo demanda. Si P2-B introduce un intervalo de transcodificación, el Board deberá decidir cuándo una pieza pasa a estar disponible para publicación. Con P3-A el visitante lee la última selección guardada. P3-C trasladaría la espera del feed a una visita y exigiría definir qué se muestra en la primera sincronización. P1, P4 y la confirmación de los orígenes HTTPS de P5 conservan el mismo contrato visual.
+- **UX R5/R10 (opción A):** tomar como máximo las dos primeras piezas activas por `position` en cada franja (`rompetrafico` e `inicio_grilla`) y solo el primer popup activo por `position`. Cerrar ese popup termina la intervención en esa visita.
+- **UX R9 (opción A):** con URL ausente o inválida, presentar «Sin imagen». Si una URL válida falla tras la entrega del HTML, conservar el cuadrado opaco (`bg-web-surface`), la alternativa y la duración, sin añadir una isla cliente.
+- **Decisiones técnicas de la spec (P1–P4 opción A, P5 registrada):** imágenes optimizadas con `sharp` y videos subidos con controles nativos y precarga desactivada sin transcodificar (P2-A); el Mega Blog lee la última selección guardada por el cron `sync-mega-blog` (P3-A); backups en `BACKUP_R2_BUCKET` (P4-A) y orígenes HTTPS confirmados antes del despliegue en `develop` (P5).
 
 ## 2. Componentes y tokens
 
@@ -54,11 +49,11 @@ El formato 16:9 se aplica al medio promocional (original de imagen de 1200 × 67
 |---|---|
 | Imagen en carga | Reservar su espacio con las dimensiones conocidas y una superficie opaca estática, decorativa para lectores de pantalla. Título, pie y enlace pueden leerse durante la descarga. |
 | Card válida, incluso transparente | Imagen sobre `bg-web-surface`, alternativa descriptiva y duración legible. «Sin imagen» queda fuera del DOM. Las zonas transparentes muestran solo la superficie. |
-| Card sin imagen o con descarga fallida | Sin URL utilizable, cuadrado de marca con «Sin imagen» y duración. Para fallo posterior a la entrega del HTML se propone la opción A de §1. |
+| Card sin imagen o con descarga fallida | Sin URL utilizable, cuadrado de marca con «Sin imagen» y duración. Si una URL válida falla tras la entrega del HTML, conservar el cuadrado opaco (`bg-web-surface`), la alternativa y la duración sin añadir isla cliente (UX R9-A aprobada). |
 | Foto de detalle ausente o rota | Omitir la foto afectada junto con su pie y redistribuir las restantes. Si la galería o el collage quedan vacíos, retirar su encabezado y espacio. Mantener el resto de la ficha. |
 | Ubicación de portada vacía | Con cero piezas publicadas y vigentes, omitir el bloque completo, incluidos sus controles y márgenes. Los límites de vigencia incluyen el primer y último día en la zona horaria de la agencia. |
 | Pieza con fallo de medio | Conservar el título editorial y el destino seguro. Si el video externo falla, conservar el enlace al proveedor. Si falla un video subido, mostrar el aviso de §6. El cierre del popup sigue disponible. |
-| Miniatura ausente o rota | Respaldo de marca en el espacio de la imagen. Conservar los datos del artículo y el enlace. Una sincronización fallida conserva la selección anterior. Con cero artículos, omitir toda la sección. |
+| Miniatura ausente o rota | Sin `imageKey` utilizable, respaldo de marca («Sin imagen») en el espacio de la imagen. Si una URL válida falla tras la entrega del HTML, conservar la superficie opaca (`bg-web-surface`) y la alternativa sin añadir isla cliente (mismo criterio que `ProgramCard`). Conservar siempre los datos del artículo y el enlace. Una sincronización fallida conserva la selección anterior. Con cero artículos, omitir toda la sección. |
 | Contador | Mostrarlo solo en inicio de grilla con `countdownEndsAt`. Al llegar a cero, retirar los dígitos y mostrar «Cuenta regresiva finalizada». La vigencia de la pieza sigue sus fechas editoriales. |
 | Contenido extenso | Admitir títulos y pies de varias líneas. Una galería de 51 fotos conserva el orden y crece verticalmente. Los artículos disponibles ocupan sus celdas sin tarjetas de relleno. |
 
@@ -94,6 +89,6 @@ Las vistas públicas consumen lecturas de servidor. Los códigos de error de esc
 - [ ] UX-4. Probar inicio de grilla sin límite, a un segundo del límite y después del vencimiento. El reloj solo aparece con límite y termina con el texto de §6, sin cifras negativas ni anuncios por segundo.
 - [ ] UX-5. Abrir el popup, tabular en ambos sentidos y cerrar primero con Escape y en una sesión nueva con el botón. Verificar restitución del foco, fondo operable tras el cierre y supresión de la misma revisión al recargar la pestaña.
 - [ ] UX-6. Comparar 0, 1, 6 y más de 6 artículos en el origen. Conservar hasta los últimos seis válidos en el orden recibido. Verificar los campos, el enlace de cada tarjeta, respaldo de miniatura y conservación de artículos ante fallo del feed.
-- [ ] UX-7. Inspeccionar la card con imagen transparente, sin URL y con descarga fallida. Con imagen válida, «Sin imagen» está ausente del DOM desde la carga y el fondo es opaco. Con URL ausente se lee el respaldo. Verificar la decisión de §1 para el fallo posterior y que ProgramCard siga siendo de servidor.
+- [ ] UX-7. Inspeccionar la card con imagen transparente, sin URL y con descarga fallida. Con imagen válida, «Sin imagen» está ausente del DOM desde la carga y el fondo es opaco. Con URL ausente se lee el respaldo. Ante fallo posterior de una URL válida se conserva el cuadrado opaco, la alternativa y la duración sin isla cliente, manteniendo ProgramCard como componente de servidor (UX R9-A).
 - [ ] UX-8. Suministrar galería mixta y collage con pies distintos. Comprobar orden, asociación foto–pie y precarga solo de la foto principal del detalle. Retirar la principal y romper una foto del collage. Permanecen los demás medios. Vaciar el collage elimina también su título.
 - [ ] UX-9. Probar un banner sin destino, uno con ruta local y otro con URL insegura. Solo el destino permitido crea un enlace. Comparar los nombres visibles y accesibles con §6 y comprobar que reproducción y navegación se activan por separado.
