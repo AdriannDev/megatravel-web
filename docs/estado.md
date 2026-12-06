@@ -542,3 +542,40 @@ Los dictámenes de la ola no registraron P2. Los dos P3 de 003 T8 pasan al backl
 | P3 | `src/components/programs/catalog-filters.tsx:132` | Añadir relleno vertical a los chips que ocupan varias líneas a 360 px. |
 
 La integración local deja disponibles las entregas para 003 T9 y 004 T9. QA de T9 comprobará el comportamiento visual a 360, 768 y 1280 px.
+
+## Specs 003 y 004 · Parte 2 · Ola 3 integrada en Windows
+
+El Orquestador cerró el gate técnico `gate_26ce5ee62aa9` con 0 P0 y 0 P1 en los SHA aprobados. DevOps integró las tres entregas en este orden con `git merge --no-ff` en `windows/continuidad` desde `b666cd97a909fc6766dd156e223c21a78e233a01`.
+
+| Entrega | Rama y SHA aprobados | Dictamen | SHA del merge local |
+|---|---|---|---|
+| 003 T9 · Portada del catálogo público con listado, búsqueda, filtros y estados de carga, vacío y error | `windows/p2-003-t9-portada` · `d0bcd9113d2bc2364b482266f362c0962aff78d3` | Arquitecto, ronda 1 · **APROBADO** (`task_311370a0f683`) | `1a58d563a3227d7611e000842b6b54386cc3ab4d` |
+| 004 T9a · Ficha pública, foco de UX-9 y reintento de UX-10 | `windows/p2-004-t9-ruta` · `5961de56fcb44cb571d583f577068cdf095bba4b` | Arquitecto, ronda 2 · **APROBADO** (`task_7c85fd6d4559`). Cerró el P1 de desplazamiento al entrar sin fragmento (`task_a3ac21d7f011`). | `1a597770f1795788a0b9fd9604a74a4302a0e661` |
+| 004 T9b · HTTP 404 de programas no disponibles | `windows/p2-004-t9-404` · `e6c30a0155acc152c3e69f91c49d587cec1e5f21` | Auditor, ronda extra autorizada por el Board · **APROBADO** (`task_616b58ebfccd`). La ronda 1 detectó P1 de HTML inicial y caché (`task_0ed27007b3b8`). La ronda 2 comprobó la corrección del HTML y escaló el P1 de caché con `--hostname` (`task_aa3354e93900`). | `585458c2ece7c86d6c0d28c1c1c7a67cc3eecfba` |
+
+### Decisiones del Board
+
+- `task_dbcd25a9d93c`. El Board encargó al Arquitecto definir el 404 de R16. La enmienda `35c2eb5` documentó el proxy para GET y HEAD en `/programas/:codigo`, el sondeo de disponibilidad por loopback al Route Handler con caché y la reescritura a `/programas/no-disponible`.
+- `task_3056b263e14c`. El Board dividió T9 en T9a (Frontend, revisión del Arquitecto) y T9b (Backend, revisión del Auditor) para mantener ambas entregas dentro del perfil M. La enmienda quedó en `39c8e4f`. El commit base `4f1821c` ya estaba incluido tras el merge de T9a.
+- `task_7c6f9c5a0834`. El Board autorizó una ronda extra limitada al P1 de R20/RNF-07. En Next.js 16.4.6, el arranque con `--hostname` convierte la reescritura en externa. La respuesta 404 conserva `Cache-Control` con `no-store` mediante la configuración del destino.
+
+### Evidencia local del 6 de diciembre de 2026
+
+Validación de `585458c` en Windows con Node `v24.22.1` y npm `11.19.1`.
+
+| Comando | Resultado |
+|---|---|
+| `git merge --no-ff` | Código `0` en los tres merges, sin conflictos. Los cambios de cada entrega coinciden con los SHA aprobados. |
+| `git -c core.whitespace=cr-at-eol diff --check b666cd9 585458c` | Código `0`. |
+| `Entorno.ps1 -Accion Check -PostgresDesechable -Worktree (Get-Location).Path` | Código `0`. Pasaron ESLint, TypeScript y Knip. jscpd detectó 0 clones. Vitest `5.1.2` pasó 852 pruebas en 56 archivos en 128,58 s. PostgreSQL desechable se apagó correctamente. |
+| `Entorno.ps1 -Accion Build -Worktree (Get-Location).Path` | Código `0`. Next.js `16.4.6` con Turbopack compiló en 3,2 s, validó TypeScript y generó 13 de 13 páginas. `/` y `/programas/[codigo]` quedaron con prerenderizado parcial. |
+
+| Ruta | GET / HEAD en `next start --port 3048` | GET / HEAD en `next start --port 3049 --hostname 127.0.0.1` |
+|---|---|---|
+| `/` | 200 / 200 | 200 / 200 |
+| `/programas/abc` | 404 / 404 con `no-store` | 404 / 404 con `no-store` |
+| `/admin` | 307 / 307 a `/admin/login` | 307 / 307 a `/admin/login` |
+
+### QA pendiente
+
+QA verificará en el build integrado la portada y la ficha a 360, 768 y 1280 px, la navegación por teclado, el foco y desplazamiento de UX-9, el reintento de UX-10 y la vista de programa no disponible.
