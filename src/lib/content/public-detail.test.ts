@@ -3,12 +3,19 @@ import { cacheLife, cacheTag } from "next/cache";
 import { readFileSync } from "node:fs";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { departures, programRelated, programs, settings, zones } from "../../db/schema";
 import { getDb } from "../../db/client";
 import { getAgencyConfig, getPublishedProgramDetail, parsePublicProgramCode } from "./public-detail";
+import { loadPublishedCatalogSnapshot } from "./public-catalog";
+import { programTag } from "./cache";
 
 vi.mock("next/cache", () => ({ cacheTag: vi.fn(), cacheLife: vi.fn() }));
+// Pass-through spy: the R20 day-change test emulates what Next's nested "use cache" would freeze.
+vi.mock("./public-catalog", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./public-catalog")>();
+  return { ...actual, loadPublishedCatalogSnapshot: vi.fn(actual.loadPublishedCatalogSnapshot) };
+});
 
 describe("parsePublicProgramCode (R15, R16)", () => {
   test.each([["10038", 10038], ["1", 1], ["2147483647", 2_147_483_647]])("%j → %i", (raw, code) => {
@@ -147,6 +154,26 @@ describe("getPublishedProgramDetail against PostgreSQL (R16, R18, R20, R22)", ()
     expect(cacheLife).toHaveBeenCalledWith({ stale: 30, revalidate: 60, expire: 60 });
     expect(readFileSync(new URL("./public-detail.ts", import.meta.url), "utf8").match(/"use cache";/g)).toHaveLength(2);
   });
+
+  test("R20, RNF-07: a related program expired at midnight in Lima is gone 20 s after midnight, though the program entry is older", async () => {
+    // 10043 departs 2027-03-13: its cutoff (2027-03-11) starts at 00:00 in Lima = 05:00 UTC.
+    await conn().update(departures).set({ date: "2027-03-13" })
+      .where(eq(departures.programId, sql`(select id from ${programs} where ${programs.mtpeCode} = 10043)`));
+    const before = new Date("2027-03-11T04:59:40Z"); // 23:59:40 on 2027-03-10 in Lima
+    const after = new Date("2027-03-11T05:00:20Z"); // 00:00:20 on 2027-03-11 in Lima, 40 s later
+    vi.setSystemTime(before);
+    expect(await codesOf(10039)).toEqual([10043, 10040]);
+    const frozenSnapshot = await loadPublishedCatalogSnapshot();
+    // Emulates Next: the per-program entry (tagged programTag) was created `before` and lives 60 s; whatever it awaits
+    // is frozen with it. Each entry awaited outside it is fresh. Old entries must not keep 10043 for up to 120 s.
+    vi.setSystemTime(after);
+    vi.mocked(cacheTag).mockClear();
+    const insideProgramEntry = () => vi.mocked(cacheTag).mock.calls.some((tags) => tags.includes(programTag(10039)));
+    vi.mocked(loadPublishedCatalogSnapshot).mockImplementationOnce(async () =>
+      insideProgramEntry() ? frozenSnapshot : (await vi.importActual<typeof import("./public-catalog")>("./public-catalog"))
+        .loadPublishedCatalogSnapshot());
+    expect(await codesOf(10039)).toEqual([10040]);
+  });
 });
 
 describe("getAgencyConfig (R17, R22)", () => {
@@ -178,5 +205,11 @@ describe("getAgencyConfig (R17, R22)", () => {
   ])("unsafe email %j and phone %j → null", async (email, phone) => {
     env({ AGENCY_CONTACT_EMAIL: email, AGENCY_CONTACT_PHONE: phone });
     expect((await getAgencyConfig()).contact).toMatchObject({ email: null, phone: null });
+  });
+
+  test.each(["+51 1 234 5678\r\nX-Injected: 1", "+51 1 234\r\n5678", "+51 1 234\n5678", "+51\t1 234 5678", "+51 1 234 5678\n",
+    "+51 1 234\u00a05678"])("multi-line, control-character or non-ASCII-space phone %j → null (R17, R22)", async (phone) => {
+    env({ AGENCY_CONTACT_PHONE: phone });
+    expect((await getAgencyConfig()).contact.phone).toBeNull();
   });
 });

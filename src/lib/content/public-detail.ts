@@ -37,9 +37,10 @@ const email = (value: string | undefined) => {
   const trimmed = text(value);
   return trimmed && /^[\w.+-]+@[a-z\d-]+(?:\.[a-z\d-]+)+$/i.test(trimmed) ? trimmed : null;
 };
+// Any control character (CR, LF, tab...) anywhere, even around the value, drops the phone: never a multi-line tel: link.
 const phone = (value: string | undefined) => {
-  const trimmed = text(value);
-  return trimmed && /^\+?[\d\s().-]{6,20}$/.test(trimmed) && /\d{6}/.test(trimmed.replace(/\D/g, "")) ? trimmed : null;
+  const trimmed = value && /[\u0000-\u001f\u007f]/.test(value) ? null : text(value);
+  return trimmed && /^\+?[\d ().-]{6,20}$/.test(trimmed) && /\d{6}/.test(trimmed.replace(/\D/g, "")) ? trimmed : null;
 };
 
 /** R17, R22: an https origin (optionally with a path), without credentials, query, fragment or trailing slash. */
@@ -72,11 +73,10 @@ const toCard = (program: ProgramJson): ProgramCardProps => ({
   program, departuresHref: `/programas/${program.code}#salidas`, detailHref: `/programas/${program.code}`, image: null,
 });
 
-/**
- * R16, R18, R20: a published program with at least one departure available today (settings.timezone), or null for
- * notFound(). Related programs are resolved in memory against the cached catalog snapshot (RF-04, no N+1).
- */
-export async function getPublishedProgramDetail(code: number): Promise<PublishedProgramDetail | null> {
+type ProgramDetailRecord = { program: ProgramJson; manualCodes: number[]; zoneCodes: number[] };
+
+/** R16, R18: the program (available today in settings.timezone) and the codes of its candidate related programs. */
+async function getProgramDetailRecord(code: number): Promise<ProgramDetailRecord | null> {
   "use cache";
   cacheTag(PUBLIC_CATALOG_TAG, programTag(code));
   cacheLife({ stale: 30, revalidate: 60, expire: 60 });
@@ -85,21 +85,35 @@ export async function getPublishedProgramDetail(code: number): Promise<Published
   const db = getDb();
   const ownColumn = (column: typeof programs.id | typeof programs.zoneId) =>
     db.select({ value: column }).from(programs).where(eq(programs.mtpeCode, code));
-  const [manual, zonePeers, agency, snapshot] = await Promise.all([
+  const [manual, zonePeers] = await Promise.all([
     db.select({ code: programs.mtpeCode }).from(programRelated).innerJoin(programs, eq(programRelated.relatedId, programs.id))
       .where(inArray(programRelated.programId, ownColumn(programs.id))).orderBy(asc(programRelated.position)),
     db.select({ code: programs.mtpeCode }).from(programs)
       .where(and(inArray(programs.zoneId, ownColumn(programs.zoneId)), eq(programs.state, "publicado"), ne(programs.mtpeCode, code))),
-    getAgencyConfig(),
-    loadPublishedCatalogSnapshot(),
   ]);
+  return { program, manualCodes: manual.map((row) => row.code), zoneCodes: zonePeers.map((row) => row.code) };
+}
+
+/**
+ * R16, R18, R20: a published program with at least one departure available today (settings.timezone), or null for
+ * notFound(). Not cached itself: it joins sibling cache entries (each ≤ 60 s), so the snapshot that decides which
+ * related programs are available is never frozen inside the per-program entry (R20, RNF-07: ≤ 60 s after the day
+ * changes). Related programs are resolved in memory against that snapshot (RF-04, no N+1).
+ */
+export async function getPublishedProgramDetail(code: number): Promise<PublishedProgramDetail | null> {
+  // The snapshot is requested first: it must never be awaited inside getProgramDetailRecord's cache entry.
+  const [snapshot, record, agency] = await Promise.all([
+    loadPublishedCatalogSnapshot(), getProgramDetailRecord(code), getAgencyConfig(),
+  ]);
+  if (!record) return null;
+  const { program, manualCodes, zoneCodes } = record;
   // The snapshot already holds only published programs with a departure available today (RF-04).
   const available = new Map(snapshot.map((entry) => [entry.program.code, entry.program]));
   const others = (codes: number[]) =>
     codes.filter((other) => other !== code).flatMap((other) => available.get(other) ?? []);
-  const related = manual.length > 0
-    ? others(manual.map((row) => row.code))
-    : others(zonePeers.map((row) => row.code))
+  const related = manualCodes.length > 0
+    ? others(manualCodes)
+    : others(zoneCodes)
       .sort((a, b) => nextDeparture(a).localeCompare(nextDeparture(b)) || a.code - b.code).slice(0, RELATED_LIMIT);
   return {
     program,
