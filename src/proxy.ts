@@ -1,7 +1,40 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { SESSION_COOKIE, validateSessionToken } from "./lib/auth/session";
+import { parsePublicProgramCode } from "./lib/content/public-detail";
+
+const PROGRAM_PREFIX = "/programas/";
+const UNAVAILABLE_PATH = "/programas/no-disponible";
+const PROBE_TIMEOUT_MS = 3_000;
+
+/**
+ * Spec 004 R16: real HTTP 404 before any HTML under `cacheComponents`. Invalid codes are rewritten without I/O; numeric
+ * codes ask the HEAD probe over strict loopback (never the client's Host: no SSRF nor hairpinning). Only a 404 rewrites:
+ * a 5xx, timeout or network error lets page.tsx render so error.tsx can offer a retry (UX-10).
+ */
+async function checkProgram(request: NextRequest, raw: string) {
+  const code = parsePublicProgramCode(raw);
+  if (code !== null) {
+    try {
+      const probe = await fetch(`http://127.0.0.1:${process.env.PORT ?? "3000"}/api/programas/disponibles/${code}`, {
+        method: "HEAD", cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+      });
+      if (probe.status !== 404) return NextResponse.next();
+    } catch {
+      return NextResponse.next();
+    }
+  }
+  return NextResponse.rewrite(new URL(UNAVAILABLE_PATH, request.url));
+}
 
 export async function proxy(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+  if (pathname.startsWith(PROGRAM_PREFIX)) {
+    const isDocument = request.method === "GET" || request.method === "HEAD";
+    return isDocument && pathname !== UNAVAILABLE_PATH
+      ? checkProgram(request, pathname.slice(PROGRAM_PREFIX.length))
+      : NextResponse.next();
+  }
+
   if (
     (request.method === "GET" || request.method === "HEAD") &&
     request.nextUrl.pathname !== "/admin/login"
@@ -15,4 +48,12 @@ export async function proxy(request: NextRequest) {
   return NextResponse.next();
 }
 
-export const config = { matcher: "/admin/:path*" };
+export const config = {
+  matcher: [
+    "/admin/:path*",
+    {
+      source: "/programas/:codigo",
+      missing: [{ type: "header", key: "next-router-prefetch" }, { type: "header", key: "purpose", value: "prefetch" }],
+    },
+  ],
+};
