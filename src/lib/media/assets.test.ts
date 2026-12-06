@@ -6,7 +6,7 @@ import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import * as actions from "../../app/admin/medios/actions";
 import { getDb } from "../../db/client";
 import * as s from "../../db/schema";
-import { listMediaAssets, uploadImage } from "./assets";
+import { confirmVideoUpload, listMediaAssets, uploadImage } from "./assets";
 import * as storage from "./storage";
 
 const url = process.env.TEST_DATABASE_URL;
@@ -72,21 +72,46 @@ test("R2: a real PNG becomes a WebP row at {env}/{folder}/{uuid}.webp; SVG or a 
   expect(await listMediaAssets("programas", "ITALIA")).toHaveLength(1);
 });
 
-test("R3: video request signs If-None-Match; an invalid upload is deleted from R2; YouTube is stored as external", async () => {
+const signVideo = async (mimeType = "video/mp4", bytes = 9) =>
+  (await actions.requestVideoUploadAction({ folder: "programas", mimeType, bytes })) as { objectKey: string };
+const confirmVideo = (objectKey: string) => actions.confirmVideoUploadAction({ ...video(objectKey), folder: "programas" });
+const MP4_OK = { bytes: 9, contentType: "video/mp4", mime: "video/mp4" } as const;
+
+test("R3: video request signs If-None-Match; an invalid upload burns its ticket and is deleted from R2; YouTube is stored as external", async () => {
   expect(await actions.requestVideoUploadAction({ folder: "programas", mimeType: "video/mp4", bytes: 104_857_601 })).toEqual({ error: "validation" });
-  expect(await actions.requestVideoUploadAction({ folder: "programas", mimeType: "video/webm", bytes: 9 })).toMatchObject({
+  expect(await signVideo("video/webm")).toMatchObject({
     expiresInSeconds: 300, alreadyExistsStatus: 412, requiredHeaders: { "Content-Type": "video/webm", "Content-Length": "9", "If-None-Match": "*" } });
-  const key = "develop/programas/00000000-0000-4000-8000-000000000001.mp4";
-  vi.mocked(storage.headAndSniffObject).mockResolvedValueOnce({ bytes: 9, contentType: "video/mp4", mime: null });
-  expect(await actions.confirmVideoUploadAction({ ...video(key), folder: "programas" })).toEqual({ error: "validation" });
-  expect(storage.deleteMediaObject).toHaveBeenCalledExactlyOnceWith(key);
-  vi.mocked(storage.headAndSniffObject).mockResolvedValueOnce({ bytes: 9, contentType: "video/mp4", mime: "video/mp4" });
-  expect(await actions.confirmVideoUploadAction({ ...video(key), folder: "programas" })).toMatchObject({ kind: "video", bytes: 9, objectKey: key });
+  const bad = (await signVideo()).objectKey;
+  vi.mocked(storage.headAndSniffObject).mockResolvedValueOnce({ ...MP4_OK, mime: null });
+  expect(await confirmVideo(bad)).toEqual({ error: "validation" });
+  expect(storage.deleteMediaObject).toHaveBeenCalledExactlyOnceWith(bad, expect.any(AbortSignal));
+  vi.mocked(storage.headAndSniffObject).mockResolvedValue(MP4_OK);
+  expect(await confirmVideo(bad)).toEqual({ error: "validation" }); // burnt: the 300 s PUT URL cannot refill it
+  const key = (await signVideo()).objectKey;
+  expect(await confirmVideo(key)).toMatchObject({ kind: "video", bytes: 9, objectKey: key });
+  expect(storage.headAndSniffObject).toHaveBeenCalledTimes(2);
   for (const externalUrl of ["http://youtu.be/abc", "javascript:alert(1)", "https://www.tiktok.com/@a/video/1"])
     expect(await actions.createExternalVideoAction({ folder: "programas", externalUrl, title: "T" })).toEqual({ error: "validation" });
   expect(await actions.createExternalVideoAction({ folder: "programas", externalUrl: "https://youtu.be/abc", title: "T" }))
     .toMatchObject({ source: "external", provider: "YouTube", externalUrl: "https://www.youtube-nocookie.com/embed/abc", objectKey: null });
   expect(storage.putMediaObject).not.toHaveBeenCalled();
+});
+
+test("R3: a ticket is consumed once, even by concurrent confirmations; unsigned, deleted or another user's keys never reach R2", async () => {
+  vi.mocked(storage.headAndSniffObject).mockResolvedValue(MP4_OK);
+  const { objectKey } = await signVideo();
+  const results = await Promise.all([1, 2, 3].map(() => confirmVideo(objectKey)));
+  expect(results.filter((result) => "id" in result)).toHaveLength(1);
+  expect(results.filter((result) => "error" in result)).toEqual([{ error: "validation" }, { error: "validation" }]);
+  await getDb().delete(s.mediaAssets); // as if deleted while its DeleteObject is still in flight
+  const other = (await signVideo()).objectKey;
+  const [{ id: stranger }] = await getDb().insert(s.users).values({ role: "producto", email: "q@assets.test", passwordHash: HASH }).returning();
+  vi.clearAllMocks();
+  for (const key of [objectKey, "develop/programas/00000000-0000-4000-8000-000000000002.mp4"]) expect(await confirmVideo(key)).toEqual({ error: "validation" });
+  expect(await confirmVideoUpload({ ...video(other), folder: "programas" }, stranger)).toEqual({ error: "validation" });
+  expect(storage.headAndSniffObject).not.toHaveBeenCalled();
+  expect(storage.deleteMediaObject).not.toHaveBeenCalled();
+  expect(await count()).toBe(0);
 });
 
 test("metadata edits and program media go through their actions; a stale program version is a conflict", async () => {

@@ -27,8 +27,9 @@ async function folderActor(raw: unknown) {
   return session && (folder !== "banners" || can("banners.write", session.role)) ? session.userId : null;
 }
 export async function requestVideoUploadAction(input: unknown) {
-  if (!(await folderActor(input))) return FORBIDDEN;
-  return assets.requestVideoUpload(input);
+  const userId = await folderActor(input);
+  if (!userId) return FORBIDDEN;
+  return redactDbErrors("requestVideoUpload", () => assets.requestVideoUpload(input, userId));
 }
 export async function confirmVideoUploadAction(input: unknown) {
   const userId = await folderActor(input);

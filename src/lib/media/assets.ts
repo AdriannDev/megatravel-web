@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { and, arrayContains, desc, eq, ilike, ne, or, sql } from "drizzle-orm";
+import { and, arrayContains, desc, eq, gt, ilike, lte, ne, or, sql } from "drizzle-orm";
 import { getDb } from "../../db/client";
-import { mediaAssets } from "../../db/schema";
+import { mediaAssets, mediaVideoUploads as tickets } from "../../db/schema";
 import { embedProvider, visualResource } from "../content/embed";
 import { type ContentError, VALIDATION, isId } from "../content/programs";
 import { optimizeImage } from "./optimize";
 import { type MediaFolder, isMediaFolder } from "./rules";
-import { VIDEO_MAX_BYTES, createVideoUploadUrl, deleteMediaObject, headAndSniffObject, publicMediaUrl, putMediaObject } from "./storage";
-import { type VideoMime, isFolderObjectKey } from "./validate";
+import { VIDEO_MAX_BYTES, boundedR2, createVideoUploadUrl, deleteMediaObject, headAndSniffObject, publicMediaUrl, putMediaObject } from "./storage";
+import type { VideoMime } from "./validate";
 
 // Server-only. Spec 005 R2 and R3 (§6 assets.ts). Callers check media.write first, and banners.write for the `banners` folder.
 
@@ -44,7 +44,7 @@ type Asset = typeof mediaAssets.$inferSelect;
 const view = ({ id, folder, kind, source, objectKey, externalUrl, mimeType, bytes, width, height, title, alt, tags }: Asset) => ({
   id, folder, kind, source, objectKey, externalUrl, url: objectKey === null ? externalUrl : publicMediaUrl(objectKey), mimeType, bytes, width, height, title, alt, tags,
 });
-type Db = Pick<ReturnType<typeof getDb>, "insert" | "execute" | "$count">;
+type Db = Pick<ReturnType<typeof getDb>, "insert">;
 const insert = async (values: typeof mediaAssets.$inferInsert, actor: string, db: Db = getDb()) =>
   view((await db.insert(mediaAssets).values({ ...values, createdBy: actor, updatedBy: actor }).returning())[0]);
 /** R2: validated (≤ 10 MB, magic bytes, ≤ 40 MP), optimised WebP at `{env}/{folder}/{uuid}.webp`, then its row. */
@@ -63,41 +63,50 @@ export async function uploadImage(file: Uint8Array, folder: unknown, raw: unknow
 }
 
 /**
- * R3 step 1: presigned PUT (300 s) for `{env}/{folder}/{uuid}.{mp4|webm}`. The browser must send exactly
- * `requiredHeaders` (`Content-Type`, `Content-Length` and `If-None-Match: *`, all signed); an HTTP 412 answer means
- * the object already exists, so the client confirms it instead of uploading again.
+ * R3 step 1: presigned PUT (300 s) for `{env}/{folder}/{uuid}.{mp4|webm}`, registered as a single-use ticket for 30 min.
+ * The browser must send exactly `requiredHeaders` (`Content-Type`, `Content-Length` and `If-None-Match: *`, all signed);
+ * an HTTP 412 answer means the object already exists, so the client confirms it instead of uploading again.
  */
-export async function requestVideoUpload(raw: unknown) {
+export async function requestVideoUpload(raw: unknown, actor: string) {
   const { folder, mimeType, bytes } = record(raw);
   if (!isFolder(folder) || !isVideoMime(mimeType) || !Number.isInteger(bytes) || (bytes as number) < 1 || (bytes as number) > VIDEO_MAX_BYTES)
     return VALIDATION;
+  await getDb().delete(tickets).where(lte(tickets.expiresAt, sql`now()`));
   const objectKey = `${mediaEnv()}/${folder}/${randomUUID()}.${VIDEO_EXTENSIONS[mimeType]}`;
   const uploadUrl = await createVideoUploadUrl(objectKey, mimeType, bytes as number);
+  await getDb().insert(tickets).values({ objectKey, folder, mimeType, bytes: bytes as number, expiresAt: sql`now() + interval '30 minutes'`, createdBy: actor });
   const requiredHeaders = { "Content-Type": mimeType, "Content-Length": String(bytes), "If-None-Match": "*" };
   return { objectKey, uploadUrl, expiresInSeconds: 300, requiredHeaders, alreadyExistsStatus: 412 };
 }
 
-/** R3 and R7: the video confirmation and the media delete (until its R2 DeleteObject) are serialised per object key. */
-export const objectKeyLockId = (objectKey: string) => sql`hashtextextended(${objectKey}, 0)`;
-const lockObjectKey = (db: Pick<Db, "execute">, objectKey: string) => db.execute(sql`select pg_advisory_xact_lock(${objectKeyLockId(objectKey)})`);
+/** R3/R7: deletes an object outside any database work, within 10 s; a failure leaves an orphan, logged for later cleanup. */
+export const removeR2Object = (objectKey: string) =>
+  boundedR2((signal) => deleteMediaObject(objectKey, signal)).catch((error: unknown) => {
+    const name = String((error as { name?: unknown } | null)?.name ?? "Error").replace(/[^\w.-]/g, "");
+    console.error(`media_r2_delete_orphan key=${objectKey} error=${name || "Error"}`);
+  });
 
-/** R3 step 2: HeadObject + first 64 bytes must agree on MIME, extension and size; otherwise the object is deleted from R2. */
+/**
+ * R3 step 2: only this actor's live ticket can be confirmed, and only once. HeadObject + first 64 bytes must match the
+ * ticket's type and size; otherwise the ticket is burnt and the object deleted. No connection or lock is held during R2.
+ */
 export async function confirmVideoUpload(raw: unknown, actor: string) {
   const input = record(raw), { objectKey, folder } = input, meta = parseMeta(input, false);
-  if (!meta || !isFolder(folder) || typeof objectKey !== "string" || !isFolderObjectKey(objectKey, mediaEnv(), folder) || objectKey.endsWith(".webp"))
+  if (!meta || !isFolder(folder) || typeof objectKey !== "string") return VALIDATION;
+  const live = and(eq(tickets.objectKey, objectKey), eq(tickets.folder, folder), eq(tickets.createdBy, actor), gt(tickets.expiresAt, sql`now()`));
+  const [ticket] = await getDb().select().from(tickets).where(live);
+  if (!ticket) return VALIDATION;
+  const object = await boundedR2((signal) => headAndSniffObject(objectKey, signal));
+  if (!object) return VALIDATION; // not uploaded yet: the ticket stays until it expires
+  const { mime, contentType, bytes } = object;
+  if (mime !== ticket.mimeType || contentType !== mime || bytes !== ticket.bytes) {
+    // Burn first, so the 300 s PUT URL cannot refill the key; delete only if this call burnt it.
+    if ((await getDb().delete(tickets).where(live).returning()).length > 0) await removeR2Object(objectKey);
     return VALIDATION;
+  }
   return getDb().transaction(async (tx) => {
-    await lockObjectKey(tx, objectKey);
-    // An object already in the library is never checked again nor deleted.
-    if ((await tx.$count(mediaAssets, eq(mediaAssets.objectKey, objectKey))) > 0) return VALIDATION;
-    const object = await headAndSniffObject(objectKey);
-    if (!object) return VALIDATION;
-    const { mime, contentType, bytes } = object;
-    if (!mime || contentType !== mime || !objectKey.endsWith(`.${VIDEO_EXTENSIONS[mime]}`) || bytes < 1 || bytes > VIDEO_MAX_BYTES) {
-      await deleteMediaObject(objectKey);
-      return VALIDATION;
-    }
-    return insert({ title: meta.title!, ...meta, folder, kind: "video", source: "r2", objectKey, mimeType: mime, bytes }, actor, tx);
+    if ((await tx.delete(tickets).where(live).returning()).length === 0) return VALIDATION; // consumed or expired meanwhile
+    return insert({ title: meta.title!, ...meta, folder, kind: "video", source: "r2", objectKey, mimeType: ticket.mimeType, bytes }, actor, tx);
   });
 }
 

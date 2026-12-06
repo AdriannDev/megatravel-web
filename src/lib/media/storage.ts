@@ -9,6 +9,7 @@ import { type VideoMime, isFolderObjectKey, isSafeObjectKey, sniffVideo } from "
 export const VIDEO_MAX_BYTES = 104_857_600;
 const UPLOAD_TTL_SECONDS = 300;
 const SNIFF_BYTES = 64;
+const R2_TIMEOUT_MS = 10_000;
 const VIDEO_EXTENSIONS: Record<VideoMime, string> = { "video/mp4": "mp4", "video/webm": "webm" };
 
 /** HTTPS base URL without credentials, query or fragment, or null. */
@@ -54,27 +55,48 @@ export async function putMediaObject(key: string, body: Uint8Array, contentType:
   await client.send(new PutObjectCommand({ ...input, CacheControl: "public, max-age=31536000, immutable" }));
 }
 
+/**
+ * R3/R7: runs an R2 call with an abort signal and gives up after 10 s, even if the call ignores the signal.
+ * The SDK's own retries happen inside that window.
+ */
+export async function boundedR2<T>(call: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      const error = Object.assign(new Error("R2 call timed out"), { name: "TimeoutError" });
+      controller.abort(error);
+      reject(error);
+    }, R2_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([call(controller.signal), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** R3/R7: removes an object; R2 answers success when it no longer exists. */
-export async function deleteMediaObject(key: string): Promise<void> {
+export async function deleteMediaObject(key: string, abortSignal?: AbortSignal): Promise<void> {
   assertKey(key);
   const { client, bucket } = connection();
-  await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+  await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }), { abortSignal });
 }
 
 export type SniffedObject = { bytes: number; contentType: string | null; mime: VideoMime | null };
 
 /** R3: `HeadObject` plus the first 64 bytes (`ftyp` MP4, EBML WebM); null when the object does not exist. */
-export async function headAndSniffObject(key: string): Promise<SniffedObject | null> {
+export async function headAndSniffObject(key: string, abortSignal?: AbortSignal): Promise<SniffedObject | null> {
   assertKey(key);
   const { client, bucket } = connection();
   let head;
   try {
-    head = await client.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
+    head = await client.send(new HeadObjectCommand({ Bucket: bucket, Key: key }), { abortSignal });
   } catch (error) {
     if ((error as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode === 404) return null;
     throw error;
   }
-  const object = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key, Range: `bytes=0-${SNIFF_BYTES - 1}` }));
+  const object = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key, Range: `bytes=0-${SNIFF_BYTES - 1}` }), { abortSignal });
   const first = ((await object.Body?.transformToByteArray()) ?? new Uint8Array()).subarray(0, SNIFF_BYTES);
   return { bytes: head.ContentLength ?? 0, contentType: head.ContentType ?? null, mime: sniffVideo(first) };
 }
