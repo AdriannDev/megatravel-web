@@ -56,3 +56,4 @@ Cambios de una frase y 1–2 archivos, sin spec (siguen pasando por su revisión
 |---|---|---|---|
 | 2026-12-02 | MEG-93 | 001b y 002 → «hecha» (002 en `main`@7518c81) | rama `MEG-93-Orquestador`, se integra con la ola 1 de la 009 |
 | 2026-12-05 | `task_e6bffd349a31` | 009 → hecha (T1–T19 integradas; QA de T19 APROBADO; develop @ 28be6f8) | `28be6f8` |
+| 2026-12-06 | `task_265eb72ea32b` | Enmienda R20 de 004 Parte 2 por decisión del Board en `gate_4b5e881ac3e9` (caché en cargadores internos sin anidación, alineada con `43b5158`) | rama `windows/p2-004-r20` |
