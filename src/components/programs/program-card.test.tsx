@@ -1,8 +1,14 @@
+import Link from "next/link";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { ProgramCard, type ProgramCardImage, type ProgramCardProps } from "./program-card";
 import type { ProgramJson } from "../../lib/content/export";
+
+vi.mock("next/link", async (importOriginal) => {
+  const { default: NextLink } = await importOriginal<typeof import("next/link")>();
+  return { default: vi.fn((props: React.ComponentProps<typeof NextLink>) => <NextLink {...props} />) };
+});
 
 const departure: ProgramJson["departures"][number] = {
   date: "2027-01-14",
@@ -132,13 +138,19 @@ describe("ProgramCard", () => {
     expect(render()).not.toContain("<ul");
   });
 
-  test("offers the three actions and keeps the preview destinations supplied by the caller", () => {
-    const html = render({}, { departuresHref: "?vista=detalle#salidas", detailHref: "?vista=detalle" });
+  test.each([
+    { departuresHref: "/programas/10038#salidas", detailHref: "/programas/10038" },
+    { departuresHref: "?vista=detalle#salidas", detailHref: "?vista=detalle" },
+  ])("uses Next links for both internal actions on $detailHref", ({ departuresHref, detailHref }) => {
+    vi.mocked(Link).mockClear();
+    const html = render({}, { departuresHref, detailHref });
 
+    expect(vi.mocked(Link).mock.calls.map(([props]) => props.href)).toEqual([departuresHref, detailHref]);
     expect(html.match(/<a\b/g)).toHaveLength(3);
+    expect(html.match(/target="_blank"/g)).toHaveLength(1);
     expect(html).toMatch(/href="https:\/\/reservas\.example\/10038" target="_blank" rel="noopener noreferrer">Reservar.*Se abre en una pestaña nueva/);
-    expect(html).toContain('href="?vista=detalle#salidas">Ver salidas</a>');
-    expect(html).toContain('href="?vista=detalle">Ver descriptivo</a>');
+    expect(html).toContain(`href="${departuresHref}">Ver salidas</a>`);
+    expect(html).toContain(`href="${detailHref}">Ver descriptivo</a>`);
   });
 
   test.each([null, "javascript:alert(1)", "http://reservas.example/10038", "https://user@reservas.example/"])(

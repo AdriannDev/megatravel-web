@@ -1,3 +1,4 @@
+import Link from "next/link";
 import React from "react";
 import type { ProgramJson } from "../../lib/content/export";
 import { formatShortDate, formatUsd, safeHttpsUrl } from "../../lib/content/format";
@@ -115,9 +116,9 @@ export function ProgramCard({ program, departuresHref, detailHref, image }: Prog
                 <p className="mt-1 text-sm">Reserva no disponible</p>
               </div>
             )}
-            <a className={`${link} grow bg-web-brand text-web-on-brand`} href={departuresHref}>Ver salidas</a>
+            <Link className={`${link} grow bg-web-brand text-web-on-brand`} href={departuresHref}>Ver salidas</Link>
           </div>
-          <a className={`${link} justify-self-center text-web-brand`} href={detailHref}>Ver descriptivo</a>
+          <Link className={`${link} justify-self-center text-web-brand`} href={detailHref}>Ver descriptivo</Link>
         </div>
       </div>
     </article>
