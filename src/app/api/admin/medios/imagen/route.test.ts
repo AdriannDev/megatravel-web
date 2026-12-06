@@ -34,13 +34,12 @@ test.each([
   expect(uploadImage).toHaveBeenCalledTimes(status === 201 ? 1 : 0);
 });
 
-test("no cookie is 401 without a session lookup; > 10 MB is 413; service errors map to 400 and 502", async () => {
+test("no cookie is 401 without a session lookup; service errors map to 400 and 502", async () => {
   cookie.value = undefined;
   expect(await outcome(post("programas"))).toEqual([401, "UNAUTHENTICATED"]);
   expect(validateSessionToken).not.toHaveBeenCalled();
   cookie.value = "t";
   as("administrador");
-  expect(await outcome(post("programas", 10 * 1024 * 1024 + 1))).toEqual([413, "PAYLOAD_TOO_LARGE"]);
   vi.mocked(uploadImage).mockResolvedValueOnce({ error: "validation" }).mockResolvedValueOnce({ error: "storage" });
   expect(await outcome(post("programas"))).toEqual([400, "VALIDATION_ERROR"]);
   expect(await outcome(post("programas"))).toEqual([502, "STORAGE_ERROR"]);
@@ -57,4 +56,19 @@ test("without Content-Length the body is counted while read: past 10 MB it is 41
   expect(await outcome(POST(request))).toEqual([413, "PAYLOAD_TOO_LARGE"]);
   expect(pulled).toBeLessThan(25);
   expect(uploadImage).not.toHaveBeenCalled();
+});
+
+test("R2: the whole multipart body may be 10 MiB exactly; one byte more is 413 even without Content-Length", async () => {
+  as("administrador");
+  const send = (total: number) => {
+    const text = new TextEncoder(), body = new Uint8Array(total), tail = text.encode("\r\n--x--\r\n");
+    body.set(text.encode(`--x\r\nContent-Disposition: form-data; name="folder"\r\n\r\nprogramas\r\n--x\r\nContent-Disposition: form-data; name="file"; filename="a.png"\r\n\r\n`));
+    body.set(tail, total - tail.length);
+    const stream = new ReadableStream<Uint8Array>({ start: (c) => void (c.enqueue(body), c.close()) });
+    const headers = { "content-type": "multipart/form-data; boundary=x" };
+    return POST(new Request("https://x.test/api/admin/medios/imagen", { method: "POST", body: stream, headers, duplex: "half" } as RequestInit));
+  };
+  expect(await outcome(send(10_485_760))).toEqual([201, "ok"]);
+  expect(await outcome(send(10_485_761))).toEqual([413, "PAYLOAD_TOO_LARGE"]);
+  expect(uploadImage).toHaveBeenCalledOnce();
 });

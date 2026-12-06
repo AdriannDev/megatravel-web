@@ -1,8 +1,9 @@
 import { createHmac, hkdfSync, timingSafeEqual } from "node:crypto";
-import { eq, getTableName, inArray, or } from "drizzle-orm";
+import { eq, getTableName, inArray, or, sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/node-postgres";
 import { getDb } from "../../db/client";
 import * as t from "../../db/schema";
-import { lockObjectKey } from "../media/assets";
+import { objectKeyLockId } from "../media/assets";
 import { deleteMediaObject } from "../media/storage";
 import { lock } from "./batch";
 import type { ContentError } from "./programs";
@@ -104,25 +105,30 @@ const signed = (actor: string, entity: Entity, id: string, { counts, token }: Co
 /** Step 2: deletes in one transaction only if the token is this actor's preview and `counts` equals the current count. */
 export async function confirmDelete(entity: Entity, id: string, confirmation: Confirmation, actor: string) {
   if (!signed(actor, entity, id, confirmation)) return CONFLICT;
-  const remove = () => getDb().transaction(async (tx) => {
+  const remove = (db: Pick<ReturnType<typeof getDb>, "transaction">) => db.transaction(async (tx) => {
     const counts = await cascade(tx, entity, id, true);
     if (!counts || !sameCounts(counts, confirmation.counts)) return CONFLICT;
     await tx.delete(ROOTS[entity]).where(eq(ROOTS[entity].id, id));
     return { deleted: counts };
   });
-  const [asset] = entity === "mediaAsset" ? await getDb().select({ key: t.mediaAssets.objectKey }).from(t.mediaAssets).where(eq(t.mediaAssets.id, id)) : [];
-  if (!asset?.key) return remove();
-  const key = asset.key;
-  // Spec 005 §6 and R3: the key's lock (held by a guard transaction) keeps confirmVideoUpload out until R2 is done. R2 only after the
-  // DELETE commits; a failure leaves an orphan object (audited apart), never a broken reference.
-  return getDb().transaction(async (guard) => {
-    await lockObjectKey(guard, key);
-    const result = await remove();
-    if (!("error" in result)) await deleteMediaObject(key).catch((error: unknown) => {
-      console.error(`confirmDelete: R2 delete failed ${(error as { name?: unknown }).name ?? "Error"}`);
-    });
+  if (entity !== "mediaAsset") return remove(getDb());
+  // Spec 005 §6 and R3: a session lock on the key keeps confirmVideoUpload out until R2 is done, all on one pooled connection.
+  // R2 only after the DELETE commits, with a bounded wait; a failure leaves an orphan object (audited apart), never a broken reference.
+  const client = await getDb().$client.connect();
+  const db = drizzle({ client });
+  let key: string | null | undefined;
+  try {
+    [{ key } = { key: null }] = await db.select({ key: t.mediaAssets.objectKey }).from(t.mediaAssets).where(eq(t.mediaAssets.id, id));
+    if (!key) return await remove(db);
+    await db.execute(sql`select pg_advisory_lock(${objectKeyLockId(key)})`);
+    const result = await remove(db);
+    if (!("error" in result)) await Promise.race([deleteMediaObject(key), new Promise((_, no) => setTimeout(no, 10_000, { name: "Timeout" }))])
+      .catch((error: unknown) => console.error(`confirmDelete: R2 delete failed ${(error as { name?: unknown }).name ?? "Error"}`));
     return result;
-  });
+  } finally {
+    const unlock = key ? db.execute(sql`select pg_advisory_unlock(${objectKeyLockId(key)})`).then(() => undefined, (error: Error) => error) : undefined;
+    client.release(await unlock); // an error discards the connection, and with it the lock
+  }
 }
 
 // Spec 009 R6 «Eliminar» en lote (R13: only the Administrador, callers check): same two steps over 1+ departures at the versions shown.

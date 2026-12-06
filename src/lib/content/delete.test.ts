@@ -230,3 +230,13 @@ test("spec 005 R3 and R7: a video confirmation that overlaps the delete waits fo
   expect(await confirming).toEqual({ error: "validation" });
   expect(await q().$count(s.mediaAssets)).toBe(0);
 });
+
+test("spec 005 R3 and R7: more concurrent media deletes than pool connections all finish (one connection each)", async () => {
+  const assets = await q().insert(s.mediaAssets).values(Array.from({ length: 14 }, (_, i) => ({ folder: "programas" as const, kind: "video" as const,
+    source: "r2" as const, objectKey: `local/programas/00000000-0000-4000-8000-0000000001${10 + i}.mp4`, mimeType: "video/mp4", bytes: 9, title: "V" }))).returning();
+  for (let i = assets.length; i > 0; i--) vi.mocked(deleteMediaObject).mockImplementationOnce(() => new Promise((resolve) => setTimeout(resolve, 200)));
+  const issued = await Promise.all(assets.map(({ id }) => preview("mediaAsset", id)));
+  const results = await Promise.all(assets.map(({ id }, i) => confirmDelete("mediaAsset", id, issued[i])));
+  expect(results).toEqual(assets.map(() => ({ deleted: { media_assets: 1 } })));
+  expect(await q().$count(s.mediaAssets)).toBe(0);
+});

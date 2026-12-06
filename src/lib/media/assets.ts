@@ -78,8 +78,8 @@ export async function requestVideoUpload(raw: unknown) {
 }
 
 /** R3 and R7: the video confirmation and the media delete (until its R2 DeleteObject) are serialised per object key. */
-export const lockObjectKey = (db: Pick<Db, "execute">, objectKey: string) =>
-  db.execute(sql`select pg_advisory_xact_lock(hashtextextended(${objectKey}, 0))`);
+export const objectKeyLockId = (objectKey: string) => sql`hashtextextended(${objectKey}, 0)`;
+const lockObjectKey = (db: Pick<Db, "execute">, objectKey: string) => db.execute(sql`select pg_advisory_xact_lock(${objectKeyLockId(objectKey)})`);
 
 /** R3 step 2: HeadObject + first 64 bytes must agree on MIME, extension and size; otherwise the object is deleted from R2. */
 export async function confirmVideoUpload(raw: unknown, actor: string) {
