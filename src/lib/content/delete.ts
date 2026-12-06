@@ -2,6 +2,7 @@ import { createHmac, hkdfSync, timingSafeEqual } from "node:crypto";
 import { eq, getTableName, inArray, or } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import * as t from "../../db/schema";
+import { lockObjectKey } from "../media/assets";
 import { deleteMediaObject } from "../media/storage";
 import { lock } from "./batch";
 import type { ContentError } from "./programs";
@@ -101,21 +102,26 @@ const signed = (actor: string, entity: Entity, id: string, { counts, token }: Co
 };
 
 /** Step 2: deletes in one transaction only if the token is this actor's preview and `counts` equals the current count. */
-export function confirmDelete(entity: Entity, id: string, confirmation: Confirmation, actor: string) {
-  if (!signed(actor, entity, id, confirmation)) return Promise.resolve(CONFLICT);
-  return getDb().transaction(async (tx) => {
+export async function confirmDelete(entity: Entity, id: string, confirmation: Confirmation, actor: string) {
+  if (!signed(actor, entity, id, confirmation)) return CONFLICT;
+  const remove = () => getDb().transaction(async (tx) => {
     const counts = await cascade(tx, entity, id, true);
     if (!counts || !sameCounts(counts, confirmation.counts)) return CONFLICT;
-    const root = ROOTS[entity];
-    const [gone] = await tx.delete(root).where(eq(root.id, id)).returning();
-    return { deleted: counts, objectKey: entity === "mediaAsset" ? (gone as typeof t.mediaAssets.$inferSelect).objectKey : null };
-  }).then(async (result) => {
-    if ("error" in result) return result;
-    // Spec 005 §6: R2 only after the DELETE commits; a failure leaves an orphan object (audited apart), never a broken reference.
-    if (result.objectKey) await deleteMediaObject(result.objectKey).catch((error: unknown) => {
+    await tx.delete(ROOTS[entity]).where(eq(ROOTS[entity].id, id));
+    return { deleted: counts };
+  });
+  const [asset] = entity === "mediaAsset" ? await getDb().select({ key: t.mediaAssets.objectKey }).from(t.mediaAssets).where(eq(t.mediaAssets.id, id)) : [];
+  if (!asset?.key) return remove();
+  const key = asset.key;
+  // Spec 005 §6 and R3: the key's lock (held by a guard transaction) keeps confirmVideoUpload out until R2 is done. R2 only after the
+  // DELETE commits; a failure leaves an orphan object (audited apart), never a broken reference.
+  return getDb().transaction(async (guard) => {
+    await lockObjectKey(guard, key);
+    const result = await remove();
+    if (!("error" in result)) await deleteMediaObject(key).catch((error: unknown) => {
       console.error(`confirmDelete: R2 delete failed ${(error as { name?: unknown }).name ?? "Error"}`);
     });
-    return { deleted: result.deleted };
+    return result;
   });
 }
 

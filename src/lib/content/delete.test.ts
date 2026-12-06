@@ -6,7 +6,8 @@ import { confirmDelete, previewDelete } from "../../app/admin/programas/actions"
 import { getDb } from "../../db/client";
 import * as s from "../../db/schema";
 import type { Role } from "../auth/session";
-import { deleteMediaObject } from "../media/storage";
+import { confirmVideoUpload } from "../media/assets";
+import { deleteMediaObject, headAndSniffObject } from "../media/storage";
 
 const pg = process.env.TEST_DATABASE_URL;
 if (!pg) throw new Error("TEST_DATABASE_URL is required for database tests");
@@ -21,7 +22,7 @@ vi.mock("next/headers", async () => {
   return { cookies: () => Promise.resolve(store) };
 });
 vi.mock(import("../auth/session"), async (real) => ({ ...(await real()), validateSessionToken: whoami }));
-vi.mock(import("../media/storage"), async (real) => ({ ...(await real()), deleteMediaObject: vi.fn(async () => {}) }));
+vi.mock(import("../media/storage"), async (real) => ({ ...(await real()), deleteMediaObject: vi.fn(async () => {}), headAndSniffObject: vi.fn() }));
 
 const HASHED = `$argon2id$v=19$m=19456,t=2,p=1$${"D".repeat(21)}A$${"D".repeat(42)}A`;
 const team: Partial<Record<Role, string>> = {};
@@ -210,5 +211,22 @@ test("spec 005 R7: a media asset in use is a conflict; free, only the Administra
   actAs("administrador");
   expect(await confirmDelete("mediaAsset", asset.id, issued)).toEqual({ deleted: { media_assets: 1 } });
   expect(deleteMediaObject).toHaveBeenCalledExactlyOnceWith(key);
+  expect(await q().$count(s.mediaAssets)).toBe(0);
+});
+
+test("spec 005 R3 and R7: a video confirmation that overlaps the delete waits for R2 and does not register the deleted key again", async () => {
+  const key = "local/programas/00000000-0000-4000-8000-0000000000aa.mp4";
+  const [asset] = await q().insert(s.mediaAssets).values({ folder: "programas", kind: "video", source: "r2", objectKey: key,
+    mimeType: "video/mp4", bytes: 9, title: "V" }).returning();
+  let inR2 = true, confirming: Promise<unknown> = Promise.resolve();
+  vi.mocked(headAndSniffObject).mockImplementation(async () => (inR2 ? { bytes: 9, contentType: "video/mp4", mime: "video/mp4" } : null));
+  vi.mocked(deleteMediaObject).mockImplementationOnce(async () => {
+    // The row is already gone (committed) but the object is not: the confirmation must wait for this DeleteObject.
+    confirming = confirmVideoUpload({ folder: "programas", objectKey: key, title: "V" }, team.administrador!);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    inR2 = false;
+  });
+  expect(await confirmDelete("mediaAsset", asset.id, await preview("mediaAsset", asset.id))).toEqual({ deleted: { media_assets: 1 } });
+  expect(await confirming).toEqual({ error: "validation" });
   expect(await q().$count(s.mediaAssets)).toBe(0);
 });

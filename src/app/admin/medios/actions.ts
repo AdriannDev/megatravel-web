@@ -4,7 +4,7 @@ import { ForbiddenError, requireRole } from "../../../lib/auth/dal";
 import { type Role, redactDbErrors } from "../../../lib/auth/session";
 import { invalidateOnSuccess } from "../../../lib/content/cache";
 import { type Action, PERMISSIONS } from "../../../lib/content/permissions";
-import type { ContentError } from "../../../lib/content/programs";
+import { type ContentError, VALIDATION, isId } from "../../../lib/content/programs";
 import * as assets from "../../../lib/media/assets";
 import { saveProgramMedia } from "../../../lib/media/program-media";
 
@@ -50,5 +50,6 @@ export async function saveProgramMediaAction(input: unknown) {
   const session = await allowed("program_media.write");
   if (!session) return FORBIDDEN;
   const { programId, version, items } = (typeof input === "object" && input !== null ? input : {}) as Record<string, unknown>;
-  return invalidateOnSuccess(redactDbErrors("saveProgramMedia", () => saveProgramMedia(programId as string, version as number, items, session.userId)));
+  if (!isId(programId) || typeof version !== "number" || !Array.isArray(items)) return VALIDATION;
+  return invalidateOnSuccess(redactDbErrors("saveProgramMedia", () => saveProgramMedia(programId, version, items, session.userId)));
 }

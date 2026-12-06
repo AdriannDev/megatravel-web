@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, arrayContains, desc, eq, ilike, or } from "drizzle-orm";
+import { and, arrayContains, desc, eq, ilike, ne, or, sql } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import { mediaAssets } from "../../db/schema";
 import { embedProvider, visualResource } from "../content/embed";
@@ -44,8 +44,9 @@ type Asset = typeof mediaAssets.$inferSelect;
 const view = ({ id, folder, kind, source, objectKey, externalUrl, mimeType, bytes, width, height, title, alt, tags }: Asset) => ({
   id, folder, kind, source, objectKey, externalUrl, url: objectKey === null ? externalUrl : publicMediaUrl(objectKey), mimeType, bytes, width, height, title, alt, tags,
 });
-const insert = async (values: typeof mediaAssets.$inferInsert, actor: string) =>
-  view((await getDb().insert(mediaAssets).values({ ...values, createdBy: actor, updatedBy: actor }).returning())[0]);
+type Db = Pick<ReturnType<typeof getDb>, "insert" | "execute" | "$count">;
+const insert = async (values: typeof mediaAssets.$inferInsert, actor: string, db: Db = getDb()) =>
+  view((await db.insert(mediaAssets).values({ ...values, createdBy: actor, updatedBy: actor }).returning())[0]);
 /** R2: validated (≤ 10 MB, magic bytes, ≤ 40 MP), optimised WebP at `{env}/{folder}/{uuid}.webp`, then its row. */
 export async function uploadImage(file: Uint8Array, folder: unknown, raw: unknown, actor: string) {
   const meta = parseMeta(record(raw), false);
@@ -76,21 +77,28 @@ export async function requestVideoUpload(raw: unknown) {
   return { objectKey, uploadUrl, expiresInSeconds: 300, requiredHeaders, alreadyExistsStatus: 412 };
 }
 
+/** R3 and R7: the video confirmation and the media delete (until its R2 DeleteObject) are serialised per object key. */
+export const lockObjectKey = (db: Pick<Db, "execute">, objectKey: string) =>
+  db.execute(sql`select pg_advisory_xact_lock(hashtextextended(${objectKey}, 0))`);
+
 /** R3 step 2: HeadObject + first 64 bytes must agree on MIME, extension and size; otherwise the object is deleted from R2. */
 export async function confirmVideoUpload(raw: unknown, actor: string) {
   const input = record(raw), { objectKey, folder } = input, meta = parseMeta(input, false);
   if (!meta || !isFolder(folder) || typeof objectKey !== "string" || !isFolderObjectKey(objectKey, mediaEnv(), folder) || objectKey.endsWith(".webp"))
     return VALIDATION;
-  // An object already in the library is never checked again nor deleted.
-  if ((await getDb().$count(mediaAssets, eq(mediaAssets.objectKey, objectKey))) > 0) return VALIDATION;
-  const object = await headAndSniffObject(objectKey);
-  if (!object) return VALIDATION;
-  const { mime, contentType, bytes } = object;
-  if (!mime || contentType !== mime || !objectKey.endsWith(`.${VIDEO_EXTENSIONS[mime]}`) || bytes < 1 || bytes > VIDEO_MAX_BYTES) {
-    await deleteMediaObject(objectKey);
-    return VALIDATION;
-  }
-  return insert({ title: meta.title!, ...meta, folder, kind: "video", source: "r2", objectKey, mimeType: mime, bytes }, actor);
+  return getDb().transaction(async (tx) => {
+    await lockObjectKey(tx, objectKey);
+    // An object already in the library is never checked again nor deleted.
+    if ((await tx.$count(mediaAssets, eq(mediaAssets.objectKey, objectKey))) > 0) return VALIDATION;
+    const object = await headAndSniffObject(objectKey);
+    if (!object) return VALIDATION;
+    const { mime, contentType, bytes } = object;
+    if (!mime || contentType !== mime || !objectKey.endsWith(`.${VIDEO_EXTENSIONS[mime]}`) || bytes < 1 || bytes > VIDEO_MAX_BYTES) {
+      await deleteMediaObject(objectKey);
+      return VALIDATION;
+    }
+    return insert({ title: meta.title!, ...meta, folder, kind: "video", source: "r2", objectKey, mimeType: mime, bytes }, actor, tx);
+  });
 }
 
 /** R3: YouTube or Vimeo HTTPS link (visualResource), stored as its embed URL; nothing goes to R2. */
@@ -103,14 +111,13 @@ export async function createExternalVideo(raw: unknown, actor: string) {
   return { ...(await insert({ ...values, mimeType: "text/html", bytes: 0 }, actor)), provider };
 }
 
-/** Edits title, alt and tags; an asset in `banners` needs `canBanners` (banners.write). */
+/** Edits title, alt and tags; without `canBanners` (banners.write) `banners` is out of scope, so a banner and a missing id look alike. */
 export async function updateMediaAsset(raw: unknown, actor: string, canBanners: boolean): Promise<ContentError | { id: string }> {
   const input = record(raw), meta = parseMeta(input, true);
   if (!meta || !isId(input.id)) return VALIDATION;
-  const [found] = await getDb().select({ folder: mediaAssets.folder }).from(mediaAssets).where(eq(mediaAssets.id, input.id));
-  if (!found || (found.folder === "banners" && !canBanners)) return { error: found ? "forbidden" : "conflict" };
-  await getDb().update(mediaAssets).set({ ...meta, updatedBy: actor }).where(eq(mediaAssets.id, input.id));
-  return { id: input.id };
+  const scope = and(eq(mediaAssets.id, input.id), canBanners ? undefined : ne(mediaAssets.folder, "banners"));
+  const [found] = await getDb().update(mediaAssets).set({ ...meta, updatedBy: actor }).where(scope).returning({ id: mediaAssets.id });
+  return found ?? { error: canBanners ? "conflict" : "forbidden" };
 }
 
 /** Library listing, newest first, by folder and a search over the title or an exact tag. */

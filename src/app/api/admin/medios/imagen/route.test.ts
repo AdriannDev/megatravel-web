@@ -46,3 +46,15 @@ test("no cookie is 401 without a session lookup; > 10 MB is 413; service errors 
   expect(await outcome(post("programas"))).toEqual([502, "STORAGE_ERROR"]);
   expect(uploadImage).toHaveBeenCalledTimes(2);
 });
+
+test("without Content-Length the body is counted while read: past 10 MB it is 413 and the stream is not drained", async () => {
+  as("administrador");
+  let pulled = 0;
+  const stream = new ReadableStream<Uint8Array>({ pull: (c) => void (++pulled > 40 ? c.close() : c.enqueue(new Uint8Array(512 * 1024))) });
+  const headers = { "content-type": "multipart/form-data; boundary=x" };
+  const request = new Request("https://x.test/api/admin/medios/imagen", { method: "POST", body: stream, headers, duplex: "half" } as RequestInit);
+  expect(request.headers.get("content-length")).toBeNull();
+  expect(await outcome(POST(request))).toEqual([413, "PAYLOAD_TOO_LARGE"]);
+  expect(pulled).toBeLessThan(25);
+  expect(uploadImage).not.toHaveBeenCalled();
+});

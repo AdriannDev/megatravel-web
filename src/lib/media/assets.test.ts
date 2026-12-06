@@ -51,6 +51,9 @@ test("R7: no session redirects and Producto in banners is forbidden, before any 
   const calls = [actions.requestVideoUploadAction, actions.confirmVideoUploadAction, actions.createExternalVideoAction];
   for (const call of calls) expect(await call({ ...video(), externalUrl: "https://youtu.be/abc" })).toEqual({ error: "forbidden" });
   expect(await actions.updateMediaAssetAction({ id, title: "X" })).toEqual({ error: "forbidden" });
+  // A banner and a missing id look alike to Producto; the banner is untouched.
+  expect(await actions.updateMediaAssetAction({ id: "00000000-0000-4000-8000-0000000000ff", title: "X" })).toEqual({ error: "forbidden" });
+  expect((await listMediaAssets("banners"))[0].title).toBe("V");
   actAs(null);
   for (const call of [...calls, actions.updateMediaAssetAction, actions.saveProgramMediaAction]) await expect(call(video())).rejects.toThrow("NEXT_REDIRECT");
   for (const fn of S3) expect(fn).not.toHaveBeenCalled();
@@ -91,6 +94,8 @@ test("metadata edits and program media go through their actions; a stale program
   expect(await actions.updateMediaAssetAction({ id, alt: "Mar", tags: ["Playa"] })).toEqual({ id });
   expect(await actions.updateMediaAssetAction({ id })).toEqual({ error: "validation" });
   const [program] = await getDb().insert(s.programs).values({ mtpeCode: 30001, title: "Roma", days: 5, nights: 4 }).returning();
+  for (const bad of [{ programId: [program.id] }, { programId: { toString: () => program.id } }, { version: "1" }, { items: "[]" }])
+    expect(await actions.saveProgramMediaAction({ programId: program.id, version: 1, items: [], ...bad })).toEqual({ error: "validation" });
   expect(await actions.saveProgramMediaAction({ programId: program.id, version: 1, items: [] })).toEqual({ version: 2 });
   expect(await actions.saveProgramMediaAction({ programId: program.id, version: 1, items: [] })).toEqual({ error: "conflict" });
 });
