@@ -122,6 +122,29 @@ test("pins each connection to the validated IP, so a DNS rebind to a private add
   expect(await answer(true)).toEqual([null, [{ address: "93.184.216.34", family: 4 }], 4]);
 });
 
+test("never reuses a pooled keep-alive socket: the next sync to the same host resolves and connects to its new IP", async () => {
+  const base = requestMock.getMockImplementation()!;
+  const pool = new Map<string, string>(); // emulates Node's keep-alive global agent: host → IP of the open socket
+  const connected: string[] = [];
+  requestMock.mockImplementation(((input: URL, init: RequestOptions, onResponse: never) => {
+    let ip = init.agent === false ? undefined : pool.get(input.host);
+    if (!ip) init.lookup!(input.hostname, {}, (_error, address) => { ip = address as string; });
+    if (init.agent !== false) pool.set(input.host, ip!);
+    connected.push(ip!);
+    return base(input, init, onResponse);
+  }) as never);
+  try {
+    expect(await syncMegaBlog(auto)).toMatchObject({ status: "ok" });
+    vi.mocked(lookup).mockResolvedValue([{ address: "93.184.216.35", family: 4 }] as never);
+    connected.length = 0;
+    expect(await syncMegaBlog(auto)).toMatchObject({ status: "ok", itemsCount: 6 });
+    expect(connected[0]).toBe("93.184.216.35");
+    expect(connected).toEqual(Array(connected.length).fill("93.184.216.35"));
+  } finally {
+    requestMock.mockImplementation(base);
+  }
+});
+
 test("the 10 s deadline covers DNS resolution too", async () => {
   const deadline = new AbortController();
   const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValueOnce(deadline.signal);

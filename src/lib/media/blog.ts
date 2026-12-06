@@ -51,11 +51,14 @@ async function publicAddress(url: URL): Promise<LookupAddress> {
   return answers[0];
 }
 
-/** GET that connects only to the validated `pin` (no second DNS query to rebind); SNI and `Host` keep the hostname. */
+/**
+ * GET that connects only to the validated `pin` (no second DNS query to rebind); SNI and `Host` keep the hostname.
+ * `agent: false` opens a fresh socket per hop: a pooled keep-alive socket could point at an earlier IP without `lookup`.
+ */
 function pinnedGet(url: URL, pin: LookupAddress, signal: AbortSignal): Promise<IncomingMessage> {
   return new Promise((resolve, reject) => {
     request(url, {
-      signal, headers: { "user-agent": USER_AGENT },
+      signal, agent: false, headers: { "user-agent": USER_AGENT },
       lookup: (_host, options, done) => done(null, options.all ? [pin] : pin.address, pin.family),
     }, resolve).on("error", reject).end();
   });
