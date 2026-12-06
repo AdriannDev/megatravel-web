@@ -473,3 +473,39 @@ Validación de `5ffa38c` en Windows con Node `v24.22.1` y npm `11.19.1`.
 ### Ajustes P2/P3
 
 004 T7 resolvió el P2 de 003 T4 sobre los enlaces internos de `ProgramCard` con `next/link`. Los tres dictámenes finales de la ola quedaron sin hallazgos P2/P3.
+
+## Spec 005 · Ola 1 integrada en Windows
+
+El Board cerró el gate técnico `gate_6daa2f4ec921` con 0 P0 y 0 P1 sobre los SHA aprobados. DevOps integró las cinco entregas en este orden con `git merge --no-ff` en `windows/continuidad` desde `f75f2d703d8c0271dd6254b21ed78a60036aa18a`.
+
+| Entrega | Rama y SHA aprobados | Dictamen | SHA del merge local |
+|---|---|---|---|
+| 005 T1 · Spec y ADR-006 | `windows/spec005-medios` · `5ba667a4234033c91fb0e1e2fef93578f3d7ea76` | Arquitecto · **APROBADO CON NOTAS** (`task_02df11a6c4d0`), con la enmienda `gate_b000dc81575d` registrada en el cierre del gate técnico | `b4759315a6ebe97188ff208a3328db6f1708178b` |
+| 005 T3 · Esquema de medios y migración `0005` | `windows/s005-t3-schema` · `ace473e809f876a9f3c18cce86230b81c5702cb7` | Auditor, R2 · **APROBADO CON NOTAS** (`task_e8ad6fe5cc05`) | `e20408839469ece0c3c7412469d5ede1222162c3` |
+| 005 T4 · Validación de medios | `windows/s005-t4-validate` · `7296034feaed62cedf85512892ec064da0334fa9` | Auditor · P1 de IPv6 cerrado (`task_550c655ae8dd`), **APROBADO** en el gate técnico | `1a7664e1ffbfbf8dfa27a9be0b3725b049f1d404` |
+| 005 T4 · Extracción HTML de Mega Blog | `windows/s005-t4-blog` · `421d8ff0acccb7fae388566c908428f1b3e09ed3` | Auditor · **APROBADO** (`task_50a4e23aa91d`) | `f4648293e77a03a716a154c801309e27250ceb54` |
+| 005 T4 · Reglas de banners | `windows/s005-t4-reglas` · `fe4816f7bbc9bf4c7c59af2b6dd5bf117ed1b861` | Auditor · Sin P0/P1 en reglas (`task_31944ec3358e`), **APROBADO** en el gate técnico | `f7935b51391b025c74d05f0a377aa8fce5923e6c` |
+
+El Orquestador difirió T2 (`windows/s005-t2-deps` · `a435470b18ddd64ae140df59bd07262b5b9877d8`, **APROBADO** por Auditor en `task_a444b23af542`) para integrarla con T5 en la Ola 2. Knip detectaría tres dependencias sin uso hasta T5.
+
+### Evidencia local del 6 de diciembre de 2026
+
+Validación de `f7935b5` en Windows con Node `v24.22.1` y npm `11.19.1`.
+
+| Comando | Resultado |
+|---|---|
+| `git merge --no-ff` | Los cinco merges quedaron registrados. El único conflicto fue en `docs/roadmap.md`. Se conservaron todas las filas y la entrada 005 se alineó con la enmienda de Mega Blog por HTML. |
+| `git -c core.whitespace=cr-at-eol diff --check f75f2d7 f7935b5` | Código `0`. Los archivos de cada entrega coinciden con su SHA aprobado. |
+| `Entorno.ps1 -Accion Check -PostgresDesechable -Worktree (Get-Location).Path` | Código `0`. Pasaron ESLint, TypeScript y Knip. jscpd detectó 0 clones. Vitest `5.1.2` pasó 750 pruebas en 48 archivos en 278,52 s. PostgreSQL desechable se apagó correctamente. |
+| `Entorno.ps1 -Accion Build -Worktree (Get-Location).Path` | Código `0`. Next.js `16.4.6` con Turbopack compiló en 3,7 s, validó TypeScript y generó 11 de 11 páginas. |
+
+### Ajustes P2/P3
+
+| Nivel | Entrega | Hallazgo |
+|---|---|---|
+| P2 | 005 T1 | En `docs/specs/005-medios-promocion/ux.md:16,98`, UX-8 menciona una galería mixta en el detalle. La galería admite solo imágenes y el vídeo del programa va en el recurso visual. |
+| P2 | 005 T3 | En `docs/specs/005-medios-promocion/spec.md:92`, aclarar que el SHA-256 puede ser nulo en vídeos R2 según el flujo de T5 descrito en la línea 119. |
+
+Los dictámenes de la ola no registraron P3.
+
+Después de aplicar `0005`, cualquier reversión de `0004` requiere revertir primero `0005`. T5 y T8 definen los límites de bytes y píxeles retirados de `src/lib/media/validate.ts`.

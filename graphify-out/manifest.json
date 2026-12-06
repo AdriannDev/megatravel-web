@@ -108,9 +108,9 @@
     "semantic_hash": ""
   },
   "docs/roadmap.md": {
-    "mtime": 1796527232.1049967,
-    "seen": 1796527520.4786756,
-    "ast_hash": "aeac9bc4b9eaf1749853593dc08a645d",
+    "mtime": 1796558355.0021346,
+    "seen": 1796558840.1254632,
+    "ast_hash": "764dd9daf130aabcaf4e8bbdb9977f86",
     "semantic_hash": ""
   },
   ".githooks/post-checkout": {
@@ -258,9 +258,9 @@
     "semantic_hash": ""
   },
   "docs/estado.md": {
-    "mtime": 1796527507.0620096,
-    "seen": 1796527520.4786756,
-    "ast_hash": "37b5036df888524dae63612d57ae73be",
+    "mtime": 1796558826.9997964,
+    "seen": 1796558840.1234531,
+    "ast_hash": "f6031bf272991979d09ed49c5e9014e2",
     "semantic_hash": ""
   },
   "drizzle/meta/0000_snapshot.json": {
@@ -270,21 +270,21 @@
     "semantic_hash": ""
   },
   "drizzle/meta/_journal.json": {
-    "mtime": 1796405992.05257,
-    "seen": 1796406197.866692,
-    "ast_hash": "52457ecbb949e8e591b41100379b5e03",
+    "mtime": 1796558380.8247952,
+    "seen": 1796558840.1000843,
+    "ast_hash": "f2284675cc057478ddfa65c0b08111bc",
     "semantic_hash": ""
   },
   "src/db/schema.test.ts": {
-    "mtime": 1796405992.1926713,
-    "seen": 1796406197.866692,
-    "ast_hash": "7b7d1f1e3475d2f88b2c3178510b4576",
+    "mtime": 1796558380.8284013,
+    "seen": 1796558840.11367,
+    "ast_hash": "b1a31bb86c3ade3bd71d08a2e59493d3",
     "semantic_hash": ""
   },
   "src/db/schema.ts": {
-    "mtime": 1796397504.9104877,
-    "seen": 1796406197.866692,
-    "ast_hash": "8217a75b793376b0773d755ee1b83cc6",
+    "mtime": 1796558380.8284013,
+    "seen": 1796558840.11367,
+    "ast_hash": "fa1111018d6522212ecc25b43ecd7272",
     "semantic_hash": ""
   },
   "src/instrumentation.test.ts": {
@@ -1287,6 +1287,84 @@
     "mtime": 1796527248.4573631,
     "seen": 1796527520.461414,
     "ast_hash": "5ec77ff26fbe92f9297c9ea52ed70f6b",
+    "semantic_hash": ""
+  },
+  "drizzle/meta/0005_snapshot.json": {
+    "mtime": 1796558380.8247952,
+    "seen": 1796558840.1000843,
+    "ast_hash": "735613c3ff97912b038cd9a6086c4250",
+    "semantic_hash": ""
+  },
+  "src/db/schema/media.ts": {
+    "mtime": 1796558380.830413,
+    "seen": 1796558840.11367,
+    "ast_hash": "53962b8f3e1b82da30e7298a55d66c41",
+    "semantic_hash": ""
+  },
+  "src/lib/media/blog-html.test.ts": {
+    "mtime": 1796558383.156566,
+    "seen": 1796558840.121703,
+    "ast_hash": "160a21a2cf5594de421a0d1acbdd2a4b",
+    "semantic_hash": ""
+  },
+  "src/lib/media/blog-html.ts": {
+    "mtime": 1796558383.15974,
+    "seen": 1796558840.121703,
+    "ast_hash": "92ca7c43926ded305cf848c21f639eda",
+    "semantic_hash": ""
+  },
+  "src/lib/media/rules.test.ts": {
+    "mtime": 1796558384.332544,
+    "seen": 1796558840.121703,
+    "ast_hash": "a49e5bd7533b3fb702f4be84914c3ff4",
+    "semantic_hash": ""
+  },
+  "src/lib/media/rules.ts": {
+    "mtime": 1796558384.332544,
+    "seen": 1796558840.121703,
+    "ast_hash": "debbba2b22b868a760a30b6d983e3af6",
+    "semantic_hash": ""
+  },
+  "src/lib/media/validate.test.ts": {
+    "mtime": 1796558381.832755,
+    "seen": 1796558840.121703,
+    "ast_hash": "c479ce3444ce5627846907c1082af87b",
+    "semantic_hash": ""
+  },
+  "src/lib/media/validate.ts": {
+    "mtime": 1796558381.832755,
+    "seen": 1796558840.121703,
+    "ast_hash": "bd05821da562662c9a2bae565f15f65f",
+    "semantic_hash": ""
+  },
+  "docs/arquitectura/adr/ADR-006-dependencias-medios.md": {
+    "mtime": 1796558320.740951,
+    "seen": 1796558840.1234531,
+    "ast_hash": "3fca4e3d720cb1bbf9c48df11cf99f20",
+    "semantic_hash": ""
+  },
+  "docs/specs/005-medios-promocion/api.md": {
+    "mtime": 1796558320.7540984,
+    "seen": 1796558840.1274714,
+    "ast_hash": "ca236f3b715ce5d9d2c6c68cd3ef8ef3",
+    "semantic_hash": ""
+  },
+  "docs/specs/005-medios-promocion/fixtures/mega-blog.html": {
+    "mtime": 1796558320.758566,
+    "seen": 1796558840.1274714,
+    "ast_hash": "5e14dbfa300771a4e81b2184e17c5cec",
+    "semantic_hash": ""
+  },
+  "docs/specs/005-medios-promocion/spec.md": {
+    "mtime": 1796558320.758566,
+    "seen": 1796558840.1274714,
+    "ast_hash": "c93c95883a3c205937889e4528b4ce85",
+    "semantic_hash": ""
+  },
+  "docs/specs/005-medios-promocion/ux.md": {
+    "mtime": 1796558320.765762,
+    "seen": 1796558840.1274714,
+    "ast_hash": "d941cadbb4ea44ca5153d4a263d15b9d",
     "semantic_hash": ""
   },
   "package-lock.json": {
