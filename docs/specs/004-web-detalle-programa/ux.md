@@ -79,3 +79,72 @@ Desde «Ver descriptivo», el agente de viajes llega al título del programa. De
 - [ ] UX-6. Con proveedor válido, antes de activar Reproducir hay fachada y enlace. Con permiso, activar carga el reproductor. Con permiso denegado se lee el aviso y funciona el enlace. Probar también MP4, imagen y recurso ausente.
 - [ ] UX-7. Vaciar por separado cada lista, tabla, galería y bloque final. Desaparece solo el contenido afectado. Verificar itinerario en orden, tours sin importe, pies de foto, documento de condiciones, canales de contacto y tres acciones por card relacionada.
 - [ ] UX-8. A 360, 768 y 1280 px comprobar títulos largos, 51 salidas, imagen rota, siete días por fila, objetivos táctiles, contraste, orden y foco de §5. Sin desplazamiento horizontal. En impresión se conservan fechas, importes y condiciones.
+
+## Parte 2 · Ruta pública del detalle
+
+Borrador para el Board · Base `534f913` · [Spec, R15–R22](spec.md)
+
+### 1. Objetivo y flujo
+
+1. Desde el catálogo, un relacionado o un enlace compartido, el visitante llega a `/programas/{codigo}`. La cabecera de `PublicShell` ofrece la misma identidad y el mismo acceso al catálogo que la portada.
+2. Antes del H1, presentar la miga «Inicio › {zona} › {título}». «Inicio» enlaza a `/`, la zona es texto y el título identifica la página actual. Si falta zona, omitir ese tramo y su separador. «Volver al catálogo» ofrece un enlace explícito a `/`, incluso en una entrada directa.
+3. Reutilizar el único H1 de `ProgramDetail`, con MTPE, resumen y acciones de la Parte 1. «Reservar ahora» conserva prioridad cuando hay destino válido. El ancla de salidas lleva al calendario y su lista. La miga, la jerarquía del título y el salto entre cabecera y salidas toman como referencia el [detalle público](../../diseno/web/detalle-programa.png).
+4. Tras los bloques con datos, mostrar relacionados con las cards de la [captura 17](../../diseno/cms/capturas/17-vista-previa-card-catalogo.png) y condiciones y contacto en el orden de la Parte 1. El pie comparte los canales válidos del catálogo.
+
+### 2. Componentes y tokens
+
+| Elemento | Aplicación |
+|---|---|
+| Marco y miga | Reutilizar `PublicShell` de 003 Parte 2 §2. Miga como navegación con nombre propio y lista ordenada, separadores decorativos, página actual con `aria-current="page"`. Aplicar `text-sm text-web-muted` y enlaces `text-web-brand` subrayados. |
+| Detalle | `ProgramDetail` y `ProgramCard` conservan los tokens de Parte 1. `bg-web-reserve text-web-on-reserve` para reserva y `bg-web-brand text-web-on-brand` para acción secundaria. |
+| [NUEVO] Vista de programa no disponible | Dentro del marco común, un H1 `text-3xl font-semibold text-web-ink`, ayuda `text-base text-web-muted` y un enlace principal `bg-web-brand text-web-on-brand rounded-lg`. `bg-web-surface p-4`, `gap-4` entre elementos. |
+
+### 3. Responsive
+
+- **360 px.** Miga en varias líneas, seguida del regreso y del título completo. Apilar resumen y acciones según Parte 1. En la vista de indisponibilidad, el enlace principal ocupa el ancho útil. Ningún texto se corta con puntos suspensivos.
+- **768 px.** Miga y regreso pueden compartir fila si caben. Calendario por encima de las fechas. La acción de regreso y los canales de contacto conservan su área táctil aunque pasen a otra línea.
+- **1280 px.** Alinear miga, H1 y bloques al borde del contenido de la cabecera compartida. Galería y resumen siguen Parte 1 cuando hay medios. Si falta galería, el resumen utiliza el ancho disponible. Mantener calendario y fechas contiguos. El mensaje 404 y su acción se leen en una columna.
+
+### 4. Estados y casos extremos
+
+| Estado | Qué ve el visitante |
+|---|---|
+| Cargando | Cabecera estable, siluetas de título y resumen fuera del árbol accesible y anuncio de espera. Resolver disponibilidad antes de mostrar cualquier dato del programa. |
+| Programa disponible | Mostrar solo bloques con datos. Las descargas pendientes, las galerías sin imágenes y el contenido de pasajeros ausente se omiten. Conservar el marcador aprobado en cards relacionadas sin imagen. |
+| Contacto parcial | WhatsApp habilita «Contactar asesor» y «Cotizar ahora». Correo y teléfono usan sus gestores. Omitir cada canal ausente o inválido y su etiqueta, en ficha y pie. Mostrar aviso legal cuando exista. Sin URL pública HTTPS válida, Copiar y Compartir muestran la ayuda de Parte 1 §6. |
+| Relacionados | Con selección manual, conservar el orden editorial de los elegibles. Si ninguno cumple, omitir la sección. Solo en ausencia de selección manual, mostrar hasta cuatro de la misma zona con disponibilidad, excluyendo la ficha actual, por próxima salida y luego por MTPE. |
+| Programa no disponible | Una misma página HTTP 404 para código inválido, inexistente, borrador, retirado o publicado sin salidas disponibles hoy. Mostrar únicamente cabecera común, título genérico, ayuda, enlace a `/` y pie común. El cuerpo público no contiene título editorial, zona, fechas, código solicitado ni sugerencias del programa. |
+| Fallo temporal de lectura | Un error de servicio ofrece un reintento de la misma URL. Conservar el fragmento solicitado para que, al recuperar la ficha, el visitante llegue a su destino original. |
+
+### 5. Interacciones y validaciones
+
+- Desde cualquier card, «Ver salidas» lleva a `/programas/{codigo}#salidas`. Una vez cargado el contenido, desplazar y enfocar «Elige tu fecha de salida». «Ver descriptivo» abre la ficha y enfoca el H1 identificado por `#detalle-programa`. Una URL de entrada con ese fragmento llega al mismo encabezado. Ambos destinos admiten foco programático y Tab continúa desde el destino. En 404, el destino de lectura es su H1.
+- Ambos enlaces internos abren en la misma pestaña. «Reservar» mantiene el enlace externo y el aviso accesible de nueva pestaña de la Parte 1. «Copiar enlace» y «Compartir» usan la URL pública HTTPS de la ficha, incluso si se llegó por `#salidas`.
+- El orden de Tab sigue cabecera, miga, regreso, acciones del detalle y pie. El recorrido inverso usa Shift+Tab. Enter sigue enlaces. Enter o Espacio activa botones. Aplicar a miga, regreso, reintento y 404 el mismo contorno `focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-web-focus`, contraste AA y áreas de 44 × 44 px de Parte 1 §5.
+
+### 6. Microcopy exacto
+
+| Ubicación | Texto |
+|---|---|
+| Miga y regreso | Nombre accesible «Ruta de navegación». «Inicio», nombre editorial de zona si existe, título editorial, «Volver al catálogo». |
+| Carga y error temporal | «Cargando programa…», «No pudimos cargar el programa», «Reintentar». |
+| HTTP 404 | H1 «Programa no disponible». Ayuda «No encontramos este programa con salidas disponibles. Puedes consultar otros viajes en el catálogo». Acción «Ver programas disponibles». |
+| Ficha y pie | Mantener los textos de Parte 1 §6, incluidos «Elige tu fecha de salida», «Contacto comercial», «Correo», «Teléfono» y «WhatsApp». |
+
+### 7. Criterios de aceptación UX
+
+- [ ] UX-9. Entrar desde una card con «Ver descriptivo», con «Ver salidas» y por URL directa con cada fragmento. Verificar desplazamiento, encabezado enfocado y siguiente Tab tras la carga. Recorrer miga y regreso hasta `/`. Probar un título largo con y sin zona.
+- [ ] UX-10. Comparar código inválido, inexistente, borrador, retirado y publicado cuya última salida ha dejado de estar disponible. Todos devuelven 404 con idéntico contenido público y enlace «Ver programas disponibles» a `/`. Un fallo temporal ofrece reintento.
+- [ ] UX-11. Con contacto completo, verificar destinos de WhatsApp, correo y teléfono en sus ubicaciones y copia de la URL HTTPS canónica. Retirar un canal por vez y luego todos. Con base pública inválida, comprobar la ayuda de copia y que el resto de la ficha siga siendo utilizable.
+- [ ] UX-12. Con relacionados manuales mezclados, verificar orden y exclusiones. Sin manuales, comprobar el máximo de cuatro, la zona, orden y exclusión del propio programa. Sin elegibles desaparece el encabezado. Las dos acciones internas de cada card llegan al programa correcto.
+- [ ] UX-13. A 360, 768 y 1280 px, recorrer una ficha con 51 salidas y la vista 404 con teclado, comprobar contraste, foco, áreas táctiles y ausencia de desbordamiento. En la ficha pública con medios y descargas ausentes, comprobar que el título sigue el regreso y que los bloques vacíos no reservan espacio.
+
+**Decisiones abiertas para el Board**
+
+| Decisión | Opción (a) recomendada | Si se adopta (b) |
+|---|---|---|
+| P5 · Identidad de la ruta | Código numérico en `/programas/{codigo}`, estable antes de 007. | El slug sustituye al código en las URLs de cards, relacionados y enlace compartido. Adaptar los destinos de UX-9 y UX-11. El MTPE visible sigue identificando el programa. |
+| P6 · Indisponibilidad | 404 uniforme y regreso a `/`. Evita revelar información editorial. | Para retirados, diseñar la vista 200 «Programa no disponible actualmente» con título y sugerencias de zona. Revisar §4, §6 y la matriz de UX-10. |
+| P7 · Contacto | WhatsApp y aviso legal en configuración de la agencia. Correo, teléfono y base pública en entorno. | Correo y teléfono pasan a columnas de configuración. En UX-11 cambia dónde se preparan esos datos. Los textos y la ocultación por canal son los mismos. |
+
+**Discrepancia de ancla para el Board.** R18 y el contrato de 003 enlazan «Ver descriptivo» a la URL sin fragmento. La spec 004 §9 la cita con `#detalle-programa`. Recomendamos conservar el href sin fragmento y enfocar el H1 al navegar, admitiendo también el fragmento en entrada directa. La alternativa es incluirlo en todos los enlaces «Ver descriptivo» y alinear R18 y 003 en sus contratos de href.

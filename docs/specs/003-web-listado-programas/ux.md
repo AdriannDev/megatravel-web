@@ -61,3 +61,70 @@ Subrayar enlaces al pasar el puntero. Mantener visible el contorno de foco compl
 - [ ] UX-4. Con imagen ausente o rota se conserva el espacio. A 360, 768 y 1280 px, incluso con título largo y 51 ciudades, se leen todos los datos sin desplazamiento horizontal.
 - [ ] UX-5. Con Meganet válido, recorrer las tres acciones con Tab y abrir sus destinos con Enter. Con URL ausente o inválida solo se recorren los dos enlaces internos y la ayuda queda visible.
 - [ ] UX-6. Comprobar textos de §6, contraste de §5, objetivos mínimos de 44 × 44 px y foco visible sobre cada acción en las tres anchuras.
+
+## Parte 2 · Catálogo público
+
+Borrador para el Board · Base `534f913` · [Spec, R9–R18](spec.md)
+
+### 1. Objetivo y flujo
+
+En `/`, el visitante busca un viaje, compara sus próximas salidas y precios y abre la ficha o la reserva. El recorrido sigue este orden.
+
+1. Cabecera compartida con identidad Megatravel enlazada a `/` y navegación «Catálogo». Entre cabecera y búsqueda queda el punto de inserción del banner de 005. Mientras falte contenido, ocupa cero espacio.
+2. Un único H1 «Programas de viaje». Debajo, buscador con etiqueta visible, panel de filtros, orden y botón «Buscar». Los cambios se aplican juntos al enviar.
+3. Chips de consulta y filtros aplicados, «Limpiar filtros», encabezado «Resultados» y recuento. Después, grilla de artículos con títulos H3 y las tres acciones de la Parte 1. La composición vertical y el precio anterior siguen las [capturas 17](../../diseno/cms/capturas/17-vista-previa-card-catalogo.png) y [01](../../diseno/cms/capturas/01-inicio-salidas-tabla.png).
+4. Navegación de páginas bajo la última card. Pie compartido con los canales de contacto configurados según 004 R17.
+
+### 2. Componentes y tokens
+
+| Elemento | Aplicación |
+|---|---|
+| [NUEVO] `PublicShell` | Agrupa identidad, navegación y pie de ambas rutas. Usar `bg-web-surface text-web-ink font-sans`, `text-3xl font-semibold` en H1, `text-xl font-semibold` en H2, `text-web-muted` para ayuda, `p-4` en móvil y `gap-8` entre secciones. |
+| [NUEVO] `CatalogFilters` | Un formulario GET a `/`. Etiquetas sobre controles nativos, `border-web-border rounded-lg`, `gap-2` entre etiqueta y control, `gap-4` entre campos. Acción Buscar con `bg-web-brand text-web-on-brand`. Chip con texto y signo de quitar. |
+| Grilla y navegación | Reutilizar `ProgramCard`, `gap-4` entre artículos. Subrayar enlaces al pasar el puntero. En toda la ruta, `focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-web-focus`, objetivos de 44 × 44 px y contrastes de Parte 1 §5. |
+
+### 3. Responsive
+
+- **360 px.** Buscador a ancho completo. «Filtros» despliega los siete campos en el flujo, uno por fila. Orden y Buscar permanecen accesibles con el panel cerrado. Chips en varias líneas, una card por fila y paginación que envuelve.
+- **768 px.** Filtros visibles en dos columnas, etiquetas sobre cada control, grilla de dos cards.
+- **1280 px.** Filtros visibles en cuatro columnas y cuatro cards por fila. Se mantiene el orden de lectura por filas. Los títulos, etiquetas de promoción y chips largos envuelven incluso dentro de una palabra.
+
+### 4. Estados y casos extremos
+
+| Estado | Qué ve el visitante |
+|---|---|
+| Carga inicial / transición | Durante la espera inicial, siluetas de cards con imagen cuadrada y líneas de texto, ocultas al lector. Al actualizar, conservar controles y selección, marcar resultados ocupados y anunciar la espera una vez. Sustituir el anuncio por el recuento al resolver. |
+| Con resultados | Una card por programa publicado con al menos una salida disponible. Mostrar el marcador «Sin imagen» mientras no se entreguen medios. Las facetas reflejan el catálogo elegible completo. Los meses corresponden a salidas disponibles y las promociones a las vigentes hoy. |
+| Cero coincidencias | Mantener controles, valores y chips. Mostrar el recuento cero y la acción «Limpiar filtros» hacia `/`. Ocultar grilla y paginación. |
+| Catálogo vacío | Si no existe ningún programa elegible, mostrar el mensaje de catálogo vacío y «Volver a consultar» hacia `/`. Omitir los controles sin opciones, las cards y la paginación. |
+| Error de lectura | Conservar cabecera y pie. En resultados, ofrecer «Reintentar» con la misma URL y consulta. Mostrar solo el mensaje de §6. |
+
+### 5. Interacciones y validaciones
+
+- Enter en búsqueda o «Buscar» envía consulta, filtros y orden, también sin JavaScript. Limitar la consulta a 120 caracteres. Todos sus términos deben coincidir en el contenido del programa, incluso repartidos entre campos. Admitir prefijos, tildes omitidas, diferencias de caja y código con o sin «MTPE-».
+- País, zona, mes, duración, categoría y promoción son selectores de valor único con opción inicial neutra. Crucero es una casilla. Combinar todos los criterios por conjunción. Mostrar el mes en español y enviar `mes=YYYY-MM`. Duración envía `1-7`, `8-14` o `15+`. Promoción admite `activas` o una etiqueta vigente. Crucero marcado envía `crucero=1`.
+- Tab y Shift+Tab recorren controles en orden visual. El panel móvil usa un control de divulgación nativo operable sin JavaScript. Con el panel abierto, Escape lo cierra y devuelve el foco a «Filtros». Cerrar conserva los valores. El resumen del disparador comunica el estado abierto/cerrado.
+- Cada chip enlaza a la consulta sin ese criterio. Al quitarlo, mantener los demás y el orden, volver a página 1 y enfocar el chip siguiente o el buscador si era el último. «Limpiar filtros» abre `/`, vacía la consulta, repone el orden inicial y enfoca el buscador.
+- Orden inicial por próxima salida ascendente y, en empate, por MTPE ascendente. Buscar y cambiar el orden reinician la página al enviar. Tras aplicar o paginar, enfocar el encabezado «Resultados» y anunciar el recuento mediante `role="status"`. Compartir, recargar o usar Atrás restaura controles, chips, orden y página desde la URL.
+- Con más de 12 coincidencias, «Anterior» y «Siguiente» enlazan a la página contigua conservando consulta, filtros y orden. Mostrar la posición actual y omitir el enlace que sobrepase un extremo. Una página inválida muestra la primera y una superior al total muestra la última. Omitir de la URL los valores vacíos y predeterminados.
+
+### 6. Microcopy exacto
+
+| Ubicación | Texto |
+|---|---|
+| Portada y búsqueda | «Catálogo», «Programas de viaje», «Buscar programas», ejemplo «Destino, hotel o código MTPE», «Buscar», «Filtros». |
+| Selectores | «País», «Zona», «Mes de salida», «Duración», «Categoría», «Promoción». Opciones neutras «Todos los países», «Todas las zonas», «Todos los meses», «Cualquier duración», «Todas las categorías», «Con o sin promoción». |
+| Opciones | «{mes} de {año}», «De 1 a 7 días», «De 8 a 14 días», «15 días o más», «Cualquier promoción vigente», «Solo cruceros». Los demás valores conservan el nombre editorial. |
+| Orden | «Ordenar por». «Próxima salida» (`proxima`), «Menor precio» (`precio_asc`), «Mayor precio» (`precio_desc`), «Menor duración» (`duracion_asc`). |
+| Chips y recuento | «Búsqueda: {consulta}», «{filtro}: {valor}», «Solo cruceros». Nombre de la acción «Quitar {texto del chip}». «Limpiar filtros», «Resultados», «1 programa», «{n} programas», «Página {actual} de {total}», «Anterior», «Siguiente». |
+| Espera y recuperación | «Buscando programas…», «No encontramos programas con estos filtros», «Por ahora no hay programas con salidas disponibles», «Volver a consultar», «No pudimos cargar los programas», «Reintentar». |
+
+### 7. Criterios de aceptación UX
+
+- [ ] UX-7. Abrir una URL con consulta, país, mes, duración, promoción y crucero. Recargar y comprobar campos, chips, resultados y orden. Quitar un chip, usar Atrás y limpiar todo. Repetir el envío del formulario con JavaScript desactivado.
+- [ ] UX-8. Buscar un prefijo de ciudad, un hotel con tildes omitidas, el código con y sin prefijo MTPE y dos términos que coincidan en campos distintos. Al añadir un término ausente aparece el cero de §4. Comprobar los tres tramos en sus límites (7, 8, 14 y 15 días) y que un mes o promoción sin salidas elegibles queda fuera de sus opciones.
+- [ ] UX-9. Con 25 coincidencias recorrer 12, 12 y 1 cards. Verificar recuento total, posición, enlaces de extremos, orden y foco. Con 12, ocultar paginación. Probar las cuatro ordenaciones, empate en próxima salida y página fuera de rango.
+- [ ] UX-10. Comparar carga, cero coincidencias, catálogo vacío y fallo de lectura. Confirmar textos y destino de cada acción de §6. Tras reintentar una consulta que falló, se recuperan los resultados para esa consulta.
+- [ ] UX-11. A 360, 768 y 1280 px comprobar 1, 2 y 4 columnas, imagen ausente, chip largo y más de 50 programas. Recorrer con teclado búsqueda, filtros, chips, cards, paginación y pie. Verificar Escape en móvil, foco visible, anuncios, áreas táctiles y ausencia de desplazamiento horizontal.
+
+**Decisiones abiertas para el Board.** P4 recomienda (a) búsqueda en el snapshot cacheado con prefijos y todos los términos. Con (b), FTS de PostgreSQL, revisar UX-8 para flexiones en español y comprobar por separado prefijos y MTPE. P5 recomienda (a) mes, tramos y páginas de 12 compartibles. Con (b), el mes y su chip pasan a «Desde» y «Hasta» y la paginación se sustituye por «Ver más». Habrá que ajustar los textos de rango, el anuncio de cards añadidas, el foco y UX-7 a UX-9.
