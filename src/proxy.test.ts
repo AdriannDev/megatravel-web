@@ -97,6 +97,15 @@ test("non-document methods and the no-disponible target itself are not checked",
   expect(fetchMock).not.toHaveBeenCalled();
 });
 
+test("the no-disponible target forbids caching too, for when Next proxies the rewrite as external", async () => {
+  for (const method of ["GET", "HEAD"]) {
+    const response = await proxy(request("/programas/no-disponible", { method }));
+    expect(isNext(response), method).toBe(true);
+    expect(response.headers.get("cache-control"), method).toBe("no-store");
+  }
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
 test("without PORT the loopback defaults to next start's port 3000", async () => {
   vi.stubEnv("PORT", undefined);
   fetchMock.mockResolvedValue(new Response(null, { status: 200 }));

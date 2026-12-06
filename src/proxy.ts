@@ -5,6 +5,7 @@ import { parsePublicProgramCode } from "./lib/content/public-detail";
 const PROGRAM_PREFIX = "/programas/";
 const UNAVAILABLE_PATH = "/programas/no-disponible";
 const PROBE_TIMEOUT_MS = 3_000;
+const NO_STORE = { "Cache-Control": "no-store" };
 
 /**
  * Spec 004 R16: real HTTP 404 before any HTML under `cacheComponents`. Invalid codes are rewritten without I/O; numeric
@@ -25,16 +26,22 @@ async function checkProgram(request: NextRequest, raw: string) {
   }
   // R20/RNF-07: the static 404 would inherit `s-maxage=31536000`; availability may return within 60 s and the server cache
   // already spends that budget, so shared and browser caches must not keep the 404 at all.
-  return NextResponse.rewrite(new URL(UNAVAILABLE_PATH, request.url), { headers: { "Cache-Control": "no-store" } });
+  return NextResponse.rewrite(new URL(UNAVAILABLE_PATH, request.url), { headers: NO_STORE });
 }
+
+/**
+ * Next normalizes every same-host rewrite to `localhost`, so with `next start --hostname 127.0.0.1` the rewrite above
+ * becomes external and Next proxies a second request to this path, whose static headers win. Marking that request too
+ * keeps `no-store` in every start mode and for any Host.
+ */
+const unavailable = () => NextResponse.next({ headers: NO_STORE });
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   if (pathname.startsWith(PROGRAM_PREFIX)) {
     const isDocument = request.method === "GET" || request.method === "HEAD";
-    return isDocument && pathname !== UNAVAILABLE_PATH
-      ? checkProgram(request, pathname.slice(PROGRAM_PREFIX.length))
-      : NextResponse.next();
+    if (!isDocument) return NextResponse.next();
+    return pathname === UNAVAILABLE_PATH ? unavailable() : checkProgram(request, pathname.slice(PROGRAM_PREFIX.length));
   }
 
   if (
