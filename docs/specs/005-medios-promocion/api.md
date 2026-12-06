@@ -84,7 +84,7 @@ Errores tipados: `{ error: "forbidden" | "validation" | "conflict" }`. Permisos:
 |---|---|---|---|
 | `syncMegaBlogAction` | (ninguna) | `{ status: "ok", itemsCount, syncedAt }` · Errores: `{ error: "forbidden" \| "rate_limited" \| "sync_failed" }` | `blog.sync` (`marketing`, `administrador`) |
 
-- Límite de frecuencia manual: 60 s entre ejecuciones. Serializado con `pg_advisory_xact_lock`. Si falla el RSS o devuelve 0 artículos válidos, `blog_posts` no se modifica y se registra una fila `error` en `blog_sync_runs`.
+- Límite de frecuencia manual: 60 s entre ejecuciones. Serializado con `pg_advisory_xact_lock`. Si falla la descarga/extracción HTML de `MEGA_BLOG_URL` o devuelve 0 artículos válidos, `blog_posts` no se modifica y se registra una fila `error` en `blog_sync_runs`.
 
 ---
 
@@ -106,3 +106,4 @@ Siguiendo el patrón de Next.js App Router (ADR-001, constitución art. 4), las 
 | Fecha | Endpoint / Acción | Cambio | Compatibilidad |
 |---|---|---|---|
 | 2026-12-05 | Contrato inicial de Spec 005 | Borrador inicial para revisión del Board y T8–T10 | Nuevo |
+| 2026-12-05 | `syncMegaBlogAction` | Enmienda: sincronización leyendo HTML de `MEGA_BLOG_URL` en lugar de RSS | Sin cambio de contrato |
