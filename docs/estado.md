@@ -447,3 +447,29 @@ Validación en Windows con Node `v24.22.1` y npm `11.19.1`.
 | Nivel | Entrega | Hallazgo |
 |---|---|---|
 | P3 | 004 T5 | En `program-detail.test.tsx:26–27`, usar URLs distintas para `heroImage` y `gallery`, y comprobar que el preload se aplica solo a `heroImage`. |
+
+## Specs 003 y 004 · Parte 2 · Ola 1 integrada en Windows
+
+El Board cerró el gate técnico `gate_162875f67093` con 0 P0 y 0 P1 sobre los SHA aprobados. DevOps integró las cuatro entregas en este orden, con `git merge --no-ff` en `windows/continuidad` desde `14ff2c18f564ab728fa2747dec6974863c6b4960`.
+
+| Entrega | Rama y SHA aprobados | Dictamen | SHA del merge local |
+|---|---|---|---|
+| Specs 003 y 004 · Parte 2 | `windows/spec003-004-parte2` · `c6583811329d7b4e99eb1d3cdd75cc7ca5a062fd` | Specs aprobadas por el Board | `0a036eac88a70dd9077a940f1c92b801a2bfd5ea` |
+| 003 T6 · Invalidación de caché pública | `windows/p2-003-t6-cache` · `ddf869e4dd3112fe87856722731d4987922d705f` | Auditor, R2 · **APROBADO** (`task_79d85c77e3f2`) | `697f9e9af82c7e6b7bc3c4f3aec6977dad8791c7` |
+| 003 T7 · Capa de datos del catálogo público | `windows/p2-003-t7-catalogo` · `a368f50ac2f4ab9a89a8ed313fbc8ca24c688995` | Auditor, R2 · **APROBADO** (`task_a46cd0c12752`). El gate `gate_8211108a8a04` autorizó 695 líneas en cuatro archivos. | `e7664408e4a83c3d5cfb34d1ea888ddccfcbf13f` |
+| 004 T7 · Enlaces internos de `ProgramCard` | `windows/p2-004-t7-card-link` · `1438cf81d8ba40e4bcbc4f8a6cc507e4a30ef281` | Arquitecto, R1 · **APROBADO** (`task_cef9014b42df`) | `5ffa38c4ba4f86c79cfaae5dddd73bf991d01f05` |
+
+### Evidencia local del 5 de diciembre de 2026
+
+Validación de `5ffa38c` en Windows con Node `v24.22.1` y npm `11.19.1`.
+
+| Comando | Resultado |
+|---|---|
+| `git merge --no-ff` | Código `0` en los cuatro merges. `docs/roadmap.md` conservó la spec 009 como hecha y las entradas de 003 y 004 Parte 2 en la fusión automática. |
+| `git -c core.whitespace=cr-at-eol diff --check 14ff2c1 5ffa38c` | Código `0`. La comprobación predeterminada señaló los finales CRLF presentes en los archivos aprobados `public-catalog.ts` y `public-catalog.test.ts`. |
+| `Entorno.ps1 -Accion Check -PostgresDesechable -Worktree (Get-Location).Path` | Código `0`. ESLint, TypeScript y Knip pasaron. jscpd detectó 0 clones. Vitest `5.1.2` pasó 703 pruebas en 45 archivos en 144,17 s. PostgreSQL desechable se detuvo correctamente. |
+| `Entorno.ps1 -Accion Build -Worktree (Get-Location).Path` | Código `0`. Next.js `16.4.6` con Turbopack compiló, validó TypeScript y generó 11 de 11 páginas. |
+
+### Ajustes P2/P3
+
+004 T7 resolvió el P2 de 003 T4 sobre los enlaces internos de `ProgramCard` con `next/link`. Los tres dictámenes finales de la ola quedaron sin hallazgos P2/P3.
