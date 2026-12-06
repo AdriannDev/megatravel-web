@@ -52,7 +52,7 @@ describe("parseCatalogParams and buildCatalogHref (R12, R13, R18)", () => {
     expect(parseCatalogParams(raw)[key as keyof CatalogQuery]).toBeNull();
   });
 
-  test.each(["0", "-3", "abc", "1.5", "", "99999999999"])("pagina=%j normalizes to 1", (pagina) => {
+  test.each(["0", "-3", "abc", "1.5", ""])("pagina=%j normalizes to 1", (pagina) => {
     expect(parseCatalogParams({ pagina }).pagina).toBe(1);
   });
 
@@ -61,6 +61,13 @@ describe("parseCatalogParams and buildCatalogHref (R12, R13, R18)", () => {
     expect(query).toMatchObject({ orden: "proxima", crucero: false, pais: "Perú" });
     expect(query.q).toHaveLength(120);
     expect(parseCatalogParams({ crucero: "true" }).crucero).toBe(true);
+  });
+
+  test.each([`${"a".repeat(119)}\u{1F600}\u{1F600}`, "roma \uD800 atenas"])("q=%j is cut by code points and survives a round trip", (raw) => {
+    const query = parseCatalogParams({ q: raw });
+    expect([...query.q].length).toBeLessThanOrEqual(120);
+    expect(query.q.isWellFormed()).toBe(true);
+    expect(parseCatalogParams(Object.fromEntries(new URL(buildCatalogHref(query), "http://x").searchParams))).toEqual(query);
   });
 
   test("an XSS payload stays plain text and is encoded in the URL", () => {
@@ -98,7 +105,18 @@ describe("filterCatalogSnapshot (R11–R13)", () => {
     expect(page(1)).toMatchObject({ total: 25, catalogTotal: 25, page: 1, totalPages: 3 });
     expect(page(99)).toMatchObject({ page: 3, totalPages: 3 });
     expect(codes(page(99))).toEqual([1024]);
+    for (const pagina of ["1000000000", "9".repeat(30)]) {
+      expect(filterCatalogSnapshot(snapshot, parseCatalogParams({ pagina }))).toMatchObject({ page: 3, items: [{ code: 1024 }] });
+    }
     expect(filterCatalogSnapshot(snapshot, { ...DEFAULT, q: "ausente" })).toMatchObject({ total: 0, page: 1, totalPages: 0, items: [] });
+  });
+
+  test("facets only offer values the URL parser accepts back (≤ 80 characters)", () => {
+    const [short, long] = ["é".repeat(80), "é".repeat(81)];
+    const facets = filterCatalogSnapshot([indexProgram(program(1, { zone: long, countries: [short, long], categories: [long] }))],
+      DEFAULT).facets;
+    expect(facets).toMatchObject({ countries: [short], zones: [], categories: [] });
+    expect(parseCatalogParams({ pais: short }).pais).toBe(short);
   });
 
   test("duration ranges include their bounds (7, 8, 14 and 15 days)", () => {
@@ -215,6 +233,15 @@ describe("listPublishedCatalog against PostgreSQL (R9–R11, R15, R18)", () => {
       ["2027-03-13", null], ["2027-04-20", "FLASH SALE"],
     ]);
     expect(JSON.stringify(result)).not.toMatch(/drive-secret|"id"|"origin"|"state"/);
+  });
+
+  test("R18: the loader reads neither origin nor the audit columns", async () => {
+    const queries = vi.spyOn(conn().$client, "query");
+    await loadPublishedCatalogSnapshot();
+    const statements = JSON.stringify(queries.mock.calls);
+    queries.mockRestore();
+    expect(statements).toContain("mtpe_code");
+    expect(statements).not.toMatch(/origin|created_|updated_|quota_reviewed_at|version/);
   });
 
   test("R15: the snapshot is cached under the public tag for at most 60 seconds", async () => {

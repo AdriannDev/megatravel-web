@@ -58,7 +58,10 @@ export type RawCatalogParams = Record<string, string | string[] | undefined>;
 const Q_MAX = 120;
 const VALUE_MAX = 80;
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
-const PAGE = /^\d{1,9}$/;
+const PAGE = /^\d+$/;
+
+/** R11, R18: a filter value the parser accepts; facets offer only these, so no option is dropped on the way back. */
+export const isCatalogValue = (value: string) => value !== "" && value === value.trim() && [...value].length <= VALUE_MAX;
 
 const isOneOf = <T extends string>(values: readonly T[], value: string): value is T => (values as readonly string[]).includes(value);
 
@@ -70,14 +73,15 @@ export function parseCatalogParams(raw: RawCatalogParams): CatalogQuery {
   };
   const text = (key: string) => {
     const value = read(key);
-    return value && value.length <= VALUE_MAX ? value : null;
+    return isCatalogValue(value) ? value : null;
   };
   const mes = read("mes");
   const duracion = read("duracion");
   const orden = read("orden");
   const pagina = read("pagina");
   return {
-    q: read("q").slice(0, Q_MAX).trim(),
+    // Cut by code points and drop lone surrogates, so the same q comes back after URL encoding.
+    q: [...read("q").toWellFormed()].slice(0, Q_MAX).join("").trim(),
     pais: text("pais"),
     zona: text("zona"),
     mes: MONTH.test(mes) ? mes : null,
@@ -86,7 +90,7 @@ export function parseCatalogParams(raw: RawCatalogParams): CatalogQuery {
     promocion: text("promocion"),
     crucero: ["1", "true"].includes(read("crucero")),
     orden: isOneOf(SORTS, orden) ? orden : "proxima",
-    pagina: PAGE.test(pagina) && Number(pagina) >= 1 ? Number(pagina) : 1,
+    pagina: PAGE.test(pagina) && Number(pagina) >= 1 ? Math.min(Number(pagina), Number.MAX_SAFE_INTEGER) : 1,
   };
 }
 

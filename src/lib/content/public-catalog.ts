@@ -10,7 +10,7 @@ import { type ProgramJson, type ProgramRows, serializeProgram } from "./export";
 import { parseMtpe } from "./mtpe";
 import {
   CATALOG_DURATIONS, CATALOG_PAGE_SIZE, type CatalogFacetOptions, type CatalogPageResult, type CatalogQuery, type CatalogSort,
-  parseCatalogParams, type RawCatalogParams,
+  isCatalogValue, parseCatalogParams, type RawCatalogParams,
 } from "./public-catalog-params";
 import { hoursSince } from "./time";
 
@@ -39,6 +39,21 @@ export function indexProgram(program: ProgramJson): CatalogEntry {
 /** Current instant, read through time.ts (the only module that reads the clock, spec 002 §6). */
 const now = () => new Date(Math.round(hoursSince(new Date(0)) * 3_600_000));
 
+// R18: only the columns serializeProgram reads, never `origin` nor the audit columns.
+const PROGRAM_COLUMNS = {
+  id: programs.id, mtpeCode: programs.mtpeCode, title: programs.title, days: programs.days, nights: programs.nights,
+  retirementLeadDays: programs.retirementLeadDays, cities: programs.cities, isCruise: programs.isCruise,
+  flightLabel: programs.flightLabel, airRoute: programs.airRoute, meganetUrl: programs.meganetUrl, cafeUrl: programs.cafeUrl,
+  featuredLabel: programs.featuredLabel, notesKeepInMind: programs.notesKeepInMind,
+  notesConditions: programs.notesConditions, embedUrl: programs.embedUrl,
+};
+const DEPARTURE_COLUMNS = {
+  programId: departures.programId, date: departures.date, quota: departures.quota, quotaVisible: departures.quotaVisible,
+  lastSeats: departures.lastSeats, lastSeatsThreshold: departures.lastSeatsThreshold, priceDouble: departures.priceDouble,
+  pricePrevious: departures.pricePrevious, state: departures.state,
+};
+const PROMOTION_COLUMNS = { label: promotions.label, color: promotions.color, startsOn: promotions.startsOn, endsOn: promotions.endsOn };
+
 const byProgram = <T extends { programId: string }>(rows: T[]) => {
   const groups = new Map<string, T[]>();
   for (const row of rows) {
@@ -59,7 +74,7 @@ export async function loadPublishedCatalogSnapshot(): Promise<CatalogEntry[]> {
   cacheTag(PUBLIC_CATALOG_TAG);
   cacheLife({ stale: 30, revalidate: 60, expire: 60 });
   const db = getDb();
-  const published = await db.select({ program: programs, zone: zones.name }).from(programs)
+  const published = await db.select({ program: PROGRAM_COLUMNS, zone: zones.name }).from(programs)
     .leftJoin(zones, eq(programs.zoneId, zones.id)).where(eq(programs.state, "publicado")).orderBy(asc(programs.mtpeCode));
   if (published.length === 0) return [];
   const ids = published.map(({ program }) => program.id);
@@ -71,20 +86,25 @@ export async function loadPublishedCatalogSnapshot(): Promise<CatalogEntry[]> {
       .where(inArray(table.programId, ids)).orderBy(asc(table.position));
   const [departureRows, [config], countryRows, categoryRows, airlineRows, dayRows, rateRows, supplementRows, itemRows,
     hotelRows, tourRows] = await Promise.all([
-    db.select({ departure: departures, promotion: promotions }).from(departures)
+    db.select({ departure: DEPARTURE_COLUMNS, promotion: PROMOTION_COLUMNS }).from(departures)
       .leftJoin(promotions, eq(departures.promotionId, promotions.id))
       .where(and(inArray(departures.programId, ids), eq(departures.state, "publicado"))).orderBy(asc(departures.date)),
     db.select({ timezone: settings.timezone }).from(settings),
     linked(countries, programCountries),
     linked(categories, programCategories),
     linked(airlines, programAirlines),
-    db.select().from(itineraryDays).where(inArray(itineraryDays.programId, ids)).orderBy(asc(itineraryDays.day)),
+    db.select({ programId: itineraryDays.programId, day: itineraryDays.day, title: itineraryDays.title, body: itineraryDays.body })
+      .from(itineraryDays).where(inArray(itineraryDays.programId, ids)).orderBy(asc(itineraryDays.day)),
     priced(programRates),
     priced(supplements),
     db.select({ programId: programListItems.programId, kind: programListItems.kind, body: programListItems.body })
       .from(programListItems).where(inArray(programListItems.programId, ids)).orderBy(asc(programListItems.position)),
-    db.select().from(programHotels).where(inArray(programHotels.programId, ids)).orderBy(asc(programHotels.position)),
-    db.select().from(optionalTours).where(inArray(optionalTours.programId, ids)).orderBy(asc(optionalTours.position)),
+    db.select({
+      programId: programHotels.programId, country: programHotels.country, city: programHotels.city, hotel: programHotels.hotel,
+      hotelCategory: programHotels.hotelCategory,
+    }).from(programHotels).where(inArray(programHotels.programId, ids)).orderBy(asc(programHotels.position)),
+    db.select({ programId: optionalTours.programId, name: optionalTours.name, body: optionalTours.body, amount: optionalTours.amount })
+      .from(optionalTours).where(inArray(optionalTours.programId, ids)).orderBy(asc(optionalTours.position)),
   ]);
 
   const names = (rows: { programId: string; name: string }[]) => {
@@ -97,7 +117,8 @@ export async function loadPublishedCatalogSnapshot(): Promise<CatalogEntry[]> {
   const [dayOf, itemOf, hotelOf, tourOf] = [byProgram(dayRows), byProgram(itemRows), byProgram(hotelRows), byProgram(tourRows)];
   const clock = { timezone: config.timezone, now: now() };
   return published
-    .map(({ program, zone }): ProgramRows => ({
+    // ProgramRows types whole rows; serializeProgram reads only the columns selected above.
+    .map(({ program, zone }) => ({
       program, zone,
       countries: countryOf(program.id),
       categories: categoryOf(program.id),
@@ -109,7 +130,7 @@ export async function loadPublishedCatalogSnapshot(): Promise<CatalogEntry[]> {
       listItems: itemOf(program.id),
       hotels: hotelOf(program.id),
       optionalTours: tourOf(program.id),
-    }))
+    }) as unknown as ProgramRows)
     .map((rows) => serializeProgram(rows, clock))
     .filter((program) => program.departures.length > 0)
     .map(indexProgram);
@@ -143,7 +164,7 @@ const SORT_KEYS: Record<CatalogSort, (program: ProgramJson) => string | number> 
   duracion_asc: (program) => program.days,
 };
 
-const sorted = (values: Iterable<string>) => [...new Set(values)].sort((a, b) => a.localeCompare(b, "es"));
+const sorted = (values: string[]) => [...new Set(values.filter(isCatalogValue))].sort((a, b) => a.localeCompare(b, "es"));
 
 /** R11: options derived only from the eligible catalog, so no option leads to a dead end. */
 function facetsOf(programs: ProgramJson[]): CatalogFacetOptions {
