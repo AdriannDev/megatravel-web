@@ -4,14 +4,16 @@ import { updateTag } from "next/cache";
 export const PUBLIC_CATALOG_TAG = "public-catalog";
 export const programTag = (code: number) => `public-program-${code}`;
 
-// Next.js throws this when there is no request store (Vitest calling an action directly): nothing is cached there.
+// Next.js throws this without a work store (Vitest, scripts, cron) and also in Route Handlers.
+// Only tolerated outside a Next.js server (NEXT_RUNTIME unset), where nothing is cached; spec 003 Módulos.
 const OUTSIDE_NEXT = "updateTag can only be called from within a Server Action";
 
 export function invalidatePublicCatalog() {
   try {
     updateTag(PUBLIC_CATALOG_TAG);
   } catch (error) {
-    if (!(error instanceof Error && error.message.startsWith(OUTSIDE_NEXT))) throw error;
+    const outsideServer = !process.env.NEXT_RUNTIME;
+    if (!(outsideServer && error instanceof Error && error.message.startsWith(OUTSIDE_NEXT))) throw error;
   }
 }
 

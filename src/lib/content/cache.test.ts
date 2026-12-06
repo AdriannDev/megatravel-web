@@ -44,6 +44,18 @@ test("invalidatePublicCatalog calls updateTag and only tolerates running outside
   expect(invalidatePublicCatalog).toThrow("boom");
 });
 
+test("invalidatePublicCatalog propagates the missing-context error inside a Next.js server (e.g. a Route Handler)", () => {
+  vi.stubEnv("NEXT_RUNTIME", "nodejs");
+  try {
+    vi.mocked(updateTag).mockImplementationOnce(() => {
+      throw new Error("updateTag can only be called from within a Server Action. To invalidate…");
+    });
+    expect(invalidatePublicCatalog).toThrow("updateTag can only be called from within a Server Action");
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
 // One write per CMS action zone: `write` mocks the content function, `run(valid)` calls the action.
 const zones = [
   { zone: "programas", write: vi.mocked(programs.setProgramState), run: (ok: boolean) => setProgramState(ID, "publicado", ok ? "Listo" : " ") },
