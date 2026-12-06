@@ -18,7 +18,7 @@ export function DetailFocus({ code }: { code: number }) {
         heading.tabIndex = -1;
         heading.classList.add("focus-visible:outline-2", "focus-visible:outline-offset-2", "focus-visible:outline-web-focus");
       }
-      heading.scrollIntoView({ block: "start" });
+      if (hash) heading.scrollIntoView({ block: "start" });
       heading.focus({ preventScroll: true });
     }
 

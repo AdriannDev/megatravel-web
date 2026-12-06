@@ -31,11 +31,16 @@ function mount(hash: string, hasCalendarHeading = true) {
 test.each([
   ["#salidas", "salidas-titulo"],
   ["#detalle-programa", "detalle-programa"],
-  ["", "detalle-programa"],
-] as const)("focuses the resolved heading for %j", (hash, target) => {
+] as const)("scrolls to and focuses the resolved heading for %j", (hash, target) => {
   const { elements } = mount(hash);
   expect(elements[target]?.scrollIntoView).toHaveBeenCalledExactlyOnceWith({ block: "start" });
   expect(elements[target]?.focus).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
+});
+
+test("focuses the detail heading without scrolling when there is no fragment", () => {
+  const { elements } = mount("");
+  expect(elements["detalle-programa"].focus).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
+  expect(elements["detalle-programa"].scrollIntoView).not.toHaveBeenCalled();
 });
 
 test("makes the calendar heading programmatically focusable and handles hash changes until unmount", () => {
