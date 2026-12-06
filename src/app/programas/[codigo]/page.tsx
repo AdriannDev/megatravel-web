@@ -5,34 +5,36 @@ import React, { Suspense } from "react";
 import { ProgramDetail } from "../../../components/programs/program-detail";
 import { PublicShell } from "../../../components/public/site-shell";
 import { getPublishedProgramDetail, parsePublicProgramCode } from "../../../lib/content/public-detail";
+import { DetailFocus } from "./detail-focus";
 
 export const metadata: Metadata = { title: "Detalle del programa | Megatravel" };
-// Allow the fallback to wait for availability before rendering.
-export const instant = false;
 
 type Props = { params: Promise<{ codigo: string }> };
 
 const catalogLink = "inline-flex min-h-11 min-w-11 items-center rounded text-web-brand underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-web-focus";
 
 export default function ProgramPage({ params }: Props) {
-  const detail = loadProgram(params);
-  // An early fallback flushes a 200 response before notFound can set the status.
-  return <Suspense fallback={detail.then(() => null)}>
-    <PublishedProgram detail={detail} />
+  return <Suspense fallback={<PublicShell>
+    <div className="grid gap-4">
+      <p role="status" className="text-web-muted">Cargando programa…</p>
+      <div aria-hidden="true" className="grid gap-4">
+        <div className="h-9 w-full max-w-sm rounded-lg bg-web-border" />
+        <div className="h-32 w-full rounded-lg bg-web-border" />
+      </div>
+    </div>
+  </PublicShell>}>
+    <PublishedProgram params={params} />
   </Suspense>;
 }
 
-async function loadProgram(params: Props["params"]) {
+async function PublishedProgram({ params }: Props) {
   const code = parsePublicProgramCode((await params).codigo);
   if (code === null) notFound();
 
   const detail = await getPublishedProgramDetail(code);
   if (!detail) notFound();
-  return detail;
-}
 
-async function PublishedProgram({ detail }: { detail: ReturnType<typeof loadProgram> }) {
-  const { program, agency, shareUrl, relatedPrograms } = await detail;
+  const { program, agency, shareUrl, relatedPrograms } = detail;
   return <PublicShell contact={agency.contact} legalNotice={agency.legalNotice}>
     <div className="grid items-start md:flex md:flex-wrap md:justify-between md:gap-x-4 print:hidden">
       <nav aria-label="Ruta de navegación">
@@ -45,6 +47,7 @@ async function PublishedProgram({ detail }: { detail: ReturnType<typeof loadProg
       <Link href="/" className={`${catalogLink} w-fit text-sm`}>Volver al catálogo</Link>
     </div>
     <div className="-mx-4">
+      <DetailFocus code={program.code} />
       <ProgramDetail program={program} contact={agency.contact} legalNotice={agency.legalNotice}
         shareUrl={shareUrl} relatedPrograms={relatedPrograms} showPendingActions={false} />
     </div>

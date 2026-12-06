@@ -51,16 +51,37 @@ const minimal: PublishedProgramDetail = {
   relatedPrograms: [],
 };
 
-async function html(element: React.ReactElement) {
-  const stream = await renderToReadableStream(element, { onError: () => {} });
+async function html(element: React.ReactElement, onError: (error: unknown) => void = () => {}) {
+  const stream = await renderToReadableStream(element, { onError });
   await stream.allReady;
   return new Response(stream).text();
 }
 
-const renderPage = (codigo = "10038") => html(<ProgramPage params={Promise.resolve({ codigo })} />);
+const renderPage = (codigo = "10038", onError?: (error: unknown) => void) =>
+  html(<ProgramPage params={Promise.resolve({ codigo })} />, onError);
 const loadDetail = vi.mocked(getPublishedProgramDetail);
 
-beforeEach(() => loadDetail.mockReset());
+beforeEach(() => {
+  loadDetail.mockReset();
+});
+
+test("streams an accessible loading state before rendering the program", async () => {
+  const detail = Promise.withResolvers<PublishedProgramDetail>();
+  loadDetail.mockReturnValue(detail.promise);
+  const stream = await renderToReadableStream(<div><ProgramPage params={Promise.resolve({ codigo: "10038" })} /></div>);
+  const reader = stream.getReader();
+  try {
+    const { value } = await reader.read();
+    const loading = new TextDecoder().decode(value);
+    expect(loading).toMatch(/role="status"[^>]*>Cargando programa…<\/p>/);
+    expect(loading).toContain('aria-hidden="true"');
+    expect(loading).not.toContain(program.title);
+  } finally {
+    detail.resolve(minimal);
+    await stream.allReady;
+    await reader.cancel();
+  }
+});
 
 test("renders the public breadcrumb, anchor targets and configured actions", async () => {
   loadDetail.mockResolvedValue({
@@ -118,7 +139,9 @@ test("keeps a working breadcrumb and calendar when optional public data is absen
 test.each(["abc", "MTPE-10038", "010038", "+10038", "-5", "10038.5", "10038 ", "0", "2147483648", "9999999999"])(
   "returns the 404 signal without loading an invalid code %s",
   async (code) => {
-    await expect(renderPage(code)).rejects.toHaveProperty("digest", "NEXT_HTTP_ERROR_FALLBACK;404");
+    const onError = vi.fn();
+    await renderPage(code, onError);
+    expect(onError.mock.calls.map(([error]) => error)).toEqual([expect.objectContaining({ digest: "NEXT_HTTP_ERROR_FALLBACK;404" })]);
     expect(loadDetail).not.toHaveBeenCalled();
   },
 );
@@ -127,15 +150,17 @@ test.each([
   ["missing", 10040], ["draft", 10041], ["retired", 10042], ["without available departures", 10043],
 ] as const)("returns the same 404 signal when the public loader excludes a %s program", async (_, code) => {
   loadDetail.mockResolvedValue(null);
+  const onError = vi.fn();
 
-  await expect(renderPage(String(code))).rejects.toHaveProperty("digest", "NEXT_HTTP_ERROR_FALLBACK;404");
+  await renderPage(String(code), onError);
+  expect(onError.mock.calls.map(([error]) => error)).toEqual([expect.objectContaining({ digest: "NEXT_HTTP_ERROR_FALLBACK;404" })]);
   expect(loadDetail).toHaveBeenCalledExactlyOnceWith(code);
 });
 
 test("offers the same catalogue recovery in the public 404", async () => {
   const markup = await html(<ProgramNotFound />);
 
-  expect(markup).toMatch(/<h1[^>]*>Programa no disponible<\/h1>/);
+  expect(markup).toMatch(/<h1[^>]*tabindex="-1"[^>]*>Programa no disponible<\/h1>/);
   expect(markup).toContain("No encontramos este programa con salidas disponibles.");
   expect(markup).toMatch(/href="\/">Ver programas disponibles<\/a>/);
 });
