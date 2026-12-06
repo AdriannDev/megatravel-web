@@ -32,6 +32,30 @@ it.each([
 });
 
 it.each([
+  ["https://media.example.test", ["/photo.webp", "/nested/photo.webp"], [
+    "https://media.example.test/",
+    "https://other.example.test/photo.webp",
+  ]],
+  ["https://media.example.test/media", ["/media/photo.webp", "/media/nested/photo.webp"], [
+    "https://media.example.test/media",
+    "https://media.example.test/media/",
+    "https://media.example.test/media-other/photo.webp",
+    "https://media.example.test/photo.webp",
+  ]],
+])("matches direct and nested images under %s", async (base, allowed, denied) => {
+  vi.stubEnv("R2_PUBLIC_BASE_URL", base);
+  const { default: config } = await import("./next.config");
+  const patterns = config.images?.remotePatterns ?? [];
+
+  for (const pathname of allowed) {
+    expect(hasRemoteMatch([], patterns, new URL(pathname, base)), pathname).toBe(true);
+  }
+  for (const url of denied) {
+    expect(hasRemoteMatch([], patterns, new URL(url)), url).toBe(false);
+  }
+});
+
+it.each([
   "http://media.example.test/images/",
   "https://*.example.test/images/",
   "https://media.example.test/images/**/",
