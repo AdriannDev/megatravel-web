@@ -37,8 +37,7 @@ test.each([
   const result = await optimizeImage(await make(), "programas");
 
   expect(result).toMatchObject({ width: 1600, height: 1067 });
-  const meta = await sharp(result!.data).metadata();
-  expect(meta).toMatchObject({ format: "webp", width: 1600, height: 1067 });
+  expect(await sharp(result!.data).metadata()).toMatchObject({ format: "webp", width: 1600, height: 1067 });
   expect(result!.bytes).toBe(result!.data.byteLength);
   expect(result!.sha256).toMatch(/^[0-9a-f]{64}$/);
 });
@@ -50,9 +49,7 @@ test("R2: banners are cropped 16:9 to 1200 × 675, even from a portrait image", 
 });
 
 test("R2: small images are not enlarged and keep transparency", async () => {
-  const logo = await sharp({ create: { width: 300, height: 120, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
-    .png()
-    .toBuffer();
+  const logo = await sharp({ create: { width: 300, height: 120, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).png().toBuffer();
 
   const result = await optimizeImage(logo, "aerolineas");
 
@@ -86,7 +83,8 @@ test("R2: SVG, unknown and broken inputs are rejected", async () => {
   expect(await optimizeImage(broken, "programas")).toBeNull();
 });
 
-test("R2: images over 40 MP are rejected before decoding", async () => {
+test("R2: images over 40 MP are rejected before decoding; tall ones fit WebP's 16 383 px", async () => {
   expect(await optimizeImage(bigPng(64, 64), "programas")).toMatchObject({ width: 64, height: 64 });
+  expect(await optimizeImage(bigPng(100, 17_000), "programas")).toMatchObject({ width: 96, height: 16_383 });
   expect(await optimizeImage(bigPng(8000, 5001), "programas")).toBeNull();
 });

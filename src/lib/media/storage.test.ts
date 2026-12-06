@@ -77,14 +77,14 @@ test("R3: a forged header sniffs as null and a missing object returns null", asy
   await expect(headAndSniffObject(KEY)).rejects.toThrow("AccessDenied");
 });
 
-test("R3: the presigned PUT lasts 300 s against R2_ENDPOINT and signs type and size", async () => {
+test("R3: the presigned PUT lasts 300 s against R2_ENDPOINT and signs type, size and create-only", async () => {
   const url = new URL(await createVideoUploadUrl(KEY, "video/mp4", 1_234));
 
   expect(url.origin).toBe("https://account.s3.example.com");
   expect(url.pathname).toBe(`/media-test/${KEY}`);
   expect(url.searchParams.get("X-Amz-Expires")).toBe("300");
   expect(url.searchParams.get("X-Amz-SignedHeaders")?.split(";")).toEqual(
-    expect.arrayContaining(["content-length", "content-type", "host"]),
+    expect.arrayContaining(["content-length", "content-type", "host", "if-none-match"]),
   );
   expect(url.searchParams.has("x-amz-checksum-crc32")).toBe(false);
   expect(url.href).not.toContain("test-secret-key");

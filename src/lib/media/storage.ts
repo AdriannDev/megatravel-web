@@ -50,9 +50,8 @@ function assertKey(key: string) {
 export async function putMediaObject(key: string, body: Uint8Array, contentType: string): Promise<void> {
   assertKey(key);
   const { client, bucket } = connection();
-  const cacheControl = "public, max-age=31536000, immutable";
   const input = { Bucket: bucket, Key: key, Body: body, ContentType: contentType, ContentLength: body.byteLength };
-  await client.send(new PutObjectCommand({ ...input, CacheControl: cacheControl }));
+  await client.send(new PutObjectCommand({ ...input, CacheControl: "public, max-age=31536000, immutable" }));
 }
 
 /** R3/R7: removes an object; R2 answers success when it no longer exists. */
@@ -81,8 +80,8 @@ export async function headAndSniffObject(key: string): Promise<SniffedObject | n
 }
 
 /**
- * R3: presigned `PUT` (300 s) for `{env}/{folder}/{uuid}.{mp4|webm}`, with `Content-Type` and
- * `Content-Length` signed so R2 refuses any other type or size.
+ * R3: presigned `PUT` (300 s) for `{env}/{folder}/{uuid}.{mp4|webm}`, with `Content-Type`, `Content-Length`
+ * and `If-None-Match: *` signed so R2 refuses any other type or size and never overwrites a verified object.
  */
 export function createVideoUploadUrl(key: string, contentType: VideoMime, contentLength: number): Promise<string> {
   const [env = "", folder = ""] = key.split("/");
@@ -93,11 +92,9 @@ export function createVideoUploadUrl(key: string, contentType: VideoMime, conten
     throw new Error("Video size out of range");
   }
   const { client, bucket } = connection();
-  const command = new PutObjectCommand({ Bucket: bucket, Key: key, ContentType: contentType, ContentLength: contentLength });
-  return getSignedUrl(client, command, {
-    expiresIn: UPLOAD_TTL_SECONDS,
-    signableHeaders: new Set(["content-type", "content-length"]),
-  });
+  const input = { Bucket: bucket, Key: key, ContentType: contentType, ContentLength: contentLength, IfNoneMatch: "*" };
+  const signableHeaders = new Set(["content-type", "content-length", "if-none-match"]);
+  return getSignedUrl(client, new PutObjectCommand(input), { expiresIn: UPLOAD_TTL_SECONDS, signableHeaders });
 }
 
 /** R8: public URL of a relative, normalised key under `R2_PUBLIC_BASE_URL`; null for unsafe keys or no base. */
