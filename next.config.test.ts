@@ -1,0 +1,41 @@
+import { hasRemoteMatch } from "next/dist/shared/lib/match-remote-pattern";
+import { afterEach, expect, it, vi } from "vitest";
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.resetModules();
+});
+
+it.each([
+  ["https://media.example.test:8443/images/", [
+    "http://media.example.test:8443/images/photo.webp",
+    "https://media.example.test/images/photo.webp",
+    "https://other.example.test:8443/images/photo.webp",
+    "https://media.example.test:8443/images",
+    "https://media.example.test:8443/images-other/photo.webp",
+  ]],
+  ["https://media-{one,two}.example.test/images/", [
+    "https://media-one.example.test/images/photo.webp",
+  ]],
+  ["https://media.example.test/album[1-2]/", [
+    "https://media.example.test/album1/photo.webp",
+  ]],
+])("matches the literal HTTPS base %s", async (base, denied) => {
+  vi.stubEnv("R2_PUBLIC_BASE_URL", base);
+  const { default: config } = await import("./next.config");
+  const patterns = config.images?.remotePatterns ?? [];
+
+  for (const url of denied) {
+    expect(hasRemoteMatch([], patterns, new URL(url)), url).toBe(false);
+  }
+  expect(hasRemoteMatch([], patterns, new URL("nested/photo.webp", base))).toBe(true);
+});
+
+it.each([
+  "http://media.example.test/images/",
+  "https://*.example.test/images/",
+  "https://media.example.test/images/**/",
+])("rejects invalid base %s", async (base) => {
+  vi.stubEnv("R2_PUBLIC_BASE_URL", base);
+  await expect(import("./next.config")).rejects.toThrow("R2_PUBLIC_BASE_URL");
+});
