@@ -2,6 +2,7 @@ import { createHmac, hkdfSync, timingSafeEqual } from "node:crypto";
 import { eq, getTableName, inArray, or } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import * as t from "../../db/schema";
+import { deleteMediaObject } from "../media/storage";
 import { lock } from "./batch";
 import type { ContentError } from "./programs";
 import type { Target } from "./promotions";
@@ -25,14 +26,16 @@ const LEAVES = {
   origin: [t.origins, null, null],
   cruiseLine: [t.cruiseLines, t.programs, t.programs.cruiseLineId],
   tour: [t.tourCatalog, null, null],
+  // Spec 005 R7: deleting a banner keeps its media asset.
+  banner: [t.banners, null, null],
 } as const;
 const PROGRAM_PARTS = [t.departures, t.programRates, t.supplements, t.itineraryDays, t.programListItems, t.programHotels, t.optionalTours,
   t.programCountries, t.programCategories, t.programAirlines] as const;
 
-const ENTITIES = ["program", "departure", ...(Object.keys(LEAVES) as (keyof typeof LEAVES)[])] as const;
+const ENTITIES = ["program", "departure", "mediaAsset", ...(Object.keys(LEAVES) as (keyof typeof LEAVES)[])] as const;
 export type Entity = (typeof ENTITIES)[number];
-type Root = typeof t.programs | typeof t.departures | (typeof LEAVES)[keyof typeof LEAVES][0];
-const ROOTS = { program: t.programs, departure: t.departures, ...Object.fromEntries(Object.entries(LEAVES).map(([k, v]) => [k, v[0]])) } as Record<Entity, Root>;
+type Root = typeof t.programs | typeof t.departures | typeof t.mediaAssets | (typeof LEAVES)[keyof typeof LEAVES][0];
+const ROOTS = { program: t.programs, departure: t.departures, mediaAsset: t.mediaAssets, ...Object.fromEntries(Object.entries(LEAVES).map(([k, v]) => [k, v[0]])) } as Record<Entity, Root>;
 
 /** What deleting `id` removes; null if it does not exist or is still in use. Locks the row when `lock` is set. */
 async function cascade(tx: Tx, entity: Entity, id: string, lock: boolean): Promise<Cascade | null> {
@@ -52,6 +55,13 @@ async function cascade(tx: Tx, entity: Entity, id: string, lock: boolean): Promi
     counts[getTableName(related)] = await tx.$count(related, or(eq(related.programId, id), eq(related.relatedId, id)));
   } else if (entity === "departure") {
     counts[getTableName(t.quotaHistory)] = await tx.$count(t.quotaHistory, eq(t.quotaHistory.departureId, id));
+  } else if (entity === "mediaAsset") {
+    // Spec 005 R7: in use by a program, a banner (FK RESTRICT, held off by the row lock) or a flag or logo key.
+    const key = tx.select({ key: t.mediaAssets.objectKey }).from(t.mediaAssets).where(eq(t.mediaAssets.id, id));
+    for (const [table, where] of [[t.programMedia, eq(t.programMedia.mediaAssetId, id)], [t.banners, eq(t.banners.mediaAssetId, id)],
+      [t.countries, inArray(t.countries.flagKey, key)], [t.airlines, inArray(t.airlines.logoKey, key)]] as const) {
+      if ((await tx.$count(table, where)) > 0) return null;
+    }
   } else {
     const [, users, column] = LEAVES[entity];
     if (users && column && (await tx.$count(users, eq(column, id))) > 0) return null;
@@ -97,8 +107,15 @@ export function confirmDelete(entity: Entity, id: string, confirmation: Confirma
     const counts = await cascade(tx, entity, id, true);
     if (!counts || !sameCounts(counts, confirmation.counts)) return CONFLICT;
     const root = ROOTS[entity];
-    await tx.delete(root).where(eq(root.id, id));
-    return { deleted: counts };
+    const [gone] = await tx.delete(root).where(eq(root.id, id)).returning();
+    return { deleted: counts, objectKey: entity === "mediaAsset" ? (gone as typeof t.mediaAssets.$inferSelect).objectKey : null };
+  }).then(async (result) => {
+    if ("error" in result) return result;
+    // Spec 005 §6: R2 only after the DELETE commits; a failure leaves an orphan object (audited apart), never a broken reference.
+    if (result.objectKey) await deleteMediaObject(result.objectKey).catch((error: unknown) => {
+      console.error(`confirmDelete: R2 delete failed ${(error as { name?: unknown }).name ?? "Error"}`);
+    });
+    return { deleted: result.deleted };
   });
 }
 

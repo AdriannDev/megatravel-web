@@ -1,0 +1,48 @@
+import { beforeEach, expect, test, vi } from "vitest";
+import { validateSessionToken } from "../../../../../lib/auth/session";
+import { uploadImage } from "../../../../../lib/media/assets";
+import { POST } from "./route";
+
+const cookie = vi.hoisted(() => ({ value: "t" as string | undefined }));
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => (cookie.value ? { value: cookie.value } : undefined) }) }));
+vi.mock(import("../../../../../lib/auth/session"), async (real) => ({ ...(await real()), validateSessionToken: vi.fn() }));
+vi.mock(import("../../../../../lib/media/assets"), async (real) => ({ ...(await real()), uploadImage: vi.fn() }));
+const post = (folder: string, size = 4) => {
+  const form = new FormData();
+  for (const [k, v] of [["file", new File([new Uint8Array(size)], "a.png")], ["folder", folder], ["title", "Roma"]] as const) form.set(k, v);
+  return POST(new Request("https://x.test/api/admin/medios/imagen", { method: "POST", body: form }));
+};
+const as = (role: "marketing" | "producto" | "administrador" | null) => vi.mocked(validateSessionToken).mockResolvedValue(role && { userId: "u", role });
+const outcome = (response: Promise<Response>) =>
+  response.then(async (res) => [res.status, ((await res.json()) as { error?: { code: string } }).error?.code ?? "ok"]);
+beforeEach(() => {
+  vi.clearAllMocks();
+  cookie.value = "t";
+  vi.mocked(uploadImage).mockResolvedValue({ id: "a" } as never);
+});
+
+// R7: role × endpoint. Every refusal happens before uploadImage, the only path to R2 and the database.
+test.each([
+  [null, "programas", 401, "UNAUTHENTICATED"],
+  ["producto", "banners", 403, "FORBIDDEN"],
+  ["producto", "programas", 201, "ok"],
+  ["marketing", "banners", 201, "ok"],
+  ["administrador", "banners", 201, "ok"],
+] as const)("%s uploading to %s answers %i %s", async (role, folder, status, code) => {
+  as(role);
+  expect(await outcome(post(folder))).toEqual([status, code]);
+  expect(uploadImage).toHaveBeenCalledTimes(status === 201 ? 1 : 0);
+});
+
+test("no cookie is 401 without a session lookup; > 10 MB is 413; service errors map to 400 and 502", async () => {
+  cookie.value = undefined;
+  expect(await outcome(post("programas"))).toEqual([401, "UNAUTHENTICATED"]);
+  expect(validateSessionToken).not.toHaveBeenCalled();
+  cookie.value = "t";
+  as("administrador");
+  expect(await outcome(post("programas", 10 * 1024 * 1024 + 1))).toEqual([413, "PAYLOAD_TOO_LARGE"]);
+  vi.mocked(uploadImage).mockResolvedValueOnce({ error: "validation" }).mockResolvedValueOnce({ error: "storage" });
+  expect(await outcome(post("programas"))).toEqual([400, "VALIDATION_ERROR"]);
+  expect(await outcome(post("programas"))).toEqual([502, "STORAGE_ERROR"]);
+  expect(uploadImage).toHaveBeenCalledTimes(2);
+});
