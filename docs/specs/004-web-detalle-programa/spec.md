@@ -203,3 +203,179 @@ Perfil M: ≤ 8 ficheros y ≤ 400 líneas de diff por tarea. El Arquitecto revi
 - WhatsApp Help Center, «How to use click to chat» (`wa.me`): https://faq.whatsapp.com/5913398998672934 (consultado el 2026-12-05).
 - MDN Web Docs, «`<iframe>`: The Inline Frame element» (`sandbox`, `referrerpolicy`, `loading`): https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/iframe (consultado el 2026-12-05).
 - W3C, «Web Content Accessibility Guidelines (WCAG) 2.1»: https://www.w3.org/TR/WCAG21/ (consultado el 2026-12-05).
+
+---
+
+# Parte 2 · Ruta pública del detalle, cargadores y ajuste P2 de la card
+
+Estado: **En redacción** (pendiente de `ux.md` de Parte 2 y aprobación del Board) · Base: Parte 1 integrada en `windows/continuidad` @ `28be6f8` · Decisión del Board (2026-12-05, chat del Orquestador): redactar 003/004 Parte 2 tras cerrar Parte 1 y 009.
+Autor: Arquitecto · Requisitos que cubre (Parte 2): RF-04 (disponibilidad al leer), RF-06, RF-07 (programas relacionados), RF-09, RF-10, RF-12 a RF-16, RF-52 (ajuste P2 `next/link` en `ProgramCard`), RF-53 a RF-56, RNF-04, RNF-07, RNF-08, RNF-10 a RNF-15 · ADR: ADR-001 a ADR-005 (aceptados). No hace falta un ADR nuevo: no entra ninguna dependencia npm (§7).
+
+## 1. Problema y objetivo
+La Parte 1 entregó el componente `ProgramDetail` y sus tres islas (`DeparturesCalendar`, `ProgramActionBar`, `VisualResource`) consumidas hoy en la vista previa privada del CMS (009 T19), pero aún no existe la ruta pública para que un cliente final abra un programa desde el catálogo o desde un enlace compartido, vea el contacto comercial configurado (RF-15) y explore programas relacionados reales (RF-07). Además, quedó pendiente el ajuste P2 de 003 T4 registrado en `docs/estado.md` (`program-card.tsx:118,120`: sustituir `<a>` por `next/link` en «Ver salidas» y «Ver descriptivo»).
+
+Al terminar esta Parte 2:
+- Existe la ruta pública `/programas/[codigo]` (`src/app/programas/[codigo]/page.tsx`) alimentada por el cargador de servidor `getPublishedProgramDetail(code)` que reutiliza `getPublishedProgramJson` (`export.ts`), ocultando automáticamente todo bloque vacío (RF-09) y resolviendo programas relacionados manuales o automáticos por zona (RF-07).
+- Un código inválido, inexistente, en `borrador`, `retirado` o sin salidas disponibles hoy devuelve 404 mediante `notFound()` con una página `not-found.tsx` dedicada que reconduce al catálogo `/` (sin filtrar borradores ni generar soft-404).
+- El contacto de la agencia (RF-14, RF-15) y el aviso legal (RF-60) llegan desde configuración (`settings` en BD para WhatsApp y aviso legal + configuración de entorno para email, teléfono y URL pública canónica hasta la spec 008, respetando 004 Parte 1 P1).
+- `ProgramCard` usa `next/link` en «Ver salidas» y «Ver descriptivo», habilitando navegación fluida con prefetch entre `/`, `/programas/[codigo]` y los programas relacionados.
+
+## 2. Requisitos
+Numeración a continuación de los requisitos R1–R14 de la Parte 1.
+
+| ID | Requisito (EARS) | Criterio de aceptación |
+|---|---|---|
+| R15 | El sistema **deberá** exponer la ruta pública `/programas/[codigo]` en `src/app/programas/[codigo]/page.tsx`, validando que `codigo` sea una cadena numérica positiva en el rango `1..2147483647` (misma regla que `GET /api/programas/[codigo]`), y renderizar `ProgramDetail` con los datos cargados por `getPublishedProgramDetail(code)`, `showPendingActions={false}` y props de medios/descargas/pasajeros ausentes hasta 005/006/010, manteniendo intacta la ocultación automática de RF-09 (RF-06, RF-09, RF-10, RF-12 a RF-16, RF-53 a RF-56). | Tests de `getPublishedProgramDetail` contra Postgres de test y de `src/app/programas/[codigo]/page.test.tsx`: renderiza los bloques con datos reales, oculta bloques vacíos por RF-09 y no muestra descargas «Disponible próximamente» (`showPendingActions` inactivo). |
+| R16 | **Si** `codigo` no es válido, el programa no existe, está en estado `borrador` o `retirado`, o aun estando `publicado` tiene 0 salidas disponibles hoy según `isDepartureAvailable` en `settings.timezone` (RF-04, RF-20 a RF-22), **entonces** el sistema **deberá** invocar `notFound()` (HTTP 404) sin filtrar datos ni existencia de borradores, mostrando `src/app/programas/[codigo]/not-found.tsx` en español con enlace directo al catálogo `/` (decisión P6). | Tests contra BD de test: `borrador` → `null` → `notFound()`; `retirado` → `null` → `notFound()`; `publicado` con todas las salidas con cupo 0 o vencidas por `retirementLeadDays` → `null` → `notFound()`; códigos `"abc"`, `"0"`, `"-5"`, `"9999999999"` → `notFound()`. Test de `not-found.tsx` verifica mensaje en español y `<Link href="/">`. |
+| R17 | El sistema **deberá** suministrar a `ProgramDetail` (y al pie público) el contacto de la agencia y el aviso legal desde configuración: `whatsapp` y `legalNotice` leídos de la fila única de `settings` en BD, y `email`, `phone` y la URL base pública (`shareUrl = "${siteUrl}/programas/${code}"`, validada con `safeHttpsUrl`) resueltos desde configuración de entorno (`AGENCY_CONTACT_EMAIL`, `AGENCY_CONTACT_PHONE`, `NEXT_PUBLIC_SITE_URL` documentadas en `.env.example`, según P7 y 004 Parte 1 P1) (RF-14, RF-15, RF-16, RF-60). | Tests de `getAgencyConfig()` y `page.test.tsx`: con configuración presente, aparecen «Contactar asesor», «Cotizar ahora» con WhatsApp prellenado, enlaces `mailto:` y `tel:`, aviso legal y «Copiar enlace»/«Compartir» habilitados con `https://.../programas/{code}`; con variables ausentes o inválidas, omite limpiamente solo los canales faltantes sin fallar ni emitir URLs inseguras. |
+| R18 | El sistema **deberá** resolver `relatedPrograms` para el detalle del programa según RF-07: **donde** existan filas en `program_related` para el programa, usará esos programas en el orden de `position` conservando únicamente los que estén `publicado` con al menos una salida disponible hoy; **si** no existen filas en `program_related`, seleccionará automáticamente hasta 4 programas distintos de la misma `zone_id` que estén `publicado` con al menos una salida disponible hoy, ordenados por próxima salida disponible ascendente (desempate por `mtpeCode` ascendente). Cada relacionado se entregará como `ProgramCardProps` con `departuresHref="/programas/${code}#salidas"`, `detailHref="/programas/${code}"` e `image={null}`. **Si** no resulta ninguno disponible, devolverá `[]` para ocultar la sección por RF-09 (RF-04, RF-07, RF-09). | Tests de `getPublishedProgramDetail` contra BD de test: (1) manuales en `program_related` respetan `position` y excluyen borradores/retirados/sin salidas; (2) sin manuales devuelve hasta 4 de la misma zona excluyendo el propio programa; (3) sin zona o sin pares publicados devuelve `[]` y `ProgramDetail` oculta «Programas relacionados». |
+| R19 | El sistema **deberá** cerrar el ajuste P2 aplazado de 003 T4 (`docs/estado.md`): sustituir en `src/components/programs/program-card.tsx` las etiquetas `<a>` de «Ver salidas» (`departuresHref`) y «Ver descriptivo» (`detailHref`) por `Link` de `next/link`, manteniendo `<a target="_blank" rel="noopener noreferrer">` exclusivamente para «Reservar» (`meganetUrl`) (RF-52). | Inspección de `program-card.tsx`: importa `Link` de `next/link` para ambos enlaces internos; `program-card.test.tsx`, `program-detail.test.tsx` y `vista-previa/page.test.tsx` en verde sin regresión. |
+| R20 | El cargador `getPublishedProgramDetail` **deberá** usar `"use cache"` con `cacheTag("public-catalog", \`public-program-\${code}\`)` y `cacheLife({ stale: 30, revalidate: 60, expire: 60 })`, invalidándose junto con `public-catalog` desde las acciones del CMS (003 Parte 2 T6) para cumplir RNF-07 (≤ 1 min). La ruta `/programas/[codigo]` envolverá la lectura de `params` en `<Suspense>` (compatible con `cacheComponents: true`) y resolverá relacionados sin consultas N+1 para proteger LCP ≤ 2,5 s (RNF-07, RNF-08, ADR-001). | `npm run build` compila `/programas/[codigo]` con `cacheComponents: true`; inspección de `"use cache"`, `cacheTag` y `cacheLife` en `public-detail.ts`; prueba de carga de relacionados reutilizando el snapshot cacheado de 003 sin bucle de consultas por programa. |
+| R21 | La ruta `/programas/[codigo]` (marco `PublicShell`, miga de pan / regreso al catálogo `/`, `ProgramDetail` con anclas `#detalle-programa` y `#salidas`) y `not-found.tsx` **deberán** usar únicamente tokens `--color-web-*` de `src/app/globals.css`, funcionar desde 360 px sin desbordamiento horizontal, ser operables con teclado y cumplir WCAG 2.1 AA con objetivos táctiles ≥ 44 × 44 px (RNF-10, RNF-11, RNF-12, RNF-13). | `npm run check` en verde; revisión UX contra `ux.md` (Partes 1 y 2) y `detalle-programa.png` sin P1; capturas a 360, 768 y 1280 px y comprobación de anclas `#salidas` y foco en QA. |
+| R22 | La ruta **no deberá** exponer borradores, retirados, `origin`, IDs internos ni trazas de BD; toda URL externa (`shareUrl`, `meganetUrl`, `embedUrl`, `contact`) validará esquema seguro (`https:`, `mailto:`, `tel:`), no se añadirá ninguna dependencia npm nueva ni cookies propias (RNF-04, RNF-15, constitución arts. 7, 11, 12 y 13). | `git diff -- package.json package-lock.json` vacío; tests con `codigo` manipulado y `NEXT_PUBLIC_SITE_URL="javascript:alert(1)"` rechazada → `shareUrl: null`; `grep -rniE "programado\|agotado" src/app/programas src/lib/content/public-detail*` sin resultados. |
+
+## 3. No debe cambiar
+- El contrato de props y comportamiento de `ProgramDetail`, `DeparturesCalendar`, `ProgramActionBar` y `VisualResource` de la Parte 1.
+- El contrato de `ProgramJson`, `serializeProgram`, `getPublishedProgramJson` y `GET /api/programas/[codigo]` (`src/lib/content/export.ts` y `docs/specs/002-modelo-contenido/api.md`): `getPublishedProgramJson` conserva su firma actual; la exigencia adicional de `departures.length > 0` para la página pública vive en `getPublishedProgramDetail`.
+- La vista previa privada del CMS (`/admin/programas/[id]/vista-previa`, spec 009 T19), que sigue usando `previewProgram`, `shareUrl={null}` y `showPendingActions={true}`.
+- El esquema de BD (`src/db/schema/**`) si el Board aprueba P5 y P7 opción (a), los tokens `--color-cms-*` y `docs/diseno/**` / `docs/producto/**`.
+
+## 4. Fuera de alcance y dependencias
+| Fuera | Va en | Dependencia / punto de enganche |
+|---|---|---|
+| Portada pública `/`, buscador RF-02, filtros RF-03, `PublicShell` e invalidación `cache.ts` | 003 · Parte 2 | 004 Parte 2 reutiliza `PublicShell`, `PUBLIC_CATALOG_TAG` y `loadPublishedCatalogSnapshot()` de 003 Parte 2 para resolver relacionados sin N+1 |
+| Imágenes reales (galería hero, fotos de itinerario, modo imagen bloque 4, collage de pasajeros, banderas y logos propios) | 005 y 010 | `page.tsx` pasa `media={undefined}` y `passengerPhotos={undefined}`; 005 solo conectará las props ya tipadas en `ProgramDetail` |
+| Generación y descarga real de Word, PDF sin marca y documento completo de condiciones (RF-17, RF-41, RF-42) | 006 | `page.tsx` pasa `downloads={undefined}` y `showPendingActions={false}` (004 Parte 1 P2); 006 conectará `downloads` |
+| URLs amigables con slug (y redirección 301 desde `/programas/[codigo]`), Open Graph, `sitemap.xml`, analítica y banner de cookies conectado a `embedsAllowed` (RNF-15) | 007 | 004 Parte 2 fija `/programas/[codigo]`, un `<title>` básico y deja `embedsAllowed` en su defecto `true` (siempre fachada click-to-play sin `<iframe>` inicial) hasta que 007 conecte el consentimiento |
+| Administración editable de `settings` (WhatsApp, aviso legal y futuras columnas `email` y `phone`) | 008 | 004 Parte 2 lee `whatsapp`/`legalNotice` de `settings` y `email`/`phone` de variables de entorno (P7); 008 añadirá las columnas en `settings` con prioridad sobre env y llamará a `invalidatePublicCatalog()` al guardar |
+
+## 5. Inventario de reutilización
+Consultas ejecutadas con `graphify query` el 2026-12-05 sobre `graphify-out/graph.json` (1440 nodos): `graphify query "programas publicados export busqueda ProgramCard"`, `graphify query "getPublishedProgramJson serializeProgram export.ts"`, `graphify query "searchPrograms programs departures settings catalog.ts"` y `graphify query "revalidateTag revalidatePath cache"`.
+
+| Necesidad | Búsqueda | Existe | Ruta | Decisión |
+|---|---|---|---|---|
+| Componente completo del detalle e islas | `graphify query "programas publicados export busqueda ProgramCard"` | Sí (`ProgramDetail`, `ProgramDetailProps`, `AgencyContact`) | `src/components/programs/program-detail.tsx` | Reutilizar directamente en `/programas/[codigo]/page.tsx` |
+| Card de programas relacionados (RF-07) | `graphify query "programas publicados export busqueda ProgramCard"` | Sí (`ProgramCard`, `ProgramCardProps`) | `src/components/programs/program-card.tsx` | Reutilizar y aplicar el ajuste P2 (`<a>` → `next/link`) en T7 |
+| Cargador de programa publicado `ProgramJson` | `graphify query "getPublishedProgramJson serializeProgram export.ts"` | Sí (`getPublishedProgramJson`, `ProgramJson`) | `src/lib/content/export.ts` | Reutilizar en `getPublishedProgramDetail` sin duplicar las 12 consultas del detalle |
+| Validación de código MTPE en ruta pública | `graphify query "getPublishedProgramJson serializeProgram export.ts"` | Sí (`/^\d{1,10}$/` + `MAX_INT`) | `src/app/api/programas/[codigo]/route.ts` | Mantener exactamente el mismo criterio de entero positivo `1..2147483647` |
+| Completitud del CMS | `graphify query "getPublishedProgramJson serializeProgram export.ts"` | Sí (`completeness`) | `src/lib/content/completeness.ts` | **No reutilizar**: RF-09 ya lo resuelve `ProgramDetail` inspeccionando datos reales de `ProgramJson` |
+| Tabla de relacionados manuales y configuración | `graphify query "searchPrograms programs departures settings catalog.ts"` | Sí (`programRelated`, `settings`) | `src/db/schema/catalog.ts` | Consultar `programRelated` (ordenado por `position`) y `settings` (`whatsapp`, `legalNotice`) en `public-detail.ts` |
+| Validación HTTPS para `shareUrl` | `graphify query "getPublishedProgramJson serializeProgram export.ts"` | Sí (`safeHttpsUrl`) | `src/lib/content/format.ts` | Reutilizar para validar `NEXT_PUBLIC_SITE_URL` antes de construir `shareUrl` |
+| Snapshot publicado, caché y marco público | Definido en 003 Parte 2 (T6, T7, T8) | En esta misma ola de specs | `src/lib/content/{cache,public-catalog}.ts`, `src/components/public/site-shell.tsx` | Reutilizar `PUBLIC_CATALOG_TAG`, `loadPublishedCatalogSnapshot()` (para relacionados sin N+1) y `PublicShell` |
+
+## 6. Diseño
+
+### Prerrequisitos y decisiones abiertas para el Board
+| ID | Qué | Opciones | Recomendación | Dueño | Ola |
+|---|---|---|---|---|---|
+| P5 | **Ruta pública del detalle antes de la spec 007** | **(a)** `/programas/[codigo]` con código MTPE numérico (p. ej. `/programas/10038`), coherente con 002, 003 Parte 1, 004 Parte 1 y el esquema sin `slug`; 007 añadirá URLs amigables y 301 desde `/programas/[codigo]`.<br>**(b)** Adelantar una migración `0005` con columna `slug` en `programs` para usar `/programas/[slug]` desde ahora (adelanta alcance de 007 y toca formularios de 009). | **Opción (a)**: cero migraciones, no invade alcance de 007 ni rompe 009, y preserva enlaces estables por código MTPE. | Board | Antes de Ola 1 |
+| P6 | **Respuesta para programa `retirado` o con 0 salidas disponibles** | **(a)** HTTP **404 uniforme** (`notFound()`) para códigos inválidos, inexistentes, `borrador`, `retirado` y `publicado` con 0 salidas disponibles hoy, mostrando `not-found.tsx` dedicada con mensaje amigable y enlace al catálogo `/`.<br>**(b)** 404 para inexistentes/`borrador`, y vista específica (HTTP 200 en App Router) «Programa no disponible actualmente» para `retirado` mostrando título y sugerencias de su zona (riesgo de soft-404 en SEO hasta 007). | **Opción (a)**: coherente con `GET /api/programas/[codigo]` (404), no filtra estados internos y evita soft-404 para 007. | Board | Antes de Ola 1 |
+| P7 | **Origen de email, teléfono (RF-15) y URL pública (`shareUrl`) antes de 007 y 008** | **(a)** Leer `whatsapp` y `legalNotice` de `settings` (BD) y leer `email`, `phone` y `siteUrl` desde variables de entorno opcionales (`AGENCY_CONTACT_EMAIL`, `AGENCY_CONTACT_PHONE`, `NEXT_PUBLIC_SITE_URL`, documentadas en `.env.example`, coherente con 004 Parte 1 P1); 008 añadirá `email`/`phone` editables en `settings` con prioridad sobre env.<br>**(b)** Añadir columnas `contact_email` y `contact_phone` en `settings` mediante migración `0005` ahora (sin pantalla de edición hasta 008). | **Opción (a)**: cumple RF-15 y RF-16 desde el día 1 sin migración ni edición manual por SQL. | Board | Antes de Ola 1 |
+| P8 | **Dependencia operativa con 003 Parte 2** | 004 T8 reutiliza `PUBLIC_CATALOG_TAG` (003 T6) y `loadPublishedCatalogSnapshot` (003 T7); 004 T9 reutiliza `PublicShell` (003 T8). | Ejecutar en las olas coordinadas de §10 (sin archivos en común por ola). | Orquestador | 2 y 3 |
+
+### Contrato de datos
+En `src/lib/content/public-detail.ts` (solo servidor):
+
+```ts
+import type { AgencyContact } from "../../components/programs/program-detail";
+import type { ProgramCardProps } from "../../components/programs/program-card";
+import type { ProgramJson } from "./export";
+
+export type PublicAgencyConfig = {
+  contact: AgencyContact;
+  legalNotice: string | null;
+  /** URL base pública HTTPS sin barra final (p. ej. "https://bloqueosmegatravel.pe"), o null si no configurada. */
+  siteUrl: string | null;
+};
+
+export type PublishedProgramDetail = {
+  program: ProgramJson;
+  agency: PublicAgencyConfig;
+  shareUrl: string | null;
+  relatedPrograms: ProgramCardProps[];
+};
+```
+
+- `parsePublicProgramCode(raw: string): number | null`: acepta solo `/^[1-9]\d{0,9}$/` con valor `<= 2_147_483_647` (rechaza `0`, negativos, decimales, espacios o prefijos no numéricos).
+- `getAgencyConfig()`: función con `"use cache"`, `cacheTag(PUBLIC_CATALOG_TAG)` y `cacheLife({ stale: 30, revalidate: 60, expire: 60 })`. Lee `whatsapp` y `legalNotice` de `settings` (normalizando cadenas vacías a `null`), y lee `AGENCY_CONTACT_EMAIL`, `AGENCY_CONTACT_PHONE` y `NEXT_PUBLIC_SITE_URL` (validada con `safeHttpsUrl` y sin barra final).
+- `getPublishedProgramDetail(code: number)`: función con `"use cache"`, `cacheTag(PUBLIC_CATALOG_TAG, programTag(code))` y `cacheLife({ stale: 30, revalidate: 60, expire: 60 })`:
+  1. Llama a `getPublishedProgramJson(code)` (`export.ts`). Si es `null` o `program.departures.length === 0`, devuelve `null` (RF-04, R16).
+  2. En paralelo, obtiene `id` y `zoneId` del programa, las filas de `program_related` ordenadas por `position`, `getAgencyConfig()` y `loadPublishedCatalogSnapshot()` (de 003 Parte 2, ya cacheado y filtrado por RF-04).
+  3. Resuelve `relatedPrograms`:
+     - Si `program_related` tiene filas: mapea sus `relatedId` contra el snapshot publicado preservando `position` (excluyendo cualquier relacionado que esté borrador, retirado o sin salidas disponibles).
+     - Si `program_related` no tiene filas y `zoneId !== null`: toma hasta **4** entradas del snapshot con el mismo `zoneId` y `code !== program.code` (ya ordenadas por próxima salida ascendente y `mtpeCode` ascendente).
+     - Transforma cada relacionado a `{ program: item, departuresHref: \`/programas/\${item.code}#salidas\`, detailHref: \`/programas/\${item.code}\`, image: null }`.
+  4. Calcula `shareUrl = agency.siteUrl ? \`\${agency.siteUrl}/programas/\${program.code}\` : null`.
+
+### Módulos
+- `src/components/programs/program-card.tsx` (T7, ajuste P2): reemplaza las etiquetas `<a>` de «Ver salidas» y «Ver descriptivo» por `Link` de `next/link`, conservando `<a>` externo con `target="_blank" rel="noopener noreferrer"` para «Reservar».
+- `src/lib/content/public-detail.ts` (T8, solo servidor): `parsePublicProgramCode`, `getAgencyConfig` y `getPublishedProgramDetail`.
+- `.env.example` (T8): documenta las variables opcionales `AGENCY_CONTACT_EMAIL`, `AGENCY_CONTACT_PHONE` y `NEXT_PUBLIC_SITE_URL` (sin valores reales ni secretos, constitución art. 11).
+- `src/app/programas/[codigo]/page.tsx` (T9, Server Component): envuelve la resolución de `params` y carga de datos en `<Suspense>` (compatible con `cacheComponents: true`); si el código es inválido o `getPublishedProgramDetail` devuelve `null`, invoca `notFound()`; en caso contrario renderiza `PublicShell`, la miga de pan (`Inicio` → zona si existe → título) y `ProgramDetail`. Incluye `export const instant = false` solo si las pruebas de navegación a `#salidas` con `cacheComponents` lo requieren para que el navegador resuelva el fragmento en el HTML inicial (mismo criterio que `vista-previa/page.tsx`).
+- `src/app/programas/[codigo]/not-found.tsx` (T9, Server Component): renderiza dentro de `PublicShell` un estado 404 claro en español explicando que el programa no existe o ya no tiene salidas disponibles, con un botón/enlace `<Link href="/">` para volver al catálogo.
+
+### Refresco de contenido publicado (RNF-07) y rendimiento (RNF-08)
+- **RNF-07 (≤ 1 min):** las etiquetas `public-catalog` y `public-program-${code}` se invalidan de inmediato en las Server Actions del CMS vía `updateTag("public-catalog")` (003 T6) y expiran en ≤ 60 s (`cacheLife({ stale: 30, revalidate: 60, expire: 60 })`) para reflejar retiros automáticos del cron `retire:departures` y cortes diarios en `settings.timezone` (ADR-001, 1 instancia).
+- **RNF-08 (LCP ≤ 2,5 s):** la página es Server Component con solo las 3 islas interactivas ya existentes en `ProgramDetail`; los programas relacionados se resuelven en memoria contra el snapshot cacheado de 003 sin consultas N+1 por tarjeta relacionada; y `next/link` en `ProgramCard` permite prefetch parcial al pasar desde `/` al detalle.
+
+### Permisos
+Ruta pública sin sesión (`RF-24`). Nunca expone programas `borrador` ni `retirado`, ni datos de auditoría, ni `origin`. Un error inesperado de BD se captura en la frontera de error sin filtrar trazas ni parámetros SQL (constitución art. 13).
+
+### Tests
+Vitest (sin dependencias nuevas):
+- `src/components/programs/program-card.test.tsx`: mantiene todas las aserciones de Parte 1 y verifica que «Ver salidas» y «Ver descriptivo» usan `next/link` mientras «Reservar» sigue siendo `<a>` externo; regresión de `program-detail.test.tsx` y `vista-previa/page.test.tsx`.
+- `src/lib/content/public-detail.test.ts`:
+  - `parsePublicProgramCode` (válidos, `0`, negativos, no numéricos, `> MAX_INT`).
+  - `getAgencyConfig` (lectura de `settings` + env válidas/ausentes/inseguras).
+  - `getPublishedProgramDetail` contra Postgres de test (`TZ=UTC` y `TZ=America/Lima`): publicado con salidas, borrador → `null`, retirado → `null`, publicado con salidas en cupo 0 o vencidas → `null`, relacionados manuales ordenados por `position` (filtrando retirados), relacionados automáticos por zona (máximo 4, excluyendo el actual) y sin relacionados → `[]`.
+- `src/app/programas/[codigo]/page.test.tsx`: detalle completo, ocultación RF-09 con programa mínimo, contacto RF-15 y `shareUrl`, llamadas a `notFound()` para código inválido/no disponible, y renderizado de `not-found.tsx` con enlace a `/`.
+- Cada tarea deja `npm run check` en verde y T9 verifica además `npm run build`.
+
+### Mapa de código
+`src/db/schema/*` → `src/lib/content/{export, format, cache, public-catalog, public-detail}.ts` → `src/components/public/site-shell.tsx` y `src/components/programs/{program-card, program-detail, departures-calendar, action-bar, visual-resource}.tsx` → `src/app/programas/[codigo]/{page, not-found}.tsx`.
+
+## 7. Complejidad justificada
+| Excepción | Motivo | Alternativa descartada | ADR |
+|---|---|---|---|
+| Reutilización del snapshot cacheado de 003 para resolver relacionados en `public-detail.ts` | Evita duplicar la carga por lote (`jscpd` al 3 %) y evita hasta 4 × 12 consultas N+1 al renderizar relacionados | Llamar `getPublishedProgramJson` en bucle por cada programa relacionado (N+1) o crear un DTO paralelo `RelatedCardDto` (viola constitución art. 5) | No requiere ADR |
+| Variables opcionales `AGENCY_CONTACT_EMAIL`, `AGENCY_CONTACT_PHONE` y `NEXT_PUBLIC_SITE_URL` | Cumple RF-15 y RF-16 en Parte 2 sin adelantar una migración de `settings` reservada a la spec 008 (004 Parte 1 P1) | Dejar RF-15 sin datos o hardcodear correo/teléfono en el código (viola constitución art. 11) | Decisión P7 del Board |
+
+## 8. Contrato de ruta (sin endpoint JSON nuevo)
+No hace falta `docs/specs/004-web-detalle-programa/api.md`: no se añaden endpoints HTTP ni Server Actions. La ruta pública `/programas/[codigo]` consume `ProgramJson` (`docs/specs/002-modelo-contenido/api.md`) vía `getPublishedProgramDetail(code)` en el servidor y comparte exactamente la misma validación de código que `GET /api/programas/[codigo]`.
+
+## 9. UX
+La tarea T6 añade la sección «Parte 2» a `docs/specs/004-web-detalle-programa/ux.md` (sin reescribir la Parte 1 aprobada) cubriendo:
+- Integración de `ProgramDetail` en la ruta pública `/programas/[codigo]`: cabecera y pie de `PublicShell`, miga de pan (`Inicio` → zona → título) y enlace claro de vuelta al catálogo `/` (coherente con `detalle-programa.png`, sin iconos externos ni hotlinking).
+- Página `not-found.tsx` para programas no encontrados, retirados o sin salidas vigentes: tono claro en español, sin mencionar estados internos del CMS («borrador», «retirado»), con acción principal «Ver programas disponibles» hacia `/`.
+- Comprobación del comportamiento de salto directo por ancla desde `ProgramCard` («Ver salidas» → `/programas/{codigo}#salidas`, «Ver descriptivo» → `/programas/{codigo}#detalle-programa`), foco inicial y responsive en 360, 768 y 1280 px con tokens `--color-web-*`.
+
+## 10. Tareas
+Perfil M: ≤ 8 ficheros y ≤ 400 líneas de diff por tarea. El Arquitecto revisa UX/UI y Frontend; el Auditor revisa T8 (aislamiento de borradores/retirados y validación de URL/configuración). Tamaño: S ≤ 150 líneas, M ≤ 400. Numeración a continuación de T1–T5 de la Parte 1.
+
+| ID | Tarea | Dueño | Tipo | Criterios | Archivos previstos | Verificación | Ola | Tamaño | Sensible |
+|---|---|---|---|---|---|---|---|---|---|
+| T6 | `ux.md` de 004 Parte 2: marco público del detalle, miga de pan, `not-found.tsx` y microcopy | UX/UI | ux | R16, R21 (diseño y textos) | `docs/specs/004-web-detalle-programa/ux.md` | Revisión del Arquitecto; grep sin «programado» ni «agotado» | 1 | S | No |
+| T7 | Ajuste P2 de `ProgramCard`: `<a>` → `next/link` en «Ver salidas» y «Ver descriptivo» + tests | Frontend | tarea | R19 | `src/components/programs/program-card.tsx`, `src/components/programs/program-card.test.tsx` | `npm run check` (`program-card`, `program-detail` y `vista-previa` en verde) | 1 | S | No |
+| T8 | Cargador `public-detail.ts` (`getPublishedProgramDetail`, relacionados manuales/automáticos, `getAgencyConfig`, caché) + `.env.example` | Backend | tarea | R15–R18, R20, R22 | `src/lib/content/public-detail.ts`, `src/lib/content/public-detail.test.ts`, `.env.example` | `npm test` con `TZ=UTC` y `TZ=America/Lima`; `npm run check` | 2 | M | Sí (aislamiento de borradores y URLs) |
+| T9 | Ruta pública `/programas/[codigo]` (`page.tsx`, `not-found.tsx`) con `PublicShell`, `ProgramDetail` y tests | Frontend | tarea | R15–R18, R20–R22 | `src/app/programas/[codigo]/page.tsx`, `src/app/programas/[codigo]/not-found.tsx`, `src/app/programas/[codigo]/page.test.tsx` | `npm run check` y `npm run build` (`cacheComponents: true`); revisión del Arquitecto y QA | 3 | M | No |
+
+**Orden (coordinado con 003 Parte 2):**
+1. **Ola 1 (en paralelo con 003 T5–T7):** T6 y T7 (tras aprobación del Board de P5–P7). Sin archivos en común con 003 Ola 1.
+2. **Ola 2 (en paralelo con 003 T8):** T8 (necesita 003 T6 `cache.ts` y 003 T7 `loadPublishedCatalogSnapshot`).
+3. **Ola 3 (en paralelo con 003 T9):** T9 (necesita T6, T7, T8 y 003 T8 `PublicShell`).
+
+**Gotchas:**
+- `getPublishedProgramJson(code)` devuelve el programa si `programs.state = "publicado"` incluso cuando sus salidas disponibles quedaron en `[]` antes del cron de las 00:05 Lima: `getPublishedProgramDetail` **debe** exigir `program.departures.length > 0` para no mostrar una página pública vacía (RF-04, RF-22).
+- `next.config.ts` tiene `cacheComponents: true`: leer `params` en `src/app/programas/[codigo]/page.tsx` debe ir dentro de `<Suspense>` para que `npm run build` no falle. Además, verificar la navegación por fragmento `#salidas` desde `/` (evaluar `export const instant = false` como en `vista-previa/page.tsx`).
+- No pasar `showPendingActions={true}` en la ruta pública: esa prop es solo para T19 (004 Parte 1 P2); en la web pública, Word/PDF/Redes se ocultan hasta la spec 006.
+- En `program-card.tsx` (T7), sustituir únicamente los dos enlaces internos por `Link` de `next/link`; nunca envolver el enlace externo `meganetUrl` («Reservar») en `next/link`.
+- En `getPublishedProgramDetail`, respetar el contrato del esquema `program_related` (`src/db/schema/catalog.ts:149`): 0 filas = automático por zona (máx. 4); ≥ 1 fila = selección manual filtrada por RF-04.
+
+## Fuentes (consultadas el 2026-12-05)
+- Requisitos del proyecto: `docs/producto/requisitos.md` (RF-04, RF-06, RF-07, RF-09, RF-10, RF-12 a RF-16, RF-20 a RF-22, RF-52 a RF-56, RF-60, RNF-04, RNF-07, RNF-08, RNF-10 a RNF-15) y `docs/producto/brief.md`.
+- Decisiones y estado del proyecto: `docs/arquitectura/adr/ADR-001-stack.md`, `docs/arquitectura/constitucion.md`, `docs/arquitectura/mapa-de-codigo.md`, `docs/roadmap.md` y `docs/estado.md` (ajuste P2 de 003 T4 en línea 349).
+- Capturas del prototipo: `docs/diseno/cms/capturas/01-inicio-salidas-tabla.png`, `docs/diseno/cms/capturas/17-vista-previa-card-catalogo.png` y `docs/diseno/web/detalle-programa.png`.
+- Código base vigente @ `28be6f8`: `next.config.ts`, `src/db/schema/catalog.ts`, `src/lib/content/{export,format,rules,completeness}.ts`, `src/components/programs/{program-card,program-detail}.tsx`, `src/app/api/programas/[codigo]/route.ts` y `src/app/admin/programas/[id]/vista-previa/page.tsx`.
+- Next.js 16 App Router, «Cache Components» (`"use cache"`, `cacheTag`, `cacheLife`): https://nextjs.org/docs/app/getting-started/cache-components (consultado el 2026-12-05).
+- Next.js 16 API Reference, «`notFound`», «`not-found.js`» y «`<Link>`»: https://nextjs.org/docs/app/api-reference/functions/not-found, https://nextjs.org/docs/app/api-reference/file-conventions/not-found y https://nextjs.org/docs/app/api-reference/components/link (consultado el 2026-12-05).
+- W3C, «Web Content Accessibility Guidelines (WCAG) 2.1»: https://www.w3.org/TR/WCAG21/ (consultado el 2026-12-05).
