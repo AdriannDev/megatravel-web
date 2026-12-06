@@ -98,6 +98,18 @@ test("R3: a forged header sniffs as null and a missing object returns null", asy
   await expect(headAndSniffObject(KEY)).rejects.toThrow("AccessDenied");
 });
 
+test("R3: an object deleted between HEAD and GET (404 or NoSuchKey) returns null", async () => {
+  send.mockResolvedValueOnce({ ContentLength: 5_000, ContentType: "video/mp4" } as never);
+  send.mockRejectedValueOnce(Object.assign(new Error("NotFound"), { $metadata: { httpStatusCode: 404 } }));
+  expect(await headAndSniffObject(KEY)).toBeNull();
+  send.mockResolvedValueOnce({ ContentLength: 5_000, ContentType: "video/mp4" } as never);
+  send.mockRejectedValueOnce(Object.assign(new Error("The specified key does not exist."), { name: "NoSuchKey" }));
+  expect(await headAndSniffObject(KEY)).toBeNull();
+  send.mockResolvedValueOnce({ ContentLength: 5_000, ContentType: "video/mp4" } as never);
+  send.mockRejectedValueOnce(Object.assign(new Error("AccessDenied"), { $metadata: { httpStatusCode: 403 } }));
+  await expect(headAndSniffObject(KEY)).rejects.toThrow("AccessDenied");
+});
+
 test("R3: the presigned PUT lasts 300 s against R2_ENDPOINT and signs type, size and create-only", async () => {
   const url = new URL(await createVideoUploadUrl(KEY, "video/mp4", 1_234));
 

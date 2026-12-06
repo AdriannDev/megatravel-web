@@ -85,18 +85,20 @@ export async function deleteMediaObject(key: string, abortSignal?: AbortSignal):
 
 export type SniffedObject = { bytes: number; contentType: string | null; mime: VideoMime | null };
 
-/** R3: `HeadObject` plus the first 64 bytes (`ftyp` MP4, EBML WebM); null when the object does not exist. */
+/** R3: `HeadObject` plus the first 64 bytes (`ftyp` MP4, EBML WebM); null when the object does not exist (404 on HEAD or GET). */
 export async function headAndSniffObject(key: string, abortSignal?: AbortSignal): Promise<SniffedObject | null> {
   assertKey(key);
   const { client, bucket } = connection();
   let head;
+  let object;
   try {
     head = await client.send(new HeadObjectCommand({ Bucket: bucket, Key: key }), { abortSignal });
+    object = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key, Range: `bytes=0-${SNIFF_BYTES - 1}` }), { abortSignal });
   } catch (error) {
-    if ((error as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode === 404) return null;
+    const missing = error as { name?: string; $metadata?: { httpStatusCode?: number } };
+    if (missing.$metadata?.httpStatusCode === 404 || missing.name === "NoSuchKey") return null;
     throw error;
   }
-  const object = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key, Range: `bytes=0-${SNIFF_BYTES - 1}` }), { abortSignal });
   const first = ((await object.Body?.transformToByteArray()) ?? new Uint8Array()).subarray(0, SNIFF_BYTES);
   return { bytes: head.ContentLength ?? 0, contentType: head.ContentType ?? null, mime: sniffVideo(first) };
 }
