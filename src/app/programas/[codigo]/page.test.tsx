@@ -1,0 +1,141 @@
+import React from "react";
+import { renderToReadableStream } from "react-dom/server";
+import { beforeEach, expect, test, vi } from "vitest";
+import { getPublishedProgramDetail, type PublishedProgramDetail } from "../../../lib/content/public-detail";
+import ProgramNotFound from "./not-found";
+import ProgramPage from "./page";
+
+vi.mock("../../../lib/content/public-detail", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../../../lib/content/public-detail")>(),
+  getPublishedProgramDetail: vi.fn(),
+}));
+
+const program: PublishedProgramDetail["program"] = {
+  code: 10038,
+  title: "Escapada a Cusco",
+  zone: "Andes",
+  days: 5,
+  nights: 4,
+  countries: ["Perú"],
+  cities: ["Cusco"],
+  categories: [],
+  airlines: [],
+  itinerary: [],
+  hotels: [],
+  rates: [],
+  supplements: [],
+  optionalTours: [],
+  featuredLabel: null,
+  flightLabel: null,
+  airRoute: null,
+  isCruise: false,
+  meganetUrl: null,
+  cafeUrl: null,
+  embedUrl: null,
+  fromPrice: 620,
+  departures: [{
+    date: "2027-06-12", returnDate: "2027-06-16", priceDouble: 620,
+    pricePrevious: null, quota: 6, lastSeats: false, promotion: null,
+  }],
+  includes: ["Traslado al hotel"],
+  excludes: [],
+  requirements: [],
+  conditions: [],
+  notes: { keepInMind: "", conditions: "" },
+};
+
+const minimal: PublishedProgramDetail = {
+  program: { ...program, zone: null },
+  agency: { contact: {}, legalNotice: null, siteUrl: null },
+  shareUrl: null,
+  relatedPrograms: [],
+};
+
+async function html(element: React.ReactElement) {
+  const stream = await renderToReadableStream(element, { onError: () => {} });
+  await stream.allReady;
+  return new Response(stream).text();
+}
+
+const renderPage = (codigo = "10038") => html(<ProgramPage params={Promise.resolve({ codigo })} />);
+const loadDetail = vi.mocked(getPublishedProgramDetail);
+
+beforeEach(() => loadDetail.mockReset());
+
+test("renders the public breadcrumb, anchor targets and configured actions", async () => {
+  loadDetail.mockResolvedValue({
+    ...minimal,
+    program,
+    agency: {
+      contact: { whatsapp: "+51999888777", email: "ventas@agencia.pe", phone: "+51 (1) 234-5678" },
+      legalNotice: "Sujeto a disponibilidad de la agencia",
+      siteUrl: "https://agencia.pe",
+    },
+    shareUrl: "https://agencia.pe/programas/10038",
+    relatedPrograms: [{
+      program: { ...program, code: 10039, title: "Descubre Arequipa" },
+      detailHref: "/programas/10039",
+      departuresHref: "/programas/10039#salidas",
+    }],
+  });
+
+  const markup = await renderPage();
+
+  expect(loadDetail).toHaveBeenCalledExactlyOnceWith(10038);
+  expect(markup).toMatch(/<nav aria-label="Ruta de navegación"><ol[^>]*><li><a[^>]*href="\/">Inicio<\/a><\/li><li><span[^>]*>›<\/span>Andes<\/li><li aria-current="page"><span[^>]*>›<\/span>Escapada a Cusco<\/li>/);
+  expect(markup).toMatch(/href="\/">Volver al catálogo<\/a>/);
+  expect(markup).toMatch(/<h1 id="detalle-programa" tabindex="-1"[^>]*>Escapada a Cusco<\/h1>/);
+  expect(markup).toContain('<section id="salidas" aria-labelledby="salidas-titulo" tabindex="-1"');
+  expect(markup).toMatch(/<h2 id="salidas-titulo"[^>]*>Elige tu fecha de salida<\/h2>/);
+  expect(markup).toContain('href="#salidas"');
+  expect(markup).toContain("Traslado al hotel");
+  expect(markup).toContain("Disponibilidad: 6");
+  expect(markup).toContain('href="https://wa.me/51999888777?text=');
+  expect(markup).toContain("Contactar asesor");
+  expect(markup).toContain("Cotizar ahora");
+  expect(markup.match(/href="mailto:ventas@agencia\.pe"/g)).toHaveLength(2);
+  expect(markup.match(/href="tel:\+5112345678"/g)).toHaveLength(2);
+  expect(markup.match(/Sujeto a disponibilidad de la agencia/g)).toHaveLength(2);
+  expect(markup).toMatch(/<button(?![^>]* disabled="")[^>]*>Compartir<\/button>/);
+  expect(markup).toMatch(/<button(?![^>]* disabled="")[^>]*>Copiar enlace<\/button>/);
+  expect(markup).toContain('href="/programas/10039"');
+  expect(markup).toContain('href="/programas/10039#salidas"');
+  expect(markup).not.toContain("Disponible próximamente");
+});
+
+test("keeps a working breadcrumb and calendar when optional public data is absent", async () => {
+  loadDetail.mockResolvedValue(minimal);
+
+  const markup = await renderPage();
+
+  expect(markup).toMatch(/>Inicio<\/a><\/li><li aria-current="page"><span[^>]*>›<\/span>Escapada a Cusco<\/li>/);
+  expect(markup).toContain("Elige tu fecha de salida");
+  expect(markup).not.toMatch(/wa\.me|mailto:|tel:|Contactar asesor|Cotizar ahora|Programas relacionados|<iframe/);
+  expect(markup).toMatch(/<button[^>]*disabled=""[^>]*>Compartir<\/button>/);
+  expect(markup).toMatch(/<button[^>]*disabled=""[^>]*>Copiar enlace<\/button>/);
+});
+
+test.each(["abc", "MTPE-10038", "010038", "+10038", "-5", "10038.5", "10038 ", "0", "2147483648", "9999999999"])(
+  "returns the 404 signal without loading an invalid code %s",
+  async (code) => {
+    await expect(renderPage(code)).rejects.toHaveProperty("digest", "NEXT_HTTP_ERROR_FALLBACK;404");
+    expect(loadDetail).not.toHaveBeenCalled();
+  },
+);
+
+test.each([
+  ["missing", 10040], ["draft", 10041], ["retired", 10042], ["without available departures", 10043],
+] as const)("returns the same 404 signal when the public loader excludes a %s program", async (_, code) => {
+  loadDetail.mockResolvedValue(null);
+
+  await expect(renderPage(String(code))).rejects.toHaveProperty("digest", "NEXT_HTTP_ERROR_FALLBACK;404");
+  expect(loadDetail).toHaveBeenCalledExactlyOnceWith(code);
+});
+
+test("offers the same catalogue recovery in the public 404", async () => {
+  const markup = await html(<ProgramNotFound />);
+
+  expect(markup).toMatch(/<h1[^>]*>Programa no disponible<\/h1>/);
+  expect(markup).toContain("No encontramos este programa con salidas disponibles.");
+  expect(markup).toMatch(/href="\/">Ver programas disponibles<\/a>/);
+});
