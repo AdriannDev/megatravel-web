@@ -74,6 +74,8 @@ describe("extractMegaBlogPosts on synthetic HTML", () => {
     expect(extractMegaBlogPosts(fixture.replace('id="blogResults" class="dev-blog-results"', 'id="blogResults"'), BASE)).toEqual([]);
     expect(extractMegaBlogPosts(fixture.replaceAll('class="mt-20', 'class="mt-x'), BASE)).toEqual([]);
     expect(extractMegaBlogPosts(`<div id="blogResults" class="dev-blog-results"><h2>Sección</h2>${card()}</div>`, BASE)).toEqual([]);
+    expect.soft(extractMegaBlogPosts(page(card()).replace('dev-blog-results">', 'dev-blog-results" /><div>'), BASE), "root").toEqual([]);
+    expect.soft(extractMegaBlogPosts(page(card()).replace('mt-20">', 'mt-20" /><div>'), BASE), "mt-20").toEqual([]);
   });
 
   it("reads 'Publicaciones más recientes' links with img.lazy-img[data-src], h3 and a span date", () => {

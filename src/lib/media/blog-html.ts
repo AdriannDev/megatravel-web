@@ -119,8 +119,9 @@ const hasClass = (t: Token, name: string) => t.kind === "open" && (t.attrs.get("
 const isDiv = (t: Token | undefined, name: string, id?: string) =>
   t?.kind === "open" && t.name === "div" && hasClass(t, name) && (id === undefined || t.attrs.get("id") === id);
 
-/** Tokens inside the div opened at `start` (div nesting) and the index of its closing tag. */
+/** Tokens inside the div opened at `start` (div nesting) and the index of its closing tag; a self-closing div is empty. */
 function divContent(tokens: Token[], start: number): { inner: Token[]; end: number } {
+  if ((tokens[start] as { selfClosing: boolean }).selfClosing) return { inner: [], end: start };
   let depth = 0;
   for (let i = start; i < tokens.length; i += 1) {
     const t = tokens[i];
