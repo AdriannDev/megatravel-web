@@ -2,6 +2,7 @@
 
 import { ForbiddenError, requireRole } from "../../../lib/auth/dal";
 import { redactDbErrors } from "../../../lib/auth/session";
+import { invalidateOnSuccess } from "../../../lib/content/cache";
 import * as catalogs from "../../../lib/content/catalogs";
 import { PERMISSIONS } from "../../../lib/content/permissions";
 import { type ContentError, VALIDATION, isId } from "../../../lib/content/programs";
@@ -25,10 +26,10 @@ export async function upsertCatalogItemAction(kind: unknown, id: unknown, data: 
   const input = catalogs.parseCatalogInput(kind, data, id === null ? "create" : "update");
   if (!input) return VALIDATION;
   // The role may change between both checks; the second denial is still forbidden, not a redacted database error (R19).
-  return redactDbErrors("upsertCatalogItem", () =>
+  return invalidateOnSuccess(redactDbErrors("upsertCatalogItem", () =>
     catalogs.upsertCatalogItem(kind, id, input).catch((error: unknown) => {
       if (error instanceof ForbiddenError) return FORBIDDEN;
       throw error;
     }),
-  );
+  ));
 }

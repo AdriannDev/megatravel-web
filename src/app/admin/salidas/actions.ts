@@ -2,6 +2,7 @@
 
 import { ForbiddenError, requireRole } from "../../../lib/auth/dal";
 import { redactDbErrors } from "../../../lib/auth/session";
+import { invalidateOnSuccess } from "../../../lib/content/cache";
 import type { Role } from "../../../lib/auth/session";
 import * as batch from "../../../lib/content/batch";
 import { parseMtpeCode } from "../../../lib/content/clone";
@@ -29,7 +30,7 @@ export async function updateQuotasAction(targets: unknown, quota: unknown, lastS
   if (!userId) return FORBIDDEN;
   const parsed = parseTargets(targets);
   if (!parsed || !isQuota(quota) || (lastSeats !== undefined && typeof lastSeats !== "boolean")) return VALIDATION;
-  return redactDbErrors("updateQuotas", () => batch.updateQuotas(parsed, quota, lastSeats, userId));
+  return invalidateOnSuccess(redactDbErrors("updateQuotas", () => batch.updateQuotas(parsed, quota, lastSeats, userId)));
 }
 
 /** R6 «Confirmar cupos». */
@@ -38,7 +39,7 @@ export async function reviewQuotasAction(targets: unknown) {
   if (!userId) return FORBIDDEN;
   const parsed = parseTargets(targets);
   if (!parsed) return VALIDATION;
-  return redactDbErrors("reviewQuotas", () => batch.reviewQuotas(parsed, userId));
+  return invalidateOnSuccess(redactDbErrors("reviewQuotas", () => batch.reviewQuotas(parsed, userId)));
 }
 
 /** R7: `reason` is the text logged in state_changes (the chosen option, or the free text of «Otro»); blank is validation. */
@@ -47,7 +48,7 @@ export async function retireDeparturesAction(targets: unknown, reason: unknown) 
   if (!userId) return FORBIDDEN;
   const parsed = parseTargets(targets);
   if (!parsed) return VALIDATION;
-  return redactDbErrors("retireDepartures", () => batch.retireDepartures(parsed, reason, userId));
+  return invalidateOnSuccess(redactDbErrors("retireDepartures", () => batch.retireDepartures(parsed, reason, userId)));
 }
 
 /**
@@ -59,7 +60,7 @@ export async function createDeparturesAction(mtpeCode: unknown, dates: unknown, 
   if (!userId || (publish === true && !(await allowed("departures.state")))) return FORBIDDEN;
   const code = parseMtpeCode(mtpeCode);
   if (!code || typeof publish !== "boolean") return VALIDATION;
-  return redactDbErrors("createDepartures", () => batch.createDeparturesByCode(code, dates, data, publish, userId));
+  return invalidateOnSuccess(redactDbErrors("createDepartures", () => batch.createDeparturesByCode(code, dates, data, publish, userId)));
 }
 
 /** R6 «Eliminar» step 1, only the Administrador (R13): aggregated cascade of deleting all `targets` plus the token for step 2. */
@@ -78,7 +79,7 @@ export async function deleteDeparturesAction(targets: unknown, confirmation: unk
   const parsed = parseTargets(targets);
   const confirmed = remove.parseConfirmation(confirmation);
   if (!parsed || !confirmed) return VALIDATION;
-  return redactDbErrors("deleteDepartures", () => remove.confirmDeleteDepartures(parsed, confirmed, userId));
+  return invalidateOnSuccess(redactDbErrors("deleteDepartures", () => remove.confirmDeleteDepartures(parsed, confirmed, userId)));
 }
 
 /** R3/R7/R19: versioned single-departure manual state change (`publicado` | `retirado`) with mandatory reason. */
@@ -86,7 +87,7 @@ export async function setDepartureStateAction(id: unknown, version: unknown, sta
   const userId = await allowed("departures.state");
   if (!userId) return FORBIDDEN;
   if (!isId(id) || !isVersion(version)) return VALIDATION;
-  return redactDbErrors("setDepartureState", () => batch.setDepartureStateVersioned(id.toLowerCase(), version, state, reason, userId));
+  return invalidateOnSuccess(redactDbErrors("setDepartureState", () => batch.setDepartureStateVersioned(id.toLowerCase(), version, state, reason, userId)));
 }
 
 /** R3/R6/R19: sets (`promotionId` UUID) or clears (`null`) the promotion on 1+ departures; rejects Marketing. */
@@ -96,5 +97,5 @@ export async function assignPromotionAction(targets: unknown, promotionId: unkno
   const parsed = parseTargets(targets);
   if (!parsed || (promotionId !== null && !isId(promotionId))) return VALIDATION;
   const targetPromotion = promotionId === null ? null : promotionId.toLowerCase();
-  return redactDbErrors("assignPromotion", () => assignPromotion(parsed, targetPromotion, userId));
+  return invalidateOnSuccess(redactDbErrors("assignPromotion", () => assignPromotion(parsed, targetPromotion, userId)));
 }
