@@ -127,10 +127,21 @@ function isPublicV4(value: number): boolean {
   return BLOCKED_V4.every(([base, bits]) => (value >>> (32 - bits)) !== (base >>> (32 - bits)));
 }
 
+/** RIR blocks of https://www.iana.org/assignments/ipv6-unicast-address-assignments (updated 2025-10-10), as [first 32 bits, prefix]. */
+const GLOBAL_V6: readonly [number, number][] = [
+  [0x20010200, 23], [0x20010400, 23], [0x20010600, 23], [0x20010800, 22], [0x20010c00, 23], [0x20010e00, 23],
+  [0x20011200, 23], [0x20011400, 22], [0x20011800, 23], [0x20011a00, 23], [0x20011c00, 22], [0x20012000, 19],
+  [0x20014000, 23], [0x20014200, 23], [0x20014400, 23], [0x20014600, 23], [0x20014800, 23], [0x20014a00, 23],
+  [0x20014c00, 23], [0x20015000, 20], [0x20018000, 19], [0x2001a000, 20], [0x2001b000, 20], [0x20030000, 18],
+  [0x24000000, 12], [0x24100000, 12], [0x26000000, 12], [0x26100000, 23], [0x26200000, 23], [0x26300000, 12],
+  [0x28000000, 12], [0x2a000000, 12], [0x2a100000, 12], [0x2c000000, 12],
+];
+
 /**
  * R6 anti-SSRF: true only for a public unicast IPv4/IPv6 (IANA special-purpose registries, fail-closed).
- * IPv6 must be global unicast 2000::/3 outside 2001::/23 (IETF assignments: Teredo, benchmarking, ORCHID, anycast),
- * 2001:db8::/32 and 3fff::/20 (documentation); mapped, NAT64 64:ff9b::/96 and 6to4 follow their embedded IPv4.
+ * IPv6 must sit in a block IANA allocated to an RIR (`GLOBAL_V6`), which leaves out reserved 2d00::/8–3fff::/16,
+ * 2001::/23 (IETF assignments) and 3fff::/20, and outside 2001:db8::/32 (documentation);
+ * mapped, NAT64 64:ff9b::/96 and 6to4 follow their embedded IPv4.
  */
 export function isPublicIp(address: string): boolean {
   const bare = address.replace(/^\[|\]$/g, "");
@@ -141,10 +152,10 @@ export function isPublicIp(address: string): boolean {
   const embeddedV4 = g[6] * 0x10000 + g[7];
   if (g.slice(0, 5).every((x) => x === 0) && g[5] === 0xffff) return isPublicV4(embeddedV4); // ::ffff:a.b.c.d
   if (g[0] === 0x64 && g[1] === 0xff9b && g.slice(2, 6).every((x) => x === 0)) return isPublicV4(embeddedV4); // NAT64
-  if ((g[0] & 0xe000) !== 0x2000) return false; // outside 2000::/3: ::, ULA, link-local, multicast, 100::/64, 5f00::/16…
   if (g[0] === 0x2002) return isPublicV4(g[1] * 0x10000 + g[2]); // 6to4
-  if (g[0] === 0x2001 && (g[1] < 0x0200 || g[1] === 0x0db8)) return false; // 2001::/23 and 2001:db8::/32
-  return !(g[0] === 0x3fff && g[1] < 0x1000); // 3fff::/20
+  if (g[0] === 0x2001 && g[1] === 0x0db8) return false; // 2001:db8::/32 inside APNIC 2001:c00::/23
+  const top = g[0] * 0x10000 + g[1];
+  return GLOBAL_V6.some(([base, bits]) => top >>> (32 - bits) === base >>> (32 - bits));
 }
 
 /**

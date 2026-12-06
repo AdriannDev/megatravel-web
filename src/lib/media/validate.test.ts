@@ -102,12 +102,22 @@ describe("anti-SSRF", () => {
   });
 
   it("closes IPv6 to global unicast minus the IANA special-purpose blocks (R6)", () => {
-    for (const ip of ["2001:4860:4860::8888", "2a03:2880:f12f::1", "2001:200::1", "2600::1", "3fff:1000::1", "64:ff9b::808:808"]) {
+    for (const ip of ["2001:4860:4860::8888", "2a03:2880:f12f::1", "2001:200::1", "2600::1", "2c0f:f248::1", "64:ff9b::808:808"]) {
       expect(isPublicIp(ip), ip).toBe(true);
     }
     for (const ip of ["3fff::1", "3fff:fff:ffff::1", "2001:2::1", "2001:2:0:ffff::1", "2001::1", "2001:1::1", "2001:3::1",
       "2001:10::1", "2001:20::1", "2001:1ff::1", "64:ff9b:1::1", "100::1", "100:0:0:1::1", "5f00::1", "4000::1", "e000::1",
       "::2", "::808:808", "fec0::1"]) {
+      expect(isPublicIp(ip), ip).toBe(false);
+    }
+  });
+
+  it("accepts only IANA-allocated RIR blocks of 2000::/3 (R6)", () => {
+    for (const ip of ["2001:1bff::1", "2003:3fff::1", "241f::1", "2610:1ff::1", "263f::1", "2a1f::1", "2c0f::1"]) {
+      expect(isPublicIp(ip), ip).toBe(true);
+    }
+    for (const ip of ["3ffe::1", "3000::1", "2d00::1", "3fff:1000::1", "2e00::1", "2004::1", "2001:1000::1", "2001:6000::1",
+      "2001:c000::1", "2003:4000::1", "2420::1", "2610:200::1", "2a20::1", "2c10::1", "2001:4e00::1"]) {
       expect(isPublicIp(ip), ip).toBe(false);
     }
   });
