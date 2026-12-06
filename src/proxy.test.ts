@@ -13,7 +13,8 @@ const request = (path: string, init: { method?: string; cookie?: string } = {}) 
 const matches = (url: string, headers: Record<string, string> = {}) => unstable_doesMiddlewareMatch({ config, url, headers });
 const isNext = (response: NextResponse) => response.headers.get("x-middleware-next") === "1";
 const isUnavailable = (response: NextResponse) =>
-  isRewrite(response) && new URL(getRewrittenUrl(response) ?? "").pathname === "/programas/no-disponible";
+  isRewrite(response) && new URL(getRewrittenUrl(response) ?? "").pathname === "/programas/no-disponible" &&
+  response.headers.get("cache-control") === "no-store";
 
 beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock);
@@ -80,6 +81,14 @@ test("a 5xx, a network error or a timeout lets page.tsx render (next) for error.
   fetchMock.mockRejectedValueOnce(new TypeError("fetch failed"));
   fetchMock.mockRejectedValueOnce(new DOMException("timeout", "TimeoutError"));
   for (let attempt = 0; attempt < 4; attempt++) expect(isNext(await proxy(request("/programas/10001")))).toBe(true);
+});
+
+test("only the rewritten 404 forbids caching; next() and the /admin redirect keep their headers", async () => {
+  fetchMock.mockResolvedValue(new Response(null, { status: 200 }));
+  vi.mocked(validateSessionToken).mockResolvedValueOnce(null);
+  for (const response of [await proxy(request("/programas/10001")), await proxy(request("/admin"))]) {
+    expect(response.headers.get("cache-control")).toBeNull();
+  }
 });
 
 test("non-document methods and the no-disponible target itself are not checked", async () => {

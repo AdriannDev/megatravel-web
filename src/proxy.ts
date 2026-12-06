@@ -23,7 +23,9 @@ async function checkProgram(request: NextRequest, raw: string) {
       return NextResponse.next();
     }
   }
-  return NextResponse.rewrite(new URL(UNAVAILABLE_PATH, request.url));
+  // R20/RNF-07: the static 404 would inherit `s-maxage=31536000`; availability may return within 60 s and the server cache
+  // already spends that budget, so shared and browser caches must not keep the 404 at all.
+  return NextResponse.rewrite(new URL(UNAVAILABLE_PATH, request.url), { headers: { "Cache-Control": "no-store" } });
 }
 
 export async function proxy(request: NextRequest) {
