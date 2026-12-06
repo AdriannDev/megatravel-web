@@ -579,3 +579,42 @@ Validación de `585458c` en Windows con Node `v24.22.1` y npm `11.19.1`.
 ### QA pendiente
 
 QA verificará en el build integrado la portada y la ficha a 360, 768 y 1280 px, la navegación por teclado, el foco y desplazamiento de UX-9, el reintento de UX-10 y la vista de programa no disponible.
+
+## Spec 005 · Ola 2 integrada en Windows
+
+El gate técnico `gate_0205bbd2c7de` quedó resuelto con 0 P0 y 0 P1 en los cuatro SHA revisados. DevOps integró T6 y luego T7 con `git merge --no-ff` en `windows/continuidad`, desde `adeae69ced2c8adc2a683cb6ee22b9de49157f30`. T6 ya incluía los merges de T2 y T5.
+
+| Entrega | Rama y SHA aprobados | Dictamen | SHA del merge local |
+|---|---|---|---|
+| 005 T2 · Dependencias y configuración de imágenes | `windows/s005-t2-deps` · `a435470b18ddd64ae140df59bd07262b5b9877d8` | Auditor, ronda extra autorizada por el Board · **APROBADO** (`task_a444b23af542`) | `a3ff9f0fade0348c39188d16303ed1d7592abe73` |
+| 005 T5 · Almacenamiento R2 y optimización de imágenes | `windows/s005-t5-storage` · `9366e478c4eafd6674956ab5e28129de941a8c9c` | Auditor, ronda 2 · **APROBADO** (`task_c5196410ef31`) | `edce81a00d866048f62a22bcf742712edfe445c6` |
+| 005 T6 · Cargadores de medios de programa | `windows/s005-t6-program-media` · `e88662d6d117688ced2acca0406a8ef5fe05b13f` | Auditor, ronda 2 · **APROBADO** (`task_872b48a6b59c`) | `ab58653e37ac1f4cbb0d50992c308da998fde35e` |
+| 005 T7 · Imágenes adaptables de tarjeta y detalle | `windows/s005-t7-card` · `ef0da98d191ebffb6d8aa313ceb9943804643351` | Arquitecto, ronda 1 · **APROBADO CON NOTAS** (`task_1b3b58052654`) | `2946225dedf6951cf01d158d7e39ffb660bc1fc2` |
+
+### Evidencia local del 6 de diciembre de 2026
+
+Validación de `2946225` en Windows con Node `v24.22.1` y npm `11.19.1`.
+
+| Comando | Resultado |
+|---|---|
+| `git merge --no-ff` | Código `0` en los dos merges, sin conflictos. El árbol del merge de T6 coincide con `e88662d` y los cinco archivos de T7 coinciden con `ef0da98`. |
+| `git -c core.whitespace=cr-at-eol diff --check adeae69 2946225` | Código `0`. |
+| `npm ci` | Código `0`, 456 paquetes instalados y un aviso de vulnerabilidad baja. El `package-lock.json` en disco conservó el blob de T2 `81dfeda22b5a6ac90a0ac4fcafb2809ab3abf4d6`. |
+| `Entorno.ps1 -Accion Check -PostgresDesechable -Worktree (Get-Location).Path` | Código `0`. Pasaron ESLint, TypeScript y Knip. jscpd detectó 0 clones. Vitest `5.1.2` pasó 937 pruebas en 61 archivos en 508,52 s. PostgreSQL desechable se apagó correctamente. |
+| `Entorno.ps1 -Accion Build` | Código `0`. Next.js `16.4.6` con Turbopack compiló en 3,9 s, validó TypeScript y generó 13 de 13 páginas. `/` y `/programas/[codigo]` quedaron con prerenderizado parcial. |
+
+### Ajustes P2 y backlog
+
+| Nivel | Entrega | Hallazgo |
+|---|---|---|
+| P2 | 005 T7 | El collage de Experiencias de pasajeros debe usar una columna a 360 px, según `ux.md §3`. |
+| P2 | 005 T1 | Alinear UX-8 con el flujo de detalle. La galería admite imágenes y el vídeo se muestra en el recurso visual. |
+| P2 | 005 T3 | Aclarar en `spec.md:92` que el SHA-256 puede ser nulo en los vídeos R2. |
+| P3 | 005 T7 | Añadir al backlog la exclusión de `?` en la regex de rutas locales de `ProgramCard`. |
+
+### Pendientes de las olas siguientes
+
+- T8 debe enviar `If-None-Match: *`, `Content-Type` y `Content-Length` en el PUT de vídeo.
+- El CORS del bucket R2 debe permitir PUT con `content-type` e `if-none-match` desde `APP_ORIGIN`. El cliente debe poder recibir y tolerar la respuesta `412`.
+- T8 debe comprobar `program_media.write` antes de acceder a la base de datos.
+- Las páginas públicas deben filtrar por programas publicados y vigentes al usar `getProgramMedia`.
