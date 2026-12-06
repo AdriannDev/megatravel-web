@@ -509,3 +509,36 @@ Validación de `f7935b5` en Windows con Node `v24.22.1` y npm `11.19.1`.
 Los dictámenes de la ola no registraron P3.
 
 Después de aplicar `0005`, cualquier reversión de `0004` requiere revertir primero `0005`. T5 y T8 definen los límites de bytes y píxeles retirados de `src/lib/media/validate.ts`.
+
+## Specs 003 y 004 · Parte 2 · Ola 2 integrada en Windows
+
+El Orquestador cerró el gate técnico `gate_161830912080` con 0 P0 y 0 P1 tras la decisión del Board sobre R20 y la revisión de su enmienda. DevOps integró las tres entregas en este orden con `git merge --no-ff` en `windows/continuidad` desde `db95dec56911944a283ce98c01c6b17126283a45`, que ya incluía la Ola 1 de la spec 005.
+
+| Entrega | Rama y SHA aprobados | Dictamen | SHA del merge local |
+|---|---|---|---|
+| 003 T8 · `PublicShell` y `CatalogFilters` | `windows/p2-003-t8-shell` · `4ad79f89271c2fc42539bdc49bc7827677dbb7b8` | Arquitecto, R1 · **APROBADO CON NOTAS** (`task_74be8656cd60`) | `7d437baad882b06da880909945295067fc1e8e53` |
+| 004 T8 · Cargador de detalle público y configuración de agencia | `windows/p2-004-t8-detalle` · `43b5158710086daa3d86f1afa56e162be5d63106` | **APROBADO** por decisión del Board en `gate_4b5e881ac3e9`, opción (a), con la enmienda `a6fd2c1`. El Auditor cerró en R2 los P1 de R17 y del límite de 60 s (`task_0f5f88aa940b`). | `0520a57fcc20244a40e76b8a9931825ec3d749f3` |
+| 004 · Enmienda de R20 | `windows/p2-004-r20` · `a6fd2c18acc1f9f3265a092f676df2cd7a021124` | Ruta corta del Arquitecto (`task_265eb72ea32b`), revisada por el Orquestador. Cierra el P1 contractual de R20 y permite la caché en cargadores internos sin anidación. | `026e2eb48d2af753bea16e636ccee7a183097cc6` |
+
+### Evidencia local del 6 de diciembre de 2026
+
+Validación de `026e2eb` en Windows con Node `v24.22.1` y npm `11.19.1`.
+
+| Comando | Resultado |
+|---|---|
+| `git merge --no-ff` | Código `0` en los tres merges. La fusión automática de `docs/roadmap.md` conservó todas las filas y añadió la enmienda de R20. |
+| `git -c core.whitespace=cr-at-eol diff --check db95dec 026e2eb` | Código `0`. Los archivos de entrega coinciden con sus SHA aprobados y el único cambio en el roadmap es la nueva fila de ruta corta. |
+| `Entorno.ps1 -Accion Check -PostgresDesechable -Worktree (Get-Location).Path` | Código `0`. Pasaron ESLint, TypeScript y Knip. jscpd detectó 0 clones. Vitest `5.1.2` pasó 803 pruebas en 51 archivos en 220,56 s. PostgreSQL desechable se apagó correctamente. |
+| `Entorno.ps1 -Accion Build -Worktree (Get-Location).Path` | Código `0`. Next.js `16.4.6` con Turbopack compiló en 1455 ms, validó TypeScript y generó 11 de 11 páginas. |
+| `graphify update .` | Código `0`. La extracción AST incorporó `PublicShell`, `CatalogFilters` y `getPublishedProgramDetail`. Graphify avisó que omitió siete archivos SQL por falta del analizador y que `site-shell.test.tsx` no produjo símbolos. |
+
+### Ajustes P2/P3
+
+Los dictámenes de la ola no registraron P2. Los dos P3 de 003 T8 pasan al backlog.
+
+| Nivel | Archivo | Hallazgo |
+|---|---|---|
+| P3 | `src/components/programs/catalog-filters.test.tsx:1` | Ampliar la cobertura de envío, navegación, Escape, estado pendiente y facetas vacías. |
+| P3 | `src/components/programs/catalog-filters.tsx:132` | Añadir relleno vertical a los chips que ocupan varias líneas a 360 px. |
+
+La integración local deja disponibles las entregas para 003 T9 y 004 T9. QA de T9 comprobará el comportamiento visual a 360, 768 y 1280 px.
