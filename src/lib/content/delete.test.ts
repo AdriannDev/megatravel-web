@@ -6,6 +6,8 @@ import { confirmDelete, previewDelete } from "../../app/admin/programas/actions"
 import { getDb } from "../../db/client";
 import * as s from "../../db/schema";
 import type { Role } from "../auth/session";
+import { confirmVideoUpload, requestVideoUpload } from "../media/assets";
+import { deleteMediaObject, headAndSniffObject } from "../media/storage";
 
 const pg = process.env.TEST_DATABASE_URL;
 if (!pg) throw new Error("TEST_DATABASE_URL is required for database tests");
@@ -20,6 +22,8 @@ vi.mock("next/headers", async () => {
   return { cookies: () => Promise.resolve(store) };
 });
 vi.mock(import("../auth/session"), async (real) => ({ ...(await real()), validateSessionToken: whoami }));
+vi.mock(import("../media/storage"), async (real) => ({ ...(await real()), deleteMediaObject: vi.fn(async () => {}), headAndSniffObject: vi.fn(),
+  createVideoUploadUrl: vi.fn(async () => "https://r2.test/put") }));
 
 const HASHED = `$argon2id$v=19$m=19456,t=2,p=1$${"D".repeat(21)}A$${"D".repeat(42)}A`;
 const team: Partial<Record<Role, string>> = {};
@@ -186,3 +190,77 @@ test("bad entity, id or confirmation is validation; an unknown id is conflict", 
   expect(await confirmDelete("program", program, 3)).toEqual({ error: "validation" });
   expect(await previewDelete("program", "00000000-0000-4000-8000-000000000000")).toEqual({ error: "conflict" });
 });
+
+test("spec 005 R7: a media asset in use is a conflict; free, only the Administrador deletes it and then its R2 object", async () => {
+  const key = "develop/paises_banderas/00000000-0000-4000-8000-000000000000.webp";
+  const [asset] = await q().insert(s.mediaAssets).values({ folder: "paises_banderas", kind: "image", source: "r2", objectKey: key,
+    mimeType: "image/webp", bytes: 1, width: 1, height: 1, sha256: "a".repeat(64), title: "Perú" }).returning();
+  const [banner] = await q().insert(s.banners).values({ slot: "hero", title: "B", mediaAssetId: asset.id }).returning();
+  await q().update(s.countries).set({ flagKey: key });
+  expect(await previewDelete("mediaAsset", asset.id)).toEqual({ error: "conflict" });
+  await q().update(s.countries).set({ flagKey: null });
+  await q().insert(s.programMedia).values({ programId: program, mediaAssetId: asset.id, slot: "card", position: 0 });
+  expect(await previewDelete("mediaAsset", asset.id)).toEqual({ error: "conflict" });
+  await q().delete(s.programMedia);
+  expect(await previewDelete("mediaAsset", asset.id)).toEqual({ error: "conflict" }); // still the banner's
+  expect(await confirmDelete("banner", banner.id, await preview("banner", banner.id))).toEqual({ deleted: { banners: 1 } });
+  const issued = await preview("mediaAsset", asset.id);
+  expect(issued.counts).toEqual({ media_assets: 1 });
+  actAs("marketing");
+  expect(await confirmDelete("mediaAsset", asset.id, issued)).toEqual({ error: "forbidden" });
+  expect(deleteMediaObject).not.toHaveBeenCalled();
+  actAs("administrador");
+  expect(await confirmDelete("mediaAsset", asset.id, issued)).toEqual({ deleted: { media_assets: 1 } });
+  expect(deleteMediaObject).toHaveBeenCalledExactlyOnceWith(key, expect.any(AbortSignal));
+  expect(await q().$count(s.mediaAssets)).toBe(0);
+});
+
+test("spec 005 R3 and R7: after the 10 s R2 timeout the delete answers and confirming the same key cannot recreate the row", async () => {
+  vi.mocked(headAndSniffObject).mockResolvedValue({ bytes: 9, contentType: "video/mp4", mime: "video/mp4" });
+  const signedUpload = await requestVideoUpload({ folder: "programas", mimeType: "video/mp4", bytes: 9 }, team.administrador!);
+  const key = (signedUpload as { objectKey: string }).objectKey;
+  const confirm = () => confirmVideoUpload({ folder: "programas", objectKey: key, title: "V" }, team.administrador!);
+  const asset = (await confirm()) as { id: string };
+  const issued = await preview("mediaAsset", asset.id);
+  let inR2 = true, finishR2 = () => {}, entered = () => {};
+  const inFlight = new Promise<void>((resolve) => (entered = resolve));
+  vi.mocked(deleteMediaObject).mockImplementationOnce(() => {
+    entered();
+    return new Promise<void>((resolve) => (finishR2 = () => { inR2 = false; resolve(); }));
+  });
+  const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    const deleting = confirmDelete("mediaAsset", asset.id, issued);
+    await inFlight;
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(await deleting).toEqual({ deleted: { media_assets: 1 } });
+  } finally {
+    vi.useRealTimers();
+  }
+  expect(inR2).toBe(true); // DeleteObject still in flight
+  vi.mocked(headAndSniffObject).mockClear();
+  expect(await confirm()).toEqual({ error: "validation" });
+  expect(headAndSniffObject).not.toHaveBeenCalled();
+  finishR2();
+  expect(await q().$count(s.mediaAssets)).toBe(0);
+  expect(errors).toHaveBeenCalledWith(`media_r2_delete_orphan key=${key} error=TimeoutError`);
+  errors.mockRestore();
+});
+
+test("spec 005 R7: 14 concurrent media deletes with R2 held over 3 s all reach R2 at once while the pool keeps answering", async () => {
+  const assets = await q().insert(s.mediaAssets).values(Array.from({ length: 14 }, (_, i) => ({ folder: "programas" as const, kind: "video" as const,
+    source: "r2" as const, objectKey: `local/programas/00000000-0000-4000-8000-0000000001${10 + i}.mp4`, mimeType: "video/mp4", bytes: 9, title: "V" }))).returning();
+  const issued = await Promise.all(assets.map(({ id }) => preview("mediaAsset", id)));
+  let entered = 0, released = false;
+  const held = new Promise<void>((resolve) => setTimeout(() => { released = true; resolve(); }, 3_500));
+  for (let i = assets.length; i > 0; i--) vi.mocked(deleteMediaObject).mockImplementationOnce(async () => { entered++; await held; });
+  const deleting = Promise.all(assets.map(({ id }, i) => confirmDelete("mediaAsset", id, issued[i])));
+  await vi.waitFor(() => expect(entered).toBe(assets.length), { timeout: 3_000, interval: 20 });
+  const started = Date.now();
+  expect((await q().execute(sql`select 1 as one`)).rows).toEqual([{ one: 1 }]);
+  expect(Date.now() - started).toBeLessThan(1_000);
+  expect(released).toBe(false);
+  expect(await deleting).toEqual(assets.map(() => ({ deleted: { media_assets: 1 } })));
+  expect(await q().$count(s.mediaAssets)).toBe(0);
+}, 15_000);

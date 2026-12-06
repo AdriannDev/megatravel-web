@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { check, date, index, integer, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { users } from "../schema.ts";
 import { audit, programs } from "./catalog.ts";
 
 const timestamptz = (name: string) => timestamp(name, { withTimezone: true });
@@ -46,6 +47,25 @@ export const mediaAssets = pgTable(
     check("media_assets_bytes_non_negative", sql`${table.bytes} >= 0`),
     check("media_assets_sha256_hex", sql`${table.sha256} ~ '^[0-9a-f]{64}$'`),
     index("media_assets_folder_created_at_idx").on(table.folder, table.createdAt.desc()),
+  ],
+);
+
+// Spec 005 R3: one row per signed video PUT, consumed once by confirmVideoUpload (so a deleted key is never confirmed again).
+export const mediaVideoUploads = pgTable(
+  "media_video_uploads",
+  {
+    objectKey: text("object_key").primaryKey(),
+    folder: mediaFolder("folder").notNull(),
+    mimeType: text("mime_type").notNull(),
+    bytes: integer("bytes").notNull(),
+    expiresAt: timestamptz("expires_at").notNull(),
+    createdBy: uuid("created_by").notNull().references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamptz("created_at").notNull().defaultNow(),
+  },
+  (table) => [
+    check("media_video_uploads_mime_type", sql`${table.mimeType} IN ('video/mp4', 'video/webm')`),
+    check("media_video_uploads_bytes_range", sql`${table.bytes} BETWEEN 1 AND 104857600`),
+    index("media_video_uploads_expires_at_idx").on(table.expiresAt),
   ],
 );
 

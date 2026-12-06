@@ -1,6 +1,6 @@
 import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { VIDEO_MAX_BYTES, createVideoUploadUrl, deleteMediaObject, headAndSniffObject, publicMediaUrl, putMediaObject } from "./storage";
+import { VIDEO_MAX_BYTES, boundedR2, createVideoUploadUrl, deleteMediaObject, headAndSniffObject, publicMediaUrl, putMediaObject } from "./storage";
 
 const KEY = "develop/programas/0f8fad5b-d9cb-469f-a165-70867728950e.mp4";
 const send = vi.spyOn(S3Client.prototype, "send");
@@ -52,6 +52,27 @@ test("R3: deleteMediaObject deletes the key", async () => {
   expect(sent().input).toEqual({ Bucket: "media-test", Key: KEY });
 });
 
+test("R3/R7: R2 calls carry the abort signal and boundedR2 gives up after 10 s even if the call never settles", async () => {
+  send.mockResolvedValueOnce({} as never);
+  send.mockResolvedValueOnce({ ContentLength: 9, ContentType: "video/mp4" } as never);
+  send.mockResolvedValueOnce({ Body: body(MP4) } as never);
+  const signal = new AbortController().signal;
+  await deleteMediaObject(KEY, signal);
+  await headAndSniffObject(KEY, signal);
+  expect(send.mock.calls.map(([, options]) => options)).toEqual([0, 1, 2].map(() => ({ abortSignal: signal })));
+  vi.useFakeTimers();
+  try {
+    let aborted: AbortSignal | undefined;
+    const pending = boundedR2((given) => { aborted = given; return new Promise(() => {}); });
+    const outcome = expect(pending).rejects.toMatchObject({ name: "TimeoutError" });
+    await vi.advanceTimersByTimeAsync(10_000);
+    await outcome;
+    expect(aborted?.aborted).toBe(true);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 const body = (bytes: number[]) => ({ transformToByteArray: async () => new Uint8Array(bytes) });
 const MP4 = [0, 0, 0, 0x18, ...Buffer.from("ftypisom"), 0, 0, 2, 0, ...Buffer.from("isommp41")];
 
@@ -73,6 +94,18 @@ test("R3: a forged header sniffs as null and a missing object returns null", asy
   send.mockRejectedValueOnce(Object.assign(new Error("NotFound"), { $metadata: { httpStatusCode: 404 } }));
   expect(await headAndSniffObject(KEY)).toBeNull();
 
+  send.mockRejectedValueOnce(Object.assign(new Error("AccessDenied"), { $metadata: { httpStatusCode: 403 } }));
+  await expect(headAndSniffObject(KEY)).rejects.toThrow("AccessDenied");
+});
+
+test("R3: an object deleted between HEAD and GET (404 or NoSuchKey) returns null", async () => {
+  send.mockResolvedValueOnce({ ContentLength: 5_000, ContentType: "video/mp4" } as never);
+  send.mockRejectedValueOnce(Object.assign(new Error("NotFound"), { $metadata: { httpStatusCode: 404 } }));
+  expect(await headAndSniffObject(KEY)).toBeNull();
+  send.mockResolvedValueOnce({ ContentLength: 5_000, ContentType: "video/mp4" } as never);
+  send.mockRejectedValueOnce(Object.assign(new Error("The specified key does not exist."), { name: "NoSuchKey" }));
+  expect(await headAndSniffObject(KEY)).toBeNull();
+  send.mockResolvedValueOnce({ ContentLength: 5_000, ContentType: "video/mp4" } as never);
   send.mockRejectedValueOnce(Object.assign(new Error("AccessDenied"), { $metadata: { httpStatusCode: 403 } }));
   await expect(headAndSniffObject(KEY)).rejects.toThrow("AccessDenied");
 });

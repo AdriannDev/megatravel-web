@@ -17,6 +17,7 @@ import {
   cruiseLines,
   departures,
   mediaAssets,
+  mediaVideoUploads,
   programCountries,
   programMedia,
   programRelated,
@@ -582,6 +583,27 @@ test("spec 005 R1/R6: blog posts hold positions 1 to 6 with unique guids; sync r
   await getDb().insert(blogPosts).values(post("post-6", 6));
   expect(await constraintOf(getDb().insert(blogPosts).values(post("post-1", 2)))).toBe("blog_posts_guid_unique");
   for (const position of [0, 7]) expect(await constraintOf(getDb().insert(blogPosts).values(post(`p${position}`, position)))).toBe("blog_posts_position_range");
+});
+
+test("spec 005 R3: a video upload ticket is unique per key, checks type and size, is indexed by expiry and goes with its user", async () => {
+  const [user] = await insertUser("video@megatravel.test");
+  const ticket = { objectKey: "develop/programas/a.mp4", folder: "programas", mimeType: "video/mp4", bytes: 9, expiresAt: new Date(), createdBy: user.id } as const;
+  const [created] = await getDb().insert(mediaVideoUploads).values(ticket).returning();
+  const add = (values: Record<string, unknown>) => getDb().insert(mediaVideoUploads).values({ ...ticket, ...values } as never);
+
+  expect(created.createdAt).toBeInstanceOf(Date);
+  for (const [values, constraint] of [
+    [{}, "media_video_uploads_pkey"],
+    [{ objectKey: "k1", mimeType: "image/webp" }, "media_video_uploads_mime_type"],
+    [{ objectKey: "k2", bytes: 0 }, "media_video_uploads_bytes_range"],
+    [{ objectKey: "k3", bytes: 104_857_601 }, "media_video_uploads_bytes_range"],
+  ] as const)
+    expect(await constraintOf(add(values))).toBe(constraint);
+  await add({ objectKey: "k4", mimeType: "video/webm", bytes: 104_857_600 });
+  const { rows } = await getDb().execute(sql`select indexdef from pg_indexes where indexname = 'media_video_uploads_expires_at_idx'`);
+  expect(rows).toEqual([{ indexdef: expect.stringContaining("(expires_at)") }]);
+  await getDb().delete(users);
+  expect(await getDb().$count(mediaVideoUploads)).toBe(0);
 });
 
 // catalog.ts and taxonomy.ts import each other: each must load as the first module without a TDZ error.

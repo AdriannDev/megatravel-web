@@ -1,7 +1,8 @@
 import { createHmac, hkdfSync, timingSafeEqual } from "node:crypto";
-import { eq, getTableName, inArray, or } from "drizzle-orm";
+import { eq, getTableName, inArray, or, sql } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import * as t from "../../db/schema";
+import { removeR2Object } from "../media/assets";
 import { lock } from "./batch";
 import type { ContentError } from "./programs";
 import type { Target } from "./promotions";
@@ -25,14 +26,16 @@ const LEAVES = {
   origin: [t.origins, null, null],
   cruiseLine: [t.cruiseLines, t.programs, t.programs.cruiseLineId],
   tour: [t.tourCatalog, null, null],
+  // Spec 005 R7: deleting a banner keeps its media asset.
+  banner: [t.banners, null, null],
 } as const;
 const PROGRAM_PARTS = [t.departures, t.programRates, t.supplements, t.itineraryDays, t.programListItems, t.programHotels, t.optionalTours,
   t.programCountries, t.programCategories, t.programAirlines] as const;
 
-const ENTITIES = ["program", "departure", ...(Object.keys(LEAVES) as (keyof typeof LEAVES)[])] as const;
+const ENTITIES = ["program", "departure", "mediaAsset", ...(Object.keys(LEAVES) as (keyof typeof LEAVES)[])] as const;
 export type Entity = (typeof ENTITIES)[number];
-type Root = typeof t.programs | typeof t.departures | (typeof LEAVES)[keyof typeof LEAVES][0];
-const ROOTS = { program: t.programs, departure: t.departures, ...Object.fromEntries(Object.entries(LEAVES).map(([k, v]) => [k, v[0]])) } as Record<Entity, Root>;
+type Root = typeof t.programs | typeof t.departures | typeof t.mediaAssets | (typeof LEAVES)[keyof typeof LEAVES][0];
+const ROOTS = { program: t.programs, departure: t.departures, mediaAsset: t.mediaAssets, ...Object.fromEntries(Object.entries(LEAVES).map(([k, v]) => [k, v[0]])) } as Record<Entity, Root>;
 
 /** What deleting `id` removes; null if it does not exist or is still in use. Locks the row when `lock` is set. */
 async function cascade(tx: Tx, entity: Entity, id: string, lock: boolean): Promise<Cascade | null> {
@@ -52,6 +55,13 @@ async function cascade(tx: Tx, entity: Entity, id: string, lock: boolean): Promi
     counts[getTableName(related)] = await tx.$count(related, or(eq(related.programId, id), eq(related.relatedId, id)));
   } else if (entity === "departure") {
     counts[getTableName(t.quotaHistory)] = await tx.$count(t.quotaHistory, eq(t.quotaHistory.departureId, id));
+  } else if (entity === "mediaAsset") {
+    // Spec 005 R7: in use by a program, a banner (FK RESTRICT, held off by the row lock) or a flag or logo key.
+    const key = tx.select({ key: t.mediaAssets.objectKey }).from(t.mediaAssets).where(eq(t.mediaAssets.id, id));
+    for (const [table, where] of [[t.programMedia, eq(t.programMedia.mediaAssetId, id)], [t.banners, eq(t.banners.mediaAssetId, id)],
+      [t.countries, inArray(t.countries.flagKey, key)], [t.airlines, inArray(t.airlines.logoKey, key)]] as const) {
+      if ((await tx.$count(table, where)) > 0) return null;
+    }
   } else {
     const [, users, column] = LEAVES[entity];
     if (users && column && (await tx.$count(users, eq(column, id))) > 0) return null;
@@ -91,15 +101,20 @@ const signed = (actor: string, entity: Entity, id: string, { counts, token }: Co
 };
 
 /** Step 2: deletes in one transaction only if the token is this actor's preview and `counts` equals the current count. */
-export function confirmDelete(entity: Entity, id: string, confirmation: Confirmation, actor: string) {
-  if (!signed(actor, entity, id, confirmation)) return Promise.resolve(CONFLICT);
-  return getDb().transaction(async (tx) => {
+export async function confirmDelete(entity: Entity, id: string, confirmation: Confirmation, actor: string) {
+  if (!signed(actor, entity, id, confirmation)) return CONFLICT;
+  const result = await getDb().transaction(async (tx) => {
     const counts = await cascade(tx, entity, id, true);
     if (!counts || !sameCounts(counts, confirmation.counts)) return CONFLICT;
-    const root = ROOTS[entity];
-    await tx.delete(root).where(eq(root.id, id));
-    return { deleted: counts };
+    const [{ key } = { key: null }] = await tx.delete(ROOTS[entity]).where(eq(ROOTS[entity].id, id))
+      .returning({ key: entity === "mediaAsset" ? t.mediaAssets.objectKey : sql<null>`null` });
+    return { deleted: counts, key };
   });
+  if ("error" in result) return result;
+  // Spec 005 R7: R2 only after the DELETE commits and its connection is back in the pool (bounded, an orphan is logged).
+  // confirmVideoUpload cannot register the key again: its single-use ticket was consumed when the row was created.
+  if (result.key) await removeR2Object(result.key);
+  return { deleted: result.deleted };
 }
 
 // Spec 009 R6 «Eliminar» en lote (R13: only the Administrador, callers check): same two steps over 1+ departures at the versions shown.
