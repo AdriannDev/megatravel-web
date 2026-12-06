@@ -1,11 +1,165 @@
+import { text } from "node:stream/consumers";
 import React from "react";
-import { renderToStaticMarkup } from "react-dom/server";
-import { expect, test } from "vitest";
+import { renderToString } from "react-dom/server";
+import { prerenderToNodeStream } from "react-dom/static";
+import { beforeEach, expect, test, vi } from "vitest";
+import {
+  type CatalogEntry, filterCatalogSnapshot, indexProgram, listPublishedCatalog,
+} from "../lib/content/public-catalog";
+import { parseCatalogParams, type RawCatalogParams } from "../lib/content/public-catalog-params";
+import { getAgencyConfig } from "../lib/content/public-detail";
 import HomePage from "./page";
 
-test("renders the public page heading and description in Spanish", () => {
-  const html = renderToStaticMarkup(<HomePage />);
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("../lib/content/public-catalog", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../lib/content/public-catalog")>(),
+  listPublishedCatalog: vi.fn(),
+}));
+vi.mock("../lib/content/public-detail", () => ({ getAgencyConfig: vi.fn() }));
 
-  expect(html).toContain('<h1 class="font-bold">Megatravel</h1>');
-  expect(html).toContain("<p>Programas de viaje.</p>");
+const snapshot = Array.from({ length: 25 }, (_, index) => indexProgram({
+  code: 10001 + index, title: `Crucero por Perú ${index + 1}`, days: 10, nights: 9,
+  zone: "Sudamérica", countries: ["Perú"], categories: ["Turismo"], cities: ["Lima"], airlines: [],
+  isCruise: true, flightLabel: null, airRoute: null, featuredLabel: null,
+  meganetUrl: "https://reservas.example/viaje", cafeUrl: null, embedUrl: null, fromPrice: 800,
+  departures: [{
+    date: "2027-03-02", returnDate: "2027-03-11", priceDouble: 800, pricePrevious: null,
+    quota: null, lastSeats: false, promotion: { label: "FLASH SALE", color: "#004488" },
+  }],
+  rates: [], supplements: [], itinerary: [], includes: [], excludes: [], requirements: [], conditions: [],
+  hotels: [], optionalTours: [], notes: { keepInMind: "", conditions: "" },
+}));
+
+const filters = {
+  q: "crucero Peru", pais: "Perú", zona: "Sudamérica", mes: "2027-03", duracion: "8-14",
+  categoria: "Turismo", promocion: "FLASH SALE", crucero: "1", orden: "precio_asc",
+};
+const filteredHref = "/?q=crucero+Peru&pais=Per%C3%BA&zona=Sudam%C3%A9rica&mes=2027-03&duracion=8-14&categoria=Turismo&promocion=FLASH+SALE&crucero=1&orden=precio_asc";
+
+function useSnapshot(entries: CatalogEntry[]) {
+  vi.mocked(listPublishedCatalog).mockImplementation(async (raw) => filterCatalogSnapshot(entries, parseCatalogParams(raw)));
+}
+
+async function render(params: RawCatalogParams = {}) {
+  const { prelude } = await prerenderToNodeStream(<HomePage searchParams={Promise.resolve(params)} />);
+  return (await text(prelude)).replaceAll("<!-- -->", "").replaceAll("&amp;", "&");
+}
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  useSnapshot(snapshot);
+  vi.mocked(getAgencyConfig).mockResolvedValue({
+    contact: { email: "ventas@example.com" }, legalNotice: "Aviso de Megatravel", siteUrl: null,
+  });
+});
+
+test("shows the public shell and hides card silhouettes from assistive technology while loading", () => {
+  const searchParams = new Promise<RawCatalogParams>(() => {});
+  const html = renderToString(<HomePage searchParams={searchParams} />);
+
+  expect(html).toContain("Programas de viaje</h1>");
+  expect(html).toMatch(/role="status"[^>]*>Buscando programas…/);
+  expect(html).toMatch(/aria-hidden="true"[^>]*>.*aspect-square/);
+  expect(listPublishedCatalog).not.toHaveBeenCalled();
+});
+
+test("renders a shared filtered URL with the public footer and all three card actions", async () => {
+  const params = { ...filters, pagina: "2" };
+  const html = await render(params);
+
+  expect(listPublishedCatalog).toHaveBeenCalledWith(params);
+  expect(html).toContain("Programas de viaje</h1>");
+  expect(html).toMatch(/<form[^>]*action="\/"[^>]*method="get"/);
+  expect(html).toMatch(/name="q"[^>]*value="crucero Peru"/);
+  expect(html).toContain('value="Perú" selected=""');
+  expect(html).toMatch(/role="status"[^>]*>25 programas/);
+  expect(html).toContain("md:grid-cols-2 xl:grid-cols-4");
+  expect(html.match(/<article\b/g)).toHaveLength(12);
+  expect(html).toContain("Sin imagen");
+  expect(html).toContain('href="https://reservas.example/viaje"');
+  expect(html).toContain('href="/programas/10013#salidas">Ver salidas');
+  expect(html).toContain('href="/programas/10013">Ver descriptivo');
+  expect(html).toContain('href="mailto:ventas@example.com"');
+  expect(html).toContain("Aviso de Megatravel");
+  expect(html).toContain('aria-current="page">Página 2 de 3');
+  expect(html).toContain(`href="${filteredHref}">Anterior`);
+  expect(html).toContain(`href="${filteredHref}&pagina=3">Siguiente`);
+});
+
+test("normalizes malformed parameters before rendering their values and escapes search text", async () => {
+  const query = `<svg>${"x".repeat(115)}`;
+  const html = await render({
+    q: [`  ${query}recortado`, "segundo valor"], pais: "p".repeat(81), mes: "2027-13",
+    duracion: "0-99", orden: "desconocido", pagina: "-3", crucero: "no",
+  });
+
+  expect(html).toContain(`value="${query.replace("<svg>", "&lt;svg&gt;")}"`);
+  expect(html).toContain('value="proxima" selected=""');
+  for (const invalid of ["<svg>", "recortado", "segundo valor", "2027-13", "0-99", "desconocido", "p".repeat(81)]) {
+    expect(html).not.toContain(invalid);
+  }
+  expect(html).toContain("No encontramos programas con estos filtros");
+});
+
+test.each([
+  { requested: "0", page: 1, cards: 12, previous: null, next: `${filteredHref}&pagina=2` },
+  { requested: "999", page: 3, cards: 1, previous: `${filteredHref}&pagina=2`, next: null },
+])("renders the effective page and its available navigation for pagina=$requested", async ({ requested, page, cards, previous, next }) => {
+  const html = await render({ ...filters, pagina: requested });
+
+  expect(html.match(/<article\b/g)).toHaveLength(cards);
+  expect(html).toContain(`aria-current="page">Página ${page} de 3`);
+  if (previous) expect(html).toContain(`href="${previous}">Anterior`);
+  else expect(html).not.toContain(">Anterior</a>");
+  if (next) expect(html).toContain(`href="${next}">Siguiente`);
+  else expect(html).not.toContain(">Siguiente</a>");
+});
+
+test("omits pagination when the results fit on one page", async () => {
+  useSnapshot(snapshot.slice(0, 12));
+  const html = await render(filters);
+
+  expect(html.match(/<article\b/g)).toHaveLength(12);
+  expect(html).not.toContain('aria-label="Páginas de resultados"');
+});
+
+test("shows the empty catalog message and a link to consult it again", async () => {
+  useSnapshot([]);
+  const html = await render();
+
+  expect(html).toContain("Por ahora no hay programas con salidas disponibles");
+  expect(html).toContain('href="/">Volver a consultar');
+  expect(html).not.toMatch(/<form\b|<article\b|Páginas de resultados/);
+});
+
+test("keeps active filters and offers a single clear action when no programs match", async () => {
+  const html = await render({ pais: "Japón", q: "Tokio" });
+
+  expect(html).toContain('aria-label="Quitar País: Japón"');
+  expect(html).toContain('aria-label="Quitar Búsqueda: Tokio"');
+  expect(html).toMatch(/role="status"[^>]*>0 programas/);
+  expect(html).toContain("No encontramos programas con estos filtros");
+  expect(html.match(/href="\/">Limpiar filtros/g)).toHaveLength(1);
+  expect(html).not.toMatch(/<article\b|Páginas de resultados/);
+});
+
+test("keeps the public shell and retries the failed query without exposing the error", async () => {
+  vi.mocked(listPublishedCatalog).mockRejectedValueOnce(new Error("SELECT id FROM programs"));
+  const params = { ...filters, pagina: "2" };
+  const html = await render(params);
+
+  expect(html).toContain('href="mailto:ventas@example.com"');
+  expect(html).toContain("No pudimos cargar los programas");
+  expect(html).toContain(`href="${filteredHref}&pagina=2">Reintentar`);
+  expect(html).not.toMatch(/SELECT id FROM programs|<article\b/);
+  expect(await render(params)).toContain("Página 2 de 3");
+});
+
+test("renders the catalog when agency configuration cannot be loaded", async () => {
+  vi.mocked(getAgencyConfig).mockRejectedValueOnce(new Error("Agency configuration read failed"));
+  const html = await render();
+
+  expect(html.match(/<article\b/g)).toHaveLength(12);
+  expect(html).toContain("<footer");
+  expect(html).not.toMatch(/Contacto comercial|No pudimos cargar los programas|Agency configuration read failed/);
 });
