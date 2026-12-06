@@ -1,5 +1,8 @@
 import { readFileSync } from "node:fs";
 import { lookup } from "node:dns/promises";
+import type { RequestOptions } from "node:https";
+import { request } from "node:https";
+import { Readable } from "node:stream";
 import { asc, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
@@ -13,6 +16,7 @@ import { getMegaBlogPosts, getMegaBlogStatus, syncMegaBlog } from "./blog";
 import { putMediaObject } from "./storage";
 
 vi.mock("node:dns/promises", () => ({ lookup: vi.fn() }));
+vi.mock("node:https", () => ({ request: vi.fn() }));
 vi.mock(import("../auth/dal"), async (importOriginal) => ({ ...(await importOriginal()), requireRole: vi.fn() }));
 vi.mock("./storage", () => ({ putMediaObject: vi.fn(), publicMediaUrl: (key: string) => `https://media.test/${key}` }));
 
@@ -27,7 +31,14 @@ const png = await sharp({ create: { width: 40, height: 30, channels: 3, backgrou
 
 type Route = (href: string) => Response;
 let route: Route;
-const fetchMock = vi.fn<(input: URL, init?: RequestInit) => Promise<Response>>(async (input) => route(input.href));
+const fetchMock = vi.fn<(input: URL, init: RequestOptions) => Promise<Response>>(async (input) => route(input.href));
+// `https.request` stub that answers through `route` with a Node stream, as the real client does.
+const requestMock = vi.mocked(request).mockImplementation(((input: URL, init: RequestOptions, onResponse: (res: unknown) => void) => {
+  const req = { on: (_: string, onError: (e: unknown) => void) => ({ end: () => void fetchMock(input, init).then((r) => onResponse(
+    Object.assign(Readable.fromWeb((r.body ?? new Blob().stream()) as never), { statusCode: r.status, headers: Object.fromEntries(r.headers) }),
+  ), onError) }) };
+  return req;
+}) as never);
 const redirect = (location: string) => new Response(null, { status: 302, headers: { location } });
 const page = (href: string) => (href === BLOG ? new Response(fixture) : new Response(png));
 const auto = { source: "automatico" as const, actor: "sync-mega-blog", force: true };
@@ -44,8 +55,8 @@ beforeEach(async () => {
   await db().execute(sql`truncate ${blogPosts}, ${blogSyncRuns}`);
   vi.stubEnv("MEGA_BLOG_URL", BLOG);
   vi.stubEnv("RAILWAY_ENVIRONMENT_NAME", "develop");
-  vi.stubGlobal("fetch", fetchMock);
   fetchMock.mockClear();
+  requestMock.mockClear();
   vi.mocked(putMediaObject).mockReset();
   vi.mocked(lookup).mockReset().mockResolvedValue([{ address: "93.184.216.34", family: 4 }] as never);
   route = page;
@@ -56,7 +67,6 @@ afterAll(async () => {
   await server.execute(sql.raw(`drop database "${blogDb}"`));
   await server.$client.end();
   vi.unstubAllEnvs();
-  vi.unstubAllGlobals();
 });
 
 test("replaces blog_posts with the 6 latest posts and WebP thumbnails in R2, logging an ok run", async () => {
@@ -66,7 +76,7 @@ test("replaces blog_posts with the 6 latest posts and WebP thumbnails in R2, log
     ["2118", "2109", "2094", "2037", "2034", "2019"].map((id, i) => [i + 1, `/es/blog/post/${id}`]));
   expect(saved.every((r) => /^develop\/mega-blog\/[0-9a-f]{32}\.webp$/.test(r.imageKey ?? ""))).toBe(true);
   expect(vi.mocked(putMediaObject).mock.calls[0][2]).toBe("image/webp");
-  expect(fetchMock.mock.calls[0][1]).toMatchObject({ redirect: "manual", headers: { "user-agent": expect.stringContaining("MegatravelWeb") } });
+  expect(fetchMock.mock.calls[0][1]).toMatchObject({ headers: { "user-agent": expect.stringContaining("MegatravelWeb") } });
   expect((await getMegaBlogPosts())[0]).toMatchObject({ guid: "/es/blog/post/2118", imageUrl: expect.stringMatching(/^https:\/\/media\.test\/develop\/mega-blog\//) });
   expect(await getMegaBlogStatus()).toMatchObject({ lastRun: { status: "ok", source: "automatico", itemsCount: 6, errorCode: null } });
 });
@@ -98,6 +108,34 @@ test.each([
   expect(await syncMegaBlog(auto)).toEqual({ status: "error", errorCode });
   expect(await rows()).toEqual(before);
   expect((await runs()).map((r) => [r.status, r.errorCode, r.itemsCount])).toEqual([["ok", null, 6], ["error", errorCode, 0]]);
+});
+
+test("pins each connection to the validated IP, so a DNS rebind to a private address cannot be reached", async () => {
+  vi.mocked(lookup).mockResolvedValueOnce([{ address: "93.184.216.34", family: 4 }] as never)
+    .mockResolvedValue([{ address: "127.0.0.1", family: 4 }] as never);
+  expect(await syncMegaBlog(auto)).toMatchObject({ status: "ok", itemsCount: 6 });
+  expect(requestMock).toHaveBeenCalledTimes(1); // thumbnails rebound to 127.0.0.1 never connect
+  const [input, init] = fetchMock.mock.calls[0];
+  expect([input.href, init.servername, init.headers]).toEqual([BLOG, undefined, { "user-agent": expect.any(String) }]);
+  const answer = (all: boolean) => new Promise((ok) => init.lookup!("www.megatravel.pe", { all }, (...r) => ok(r)));
+  expect(await answer(false)).toEqual([null, "93.184.216.34", 4]);
+  expect(await answer(true)).toEqual([null, [{ address: "93.184.216.34", family: 4 }], 4]);
+});
+
+test("the 10 s deadline covers DNS resolution too", async () => {
+  const deadline = new AbortController();
+  const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValueOnce(deadline.signal);
+  vi.mocked(lookup).mockImplementation(() => (queueMicrotask(() => deadline.abort()), new Promise(() => {})) as never);
+  expect(await syncMegaBlog(auto)).toEqual({ status: "error", errorCode: "TIMEOUT" });
+  expect(timeout).toHaveBeenCalledWith(10_000);
+  expect(requestMock).not.toHaveBeenCalled();
+  timeout.mockRestore();
+});
+
+test("the public read returns at most 6 posts", async () => {
+  await db().insert(blogPosts).values([1, 2, 3, 4, 5, 6, 6].map((position) => ({
+    guid: `g${position}-${Math.random()}`, title: "t", summary: "s", articleUrl: BLOG, position })));
+  expect((await getMegaBlogPosts()).length).toBe(6);
 });
 
 test("follows a safe redirect on the fixed host, revalidating DNS on each hop", async () => {

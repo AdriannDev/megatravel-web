@@ -28,10 +28,13 @@ const preload = join(dir, "preload.mjs");
 writeFileSync(preload, `
 const dns = process.getBuiltinModule("node:dns/promises");
 dns.lookup = async () => [{ address: "93.184.216.34", family: 4 }];
-process.getBuiltinModule("node:module").syncBuiltinESMExports();
 const { readFileSync } = process.getBuiltinModule("node:fs");
-globalThis.fetch = async (url) => String(url) === "https://www.megatravel.pe/es/blog"
-  ? new Response(readFileSync(${JSON.stringify(htmlFile)}, "utf8")) : new Response("", { status: 404 });
+const { Readable } = process.getBuiltinModule("node:stream");
+process.getBuiltinModule("node:https").request = (url, _, onResponse) => ({ on: () => ({ end: () => {
+  const ok = String(url) === "https://www.megatravel.pe/es/blog";
+  onResponse(Object.assign(Readable.from(ok ? [readFileSync(${JSON.stringify(htmlFile)})] : []), { statusCode: ok ? 200 : 404, headers: {} }));
+} }) });
+process.getBuiltinModule("node:module").syncBuiltinESMExports();
 `);
 const NODE_OPTIONS = `${process.env.NODE_OPTIONS ?? ""} --import=${pathToFileURL(preload).href}`.trim();
 const fixture = readFileSync("docs/specs/005-medios-promocion/fixtures/mega-blog.html", "utf8");
