@@ -1,6 +1,6 @@
 # API · Spec 005 · Medios, banners y Mega Blog
 
-Estado: **borrador** (T9 cierra la versión implementada) · Fuente única: este archivo; tipos de servidor en `src/lib/media/*`
+Estado: **implementado** (T9 cerró el contrato con el código, 2026-12-06) · Fuente única: este archivo; tipos de servidor en `src/lib/media/*`
 
 <!-- Contrato para Backend (005), Frontend público (005 / 003 Parte 2 / 004 Parte 2) y CMS (010). -->
 
@@ -59,7 +59,7 @@ Todas comprueban sesión con `requireRole(...)` (compatible con `src/app/admin/g
 
 | Acción | Entrada principal | Respuesta correcta | Permisos |
 |---|---|---|---|
-| `requestVideoUploadAction` | `{ folder, mimeType: "video/mp4" \| "video/webm", bytes: 1..104857600 }` | `{ objectKey, uploadUrl, expiresInSeconds: 300, requiredHeaders: { "Content-Type", "Content-Length" } }` | `media.write` (`banners.write` si `folder === "banners"`) |
+| `requestVideoUploadAction` | `{ folder, mimeType: "video/mp4" \| "video/webm", bytes: 1..104857600 }` | `{ objectKey, uploadUrl, expiresInSeconds: 300, requiredHeaders: { "Content-Type", "Content-Length", "If-None-Match": "*" }, alreadyExistsStatus: 412 }` (R2 responde `412` si la clave ya existe) | `media.write` (`banners.write` si `folder === "banners"`) |
 | `confirmVideoUploadAction` | `{ objectKey, folder, title, alt?, tags? }` | `{ id, objectKey, url, mimeType, bytes, kind: "video" }` (verifica `HeadObject` + magic bytes; si falla, borra el objeto en R2 y devuelve `validation`) | Igual que `requestVideoUploadAction` |
 | `createExternalVideoAction` | `{ folder, externalUrl, title, alt?, tags? }` | `{ id, externalUrl, provider: "YouTube" \| "Vimeo", kind: "video", source: "external" }` | Igual que `requestVideoUploadAction` |
 | `updateMediaAssetAction` | `{ id, title?, alt?, tags? }` | `{ id }` | `media.write` (`banners.write` si el activo está en `banners`) |
@@ -68,14 +68,14 @@ Todas comprueban sesión con `requireRole(...)` (compatible con `src/app/admin/g
 ---
 
 ## Server Actions · `src/app/admin/banners/actions.ts`
-Errores tipados: `{ error: "forbidden" | "validation" | "conflict" }`. Permisos: `marketing` y `administrador` (`banners.write` / `banners.state`).
+Cada acción recibe un solo objeto y llama a `requireRole(...PERMISSIONS[…])` antes de leer la entrada o la BD: sin sesión → redirect a `/admin/login`; `producto` → `{ error: "forbidden" }`. Errores tipados: `{ error: "forbidden" | "validation" | "conflict" }`. Permisos: `marketing` y `administrador` (`banners.write`; `setBannerStateAction` usa `banners.state`). Una escritura correcta invalida la caché pública (`invalidateOnSuccess`).
 
 | Acción | Entrada principal | Respuesta correcta | Reglas clave |
 |---|---|---|---|
-| `createBannerAction` | `{ slot, title, subtitle?, mediaAssetId, linkUrl?, countdownEndsAt?, startsOn?, endsOn?, position? }` | `{ id, version: 1 }` | `mediaAssetId` debe existir (imagen 16:9 1200×675 o video promocional); `linkUrl` solo `https://` o ruta relativa `/...`; `startsOn <= endsOn`; nace en `borrador` |
-| `updateBannerAction` | `{ id, version, ...camposEditables }` | `{ id, version }` | Concurrencia optimista (ADR-005); versión distinta → `conflict` |
-| `setBannerStateAction` | `{ id, version, state: "borrador" \| "publicado" \| "retirado" }` | `{ id, state, version }` | Concurrencia optimista; `banners.state` |
-| `reorderBannersAction` | `{ slot, items: [{ id, version, position }] }` | `{ updated: number }` | Transacción todo o nada; versión vieja → `conflict` |
+| `createBannerAction` | `{ slot, title, subtitle?, mediaAssetId, linkUrl?, countdownEndsAt?, startsOn?, endsOn?, position? }` | `{ id, version: 1 }` | `mediaAssetId` existente: imagen de 1200 × 675 o `kind = "video"` (si no, `validation`); `linkUrl` `https://` sin credenciales o `/...` (nunca `//`, `http:` ni `javascript:`); fechas `YYYY-MM-DD` con `startsOn <= endsOn`; `countdownEndsAt` ISO con zona (`Z` o `±hh:mm`), solo en `inicio_grilla`; `title` 1–160, `subtitle` ≤ 240, `position` ≥ 1 (por defecto 1); un campo desconocido es `validation`; nace en `borrador` |
+| `updateBannerAction` | `{ id, version, ...campos de create }` | `{ id, version }` | Sustituye todos los campos editables (los omitidos vuelven a su valor por defecto) con las reglas de create; concurrencia optimista (ADR-005): versión distinta o banner inexistente → `conflict` |
+| `setBannerStateAction` | `{ id, version, state: "borrador" \| "publicado" \| "retirado" }` | `{ id, state, version }` | Concurrencia optimista; `banners.state`; no escribe en `state_changes` |
+| `reorderBannersAction` | `{ slot, items: [{ id, version, position }] }` | `{ updated: number }` | Transacción todo o nada; ids distintos; banner inexistente, de otro `slot` o con versión vieja → `conflict`; cada fila sube `version` |
 
 ---
 
@@ -97,7 +97,7 @@ Solo rol `administrador` (RF-58). Extiende `previewDelete(entity, id, actor)` y 
 
 ## Lecturas para Server Components (sin endpoint HTTP público adicional)
 Siguiendo el patrón de Next.js App Router (ADR-001, constitución art. 4), las páginas públicas y la vista previa importan directamente desde `src/lib/media/*`:
-- `getActiveBanners(now?)`: devuelve `{ hero, rompetrafico, inicioGrilla, popup }` filtrados por `state = 'publicado'` e `isBannerActive` en `settings.timezone`, ordenados por `position`, con URL pública resuelta.
+- `getActiveBanners(now?)`: devuelve `{ hero, rompetrafico, inicio_grilla, popup }` (claves de `banner_slot`) con los banners `publicado` que `isBannerActive` da por vigentes en `settings.timezone`, ordenados por `position` y cortados por UX R5/R10 A (`visibleBanners`: 2 por franja, 1 popup, hero sin límite). Cada uno: `{ id, slot, title, subtitle, linkUrl, countdownEndsAt (null fuera de inicio_grilla), startsOn, endsOn, position, state, updatedAt, media: { kind, url, alt, width, height } }`; `url` es `publicMediaUrl(objectKey)` o la URL externa del video, y se omiten los banners sin URL resoluble.
 - `getMegaBlogPosts()`: devuelve hasta 6 artículos ordenados por `position` con URL pública de miniatura resuelta (o `null`).
 - `getProgramMedia(programId)`: devuelve `{ cardImage: ProgramCardImage | null, media: ProgramDetailMedia, passengerPhotos: PassengerPhoto[] }`.
 - `getProgramCardImages(programIds)`: devuelve `Map<string, ProgramCardImage>` en una consulta para la grilla pública (003 Parte 2).
@@ -107,3 +107,5 @@ Siguiendo el patrón de Next.js App Router (ADR-001, constitución art. 4), las 
 |---|---|---|---|
 | 2026-12-05 | Contrato inicial de Spec 005 | Borrador inicial para revisión del Board y T8–T10 | Nuevo |
 | 2026-12-05 | `syncMegaBlogAction` | Enmienda: sincronización leyendo HTML de `MEGA_BLOG_URL` en lugar de RSS | Sin cambio de contrato |
+| 2026-12-06 | `banners/actions.ts`, `getActiveBanners` | T9: entrada de un solo objeto, `update` sustituye todos los campos, reglas de validación detalladas y claves por `slot` (`inicio_grilla`) con límites UX A | Nuevo (sin consumidores previos) |
+| 2026-12-06 | `requestVideoUploadAction` | T8: `requiredHeaders` incluye `If-None-Match: *` y añade `alreadyExistsStatus: 412` | Aditivo |
