@@ -72,10 +72,10 @@ Cada acción recibe un solo objeto y llama a `requireRole(...PERMISSIONS[…])` 
 
 | Acción | Entrada principal | Respuesta correcta | Reglas clave |
 |---|---|---|---|
-| `createBannerAction` | `{ slot, title, subtitle?, mediaAssetId, linkUrl?, countdownEndsAt?, startsOn?, endsOn?, position? }` | `{ id, version: 1 }` | `mediaAssetId` existente: imagen de 1200 × 675 o `kind = "video"` (si no, `validation`); `linkUrl` `https://` sin credenciales o `/...` (nunca `//`, `http:` ni `javascript:`); fechas `YYYY-MM-DD` con `startsOn <= endsOn`; `countdownEndsAt` ISO con zona (`Z` o `±hh:mm`), solo en `inicio_grilla`; `title` 1–160, `subtitle` ≤ 240, `position` ≥ 1 (por defecto 1); un campo desconocido es `validation`; nace en `borrador` |
-| `updateBannerAction` | `{ id, version, ...campos de create }` | `{ id, version }` | Sustituye todos los campos editables (los omitidos vuelven a su valor por defecto) con las reglas de create; concurrencia optimista (ADR-005): versión distinta o banner inexistente → `conflict` |
+| `createBannerAction` | `{ slot, title, subtitle?, mediaAssetId, linkUrl?, countdownEndsAt?, startsOn?, endsOn?, position? }` | `{ id, version: 1 }` | `mediaAssetId` existente: imagen de 1200 × 675 o `kind = "video"` (si no, `validation`); `linkUrl` `https://` sin credenciales o `/...` (nunca `//`, `http:` ni `javascript:`); fechas `YYYY-MM-DD` con `startsOn <= endsOn`; `countdownEndsAt` ISO 8601 `YYYY-MM-DDThh:mm[:ss[.sss]]` con fecha real y zona (`Z` o `±hh:mm` hasta `±14:00`), solo en `inicio_grilla`; `title` 1–160, `subtitle` ≤ 240, `position` ≥ 1 (por defecto 1); un campo desconocido es `validation`; nace en `borrador` |
+| `updateBannerAction` | `{ id, version, ...campos de create }` | `{ id, version }` | Sustituye todos los campos editables (los omitidos vuelven a su valor por defecto) con las reglas de create; concurrencia optimista (ADR-005): versión distinta o banner inexistente → `conflict`, comprobado antes que `mediaAssetId` |
 | `setBannerStateAction` | `{ id, version, state: "borrador" \| "publicado" \| "retirado" }` | `{ id, state, version }` | Concurrencia optimista; `banners.state`; no escribe en `state_changes` |
-| `reorderBannersAction` | `{ slot, items: [{ id, version, position }] }` | `{ updated: number }` | Transacción todo o nada; ids distintos; banner inexistente, de otro `slot` o con versión vieja → `conflict`; cada fila sube `version` |
+| `reorderBannersAction` | `{ slot, items: [{ id, version, position }] }` | `{ updated: number }` | Transacción todo o nada; ids distintos; banner inexistente, de otro `slot` o con versión vieja → `conflict`; cada fila sube `version`; bloquea las filas en orden de `id` (sin interbloqueos) |
 
 ---
 

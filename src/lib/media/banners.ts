@@ -1,4 +1,4 @@
-import { TransactionRollbackError, and, eq, sql } from "drizzle-orm";
+import { TransactionRollbackError, and, eq, inArray, sql } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import { bannerSlot, banners, mediaAssets, settings } from "../../db/schema";
 import type { ContentState } from "../content/rules";
@@ -21,9 +21,12 @@ export const isBannerState = (value: unknown): value is ContentState => STATES.i
 const isDate = (value: unknown): value is string => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && addDays(value, 0) === value;
 const isPosition = (value: unknown): value is number => isVersion(value);
 const text = (value: unknown, max: number) => (typeof value === "string" && value.trim().length <= max ? value.trim() : null);
-// Instants need an explicit offset so the result never depends on the server TZ.
-const instant = (value: unknown) =>
-  typeof value === "string" && /(Z|[+-]\d{2}:\d{2})$/.test(value) && !Number.isNaN(Date.parse(value)) ? new Date(value) : null;
+// ISO 8601 instant with a real date and an explicit offset, so the result never depends on the server TZ.
+const ISO_INSTANT = /^(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d{1,3})?)?(Z|[+-](0\d|1[0-3]):[0-5]\d|[+-]14:00)$/;
+const instant = (value: unknown) => {
+  const match = typeof value === "string" ? ISO_INSTANT.exec(value) : null;
+  return match && isDate(match[1]) ? new Date(match[0]) : null;
+};
 export const asRecord = (raw: unknown): Record<string, unknown> => (typeof raw === "object" && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {});
 
 /** R5: every editable field, no others. Safe link (https:// or /...), startsOn <= endsOn, countdown only in inicio_grilla. */
@@ -75,13 +78,15 @@ export function createBanner(input: BannerInput, actor: string) {
 const bump = (actor: string) => ({ updatedBy: actor, version: sql`${banners.version} + 1` });
 const current = (id: string, version: number) => and(eq(banners.id, id), eq(banners.version, version));
 
-/** Replaces every editable field; a stale version or missing banner is a conflict (ADR-005). */
+/** Replaces every editable field; a stale version or missing banner is a conflict (ADR-005), checked before the media. */
 export function updateBanner(id: string, version: number, input: BannerInput, actor: string) {
   return getDb().transaction(async (tx) => {
+    const [locked] = await tx.select({ id: banners.id }).from(banners).where(current(id, version)).for("update");
+    if (!locked) return CONFLICT;
     if (!(await validAsset(tx, input.mediaAssetId))) return VALIDATION;
-    const [updated] = await tx.update(banners).set({ ...input, ...bump(actor) }).where(current(id, version))
+    const [updated] = await tx.update(banners).set({ ...input, ...bump(actor) }).where(eq(banners.id, id))
       .returning({ id: banners.id, version: banners.version });
-    return updated ?? CONFLICT;
+    return updated;
   });
 }
 
@@ -95,6 +100,8 @@ export async function setBannerState(id: string, version: number, state: Content
 /** New positions inside one slot, all or nothing: any banner missing, in another slot or stale is a conflict. */
 export function reorderBanners(slot: BannerSlot, items: ReorderItem[], actor: string) {
   return getDb().transaction(async (tx) => {
+    // Locks in id order so concurrent reorders of the same banners cannot deadlock (40P01).
+    await tx.select({ id: banners.id }).from(banners).where(inArray(banners.id, items.map(({ id }) => id))).orderBy(banners.id).for("update");
     for (const { id, version, position } of items) {
       const updated = await tx.update(banners).set({ position, ...bump(actor) }).where(and(current(id, version), eq(banners.slot, slot)))
         .returning({ id: banners.id });

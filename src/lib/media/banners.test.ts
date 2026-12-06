@@ -54,6 +54,9 @@ test.each([
   ["impossible date", { startsOn: "2026-02-30" }],
   ["countdown outside inicio_grilla", { countdownEndsAt: "2026-12-10T05:00:00Z" }],
   ["countdown without offset", { slot: "inicio_grilla", countdownEndsAt: "2026-12-10T05:00:00" }],
+  ["non-ISO countdown", { slot: "inicio_grilla", countdownEndsAt: "December 10, 2026 00:00:00Z" }],
+  ["impossible countdown date", { slot: "inicio_grilla", countdownEndsAt: "2026-02-30T00:00:00Z" }],
+  ["countdown offset out of range", { slot: "inicio_grilla", countdownEndsAt: "2026-12-10T00:00:00+24:00" }],
   ["unknown field", { state: "publicado" }],
   ["blank title", { title: "  " }],
   ["position 0", { position: 0 }],
@@ -64,7 +67,8 @@ test.each([
 test("R5: accepts safe links and the countdown of inicio_grilla", () => {
   expect(input({ linkUrl: "/programas/roma" }).linkUrl).toBe("/programas/roma");
   expect(input({ linkUrl: "https://megatravel.pe/x" }).linkUrl).toBe("https://megatravel.pe/x");
-  expect(input({ slot: "inicio_grilla", countdownEndsAt: "2026-12-10T00:00:00-05:00" }).countdownEndsAt).toEqual(new Date("2026-12-10T05:00:00Z"));
+  for (const countdownEndsAt of ["2026-12-10T00:00:00-05:00", "2026-12-10T05:00Z", "2026-12-10T10:30:00.000+05:30"])
+    expect(input({ slot: "inicio_grilla", countdownEndsAt }).countdownEndsAt).toEqual(new Date("2026-12-10T05:00:00Z"));
   expect(parseReorderItems([{ id: asset.wide, version: 1, position: 1 }, { id: asset.wide, version: 1, position: 2 }])).toBeNull();
 });
 
@@ -80,6 +84,8 @@ test("ADR-005: a stale version is a conflict in update, state and reorder", asyn
   const { id } = await create();
   expect(await updateBanner(id, 1, input({ title: "Otoño" }), actor)).toEqual({ id, version: 2 });
   expect(await updateBanner(id, 1, input({ title: "Viejo" }), actor)).toEqual({ error: "conflict" });
+  expect(await updateBanner(id, 1, input({ mediaAssetId: asset.square }), actor)).toEqual({ error: "conflict" });
+  expect(await updateBanner(crypto.randomUUID(), 1, input({ mediaAssetId: crypto.randomUUID() }), actor)).toEqual({ error: "conflict" });
   expect(await setBannerState(id, 1, "publicado", actor)).toEqual({ error: "conflict" });
   expect(await setBannerState(id, 2, "publicado", actor)).toEqual({ id, state: "publicado", version: 3 });
   const other = await create({ position: 2 });
@@ -88,6 +94,26 @@ test("ADR-005: a stale version is a conflict in update, state and reorder", asyn
   const positions = await db().select({ position: s.banners.position, version: s.banners.version }).from(s.banners).orderBy(s.banners.position);
   expect(positions).toEqual([{ position: 1, version: 3 }, { position: 2, version: 1 }]);
   expect(await reorderBanners("hero", [{ id: other.id, version: 1, position: 1 }, { id, version: 3, position: 2 }], actor)).toEqual({ updated: 2 });
+});
+
+test("ADR-005: two reorders of the same banners in reverse order do not deadlock", async () => {
+  const pair = [await create(), await create({ position: 2 })];
+  const locked = Promise.withResolvers<void>(), release = Promise.withResolvers<void>();
+  const holder = db().transaction(async (tx) => {
+    await tx.execute(sql`select id from ${s.banners} for update`);
+    locked.resolve();
+    await release.promise;
+  });
+  await locked.promise;
+  const runs = [pair, [...pair].reverse()].map((order) =>
+    reorderBanners("hero", order.map(({ id }, index) => ({ id, version: 1, position: index + 1 })), actor));
+  await vi.waitFor(async () => {
+    const { rows } = await db().execute(sql`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`);
+    expect(rows[0].n).toBe(2);
+  });
+  release.resolve();
+  await holder;
+  expect(await Promise.all(runs)).toEqual(expect.arrayContaining([{ updated: 2 }, { error: "conflict" }]));
 });
 
 const published = async (extra: Record<string, unknown>) => {
