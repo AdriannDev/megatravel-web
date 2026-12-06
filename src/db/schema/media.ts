@@ -1,0 +1,144 @@
+import { sql } from "drizzle-orm";
+import { check, date, index, integer, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { audit, programs } from "./catalog.ts";
+
+const timestamptz = (name: string) => timestamp(name, { withTimezone: true });
+
+// Same database types as content_state and state_change_source in catalog.ts, declared here because, with catalog.ts
+// as entry module, schema.ts runs this file before catalog.ts initialises its constants. schema.test.ts checks they match.
+const contentState = pgEnum("content_state", ["borrador", "publicado", "retirado"]);
+const stateChangeSource = pgEnum("state_change_source", ["manual", "automatico"]);
+
+// Spec 005 §6: exactly the 6 folders of RF-68.
+export const mediaFolder = pgEnum("media_folder", [
+  "programas",
+  "tours_opcionales",
+  "experiencias_pasajeros",
+  "aerolineas",
+  "paises_banderas",
+  "banners",
+]);
+export const mediaKind = pgEnum("media_kind", ["image", "video"]);
+export const mediaSource = pgEnum("media_source", ["r2", "external"]);
+export const programMediaSlot = pgEnum("program_media_slot", ["hero", "card", "gallery", "visual", "itinerary", "passenger"]);
+export const bannerSlot = pgEnum("banner_slot", ["hero", "rompetrafico", "inicio_grilla", "popup"]);
+export const syncStatus = pgEnum("sync_status", ["ok", "error"]);
+
+const mediaAssetId = () =>
+  uuid("media_asset_id")
+    .notNull()
+    .references(() => mediaAssets.id, { onDelete: "restrict" });
+
+// R2 objects carry their key; external videos (YouTube/Vimeo) only their URL.
+export const mediaAssets = pgTable(
+  "media_assets",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    folder: mediaFolder("folder").notNull(),
+    kind: mediaKind("kind").notNull(),
+    source: mediaSource("source").notNull(),
+    objectKey: text("object_key").unique(),
+    externalUrl: text("external_url"),
+    mimeType: text("mime_type").notNull(),
+    bytes: integer("bytes").notNull(),
+    width: integer("width"),
+    height: integer("height"),
+    sha256: text("sha256"),
+    title: text("title").notNull(),
+    alt: text("alt").notNull().default(""),
+    tags: text("tags").array().notNull().default(sql`'{}'::text[]`),
+    ...audit(),
+  },
+  (table) => [
+    check(
+      "media_assets_source_location",
+      sql`(${table.source} = 'r2' AND ${table.objectKey} IS NOT NULL AND ${table.externalUrl} IS NULL) OR (${table.source} = 'external' AND ${table.externalUrl} IS NOT NULL AND ${table.objectKey} IS NULL AND ${table.kind} = 'video')`,
+    ),
+    check("media_assets_bytes_non_negative", sql`${table.bytes} >= 0`),
+    check("media_assets_sha256_hex", sql`${table.sha256} ~ '^[0-9a-f]{64}$'`),
+    index("media_assets_folder_created_at_idx").on(table.folder, table.createdAt.desc()),
+  ],
+);
+
+// hero, card and visual hold one asset per program; the other slots are ordered lists.
+export const programMedia = pgTable(
+  "program_media",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    programId: uuid("program_id")
+      .notNull()
+      .references(() => programs.id, { onDelete: "cascade" }),
+    mediaAssetId: mediaAssetId(),
+    slot: programMediaSlot("slot").notNull(),
+    position: integer("position").notNull(),
+    caption: text("caption").notNull().default(""),
+    ...audit(),
+  },
+  (table) => [
+    check("program_media_position_non_negative", sql`${table.position} >= 0`),
+    uniqueIndex("program_media_single_slot_idx")
+      .on(table.programId, table.slot)
+      .where(sql`${table.slot} IN ('hero', 'card', 'visual')`),
+    index("program_media_program_slot_position_idx").on(table.programId, table.slot, table.position),
+    index("program_media_media_asset_id_idx").on(table.mediaAssetId),
+  ],
+);
+
+// R5: active while publicado and today (settings.timezone) is within starts_on..ends_on when set.
+export const banners = pgTable(
+  "banners",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    slot: bannerSlot("slot").notNull(),
+    title: text("title").notNull(),
+    subtitle: text("subtitle"),
+    mediaAssetId: mediaAssetId(),
+    linkUrl: text("link_url"),
+    // Only used by inicio_grilla.
+    countdownEndsAt: timestamptz("countdown_ends_at"),
+    startsOn: date("starts_on"),
+    endsOn: date("ends_on"),
+    position: integer("position").notNull().default(1),
+    state: contentState("state").notNull().default("borrador"),
+    // ADR-005: optimistic concurrency.
+    version: integer("version").notNull().default(1),
+    ...audit(),
+  },
+  (table) => [
+    check("banners_range_ordered", sql`${table.startsOn} IS NULL OR ${table.endsOn} IS NULL OR ${table.startsOn} <= ${table.endsOn}`),
+    check("banners_position_positive", sql`${table.position} >= 1`),
+    index("banners_slot_state_position_idx").on(table.slot, table.state, table.position),
+  ],
+);
+
+// R6: the latest 6 Mega Blog articles, replaced as a whole by each successful sync.
+export const blogPosts = pgTable(
+  "blog_posts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    guid: text("guid").notNull().unique(),
+    title: text("title").notNull(),
+    summary: text("summary").notNull(),
+    category: text("category").notNull().default(""),
+    articleUrl: text("article_url").notNull(),
+    // R2 key of the optimised thumbnail: {env}/mega-blog/{hash}.webp.
+    imageKey: text("image_key"),
+    publishedAt: timestamptz("published_at"),
+    position: integer("position").notNull(),
+    syncedAt: timestamptz("synced_at").notNull().defaultNow(),
+    ...audit(),
+  },
+  (table) => [check("blog_posts_position_range", sql`${table.position} BETWEEN 1 AND 6`)],
+);
+
+export const blogSyncRuns = pgTable("blog_sync_runs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  status: syncStatus("status").notNull(),
+  source: stateChangeSource("source").notNull(),
+  actor: text("actor").notNull(),
+  itemsCount: integer("items_count").notNull().default(0),
+  // Sanitised code only, never the raw error.
+  errorCode: text("error_code"),
+  ranAt: timestamptz("ran_at").notNull().defaultNow(),
+  ...audit(),
+});

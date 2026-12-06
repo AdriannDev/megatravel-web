@@ -1,6 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { eq, getTableColumns, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
@@ -8,16 +10,22 @@ import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { getDb } from "./client";
 import {
   airlines,
+  banners,
+  blogPosts,
+  blogSyncRuns,
   contentState,
   countries,
   cruiseLines,
   departures,
+  mediaAssets,
   programCountries,
+  programMedia,
   programRelated,
   programs,
   promotions,
   sessions,
   settings,
+  stateChangeSource,
   tourCatalog,
   users,
   zones,
@@ -175,6 +183,11 @@ const CATALOG_COLUMNS: Record<string, string[]> = {
   cruise_lines: ["id", "name"],
   tour_catalog: ["id", "name", "body", "amount"],
   program_related: ["program_id", "related_id", "position"],
+  media_assets: ["id", "folder", "kind", "source", "object_key", "external_url", "mime_type", "bytes", "width", "height", "sha256", "title", "alt", "tags"],
+  program_media: ["id", "program_id", "media_asset_id", "slot", "position", "caption"],
+  banners: ["id", "slot", "title", "subtitle", "media_asset_id", "link_url", "countdown_ends_at", "starts_on", "ends_on", "position", "state", "version"],
+  blog_posts: ["id", "guid", "title", "summary", "category", "article_url", "image_key", "published_at", "position", "synced_at"],
+  blog_sync_runs: ["id", "status", "source", "actor", "items_count", "error_code", "ran_at"],
 };
 const AUDIT_COLUMNS = ["created_at", "updated_at", "created_by", "updated_by"];
 
@@ -225,6 +238,17 @@ test("the company's MTPE code is required and unique, with no sequence or defaul
   });
 });
 
+// The 0004 rollback applies only while 0004 is the latest migration: copy 0000-0004 to their own folder.
+function migrationsUpTo(tag: string) {
+  const folder = mkdtempSync(join(tmpdir(), "megatravel-migrations-"));
+  const journal = JSON.parse(readFileSync("drizzle/meta/_journal.json", "utf8")) as { entries: { tag: string }[] };
+  const entries = journal.entries.slice(0, journal.entries.findIndex((entry) => entry.tag === tag) + 1);
+  mkdirSync(join(folder, "meta"));
+  writeFileSync(join(folder, "meta", "_journal.json"), JSON.stringify({ ...journal, entries }));
+  for (const entry of entries) copyFileSync(`drizzle/${entry.tag}.sql`, join(folder, `${entry.tag}.sql`));
+  return folder;
+}
+
 // Own database: the rollback changes the schema, and the other test files share TEST_DATABASE_URL.
 test(
   "the 0004 rollback keeps existing codes, lets the old insert work and is re-applied by the next migrate (002 §6)",
@@ -236,6 +260,7 @@ test(
     await admin.execute(sql.raw(`drop database if exists "${name}"`));
     await admin.execute(sql.raw(`create database "${name}"`));
     const db = drizzle({ connection: own.href });
+    const migrationsFolder = migrationsUpTo("0004_mtpe_code_assigned");
     const down = readFileSync("drizzle/rollback/0004_mtpe_code_assigned.down.sql", "utf8").split("--> statement-breakpoint");
     const rollback = () =>
       db.transaction(async (tx) => {
@@ -250,7 +275,7 @@ test(
       db.execute<{ mtpe_code: number }>(sql`insert into programs (title, days, nights) values ('Chile', 6, 5) returning mtpe_code`).then((r) => r.rows[0].mtpe_code);
     // Back to the state after 0004, with no programs.
     const reset = async () => {
-      await migrate(db, { migrationsFolder: "./drizzle" });
+      await migrate(db, { migrationsFolder });
       await db.execute(sql`truncate programs cascade`);
     };
     const expectCleanAfter0004 = async () => {
@@ -281,7 +306,7 @@ test(
       expect(await oldInsert()).toBe(20503);
       expect(await codes()).toEqual([10038, 20500, 20501, 20502, 20503]);
 
-      await migrate(db, { migrationsFolder: "./drizzle" });
+      await migrate(db, { migrationsFolder });
       await expectCleanAfter0004();
       expect(await codes()).toEqual([10038, 20500, 20501, 20502, 20503]);
 
@@ -339,13 +364,14 @@ test(
       }
 
       // Re-applying 0004 after the concurrent window removes every rollback object without losing any code.
-      await migrate(db, { migrationsFolder: "./drizzle" });
+      await migrate(db, { migrationsFolder });
       await expectCleanAfter0004();
       expect(await codes()).toEqual([20500, 20501, 20502]);
     } finally {
       await db.$client.end();
       await admin.execute(sql.raw(`drop database "${name}"`));
       await admin.$client.end();
+      rmSync(migrationsFolder, { recursive: true, force: true });
     }
   },
   30_000,
@@ -468,8 +494,135 @@ test("spec 009: related programs are unique pairs, never self, and drop with eit
   expect(await getDb().$count(programRelated)).toBe(0);
 });
 
+const SHA256 = "a".repeat(64);
+const R2_IMAGE = {
+  folder: "programas",
+  kind: "image",
+  source: "r2",
+  objectKey: "develop/programas/0b9c8f1e-0000-4000-8000-000000000001.webp",
+  mimeType: "image/webp",
+  bytes: 48_213,
+  width: 1200,
+  height: 675,
+  sha256: SHA256,
+  title: "Machu Picchu",
+} as const;
+const EXTERNAL_VIDEO = {
+  folder: "experiencias_pasajeros",
+  kind: "video",
+  source: "external",
+  externalUrl: "https://www.youtube.com/watch?v=abc123",
+  mimeType: "video/youtube",
+  bytes: 0,
+  title: "Testimonio",
+} as const;
+
+async function enumValues(name: string) {
+  const { rows } = await getDb().execute<{ values: string[] }>(sql`select enum_range(null::${sql.identifier(name)})::text[] as values`);
+  return rows[0].values;
+}
+
+test("spec 005 R1: creates the media enums with their exact values", async () => {
+  expect(await enumValues("media_folder")).toEqual(["programas", "tours_opcionales", "experiencias_pasajeros", "aerolineas", "paises_banderas", "banners"]);
+  expect(await enumValues("media_kind")).toEqual(["image", "video"]);
+  expect(await enumValues("media_source")).toEqual(["r2", "external"]);
+  expect(await enumValues("program_media_slot")).toEqual(["hero", "card", "gallery", "visual", "itinerary", "passenger"]);
+  expect(await enumValues("banner_slot")).toEqual(["hero", "rompetrafico", "inicio_grilla", "popup"]);
+  expect(await enumValues("sync_status")).toEqual(["ok", "error"]);
+  // media.ts declares its own handles for these catalog.ts enums (import cycle): same type, same values.
+  expect(getTableColumns(banners).state.enumValues).toEqual(contentState.enumValues);
+  expect(getTableColumns(blogSyncRuns).source.enumValues).toEqual(stateChangeSource.enumValues);
+  const types = await getDb().execute<{ udt_name: string }>(
+    sql`select udt_name from information_schema.columns where (table_name, column_name) in (('banners', 'state'), ('blog_sync_runs', 'source')) order by table_name`,
+  );
+  expect(types.rows).toEqual([{ udt_name: "content_state" }, { udt_name: "state_change_source" }]);
+});
+
+test("spec 005 R1: an asset lives in R2 by key or, only for videos, at an external URL", async () => {
+  const [image] = await getDb().insert(mediaAssets).values(R2_IMAGE).returning();
+  const [video] = await getDb().insert(mediaAssets).values(EXTERNAL_VIDEO).returning();
+  const insert = (values: Record<string, unknown>) =>
+    getDb().execute(sql`insert into media_assets (folder, kind, source, object_key, external_url, mime_type, bytes, sha256, title) values (
+      ${values.folder ?? "programas"}, ${values.kind ?? "image"}, ${values.source ?? "r2"}, ${values.objectKey ?? null}, ${values.externalUrl ?? null},
+      'image/webp', ${values.bytes ?? 1}, ${values.sha256 ?? null}, 'x')`);
+
+  expect(image).toMatchObject({ alt: "", tags: [], createdBy: null });
+  expect(video).toMatchObject({ objectKey: null, width: null, sha256: null });
+  expect(await constraintOf(insert({ objectKey: R2_IMAGE.objectKey }))).toBe("media_assets_object_key_unique");
+  expect(await constraintOf(insert({}))).toBe("media_assets_source_location");
+  expect(await constraintOf(insert({ objectKey: "k", externalUrl: "https://example.test/a.webp" }))).toBe("media_assets_source_location");
+  expect(await constraintOf(insert({ source: "external", externalUrl: "https://www.youtube.com/watch?v=x" }))).toBe("media_assets_source_location");
+  expect(await constraintOf(insert({ source: "external", kind: "video", externalUrl: "https://vimeo.com/1", objectKey: "k" }))).toBe(
+    "media_assets_source_location",
+  );
+  expect(await constraintOf(insert({ objectKey: "k2", bytes: -1 }))).toBe("media_assets_bytes_non_negative");
+  expect(await constraintOf(insert({ objectKey: "k3", sha256: "A".repeat(64) }))).toBe("media_assets_sha256_hex");
+  await expect(insert({ objectKey: "k4", folder: "logos" })).rejects.toMatchObject({ cause: { code: "22P02" } });
+});
+
+test("spec 005 R1: program media keep one hero, card and visual per program and drop with the program", async () => {
+  const [asset] = await getDb().insert(mediaAssets).values(R2_IMAGE).returning();
+  const [program] = await getDb().insert(programs).values({ mtpeCode: 10001, title: "Perú", days: 8, nights: 7 }).returning();
+  const link = (slot: "hero" | "card" | "gallery" | "visual" | "passenger", position = 0) =>
+    getDb().insert(programMedia).values({ programId: program.id, mediaAssetId: asset.id, slot, position });
+  await link("hero");
+  await link("card");
+  await link("gallery", 0);
+  await link("gallery", 1);
+  const [passenger] = await link("passenger").returning();
+
+  expect(passenger.caption).toBe("");
+  for (const slot of ["hero", "card"] as const) expect(await constraintOf(link(slot, 1))).toBe("program_media_single_slot_idx");
+  await link("visual");
+  expect(await constraintOf(link("visual", 1))).toBe("program_media_single_slot_idx");
+  expect(await constraintOf(link("gallery", -1))).toBe("program_media_position_non_negative");
+  expect(await constraintOf(getDb().delete(mediaAssets))).toBe("program_media_media_asset_id_media_assets_id_fk");
+  await getDb().delete(programs);
+  expect(await getDb().$count(programMedia)).toBe(0);
+  expect(await getDb().$count(mediaAssets)).toBe(1);
+});
+
+test("spec 005 R1/R5: banners start as borrador v1, keep an ordered date range and block deleting their asset", async () => {
+  const [asset] = await getDb().insert(mediaAssets).values({ ...R2_IMAGE, folder: "banners" }).returning();
+  const banner = { slot: "inicio_grilla", title: "Cyber Days", mediaAssetId: asset.id } as const;
+  const [created] = await getDb()
+    .insert(banners)
+    .values({ ...banner, startsOn: "2027-11-26", endsOn: "2027-11-26", countdownEndsAt: new Date("2027-11-26T23:59:59-05:00") })
+    .returning();
+  const types = await columnTypes("banners");
+
+  expect(created).toMatchObject({ state: "borrador", version: 1, position: 1, subtitle: null, linkUrl: null });
+  expect([types.starts_on, types.ends_on, types.countdown_ends_at]).toEqual(["date", "date", "timestamp with time zone"]);
+  await getDb().insert(banners).values({ ...banner, startsOn: "2027-11-26" });
+  expect(await constraintOf(getDb().insert(banners).values({ ...banner, startsOn: "2027-11-27", endsOn: "2027-11-26" }))).toBe(
+    "banners_range_ordered",
+  );
+  expect(await constraintOf(getDb().insert(banners).values({ ...banner, position: 0 }))).toBe("banners_position_positive");
+  expect(await constraintOf(getDb().delete(mediaAssets))).toBe("banners_media_asset_id_media_assets_id_fk");
+});
+
+test("spec 005 R1/R6: blog posts hold positions 1 to 6 with unique guids; sync runs log status and source", async () => {
+  const post = (guid: string, position: number) => ({
+    guid,
+    title: "Qué ver en Estambul",
+    summary: "Guía corta",
+    articleUrl: `https://www.megatravel.pe/es/blog/${guid}`,
+    position,
+  });
+  const [first] = await getDb().insert(blogPosts).values(post("post-1", 1)).returning();
+  const [run] = await getDb().insert(blogSyncRuns).values({ status: "error", source: "automatico", actor: "sync-mega-blog", errorCode: "no_items" }).returning();
+
+  expect(first).toMatchObject({ category: "", imageKey: null, publishedAt: null });
+  expect(first.syncedAt).toBeInstanceOf(Date);
+  expect(run).toMatchObject({ itemsCount: 0, errorCode: "no_items" });
+  expect(run.ranAt).toBeInstanceOf(Date);
+  await getDb().insert(blogPosts).values(post("post-6", 6));
+  expect(await constraintOf(getDb().insert(blogPosts).values(post("post-1", 2)))).toBe("blog_posts_guid_unique");
+  for (const position of [0, 7]) expect(await constraintOf(getDb().insert(blogPosts).values(post(`p${position}`, position)))).toBe("blog_posts_position_range");
+});
+
 // catalog.ts and taxonomy.ts import each other: each must load as the first module without a TDZ error.
-test.each(["./schema.ts", "./schema/catalog.ts", "./schema/taxonomy.ts"])("%s loads as entry module", (path) => {
+test.each(["./schema.ts", "./schema/catalog.ts", "./schema/taxonomy.ts", "./schema/media.ts"])("%s loads as entry module", (path) => {
   const url = new URL(path, import.meta.url).href;
   expect(() => execFileSync(process.execPath, ["--no-warnings", "-e", `await import(${JSON.stringify(url)})`], { stdio: "pipe" })).not.toThrow();
 });
