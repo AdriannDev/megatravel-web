@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type BannerRuleInput, FOLDER_PROFILES, isBannerActive, isCountdownActive, visibleBanners } from "./rules";
+import { type BannerRuleInput, FOLDER_PROFILES, isBannerActive, isCountdownActive, isMediaFolder, visibleBanners } from "./rules";
 
 const LIMA = "America/Lima";
 /** 2026-12-05 04:30 UTC = 2026-12-04 23:30 in Lima: dates differ by TZ, whatever the process TZ is. */
@@ -60,4 +60,9 @@ it("FOLDER_PROFILES crops banners to 1200 × 675 and caps the rest", () => {
   expect(FOLDER_PROFILES.banners.crop).toEqual({ width: 1200, height: 675 });
   expect(FOLDER_PROFILES.programas).toEqual({ maxWidth: 1600, crop: null });
   expect(FOLDER_PROFILES.paises_banderas.maxWidth).toBe(400);
+});
+
+it("isMediaFolder knows the six folders", () => {
+  expect(isMediaFolder("paises_banderas")).toBe(true);
+  expect(isMediaFolder("otros")).toBe(false);
 });

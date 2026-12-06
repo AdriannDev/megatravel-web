@@ -5,7 +5,7 @@
 import type { Clock, ContentState } from "../content/rules";
 import { todayIn } from "../content/time";
 
-export const MEDIA_FOLDERS = [
+const MEDIA_FOLDERS = [
   "programas",
   "tours_opcionales",
   "experiencias_pasajeros",
@@ -14,6 +14,10 @@ export const MEDIA_FOLDERS = [
   "banners",
 ] as const;
 export type MediaFolder = (typeof MEDIA_FOLDERS)[number];
+
+export function isMediaFolder(value: string): value is MediaFolder {
+  return (MEDIA_FOLDERS as readonly string[]).includes(value);
+}
 
 /** Image output per folder: `banners` is cropped to 16:9, the rest keep their ratio up to `maxWidth`. */
 export const FOLDER_PROFILES: Record<MediaFolder, { maxWidth: number; crop: { width: number; height: number } | null }> = {
