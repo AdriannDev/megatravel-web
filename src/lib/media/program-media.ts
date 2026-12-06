@@ -4,13 +4,12 @@ import type { PassengerPhoto, ProgramDetailMedia } from "../../components/progra
 import { getDb } from "../../db/client";
 import { mediaAssets, programMedia, programMediaSlot, programs } from "../../db/schema";
 import { type ContentError, VALIDATION } from "../content/programs";
+import { publicMediaUrl } from "./storage";
 
 // Server-only. Spec 005 R4 (ADR-005). Callers check program_media.write first (permissions.ts).
 
 type Slot = (typeof programMediaSlot.enumValues)[number];
 type ProgramMediaItem = { mediaAssetId: string; slot: Slot; position: number; caption: string };
-/** Public URL of an R2 key, or null when unsafe; callers pass `publicMediaUrl` (storage.ts). */
-export type MediaUrl = (objectKey: string) => string | null;
 
 const CONFLICT: ContentError = { error: "conflict" };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -27,7 +26,7 @@ function parseProgramMediaItems(raw: unknown): ProgramMediaItem[] | null {
     if (Object.keys(rest).length > 0 || typeof mediaAssetId !== "string" || !UUID.test(mediaAssetId) || !isSlot(slot)) return null;
     if (!Number.isInteger(position) || (position as number) < 0 || (position as number) > 2_147_483_647 || typeof caption !== "string") return null;
     if (SINGLE.includes(slot) && items.some((other) => other.slot === slot)) return null;
-    items.push({ mediaAssetId, slot, position: position as number, caption: caption.trim() });
+    items.push({ mediaAssetId: mediaAssetId.toLowerCase(), slot, position: position as number, caption: caption.trim() });
   }
   return items;
 }
@@ -64,16 +63,16 @@ const rows = (programIds: string[], slots?: Slot[]) =>
     .where(and(inArray(programMedia.programId, programIds), eq(mediaAssets.kind, "image"), slots && inArray(programMedia.slot, slots)))
     .orderBy(asc(programMedia.slot), asc(programMedia.position), asc(programMedia.id));
 
-const image = (url: MediaUrl, key: string | null, alt: string): ProgramCardImage | null => {
-  const href = key === null ? null : url(key);
+const image = (key: string | null, alt: string): ProgramCardImage | null => {
+  const href = key === null ? null : publicMediaUrl(key);
   return href === null ? null : { url: href, alt };
 };
 
-/** R4: the program's images for ProgramCard and ProgramDetail; assets whose URL is unsafe are left out. */
-export async function getProgramMedia(programId: string, url: MediaUrl) {
+/** R4: the program's images for ProgramCard and ProgramDetail; assets with an unsafe key are left out. */
+export async function getProgramMedia(programId: string) {
   const bySlot = new Map<Slot, PassengerPhoto[]>();
   for (const row of await rows([programId])) {
-    const found = image(url, row.key, row.alt);
+    const found = image(row.key, row.alt);
     if (found) bySlot.set(row.slot, [...(bySlot.get(row.slot) ?? []), { ...found, caption: row.caption }]);
   }
   const list = (slot: Slot) => bySlot.get(slot) ?? [];
@@ -88,11 +87,11 @@ export async function getProgramMedia(programId: string, url: MediaUrl) {
 }
 
 /** R4: card image per program id in one query (003 part 2); programs without one are absent. */
-export async function getProgramCardImages(programIds: string[], url: MediaUrl): Promise<Map<string, ProgramCardImage>> {
+export async function getProgramCardImages(programIds: string[]): Promise<Map<string, ProgramCardImage>> {
   const images = new Map<string, ProgramCardImage>();
   if (programIds.length === 0) return images;
   for (const row of await rows(programIds, ["card"])) {
-    const found = image(url, row.key, row.alt);
+    const found = image(row.key, row.alt);
     if (found) images.set(row.programId, found);
   }
   return images;
