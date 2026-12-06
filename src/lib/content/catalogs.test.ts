@@ -46,7 +46,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  await db().execute(sql`truncate ${s.programs}, ${s.users}, ${sql.join(TABLES, sql`, `)} cascade`);
+  await db().execute(sql`truncate ${s.programs}, ${s.users}, ${s.mediaAssets}, ${sql.join(TABLES, sql`, `)} cascade`);
   const hash = `$argon2id$v=19$m=19456,t=2,p=1$${"C".repeat(21)}A$${"C".repeat(42)}A`;
   for (const role of ["marketing", "producto", "administrador"] as const)
     [{ id: staff[role] }] = await db().insert(s.users).values({ role, email: `${role}@catalogs.test`, passwordHash: hash }).returning();
@@ -175,4 +175,29 @@ test("R16: listCatalogItems returns every catalog sorted by name ascending with 
       { id: expect.any(String), name: "Zeta" },
     ]);
   }
+});
+
+// Spec 005 R4: flag_key and logo_key only take the object_key of an image in their own folder, or null.
+test("flagKey and logoKey accept an image key of their folder or null; URLs and other folders are validation", async () => {
+  const asset = (folder: "paises_banderas" | "aerolineas" | "programas", objectKey: string, kind: "image" | "video" = "image") => ({
+    folder, kind, source: "r2" as const, objectKey, mimeType: "image/webp", bytes: 10, width: 10, sha256: "b".repeat(64), title: objectKey,
+  });
+  const FLAG = "develop/paises_banderas/0b6f8f2e-0000-4000-8000-000000000001.webp";
+  const LOGO = "develop/aerolineas/0b6f8f2e-0000-4000-8000-000000000002.webp";
+  const PHOTO = "develop/programas/0b6f8f2e-0000-4000-8000-000000000003.webp";
+  const CLIP = "develop/paises_banderas/0b6f8f2e-0000-4000-8000-000000000004.mp4";
+  await db().insert(s.mediaAssets).values([asset("paises_banderas", FLAG), asset("aerolineas", LOGO), asset("programas", PHOTO), asset("paises_banderas", CLIP, "video")]);
+  const { id: country } = (await upsert("country", null, { name: "Perú", flagKey: FLAG })) as { id: string };
+  const { id: airline } = (await upsert("airline", null, { name: "LATAM", logoKey: LOGO })) as { id: string };
+  for (const flagKey of ["https://flagcdn.com/pe.svg", "//flagcdn.com/pe.svg", LOGO, PHOTO, CLIP, "develop/paises_banderas/missing.webp"])
+    expect(await upsert("country", country, { flagKey })).toEqual({ error: "validation" });
+  for (const logoKey of ["https://images.kiwi.com/airlines/64/LA.png", FLAG, "develop/aerolineas/missing.webp"])
+    expect(await upsert("airline", airline, { logoKey })).toEqual({ error: "validation" });
+  expect(await upsert("country", null, { name: "Chile", flagKey: LOGO })).toEqual({ error: "validation" });
+  expect(await db().select({ flagKey: s.countries.flagKey }).from(s.countries)).toEqual([{ flagKey: FLAG }]);
+  expect(await db().select({ logoKey: s.airlines.logoKey }).from(s.airlines)).toEqual([{ logoKey: LOGO }]);
+  expect(await upsert("country", country, { flagKey: null })).toEqual({ id: country });
+  expect(await db().select({ flagKey: s.countries.flagKey }).from(s.countries)).toEqual([{ flagKey: null }]);
+  as("marketing");
+  expect(await upsert("airline", airline, { logoKey: null })).toEqual({ error: "forbidden" });
 });

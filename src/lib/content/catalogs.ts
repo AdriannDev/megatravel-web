@@ -1,11 +1,13 @@
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import * as t from "../../db/schema";
+import { isSafeObjectKey } from "../media/validate";
 import { assertCan } from "./permissions";
 import { type ContentError, VALIDATION } from "./programs";
 
 // Server-only. Spec 009 R16 (RF-67): create or rename catalog entries; deleting goes through delete.ts. The audited actor
-// is the session holding taxonomies.write (otherwise ForbiddenError). Flags and logos are own copies (flag_key, logo_key, filled by 005/010), never third-party URLs.
+// is the session holding taxonomies.write (otherwise ForbiddenError). Flags and logos are own copies (spec 005 R4): flag_key and logo_key hold the object_key of an image in
+// media_assets of folder paises_banderas or aerolineas, never third-party URLs.
 
 const CONFLICT: ContentError = { error: "conflict" };
 const INVALID = Symbol("invalid");
@@ -17,6 +19,9 @@ const code = (pattern: RegExp): Field => (value) =>
   value === null ? null : typeof value === "string" && pattern.test(value.trim()) ? value.trim().toUpperCase() : INVALID;
 const color: Field = (value) => (value === null || (typeof value === "string" && /^#[0-9A-Fa-f]{6}$/.test(value)) ? value : INVALID);
 const body: Field = (value) => (typeof value === "string" ? value.trim() : INVALID);
+// Only the shape here; upsertCatalogItem checks the key exists in its folder.
+const objectKey: Field = (value) => (value === null || (typeof value === "string" && isSafeObjectKey(value)) ? value : INVALID);
+const KEY_FOLDERS = { flagKey: "paises_banderas", logoKey: "aerolineas" } as const;
 const amount: Field = (value) => {
   if (value === null) return null;
   const text = typeof value === "number" && Number.isFinite(value) ? String(value) : value;
@@ -25,8 +30,8 @@ const amount: Field = (value) => {
 
 // Whitelist per kind: table, editable fields and those required on create (others default to null).
 const KINDS = {
-  country: { table: t.countries, fields: { name, iso2: code(/^[A-Za-z]{2}$/) }, required: ["name"] },
-  airline: { table: t.airlines, fields: { name, iata: code(/^[A-Za-z0-9]{2,3}$/), color }, required: ["name"] },
+  country: { table: t.countries, fields: { name, iso2: code(/^[A-Za-z]{2}$/), flagKey: objectKey }, required: ["name"] },
+  airline: { table: t.airlines, fields: { name, iata: code(/^[A-Za-z0-9]{2,3}$/), color, logoKey: objectKey }, required: ["name"] },
   hotelCategory: { table: t.hotelCategories, fields: { name }, required: ["name"] },
   zone: { table: t.zones, fields: { name }, required: ["name"] },
   category: { table: t.categories, fields: { name }, required: ["name"] },
@@ -90,17 +95,27 @@ const isUniqueViolation = (error: unknown) => {
 };
 
 /**
- * Creates when `id` is null, else sets the given fields. A repeated name (exact, case-sensitive) or code (stored upper-case)
- * is validation; a missing id, conflict. Throws ForbiddenError without taxonomies.write.
+ * Creates when `id` is null, else sets the given fields. A repeated name (exact, case-sensitive) or code (stored upper-case),
+ * or a flagKey/logoKey that is not an image of its folder, is validation; a missing id, conflict. Throws ForbiddenError
+ * without taxonomies.write. The asset row is locked FOR SHARE so it cannot be deleted before the write commits.
  */
 export async function upsertCatalogItem(kind: CatalogKind, id: string | null, input: CatalogInput) {
   const { userId: actor } = await assertCan("taxonomies.write");
   // One code path for 8 tables with different columns: the input is already whitelisted per kind.
   const table = KINDS[kind].table as typeof t.zones;
   try {
-    if (id === null) return (await getDb().insert(table).values({ ...input, createdBy: actor, updatedBy: actor } as typeof table.$inferInsert).returning({ id: table.id }))[0];
-    const [updated] = await getDb().update(table).set({ ...input, updatedBy: actor }).where(eq(table.id, id)).returning({ id: table.id });
-    return updated ?? CONFLICT;
+    return await getDb().transaction(async (tx) => {
+      for (const [field, folder] of Object.entries(KEY_FOLDERS)) {
+        const key = input[field];
+        if (typeof key !== "string") continue;
+        const { mediaAssets: m } = t;
+        const found = await tx.select({ id: m.id }).from(m).where(and(eq(m.objectKey, key), eq(m.folder, folder), eq(m.kind, "image"))).for("share");
+        if (found.length === 0) return VALIDATION;
+      }
+      if (id === null) return (await tx.insert(table).values({ ...input, createdBy: actor, updatedBy: actor } as typeof table.$inferInsert).returning({ id: table.id }))[0];
+      const [updated] = await tx.update(table).set({ ...input, updatedBy: actor }).where(eq(table.id, id)).returning({ id: table.id });
+      return updated ?? CONFLICT;
+    });
   } catch (error) {
     if (isUniqueViolation(error)) return VALIDATION;
     throw error;
