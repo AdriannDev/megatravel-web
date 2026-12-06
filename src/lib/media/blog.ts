@@ -1,0 +1,159 @@
+/**
+ * Mega Blog sync from the HTML of `MEGA_BLOG_URL` (spec 005 §6, R6). Server only.
+ * Network work runs inside the locked transaction, before any write, so a failure only adds an `error` run.
+ */
+import { lookup } from "node:dns/promises";
+import { asc, desc, eq, sql } from "drizzle-orm";
+import { getDb } from "../../db/client";
+import { blogPosts, blogSyncRuns } from "../../db/schema";
+import { hoursSince } from "../content/time";
+import { extractMegaBlogPosts } from "./blog-html";
+import { optimizeImage } from "./optimize";
+import { publicMediaUrl, putMediaObject } from "./storage";
+import { isPublicIp, nextRedirectUrl, parseMegaBlogUrl, safeFetchUrl } from "./validate";
+
+const LOCK_KEY = sql`hashtext('megatravel:sync-mega-blog')`;
+const MEGA_BLOG_HOST = "www.megatravel.pe";
+const USER_AGENT = "Mozilla/5.0 (compatible; MegatravelWeb/1.0)";
+const TIMEOUT_MS = 10_000;
+const HTML_MAX_BYTES = 1_048_576;
+const IMAGE_MAX_BYTES = 5_242_880;
+const MANUAL_INTERVAL_SECONDS = 60;
+const AUTO_INTERVAL_HOURS = 120;
+// Same `{env}` prefix as library uploads (T8 `assets.ts`).
+const mediaEnv = () => process.env.RAILWAY_ENVIRONMENT_NAME?.trim().toLowerCase() || "local";
+
+export type SyncSource = "manual" | "automatico";
+export type SyncResult =
+  | { status: "ok"; itemsCount: number; syncedAt: Date }
+  | { status: "error"; errorCode: string }
+  | { status: "rate_limited" }
+  | { status: "skipped"; lastOkAt: Date };
+
+/** Sanitised failure: only `code` reaches `blog_sync_runs` and the logs. */
+class SyncError extends Error {}
+
+/** Every DNS answer must be a public unicast address (IP literals were already checked by `safeFetchUrl`). */
+async function assertPublicHost(url: URL) {
+  const answers = await lookup(url.hostname.replace(/^\[|\]$/g, ""), { all: true, verbatim: true }).catch(() => {
+    throw new SyncError("DNS_FAILED");
+  });
+  if (answers.length === 0 || !answers.every((a) => isPublicIp(a.address))) throw new SyncError("BLOCKED_ADDRESS");
+}
+
+async function readLimited(response: Response, maxBytes: number): Promise<Uint8Array> {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  const reader = response.body?.getReader();
+  for (let part = await reader?.read(); part && !part.done; part = await reader?.read()) {
+    size += part.value.byteLength;
+    if (size > maxBytes) {
+      await reader?.cancel();
+      throw new SyncError("TOO_LARGE");
+    }
+    chunks.push(part.value);
+  }
+  return Buffer.concat(chunks, size);
+}
+
+/** R6: GET with `redirect: "manual"`, each hop revalidated (HTTPS, host, public IP), one 10 s deadline and a body cap. */
+async function safeFetch(start: URL, maxBytes: number, fixedHost?: string): Promise<Uint8Array> {
+  const signal = AbortSignal.timeout(TIMEOUT_MS);
+  let url = start;
+  for (let hop = 1; ; hop += 1) {
+    await assertPublicHost(url);
+    try {
+      const response = await fetch(url, { redirect: "manual", signal, headers: { "user-agent": USER_AGENT } });
+      if (response.status < 300 || response.status >= 400) {
+        if (!response.ok) throw new SyncError(`HTTP_${response.status}`);
+        return await readLimited(response, maxBytes);
+      }
+      await response.body?.cancel();
+      const next = nextRedirectUrl(url, response.headers.get("location"), hop, fixedHost);
+      if (!next) throw new SyncError("UNSAFE_REDIRECT");
+      url = next;
+    } catch (error) {
+      throw error instanceof SyncError ? error : new SyncError(signal.aborted ? "TIMEOUT" : "FETCH_FAILED");
+    }
+  }
+}
+
+/** Thumbnail → WebP in R2 (`{env}/mega-blog/{sha256 prefix}.webp`); null on any failure (R6). */
+async function storeThumbnail(imageUrl: string | null): Promise<string | null> {
+  const url = imageUrl ? safeFetchUrl(imageUrl) : null;
+  if (!url) return null;
+  try {
+    const image = await optimizeImage(await safeFetch(url, IMAGE_MAX_BYTES), "tours_opcionales"); // 900 px profile
+    if (!image) return null;
+    const key = `${mediaEnv()}/mega-blog/${image.sha256.slice(0, 32)}.webp`;
+    await putMediaObject(key, image.data, "image/webp");
+    return key;
+  } catch {
+    return null;
+  }
+}
+
+async function download() {
+  const url = parseMegaBlogUrl(process.env.MEGA_BLOG_URL);
+  if (!url) throw new SyncError("MEGA_BLOG_URL_INVALID");
+  const html = new TextDecoder().decode(await safeFetch(url, HTML_MAX_BYTES, MEGA_BLOG_HOST));
+  const posts = extractMegaBlogPosts(html, url.origin);
+  if (posts.length === 0) throw new SyncError("NO_POSTS");
+  const imageKeys = await Promise.all(posts.map((post) => storeThumbnail(post.imageUrl)));
+  return posts.map((post, i) => ({ post, imageKey: imageKeys[i] }));
+}
+
+/** Latest run, or the latest `ok` one. */
+async function latestRun(db: Pick<ReturnType<typeof getDb>, "select">, onlyOk = false) {
+  const { status, source, itemsCount, errorCode, ranAt } = blogSyncRuns;
+  const [run] = await db.select({ status, source, itemsCount, errorCode, ranAt }).from(blogSyncRuns)
+    .where(onlyOk ? eq(status, "ok") : undefined).orderBy(desc(ranAt)).limit(1);
+  return run ?? null;
+}
+
+/**
+ * R6: serialised with `pg_advisory_xact_lock`; manual runs at most once per 60 s, automatic ones skip while the last
+ * `ok` is under 120 h old unless `force`. Replaces `blog_posts` only with 1+ valid posts; every run is logged.
+ */
+export function syncMegaBlog({ source, actor, force = false }: { source: SyncSource; actor: string; force?: boolean }) {
+  return getDb().transaction(async (tx): Promise<SyncResult> => {
+    await tx.execute(sql`select pg_advisory_xact_lock(${LOCK_KEY})`);
+    const now = new Date();
+    const last = source === "manual" ? await latestRun(tx) : null;
+    if (last && hoursSince(last.ranAt, now) * 3600 < MANUAL_INTERVAL_SECONDS) return { status: "rate_limited" };
+    const lastOk = force ? null : await latestRun(tx, true);
+    if (lastOk && hoursSince(lastOk.ranAt, now) < AUTO_INTERVAL_HOURS) return { status: "skipped", lastOkAt: lastOk.ranAt };
+
+    const run = { source, actor, ranAt: now };
+    let items;
+    try {
+      items = await download();
+    } catch (error) {
+      const errorCode = error instanceof SyncError ? error.message : "SYNC_FAILED";
+      await tx.insert(blogSyncRuns).values({ ...run, status: "error", errorCode });
+      return { status: "error", errorCode };
+    }
+    await tx.delete(blogPosts);
+    await tx.insert(blogPosts).values(items.map(({ post, imageKey }, i) => ({
+      guid: post.guid, title: post.title, summary: post.summary, category: post.category, articleUrl: post.articleUrl,
+      // Noon UTC keeps the calendar date in Lima and any zone from UTC-12 to UTC+11.
+      imageKey, publishedAt: new Date(`${post.publishedOn}T12:00:00Z`), position: i + 1, syncedAt: now,
+    })));
+    await tx.insert(blogSyncRuns).values({ ...run, status: "ok", itemsCount: items.length });
+    return { status: "ok", itemsCount: items.length, syncedAt: now };
+  });
+}
+
+/** Public read: up to 6 posts by position, thumbnail URL resolved (or null). */
+export async function getMegaBlogPosts() {
+  const rows = await getDb().select().from(blogPosts).orderBy(asc(blogPosts.position));
+  return rows.map(({ guid, title, summary, category, articleUrl, imageKey, publishedAt }) => ({
+    guid, title, summary, category, articleUrl, publishedAt, imageUrl: imageKey ? publicMediaUrl(imageKey) : null,
+  }));
+}
+
+/** CMS (010): last run of any status and time of the last successful one. */
+export async function getMegaBlogStatus() {
+  const [lastRun, lastOk] = await Promise.all([latestRun(getDb()), latestRun(getDb(), true)]);
+  return { lastRun, lastOkAt: lastOk?.ranAt ?? null };
+}
