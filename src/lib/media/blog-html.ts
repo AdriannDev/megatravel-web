@@ -1,6 +1,6 @@
 /**
  * Pure Mega Blog HTML extractor (spec 005 §6, R6; ADR-006: no dependencies). Server only.
- * Linear scan with indexOf (no backtracking regex over the document), limited to `#blogResults`.
+ * Linear scan with indexOf (no backtracking regex over the document), limited to `div.mt-20` in `#blogResults.dev-blog-results`.
  */
 import { plain } from "../content/export";
 import { safeHttpsUrl } from "../content/format";
@@ -115,20 +115,20 @@ export function parseSpanishShortDate(text: string): string | null {
   return date.getUTCDate() === day ? date.toISOString().slice(0, 10) : null;
 }
 
-/** Tokens inside the element `#id` (div nesting), or [] when absent. */
-function sectionById(tokens: Token[], id: string): Token[] {
-  const start = tokens.findIndex((t) => t.kind === "open" && t.attrs.get("id") === id);
-  if (start === -1) return [];
+const hasClass = (t: Token, name: string) => t.kind === "open" && (t.attrs.get("class") ?? "").split(/\s+/).includes(name);
+const isDiv = (t: Token | undefined, name: string, id?: string) =>
+  t?.kind === "open" && t.name === "div" && hasClass(t, name) && (id === undefined || t.attrs.get("id") === id);
+
+/** Tokens inside the div opened at `start` (div nesting) and the index of its closing tag. */
+function divContent(tokens: Token[], start: number): { inner: Token[]; end: number } {
   let depth = 0;
   for (let i = start; i < tokens.length; i += 1) {
     const t = tokens[i];
     if (t.kind === "open" && t.name === "div" && !t.selfClosing) depth += 1;
-    if (t.kind === "close" && t.name === "div" && (depth -= 1) === 0) return tokens.slice(start + 1, i);
+    if (t.kind === "close" && t.name === "div" && (depth -= 1) === 0) return { inner: tokens.slice(start + 1, i), end: i };
   }
-  return tokens.slice(start + 1);
+  return { inner: tokens.slice(start + 1), end: tokens.length };
 }
-
-const hasClass = (t: Token, name: string) => t.kind === "open" && (t.attrs.get("class") ?? "").split(/\s+/).includes(name);
 
 /** Raw text of the element opened at `start` and the index of its closing tag. */
 function elementText(tokens: Token[], start: number): { text: string; end: number } {
@@ -198,26 +198,12 @@ function toPost(draft: Draft, baseUrl: string): MegaBlogPost | null {
   const publishedOn = draft.dates.map(parseSpanishShortDate).find(Boolean) ?? null;
   if (!articleUrl || !draft.title || !publishedOn) return null;
   if (!draft.devPost && !draft.image) return null; // "Publicaciones más recientes" cards always carry their thumbnail
-  const image = safeImageUrl(draft.image);
-  return {
-    guid: `${POST_PATH}${draft.id}`,
-    title: draft.title,
-    summary: draft.summary,
-    category: draft.category,
-    articleUrl,
-    imageUrl: image,
-    publishedOn,
-  };
+  const { title, summary, category } = draft;
+  return { guid: `${POST_PATH}${draft.id}`, title, summary, category, articleUrl, imageUrl: safeImageUrl(draft.image), publishedOn };
 }
 
-/**
- * R6: up to 6 most recent valid posts from `#blogResults` (category cards plus "Publicaciones más recientes"),
- * deduplicated by post ID keeping the most complete fields, ordered by date then ID, newest first.
- * Returns [] when the markup has no valid post (the caller treats it as a failed sync).
- */
-export function extractMegaBlogPosts(html: string, baseUrl: string): MegaBlogPost[] {
-  const tokens = sectionById(tokenize(html), "blogResults");
-  const posts = new Map<number, MegaBlogPost>();
+/** Cards of one `div.mt-20` section, under its `h2` (§6), merged into `posts`. */
+function readSection(tokens: Token[], baseUrl: string, posts: Map<number, MegaBlogPost>) {
   let section = "";
   for (let i = 0; i < tokens.length; i += 1) {
     const t = tokens[i];
@@ -230,7 +216,7 @@ export function extractMegaBlogPosts(html: string, baseUrl: string): MegaBlogPos
     }
     const href = t.name === "a" ? (t.attrs.get("href") ?? "") : "";
     const id = /^\/es\/blog\/post\/(\d{1,9})(?:\/|$)/.exec(href)?.[1];
-    if (!id || !section) continue; // §6: cards live in a `div.mt-20` section under its `h2`
+    if (!id || !section) continue;
     const { draft, last } = readCard(tokens, i, Number(id), href, section);
     i = last;
     const post = toPost(draft, baseUrl);
@@ -239,6 +225,24 @@ export function extractMegaBlogPosts(html: string, baseUrl: string): MegaBlogPos
     const best = !previous || (!previous.summary && post.summary) ? post : previous;
     const other = best === post ? previous : post;
     posts.set(draft.id, other ? { ...best, category: best.category || other.category, imageUrl: best.imageUrl ?? other.imageUrl } : best);
+  }
+}
+
+/**
+ * R6: up to 6 most recent valid posts from the `div.mt-20` sections of `#blogResults.dev-blog-results` (category
+ * cards plus "Publicaciones más recientes"), deduplicated by post ID keeping the most complete fields, ordered by
+ * date then ID, newest first. Returns [] when the markup has no valid post (the caller treats it as a failed sync).
+ */
+export function extractMegaBlogPosts(html: string, baseUrl: string): MegaBlogPost[] {
+  const all = tokenize(html);
+  const root = all.findIndex((t) => isDiv(t, "dev-blog-results", "blogResults"));
+  const tokens = root === -1 ? [] : divContent(all, root).inner;
+  const posts = new Map<number, MegaBlogPost>();
+  for (let i = 0; i < tokens.length; i += 1) {
+    if (!isDiv(tokens[i], "mt-20")) continue;
+    const { inner, end } = divContent(tokens, i);
+    readSection(inner, baseUrl, posts);
+    i = end;
   }
   return [...posts.entries()]
     .sort(([idA, a], [idB, b]) => b.publishedOn.localeCompare(a.publishedOn) || idB - idA)

@@ -6,7 +6,7 @@ const BASE = "https://www.megatravel.pe/es/blog";
 const fixture = readFileSync("docs/specs/005-medios-promocion/fixtures/mega-blog.html", "utf8");
 const page = (cards: string) =>
   `<?xml version="1.0"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "x.dtd"><html><body>` +
-  `<div id="blogResults"><div class="mt-20"><h2>Sección</h2><div class="o-layout">${cards}</div></div></div></body></html>`;
+  `<div id="blogResults" class="dev-blog-results"><div class="mt-20"><h2>Sección</h2><div class="o-layout">${cards}</div></div></div></body></html>`;
 const card = ({ href = "/es/blog/post/10/a", src = "https://cdn.example/a.png", title = "Título", summary = "Resumen",
   date = "04 dic, 2026", label = "" } = {}) =>
   `<div class="o-layout__item"><div><a href="${href}" class="dev-post"><img data-src="${src}" src="/no-photo.jpg" class="lazy-img" />` +
@@ -66,9 +66,14 @@ describe("extractMegaBlogPosts on synthetic HTML", () => {
       '<div><a href="/es/blog/post/15/e"><h3>Título</h3></a><div><b>04 dic, 2026</b></div></div>',
     ];
     for (const html of generic) expect(extractMegaBlogPosts(page(html), BASE), html).toEqual([]);
-    expect(extractMegaBlogPosts(`<div id="blogResults">${card()}</div>`, BASE)).toEqual([]);
     const redesign = fixture.replaceAll("dev-post", "post-item").replaceAll("lazy-img", "img-lazy");
     expect(extractMegaBlogPosts(redesign, BASE)).toEqual([]);
+  });
+
+  it("requires #blogResults.dev-blog-results and cards inside a div.mt-20 section with its h2 (R6)", () => {
+    expect(extractMegaBlogPosts(fixture.replace('id="blogResults" class="dev-blog-results"', 'id="blogResults"'), BASE)).toEqual([]);
+    expect(extractMegaBlogPosts(fixture.replaceAll('class="mt-20', 'class="mt-x'), BASE)).toEqual([]);
+    expect(extractMegaBlogPosts(`<div id="blogResults" class="dev-blog-results"><h2>Sección</h2>${card()}</div>`, BASE)).toEqual([]);
   });
 
   it("reads 'Publicaciones más recientes' links with img.lazy-img[data-src], h3 and a span date", () => {
