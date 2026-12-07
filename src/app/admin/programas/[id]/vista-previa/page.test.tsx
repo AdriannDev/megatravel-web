@@ -4,10 +4,12 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { verifySession } from "../../../../../lib/auth/dal";
 import { previewProgram } from "../../../../../lib/content/editor";
 import type { ProgramJson } from "../../../../../lib/content/export";
+import { getProgramMedia } from "../../../../../lib/media/program-media";
 import PreviewPage from "./page";
 
 vi.mock("../../../../../lib/auth/dal", () => ({ verifySession: vi.fn() }));
 vi.mock("../../../../../lib/content/editor", () => ({ previewProgram: vi.fn() }));
+vi.mock("../../../../../lib/media/program-media", () => ({ getProgramMedia: vi.fn() }));
 
 const id = "056d04a0-38e6-4a64-9a06-89bd4c1a89d0";
 const editorHref = `/admin/programas/${id}`;
@@ -36,6 +38,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(verifySession).mockResolvedValue({ userId: "user", role: "marketing" });
   vi.mocked(previewProgram).mockResolvedValue(program);
+  vi.mocked(getProgramMedia).mockResolvedValue({ cardImage: null, media: {}, passengerPhotos: [] });
 });
 
 test("opens the catalogue card by default and links both actions to the protected detail", async () => {
@@ -50,6 +53,8 @@ test("opens the catalogue card by default and links both actions to the protecte
   expect(markup).toContain(`href="${editorHref}"`);
   expect(markup).toContain(`href="${detailHref}#salidas"`);
   expect(markup).toContain(`href="${detailHref}#detalle-programa"`);
+  expect(markup).toMatch(/aspect-square[^>]*>.*bg-web-brand text-web-on-brand">Sin imagen/);
+  expect(markup).not.toContain("<img");
   expect(markup).not.toContain('id="salidas"');
 });
 
@@ -67,6 +72,29 @@ test("renders the shared detail and keeps draft sharing and pending downloads di
   expect(markup).toContain("Disponible próximamente");
   expect(markup).toMatch(/<button[^>]*disabled=""[^>]*>Compartir<\/button>/);
   expect(markup).toMatch(/<button[^>]*disabled=""[^>]*>Copiar enlace<\/button>/);
+  expect(markup).not.toContain("<img");
+});
+
+test("renders stored images in the catalogue card and draft detail", async () => {
+  const cardImage = { url: "https://media.example/programas/card.webp", alt: "Cusco en la card" };
+  const heroImage = { url: "https://media.example/programas/hero.webp", alt: "Vista principal de Cusco" };
+  const galleryImage = { url: "https://media.example/programas/gallery.webp", alt: "Calle de Cusco" };
+  vi.mocked(getProgramMedia).mockResolvedValue({ cardImage, media: { heroImage, gallery: [galleryImage] }, passengerPhotos: [] });
+
+  const card = await html();
+  expect(card).toMatch(/aspect-square[^>]*bg-web-surface[^>]*><img[^>]*alt="Cusco en la card"/);
+  expect(card).toContain(encodeURIComponent(cardImage.url));
+  expect(card).not.toContain("Sin imagen");
+
+  const detail = await html("detalle");
+  expect(detail).toMatch(/<img[^>]*alt="Vista principal de Cusco"/);
+  expect(detail).toMatch(/<img[^>]*alt="Calle de Cusco"/);
+  expect(detail).toContain(encodeURIComponent(heroImage.url));
+  expect(detail).toContain(encodeURIComponent(galleryImage.url));
+  expect(detail.match(/<link rel="preload" as="image"[^>]*>/g)).toEqual([expect.stringContaining(encodeURIComponent(heroImage.url))]);
+  expect(getProgramMedia).toHaveBeenCalledTimes(2);
+  expect(getProgramMedia).toHaveBeenNthCalledWith(1, id);
+  expect(getProgramMedia).toHaveBeenNthCalledWith(2, id);
 });
 
 test("keeps the empty departures section and editor link available", async () => {
@@ -85,6 +113,7 @@ test("redirects unauthenticated visitors before reading the draft", async () => 
 
   await expect(page()).rejects.toHaveProperty("digest", expect.stringContaining(";/admin/login;"));
   expect(previewProgram).not.toHaveBeenCalled();
+  expect(getProgramMedia).not.toHaveBeenCalled();
 });
 
 test("shows recovery links on a missing draft or a failed read", async () => {
@@ -95,4 +124,5 @@ test("shows recovery links on a missing draft or a failed read", async () => {
   expect(markup).toContain("No se pudo cargar esta sección");
   expect(markup).toContain(`href="${detailHref}">Reintentar`);
   expect(markup).toContain(`href="${editorHref}">Volver al editor`);
+  expect(getProgramMedia).not.toHaveBeenCalled();
 });

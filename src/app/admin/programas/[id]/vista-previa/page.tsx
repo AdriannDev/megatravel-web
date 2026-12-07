@@ -6,6 +6,7 @@ import { verifySession } from "../../../../../lib/auth/dal";
 import { previewProgram } from "../../../../../lib/content/editor";
 import type { ProgramJson } from "../../../../../lib/content/export";
 import { formatMtpe } from "../../../../../lib/content/mtpe";
+import { getProgramMedia } from "../../../../../lib/media/program-media";
 
 // The browser must receive the detail targets with its initial HTML to follow the card's fragment links.
 export const instant = false;
@@ -22,40 +23,43 @@ export default async function PreviewPage({ params, searchParams }: Props) {
   const { role } = await verifySession();
   const readOnly = role === "marketing";
   const [{ id }, { vista }] = await Promise.all([params, searchParams]);
-  const program = previewProgram(id).catch(() => undefined);
+  const preview = previewProgram(id)
+    .then(async (program) => program && { program, ...await getProgramMedia(id) })
+    .catch(() => undefined);
 
   return <main className="min-w-0">
-    {vista === "detalle" ? <ProgramPreview id={id} detail program={await program} readOnly={readOnly} /> :
+    {vista === "detalle" ? <ProgramPreview id={id} detail preview={await preview} readOnly={readOnly} /> :
       <Suspense fallback={<div role="status" className="grid gap-4 p-4">
         <span>Cargando vista previa</span>
         <div aria-hidden="true" className="aspect-square w-full max-w-sm rounded-lg bg-cms-surface" />
       </div>}>
-        <CataloguePreview id={id} program={program} readOnly={readOnly} />
+        <CataloguePreview id={id} preview={preview} readOnly={readOnly} />
       </Suspense>}
   </main>;
 }
 
-type PreviewData = ProgramJson | null | undefined;
+type PreviewData = ({ program: ProgramJson } & Awaited<ReturnType<typeof getProgramMedia>>) | null | undefined;
 
-async function CataloguePreview({ id, program, readOnly }: { id: string; program: Promise<PreviewData>; readOnly: boolean }) {
-  return <ProgramPreview id={id} detail={false} program={await program} readOnly={readOnly} />;
+async function CataloguePreview({ id, preview, readOnly }: { id: string; preview: Promise<PreviewData>; readOnly: boolean }) {
+  return <ProgramPreview id={id} detail={false} preview={await preview} readOnly={readOnly} />;
 }
 
-function ProgramPreview({ id, detail, program, readOnly }: { id: string; detail: boolean; program: PreviewData; readOnly: boolean }) {
+function ProgramPreview({ id, detail, preview, readOnly }: { id: string; detail: boolean; preview: PreviewData; readOnly: boolean }) {
   const editorHref = `/admin/programas/${encodeURIComponent(id)}`;
   const cardHref = `${editorHref}/vista-previa`;
   const detailHref = `${cardHref}?vista=detalle`;
 
-  if (program === undefined) return <div className="p-4">
+  if (preview === undefined) return <div className="p-4">
     <p role="status">No se pudo cargar esta sección</p>
     <a className={`${link} underline`} href={detail ? detailHref : cardHref}>Reintentar</a>
     <Link className={`${link} underline`} href={editorHref}>Volver al editor</Link>
   </div>;
-  if (!program) return <div className="p-4">
+  if (!preview) return <div className="p-4">
     <h1>No encontramos este programa</h1>
     <Link className={`${link} underline`} href="/admin/programas">Volver a Programas</Link>
   </div>;
 
+  const { program, cardImage, media, passengerPhotos } = preview;
   const PreviewHeading = detail ? "p" : "h1";
   return <>
     <header className="grid gap-2 p-4 print:hidden">
@@ -70,10 +74,10 @@ function ProgramPreview({ id, detail, program, readOnly }: { id: string; detail:
         <Link className={`${link} underline`} href={editorHref}>Volver al editor</Link>
       </nav>
     </header>
-    {detail ? <ProgramDetail program={program} shareUrl={null} showPendingActions /> :
+    {detail ? <ProgramDetail program={program} media={media} passengerPhotos={passengerPhotos} shareUrl={null} showPendingActions /> :
       <div className="p-4 pt-0">
         <div className="max-w-sm">
-          <ProgramCard program={program} departuresHref={`${detailHref}#salidas`} detailHref={`${detailHref}#detalle-programa`} />
+          <ProgramCard program={program} image={cardImage} departuresHref={`${detailHref}#salidas`} detailHref={`${detailHref}#detalle-programa`} />
         </div>
       </div>}
   </>;
