@@ -19,7 +19,7 @@ export type PublicAgencyConfig = {
   /** Public HTTPS base URL without trailing slash (e.g. "https://bloqueosmegatravel.pe"), or null when not configured. */
   siteUrl: string | null;
   /** IANA zone of the agency (`settings.timezone`) for the countdown of `inicio_grilla` banners (005 §11.2); always set. */
-  timezone?: string;
+  timezone: string;
 };
 
 export type PublishedProgramDetail = {
@@ -28,8 +28,8 @@ export type PublishedProgramDetail = {
   shareUrl: string | null;
   relatedPrograms: ProgramCardProps[];
   /** 005 R14: images of the program, always set; empty slots hide their block in ProgramDetail (RF-09). */
-  media?: ProgramDetailMedia;
-  passengerPhotos?: PassengerPhoto[];
+  media: ProgramDetailMedia;
+  passengerPhotos: PassengerPhoto[];
 };
 
 const RELATED_LIMIT = 4;

@@ -46,9 +46,11 @@ const program: PublishedProgramDetail["program"] = {
 
 const minimal: PublishedProgramDetail = {
   program: { ...program, zone: null },
-  agency: { contact: {}, legalNotice: null, siteUrl: null },
+  agency: { contact: {}, legalNotice: null, siteUrl: null, timezone: "America/Lima" },
   shareUrl: null,
   relatedPrograms: [],
+  media: { heroImage: null, gallery: [], visualImage: null, itineraryPhotos: [] },
+  passengerPhotos: [],
 };
 
 async function html(element: React.ReactElement, onError: (error: unknown) => void = () => {}) {
@@ -91,6 +93,7 @@ test("renders the public breadcrumb, anchor targets and configured actions", asy
       contact: { whatsapp: "+51999888777", email: "ventas@agencia.pe", phone: "+51 (1) 234-5678" },
       legalNotice: "Sujeto a disponibilidad de la agencia",
       siteUrl: "https://agencia.pe",
+      timezone: "America/Lima",
     },
     shareUrl: "https://agencia.pe/programas/10038",
     relatedPrograms: [{

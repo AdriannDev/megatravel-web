@@ -49,7 +49,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   useSnapshot(snapshot);
   vi.mocked(getAgencyConfig).mockResolvedValue({
-    contact: { email: "ventas@example.com" }, legalNotice: "Aviso de Megatravel", siteUrl: null,
+    contact: { email: "ventas@example.com" }, legalNotice: "Aviso de Megatravel", siteUrl: null, timezone: "America/Lima",
   });
 });
 
