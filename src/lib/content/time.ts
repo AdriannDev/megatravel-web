@@ -36,14 +36,26 @@ function offsetIn(timezone: string, instant: number): number {
 }
 
 /**
- * The instant at 23:59:59.999 of the ISO calendar date `isoDate` in `timezone` (spec 013: `ends_on`
- * countdowns), independent of the process TZ. Re-checks the offset once to land on DST changes.
+ * The last instant of the ISO calendar date `isoDate` in `timezone` (spec 013: `ends_on` countdowns),
+ * independent of the process TZ. Like Postgres `(date + 1) AT TIME ZONE tz - 1 ms`: one ms before the
+ * first instant of the next local day, so a repeated 23:xx hour (DST end) still belongs to `isoDate`.
  */
 export function endOfDayIn(isoDate: string, timezone: string): Date {
   const [year, month, day] = isoDate.split("-").map(Number);
-  const wall = Date.UTC(year, month - 1, day, 23, 59, 59, 999);
-  const guess = wall - offsetIn(timezone, wall);
-  return new Date(wall - offsetIn(timezone, guess));
+  const nextMidnight = Date.UTC(year, month - 1, day + 1);
+  const offsets = [offsetIn(timezone, nextMidnight - MS_PER_DAY), offsetIn(timezone, nextMidnight + MS_PER_DAY)];
+  const candidates = offsets.map((offset) => nextMidnight - offset);
+  const exact = candidates.filter((instant) => offsetIn(timezone, instant) === nextMidnight - instant);
+  if (exact.length > 0) return new Date(Math.min(...exact) - 1);
+  // Local midnight falls in a DST gap: the next day starts at the transition, between both candidates.
+  let [lo, hi] = [Math.min(...candidates), Math.max(...candidates)];
+  const offsetAfter = offsetIn(timezone, hi);
+  while (hi - lo > 1000) {
+    const mid = lo + Math.floor((hi - lo) / 2000) * 1000;
+    if (offsetIn(timezone, mid) === offsetAfter) hi = mid;
+    else lo = mid;
+  }
+  return new Date(hi - 1);
 }
 
 /** Hours elapsed from `since` to `now` (negative if `since` is in the future). */
