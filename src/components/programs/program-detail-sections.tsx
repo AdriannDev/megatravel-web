@@ -121,9 +121,9 @@ export function DetailSections({ program, media, downloads, legalNotice, embedsA
     </section>}
     {passengerPhotos?.some(({ url }) => safeHttpsUrl(url)) && <section className="hidden space-y-2 has-[img]:block">
       <h2 className={heading}>Experiencias de pasajeros</h2>
-      <div className="grid grid-cols-2 gap-4 xl:grid-cols-3">
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {passengerPhotos.map((photo, index) => <DetailPhoto key={index} image={photo} caption={photo.caption}
-          sizes="(min-width: 1280px) 405px, 50vw" />)}
+          sizes="(min-width: 1280px) 405px, (min-width: 768px) 50vw, calc(100vw - 2rem)" />)}
       </div>
     </section>}
     {related && related.length > 0 && <section className={block}>

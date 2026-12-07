@@ -57,6 +57,16 @@ test("retains identification and the empty calendar while omitting unused sectio
     "<img", "<iframe", "javascript:", "data:text/html"]) expect(html).not.toContain(text);
 });
 
+test("renders a responsive passenger collage with captions inside each figure", () => {
+  const html = renderToStaticMarkup(<ProgramDetail program={minimal}
+    passengerPhotos={[{ ...photo, caption: "Viajeros en Rodas" }]} />);
+  const collage = html.slice(html.indexOf("Experiencias de pasajeros"));
+
+  expect(collage).toContain('class="grid gap-4 md:grid-cols-2 xl:grid-cols-3"');
+  expect(collage).toContain('sizes="(min-width: 1280px) 405px, (min-width: 768px) 50vw, calc(100vw - 2rem)"');
+  expect(collage).toMatch(/<figure[^>]*><img[^>]*alt="Casas frente al mar"[^>]*\/><figcaption[^>]*>Viajeros en Rodas<\/figcaption><\/figure>/);
+});
+
 test("renders the editorial sections, formatted tables, related cards and contact channels", () => {
   const program = { ...minimal, embedUrl: "https://youtu.be/abc", includes: ["Desayuno"], excludes: ["Propinas"],
     requirements: ["Pasaporte"], itinerary: [{ day: 2, title: "Rodas", body: "Paseo" }, { day: 1, title: "Atenas", body: "<b>Llegada</b>" }],
