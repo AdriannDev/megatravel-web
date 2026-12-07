@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { eq, sql } from "drizzle-orm";
-import { departures, programRelated, programs, settings, zones } from "../../db/schema";
+import { departures, mediaAssets, programMedia, programRelated, programs, settings, zones } from "../../db/schema";
 import { getDb } from "../../db/client";
 import { getAgencyConfig, getPublishedProgramDetail, parsePublicProgramCode } from "./public-detail";
 import { loadPublishedCatalogSnapshot } from "./public-catalog";
@@ -45,6 +45,7 @@ beforeAll(async () => {
   await dropOwn();
   await server.execute(sql.raw(`create database "${DB_NAME}"`));
   vi.stubEnv("DATABASE_URL", new URL(`/${DB_NAME}`, TEST_URL).href);
+  vi.stubEnv("R2_PUBLIC_BASE_URL", "https://media.test");
   await migrate(getDb(), { migrationsFolder: "./drizzle" });
 });
 
@@ -63,7 +64,7 @@ const codesOf = async (code: number) => (await getPublishedProgramDetail(code))?
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: NOW });
   env();
-  await conn().execute(sql`truncate ${programs}, ${zones} cascade`);
+  await conn().execute(sql`truncate ${programs}, ${zones}, ${mediaAssets} cascade`);
   await conn().update(settings).set({ timezone: "America/Lima", whatsapp: "+51 999 888 777", legalNotice: "  " });
   const [orient, asia] = await conn().insert(zones).values([{ name: "Medio Oriente" }, { name: "Asia" }]).returning();
   const common = { state: "publicado", days: 8, nights: 7, retirementLeadDays: 2, zoneId: orient.id } as const;
@@ -99,7 +100,24 @@ beforeEach(async () => {
     // Manual rows exist but none is available: no fallback to the zone.
     ...[[30001, 0], [30002, 1]].map(([code, position]) => ({ programId: id[10040], relatedId: id[code], position })),
   ]);
+  // 005 R13, R14: every slot for 10038, a card for 10041 and media on the draft 30001 that must never be read.
+  const keys = ["hero", "g1", "g2", "visual", "dia1", "pax", "card", "borrador"];
+  const assets = await conn().insert(mediaAssets).values(keys.map((key) => ({
+    folder: key === "pax" ? "experiencias_pasajeros" as const : "programas" as const, kind: "image" as const, source: "r2" as const,
+    objectKey: `develop/programas/${key}.webp`, mimeType: "image/webp", bytes: 10, width: 10, height: 10, sha256: "a".repeat(64),
+    title: key, alt: `Alt ${key}`,
+  }))).returning();
+  const asset = Object.fromEntries(assets.map((row) => [row.title, row.id]));
+  const media = (code: number, key: string, slot: typeof programMedia.$inferInsert.slot, position = 0, caption = "") =>
+    ({ programId: id[code], mediaAssetId: asset[key], slot, position, caption });
+  await conn().insert(programMedia).values([
+    media(10038, "hero", "hero"), media(10038, "g2", "gallery", 1), media(10038, "g1", "gallery", 0), media(10038, "visual", "visual"),
+    media(10038, "dia1", "itinerary", 0, "Día 1"), media(10038, "pax", "passenger", 0, "Grupo de marzo"),
+    media(10041, "card", "card"), media(30001, "borrador", "hero"), media(30001, "borrador", "card"),
+  ]);
 });
+
+const img = (key: string) => ({ url: `https://media.test/develop/programas/${key}.webp`, alt: `Alt ${key}` });
 
 describe("getPublishedProgramDetail against PostgreSQL (R16, R18, R20, R22)", () => {
   test("R16: a published program available today in the agency time zone loads without internal data", async () => {
@@ -128,6 +146,38 @@ describe("getPublishedProgramDetail against PostgreSQL (R16, R18, R20, R22)", ()
       departuresHref: "/programas/10040#salidas", detailHref: "/programas/10040", image: null,
     });
   });
+
+  test("R13: related cards carry their real card image from the snapshot, or null for the brand fallback", async () => {
+    const cards = (await getPublishedProgramDetail(10038))?.relatedPrograms;
+    expect(cards?.map((card) => [card.program.code, card.image])).toEqual([[10040, null], [10041, img("card")], [10039, null], [10042, null]]);
+  });
+
+  test("R14: a published program loads its media by slot and order, without internal ids", async () => {
+    const detail = await getPublishedProgramDetail(10038);
+    expect(detail?.media).toEqual({
+      heroImage: img("hero"), gallery: [img("g1"), img("g2")], visualImage: img("visual"),
+      itineraryPhotos: [{ ...img("dia1"), caption: "Día 1" }],
+    });
+    expect(detail?.passengerPhotos).toEqual([{ ...img("pax"), caption: "Grupo de marzo" }]);
+    expect(JSON.stringify(detail)).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/);
+  });
+
+  test("R14, RF-09: a program without media gets empty slots, so ProgramDetail hides those blocks", async () => {
+    const detail = await getPublishedProgramDetail(10039);
+    expect(detail?.media).toEqual({ heroImage: null, gallery: [], visualImage: null, itineraryPhotos: [] });
+    expect(detail?.passengerPhotos).toEqual([]);
+  });
+
+  test.each([[30001, "draft"], [30002, "retired"]])(
+    "R14: %i (%s) → null and its id never reaches a program_media read", async (code) => {
+      const [{ id }] = await conn().select({ id: programs.id }).from(programs).where(eq(programs.mtpeCode, code));
+      const queries = vi.spyOn(conn().$client, "query");
+      expect(await getPublishedProgramDetail(code)).toBeNull();
+      const mediaReads = queries.mock.calls.filter((call: unknown) => JSON.stringify(call).includes("program_media"));
+      queries.mockRestore();
+      expect(mediaReads).toHaveLength(1); // only the snapshot's grouped card read, over published ids
+      expect(JSON.stringify(mediaReads)).not.toContain(id);
+    });
 
   test("R18: no zone or no available peers → []", async () => {
     expect(await codesOf(20001)).toEqual([]);
@@ -179,7 +229,7 @@ describe("getPublishedProgramDetail against PostgreSQL (R16, R18, R20, R22)", ()
 describe("getAgencyConfig (R17, R22)", () => {
   test("settings give WhatsApp; an empty legal notice and missing env give null", async () => {
     expect(await getAgencyConfig()).toEqual({
-      contact: { whatsapp: "+51 999 888 777", email: null, phone: null }, legalNotice: null, siteUrl: null,
+      contact: { whatsapp: "+51 999 888 777", email: null, phone: null }, legalNotice: null, siteUrl: null, timezone: "America/Lima",
     });
   });
 
@@ -188,8 +238,13 @@ describe("getAgencyConfig (R17, R22)", () => {
     env({ AGENCY_CONTACT_EMAIL: " ventas@agencia.pe ", AGENCY_CONTACT_PHONE: "+51 (1) 234-5678", NEXT_PUBLIC_SITE_URL: "https://web.pe/peru/" });
     expect(await getAgencyConfig()).toEqual({
       contact: { whatsapp: null, email: "ventas@agencia.pe", phone: "+51 (1) 234-5678" },
-      legalNotice: "Precios sujetos a cambio.", siteUrl: "https://web.pe/peru",
+      legalNotice: "Precios sujetos a cambio.", siteUrl: "https://web.pe/peru", timezone: "America/Lima",
     });
+  });
+
+  test("005 §11.2: timezone comes from the same settings row", async () => {
+    await conn().update(settings).set({ timezone: "America/Bogota" });
+    expect((await getAgencyConfig()).timezone).toBe("America/Bogota");
   });
 
   test.each([

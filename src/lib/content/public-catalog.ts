@@ -1,10 +1,12 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
+import type { ProgramCardImage } from "../../components/programs/program-card";
 import { getDb } from "../../db/client";
 import {
   programs, zones, settings, departures, promotions, countries, programCountries, categories, programCategories, airlines,
   programAirlines, programRates, supplements, itineraryDays, programListItems, programHotels, optionalTours,
 } from "../../db/schema";
+import { getProgramCardImages } from "../media/program-media";
 import { PUBLIC_CATALOG_TAG } from "./cache";
 import { type ProgramJson, type ProgramRows, serializeProgram } from "./export";
 import { parseMtpe } from "./mtpe";
@@ -17,8 +19,8 @@ import { hoursSince } from "./time";
 // Server-only. Spec 003 Parte 2 §6 (Board P4 option a): search and filters run in JS over a cached snapshot of the
 // published catalog (≤ 300 programs, RNF-03); `unaccent` is not installed, so text is folded like editor.ts.
 
-/** A public program and its RF-02 content folded for search (lower case, no accents). */
-export type CatalogEntry = { program: ProgramJson; text: string };
+/** A public program, its RF-02 content folded for search (lower case, no accents) and its card image (005 R13). */
+export type CatalogEntry = { program: ProgramJson; text: string; cardImage?: ProgramCardImage | null };
 
 const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
@@ -85,7 +87,7 @@ export async function loadPublishedCatalogSnapshot(): Promise<CatalogEntry[]> {
     db.select({ programId: table.programId, label: table.label, amount: table.amount }).from(table)
       .where(inArray(table.programId, ids)).orderBy(asc(table.position));
   const [departureRows, [config], countryRows, categoryRows, airlineRows, dayRows, rateRows, supplementRows, itemRows,
-    hotelRows, tourRows] = await Promise.all([
+    hotelRows, tourRows, cardImages] = await Promise.all([
     db.select({ departure: DEPARTURE_COLUMNS, promotion: PROMOTION_COLUMNS }).from(departures)
       .leftJoin(promotions, eq(departures.promotionId, promotions.id))
       .where(and(inArray(departures.programId, ids), eq(departures.state, "publicado"))).orderBy(asc(departures.date)),
@@ -105,6 +107,8 @@ export async function loadPublishedCatalogSnapshot(): Promise<CatalogEntry[]> {
     }).from(programHotels).where(inArray(programHotels.programId, ids)).orderBy(asc(programHotels.position)),
     db.select({ programId: optionalTours.programId, name: optionalTours.name, body: optionalTours.body, amount: optionalTours.amount })
       .from(optionalTours).where(inArray(optionalTours.programId, ids)).orderBy(asc(optionalTours.position)),
+    // 005 §11.2: one grouped query; `ids` are published only, so it needs no state filter (nor a cache of its own).
+    getProgramCardImages(ids),
   ]);
 
   const names = (rows: { programId: string; name: string }[]) => {
@@ -118,7 +122,7 @@ export async function loadPublishedCatalogSnapshot(): Promise<CatalogEntry[]> {
   const clock = { timezone: config.timezone, now: now() };
   return published
     // ProgramRows types whole rows; serializeProgram reads only the columns selected above.
-    .map(({ program, zone }) => ({
+    .map(({ program, zone }) => ({ id: program.id, rows: {
       program, zone,
       countries: countryOf(program.id),
       categories: categoryOf(program.id),
@@ -130,10 +134,10 @@ export async function loadPublishedCatalogSnapshot(): Promise<CatalogEntry[]> {
       listItems: itemOf(program.id),
       hotels: hotelOf(program.id),
       optionalTours: tourOf(program.id),
-    }) as unknown as ProgramRows)
-    .map((rows) => serializeProgram(rows, clock))
-    .filter((program) => program.departures.length > 0)
-    .map(indexProgram);
+    } as unknown as ProgramRows }))
+    .map(({ id, rows }) => ({ id, program: serializeProgram(rows, clock) }))
+    .filter(({ program }) => program.departures.length > 0)
+    .map(({ id, program }) => ({ ...indexProgram(program), cardImage: cardImages.get(id) ?? null }));
 }
 
 /** R10: every term must match; a term that is an MTPE code (`10038`, `MTPE-10038`) also matches that exact program. */
@@ -183,16 +187,18 @@ function facetsOf(programs: ProgramJson[]): CatalogFacetOptions {
 export function filterCatalogSnapshot(snapshot: CatalogEntry[], query: CatalogQuery): CatalogPageResult {
   const terms = fold(query.q).split(/\s+/).map((term) => term.replace(/["“”«»]/g, "")).filter(Boolean);
   const key = SORT_KEYS[query.orden];
-  const matches = snapshot.filter(matchesTerms(terms)).map((entry) => entry.program)
-    .filter((program) => matchesFilters(program, query))
-    .map((program) => ({ program, key: key(program) }))
-    .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : a.program.code - b.program.code))
-    .map((match) => match.program);
+  const matches = snapshot.filter(matchesTerms(terms))
+    .filter((entry) => matchesFilters(entry.program, query))
+    .map((entry) => ({ entry, key: key(entry.program) }))
+    .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : a.entry.program.code - b.entry.program.code))
+    .map((match) => match.entry);
   const total = matches.length;
   const totalPages = Math.ceil(total / CATALOG_PAGE_SIZE);
   const page = Math.min(query.pagina, Math.max(totalPages, 1));
+  const current = matches.slice((page - 1) * CATALOG_PAGE_SIZE, page * CATALOG_PAGE_SIZE);
   return {
-    items: matches.slice((page - 1) * CATALOG_PAGE_SIZE, page * CATALOG_PAGE_SIZE),
+    items: current.map((entry) => entry.program),
+    cardImages: Object.fromEntries(current.flatMap(({ program, cardImage }) => (cardImage ? [[program.code, cardImage]] : []))),
     total,
     catalogTotal: snapshot.length,
     page,

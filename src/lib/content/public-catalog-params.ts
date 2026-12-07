@@ -1,3 +1,4 @@
+import type { ProgramCardImage } from "../../components/programs/program-card";
 import type { ProgramJson } from "./export";
 
 // Spec 003 Parte 2 §6: URL contract of the public catalog `/`. Pure, no database: Client Components may import it.
@@ -50,6 +51,8 @@ export type CatalogPageResult = {
   /** 0 when total is 0. */
   totalPages: number;
   facets: CatalogFacetOptions;
+  /** Spec 005 §11.2 (R13): card image of each program of `items` that has one, by MTPE code; never internal UUIDs. */
+  cardImages?: Record<number, ProgramCardImage>;
 };
 
 /** Shape of Next.js `searchParams`. */
