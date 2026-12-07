@@ -75,10 +75,10 @@ describe("endOfDayIn", () => {
   });
 
   test("is the last local instant when the next midnight is skipped or repeated", () => {
-    // Havana changes at 00:00; PostgreSQL resolves that midnight with the other offset and lands an hour off.
+    // Havana changes at 00:00. Past transitions only: future ones depend on the tzdata release.
     const cases = [
-      ["2027-03-13", "2027-03-14T04:59:59.999Z"], // PostgreSQL: 03:59:59.999Z, still 22:59 local
-      ["2027-11-06", "2027-11-07T03:59:59.999Z"], // PostgreSQL: 04:59:59.999Z, already 00:59 on Nov 7
+      ["2026-03-07", "2026-03-08T04:59:59.999Z"], // midnight skipped; matches PostgreSQL 18
+      ["2026-10-31", "2026-11-01T03:59:59.999Z"], // midnight repeated; matches PostgreSQL 18
     ];
     for (const [isoDate, expected] of cases) {
       const end = endOfDayIn(isoDate, "America/Havana");
