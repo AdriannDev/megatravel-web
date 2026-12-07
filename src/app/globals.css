@@ -33,3 +33,61 @@
   --color-web-warning: var(--color-amber-800);
   --color-web-focus: var(--color-blue-700);
 }
+
+/* Home pública 013. */
+@theme inline static {
+  --font-home: var(--font-inter), Arial, sans-serif;
+
+  --color-home-navy: #063b80;
+  --color-home-navy-hover: #052f65;
+  --color-home-navy-dark: #072d5b;
+  --color-home-blue: #0049fc;
+  --color-home-blue-hover: #0039c7;
+  --color-home-blue-soft: #eaf1ff;
+  --color-home-orange: #ff7420;
+  --color-home-orange-hover: #e8620f;
+  --color-home-orange-active: #cc540c;
+  --color-home-accent: #ed7424;
+
+  --color-home-surface: #ffffff;
+  --color-home-bg: #f6f8fb;
+  --color-home-ink: #051d2e;
+  --color-home-ink-body: #152d49;
+  --color-home-muted: #52677f;
+  --color-home-border: #e0e7ef;
+  --color-home-border-subtle: #edf0f5;
+  --color-home-border-strong: #cfdae8;
+  --color-home-chip-bg: #eaf1fa;
+  --color-home-help-icon-bg: #f0f5fb;
+  --color-home-backdrop: #031a39;
+
+  --color-home-flash-from: #ff5420;
+  --color-home-flash-to: #ff4b1e;
+  --color-home-flash-highlight: #ffd43b;
+  --color-home-flash-highlight-hover: #ffdf6b;
+  --color-home-flash-highlight-active: #f2c62e;
+  --color-home-new-bg: #b61022;
+  --color-home-new-ink: #ffd43b;
+  --color-home-promo-bg: #fff0e3;
+  --color-home-promo-border: #fbe0c9;
+  --color-home-promo-ink: #ab490e;
+  --color-home-last-seats-bg: #ffeded;
+  --color-home-last-seats-ink: #c8102e;
+  --color-home-counter-dot: #3d9a7b;
+  --color-home-whatsapp: #25d366;
+  --color-home-whatsapp-hover: #20bd5a;
+
+  --radius-home-sm: 5px;
+  --radius-home-md: 7px;
+  --radius-home-card: 9px;
+  --radius-home-lg: 10px;
+  --radius-home-xl: 12px;
+
+  --shadow-home-search: 0 5px 20px #063b8008;
+  --shadow-home-card: 0 2px 4px #102b4e03;
+  --shadow-home-card-hover: 0 8px 22px #102b4e0c;
+  --shadow-home-flash: 0 8px 26px #ff742073, 0 3px 9px #ff742042;
+  --shadow-home-banner: 0 3px 12px #051d2e12;
+  --shadow-home-modal: 0 20px 100px #00133050;
+  --shadow-home-whatsapp: 0 8px 24px #25d36659, 0 2px 8px #051d2e1f;
+}
