@@ -64,6 +64,8 @@ Subrayar enlaces al pasar el puntero. Mantener visible el contorno de foco compl
 
 ## Parte 2 · Catálogo público
 
+Enmienda (Board, 2026-12-07): la presentación visual, el panel de filtros (rango `desde`/`hasta`, 9 grupos con `categoria_hotel` y buscador progresivo en Destino, sin Origen ni Programa, conservando `categoria` y `crucero` en URL), las pestañas de promoción, el orden «Destacados», la vista Tarjetas/Lista y las acciones de `ProgramCard` (`variant="home"`) en `/` se sustituyen por [`docs/specs/013-web-home-rediseno/ux.md`](../013-web-home-rediseno/ux.md) una vez aprobada la spec 013.
+
 Borrador para el Board · Base `534f913` · [Spec, R9–R18](spec.md)
 
 ### 1. Objetivo y flujo
