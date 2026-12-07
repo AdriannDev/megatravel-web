@@ -712,6 +712,8 @@ Por decisión del Board, la copia diaria de medios y la prueba de restauración 
 
 La verificación confirmó que la web y `sync-mega-blog` usan el mismo endpoint raíz de R2. El despliegue web posterior al cambio alcanzó `SUCCESS` y ambas rutas devolvieron `200`. A las 04:21 UTC, el cron forzado registró `status=ok items=6`. R2 confirmó las seis miniaturas bajo `develop/mega-blog/` y el informe de huérfanos devolvió únicamente las seis claves antiguas con el prefijo del bucket. Se conservaron esos objetos y se restableció el horario habitual de Mega Blog a las 05:15 UTC. [Evidencia de la corrección](ops/runbook.md#corrección-de-r2_endpoint-en-develop)
 
+El 7 de diciembre de 2026 se borraron las seis miniaturas huérfanas de Mega Blog en R2 `develop`. Las seis vigentes devolvieron `HEAD 200`, el informe registró `media_orphans count=0` y `media-backup` quedó en `--dry-run` sin horario. [Evidencia de la limpieza](ops/runbook.md#limpieza-de-miniaturas-huérfanas-en-develop)
+
 ### Pendientes para cerrar la spec 005
 
 - Aplicar la migración 0006 en `production` cuando corresponda.

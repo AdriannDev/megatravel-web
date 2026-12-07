@@ -168,7 +168,7 @@ La corrección en `megatravel-web-develop` se aplicó el 7 de diciembre de 2026 
 | Inventario R2 | 04:22:20 | `ListObjectsV2` con la credencial de solo lectura de `media-backup` devolvió seis miniaturas actualizadas durante la sincronización en `develop/mega-blog/` y seis antiguas en `<bucket>/develop/mega-blog/`. |
 | Informe de huérfanos | 04:22:58, 04:23:38 | El despliegue manual `5279a049-bef8-41a8-a144-ee1b012995b1` ejecutó `--orphans-report` una vez, sin cron, y registró `media_orphans count=6`. Se verificó la vuelta a `--dry-run` sin horario. [Informe de huérfanos](https://railway.com/project/080ae9b6-c4e6-4589-85af-56ec26c11b89/service/b153ff45-e18f-40be-ba3c-f69c12524b8b?id=5279a049-bef8-41a8-a144-ee1b012995b1&environmentId=d4e411ed-627f-4943-9b9c-06d0ab01681f) |
 
-Los seis huérfanos coinciden con las claves antiguas del inventario y se conservan en R2. En las claves siguientes, `<bucket>` oculta el nombre del bucket configurado.
+El informe identificó como huérfanas las seis claves antiguas del inventario. En las claves siguientes, `<bucket>` oculta el nombre del bucket configurado.
 
 - `<bucket>/develop/mega-blog/7d5e9740df74046ec3da0320beced208.webp`
 - `<bucket>/develop/mega-blog/93724c4a7aa4221c5b4ddf74d77f1a4d.webp`
@@ -176,3 +176,14 @@ Los seis huérfanos coinciden con las claves antiguas del inventario y se conser
 - `<bucket>/develop/mega-blog/dc2f7b59f7f2b847ec02fa34e5cfe072.webp`
 - `<bucket>/develop/mega-blog/e531d0abea0ed9b0729416c5bbea62ae.webp`
 - `<bucket>/develop/mega-blog/eaa6e2dc4dea7f1fe61f11e739caf29c.webp`
+
+#### Limpieza de miniaturas huérfanas en `develop`
+
+El 7 de diciembre de 2026 se borraron las seis claves autorizadas por el Board en el bucket de medios de `develop`.
+
+| Paso | Hora UTC | Evidencia |
+|---|---|---|
+| Comprobación y borrado | 04:35:38–41 | El script temporal ejecutado con `railway run --environment develop --service sync-mega-blog` comprobó la lista de seis claves y el prefijo `<bucket>/develop/mega-blog/`. Las seis devolvieron `HEAD 200` antes del borrado y `DeleteObject 204`. |
+| Verificación en R2 | 04:35:43–45 | Las seis claves borradas devolvieron `HEAD 404`. Las seis miniaturas vigentes bajo `develop/mega-blog/` devolvieron `HEAD 200`. |
+| Informe de huérfanos | 04:36:29 | Una ejecución manual de `--orphans-report` sin cron registró `media_orphans count=0`. El despliegue `d9612b22-46dd-458f-953d-df343160b3f8` terminó en `SUCCESS`. [Informe de huérfanos](https://railway.com/project/080ae9b6-c4e6-4589-85af-56ec26c11b89/service/b153ff45-e18f-40be-ba3c-f69c12524b8b?id=d9612b22-46dd-458f-953d-df343160b3f8&environmentId=d4e411ed-627f-4943-9b9c-06d0ab01681f) |
+| Restablecimiento de `media-backup` | 04:36:55 | Se confirmó `--dry-run` sin horario ni despliegue adicional. |
