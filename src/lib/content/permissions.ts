@@ -17,6 +17,8 @@ export const PERMISSIONS = {
   "banners.write": ["marketing", "administrador"],
   "banners.state": ["marketing", "administrador"],
   "blog.sync": ["marketing", "administrador"],
+  // Spec 013 R2 (002 R8): promotions are created and edited by Marketing and Administrador; deleting is Administrador only.
+  "promotions.write": ["marketing", "administrador"],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Action = keyof typeof PERMISSIONS;

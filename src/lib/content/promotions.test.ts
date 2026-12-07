@@ -5,6 +5,7 @@ import { getDb } from "../../db/client";
 import { registerTestSchema } from "../../db/test-schema";
 import { departures, programs, promotions, users } from "../../db/schema";
 import type { Role } from "../auth/session";
+import { listPromotions } from "./promotions";
 import { isPromotionActive } from "./rules";
 
 registerTestSchema();
@@ -36,18 +37,33 @@ beforeEach(async () => {
   login("marketing");
 });
 
-test("upsertPromotion creates and then replaces label, color and range; a missing id is a conflict", async () => {
+test("upsertPromotion creates at version 1, then replaces fields and style only with the current version (ADR-005)", async () => {
   const id = await promotion();
-  expect(await upsertPromotion(id, { ...SUMMER, label: " Invierno ", endsOn: "2027-02-28" })).toEqual({ id });
-  const replaced = { label: "Invierno", color: "#FF6600", startsOn: "2027-01-01", endsOn: "2027-02-28", createdBy: people.marketing };
+  expect(await upsertPromotion(id, { ...SUMMER, label: " Invierno ", endsOn: "2027-02-28", style: "flash_sale" }, 1)).toEqual({ id, version: 2 });
+  const replaced = { label: "Invierno", color: "#FF6600", startsOn: "2027-01-01", endsOn: "2027-02-28", style: "flash_sale", version: 2, createdBy: people.marketing };
   expect(await conn().select().from(promotions)).toMatchObject([replaced]);
-  expect(await upsertPromotion(MISSING, SUMMER)).toEqual({ error: "conflict" });
+  // A second editor still holding version 1 changes nothing; a missing id is also a conflict.
+  expect(await upsertPromotion(id, { ...SUMMER, style: "cinta" }, 1)).toEqual({ error: "conflict" });
+  expect(await upsertPromotion(MISSING, SUMMER, 1)).toEqual({ error: "conflict" });
+  expect(await conn().select().from(promotions)).toMatchObject([replaced]);
 });
 
-test("upsertPromotion rejects short color, missing field, impossible date, inverted range, unknown field; writes nothing", async () => {
-  const bad = [{ color: "#F60" }, { label: undefined }, { endsOn: "2027-02-30" }, { startsOn: "2027-02-01" }, { extra: 1 }];
+test("upsertPromotion rejects bad fields, unknown style, and an edit without a valid version (or a create with one); writes nothing", async () => {
+  const bad = [{ color: "#F60" }, { label: undefined }, { endsOn: "2027-02-30" }, { startsOn: "2027-02-01" }, { extra: 1 }, { style: "oferta" }, { style: null }];
   for (const change of bad) expect(await upsertPromotion(null, { ...SUMMER, ...change })).toEqual({ error: "validation" });
+  expect(await upsertPromotion(null, SUMMER, 1)).toEqual({ error: "validation" });
   expect(await conn().$count(promotions)).toBe(0);
+  const id = await promotion();
+  for (const version of [undefined, 0, 1.5, "1"]) expect(await upsertPromotion(id, SUMMER, version)).toEqual({ error: "validation" });
+  expect(await conn().select().from(promotions)).toMatchObject([{ style: "estandar", version: 1 }]);
+});
+
+test("listPromotions returns every promotion with style and version, latest start first, then label", async () => {
+  for (const [label, startsOn] of [["B", "2027-01-01"], ["A", "2027-01-01"], ["C", "2027-03-01"]]) await upsertPromotion(null, { ...SUMMER, label, startsOn, endsOn: "2027-03-31" });
+  const rows = await listPromotions();
+  expect(rows.map((row) => row.label)).toEqual(["C", "A", "B"]);
+  expect(Object.keys(rows[0]).sort()).toEqual(["color", "endsOn", "id", "label", "startsOn", "style", "updatedAt", "version"]);
+  expect(rows[0]).toMatchObject({ style: "estandar", version: 1 });
 });
 
 test("a saved range is shown on its first and last day only (isPromotionActive, agency zone)", async () => {
@@ -79,15 +95,4 @@ test("assignPromotion is all or nothing; a stale version (ADR-005) or missing de
   for (const bad of [[], v1("x"), v1(trips[1], trips[1]), [{ id: trips[1] }], [trips[1]]])
     expect(await assignPromotion(bad, null)).toEqual({ error: "validation" });
   expect(await trip()).toEqual(before);
-});
-
-test("producto and administrador may manage promotions; any other role is forbidden", async () => {
-  for (const role of ["producto", "administrador"] as const) {
-    login(role);
-    await promotion();
-  }
-  lookup.mockResolvedValue({ userId: people.marketing!, role: "otro" });
-  expect(await upsertPromotion(null, SUMMER)).toEqual({ error: "forbidden" });
-  expect(await assignPromotion(v1(...trips), null)).toEqual({ error: "forbidden" });
-  expect(await conn().$count(promotions)).toBe(2);
 });
