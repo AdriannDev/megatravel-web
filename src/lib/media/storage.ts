@@ -28,8 +28,11 @@ let r2: { client: S3Client; bucket: string } | null = null;
 
 function connection() {
   if (r2) return r2;
+  // Same rule as ops/media-backup/backup-media.sh: with forcePathStyle a path or bucket here is duplicated in every key.
   const endpoint = httpsBase(process.env.R2_ENDPOINT);
-  if (!endpoint) throw new Error("R2_ENDPOINT must be an HTTPS URL without credentials, query or fragment");
+  if (!endpoint || endpoint.pathname !== "/" || endpoint.port || !endpoint.hostname.endsWith(".r2.cloudflarestorage.com")) {
+    throw new Error("R2_ENDPOINT must be the HTTPS account endpoint (*.r2.cloudflarestorage.com) without path, bucket, credentials, query or fragment");
+  }
   const client = new S3Client({
     region: "auto",
     endpoint: endpoint.href,

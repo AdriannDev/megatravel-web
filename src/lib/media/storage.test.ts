@@ -6,7 +6,7 @@ const KEY = "develop/programas/0f8fad5b-d9cb-469f-a165-70867728950e.mp4";
 const send = vi.spyOn(S3Client.prototype, "send");
 
 beforeEach(() => {
-  vi.stubEnv("R2_ENDPOINT", "https://account.s3.example.com");
+  vi.stubEnv("R2_ENDPOINT", "https://account.r2.cloudflarestorage.com");
   vi.stubEnv("R2_BUCKET", "media-test");
   vi.stubEnv("R2_ACCESS_KEY_ID", "test-access-key");
   vi.stubEnv("R2_SECRET_ACCESS_KEY", "test-secret-key");
@@ -113,7 +113,7 @@ test("R3: an object deleted between HEAD and GET (404 or NoSuchKey) returns null
 test("R3: the presigned PUT lasts 300 s against R2_ENDPOINT and signs type, size and create-only", async () => {
   const url = new URL(await createVideoUploadUrl(KEY, "video/mp4", 1_234));
 
-  expect(url.origin).toBe("https://account.s3.example.com");
+  expect(url.origin).toBe("https://account.r2.cloudflarestorage.com");
   expect(url.pathname).toBe(`/media-test/${KEY}`);
   expect(url.searchParams.get("X-Amz-Expires")).toBe("300");
   expect(url.searchParams.get("X-Amz-SignedHeaders")?.split(";")).toEqual(
@@ -136,6 +136,32 @@ test.each([
 ] as const)("R3: no upload URL for %s (%s, %d bytes)", async (key, type, size) => {
   expect(() => createVideoUploadUrl(key, type, size)).toThrow();
 });
+
+test.each([
+  "https://account.r2.cloudflarestorage.com/media-test",
+  "https://account.r2.cloudflarestorage.com/media-test/",
+  "http://account.r2.cloudflarestorage.com",
+  "https://account.r2.cloudflarestorage.com:8443",
+  "https://account.s3.example.com",
+  "https://user:pass@account.r2.cloudflarestorage.com",
+  "https://account.r2.cloudflarestorage.com/?x=1",
+  "https://account.r2.cloudflarestorage.com/#x",
+])("R8: R2_ENDPOINT %s is a configuration error", async (endpoint) => {
+  vi.resetModules();
+  vi.stubEnv("R2_ENDPOINT", endpoint);
+  const fresh = await import("./storage");
+  expect(() => fresh.createVideoUploadUrl(KEY, "video/mp4", 10)).toThrow("without path, bucket");
+});
+
+test.each(["https://account.r2.cloudflarestorage.com", "https://account.r2.cloudflarestorage.com/"])(
+  "R8: R2_ENDPOINT %s keeps the bucket once in the path",
+  async (endpoint) => {
+    vi.resetModules();
+    vi.stubEnv("R2_ENDPOINT", endpoint);
+    const fresh = await import("./storage");
+    expect(new URL(await fresh.createVideoUploadUrl(KEY, "video/mp4", 10)).pathname).toBe(`/media-test/${KEY}`);
+  },
+);
 
 test("R8: publicMediaUrl joins safe keys to R2_PUBLIC_BASE_URL", () => {
   expect(publicMediaUrl("develop/programas/a.webp")).toBe("https://media.example.com/develop/programas/a.webp");
