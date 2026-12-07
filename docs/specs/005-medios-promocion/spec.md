@@ -1,6 +1,6 @@
 # Spec 005 · Medios y promoción
 
-Estado: **hecha en `develop` · `production` pendiente del Board** · construida e integrada en `develop` (`96775bc`, 2026-12-07); aprobada en `windows/spec005-medios`@`59fbba6` (2026-12-05, Board `gate_a83aaa1018d1`), enmienda Mega Blog HTML (2026-12-05) y enmienda R11 (2026-12-07, Board). En `production` queda pendiente la publicación autorizada por el Board, incluida la migración `0006_media_video_uploads`; el montaje de los componentes de promoción y blog en la portada pública pasa a 003 Parte 2.
+Estado: **hecha en `develop` · `production` pendiente del Board · §11 (montaje público y retirada de vista previa) pendiente de aprobación del Board** · construida e integrada en `develop` (`96775bc`, 2026-12-07); aprobada en `windows/spec005-medios`@`59fbba6` (2026-12-05, Board `gate_a83aaa1018d1`), enmienda Mega Blog HTML (2026-12-05) y enmienda R11 (2026-12-07, Board). En `production` queda pendiente la publicación autorizada por el Board, incluida la migración `0006_media_video_uploads`; el montaje de medios, promoción y blog en la web pública y la retirada en código de la vista previa del CMS se especifican en **§11** (pendiente de aprobación del Board antes de construir).
 Autor: Arquitecto · Requisitos que cubre: RF-05, RF-36, RF-38, RF-39 (modelo, API y web pública), RF-70 (modelo, sincronización HTML del Mega Blog y web pública), RNF-08 (imágenes reales y `preload`), RNF-14 (vigencia de banners en zona de la agencia) y RNF-16 (medios, enmendado por el Board el 2026-12-07: ver R11); además cierra el P2 aplazado de `ProgramCard` (spec 003) y conecta `countries.flag_key` / `airlines.logo_key` de la migración `0003` (spec 009) · ADR: ADR-001 a ADR-006 (aceptados; ver `docs/arquitectura/adr/ADR-006-dependencias-medios.md`).
 
 ## 1. Problema y objetivo
@@ -39,8 +39,8 @@ Al terminar esta spec:
 |---|---|
 | Pantallas del CMS de marketing y medios: `/admin/biblioteca-visual` (captura 21), `/admin/banners` y editor 16:9 (capturas 22 y 23), `/admin/promociones` (captura 24) y `/admin/mega-blog` con botón «Actualizar ahora» (captura 25) | 010 |
 | Interfaz de gestión de galería/flyers en el editor de programas (bloque 3), selector modo Imagen (bloque 4), fotos de itinerario (bloque 5), collage de experiencias de pasajeros (bloque 8), enlace «Contenido para redes» (RF-40) y selector de banderas/logos en `/admin/catalogos` | 010 |
-| Ensamblado de la portada pública `/` completa con buscador, filtros y grilla de programas (consumirá los componentes de 005) | 003 · Parte 2 |
-| Ruta pública `/programas/[codigo]` completa (consumirá `getProgramMedia` de 005) | 004 · Parte 2 |
+| Ensamblado de los componentes de promoción, Mega Blog e imágenes de card en la portada pública `/` | **§11 · Anexo** (pendiente de aprobación del Board; 003 Parte 2 dejó el hueco y `image={null}`) |
+| Conexión de `getProgramMedia` y `cardImage` de relacionados en la ruta pública `/programas/[codigo]` | **§11 · Anexo** (pendiente de aprobación del Board; 004 Parte 2 dejó `media={undefined}`) |
 | Adjuntos y generación de documentos Word, PDF sin marca y documento completo de condiciones (RF-17, RF-41, RF-42) | 006 |
 | Aviso y estado global de consentimiento de cookies (RNF-15), SEO, Open Graph y URLs amigables | 007 |
 | Usuarios, configuración global editable y auditoría (RF-29, RF-60, RF-72) | 008 |
@@ -263,3 +263,110 @@ Perfil M: ≤ 8 ficheros y ≤ 400 líneas de diff por tarea (`drizzle/meta/*` y
 - Railway, «Cron Jobs»: https://docs.railway.com/reference/cron-jobs (consultado el 2026-12-05).
 - OWASP Cheat Sheet Series, «File Upload» y «Server-Side Request Forgery Prevention»: https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html y https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html (consultados el 2026-12-05).
 - sharp, constructor (`limitInputPixels`) y salida WebP: https://sharp.pixelplumbing.com/api-constructor (consultado el 2026-12-05).
+
+---
+
+## 11. Anexo · Montaje en la web pública y retirada de la vista previa del CMS
+
+Estado: **pendiente de aprobación del Board antes de construir** · Autor: Arquitecto · 2026-12-07 · Base: `develop` con 003 Parte 2, 004 Parte 2 y 005 integradas (`a3e360b`).
+
+### 11.1 Problema y alcance
+`003/spec.md:208` y `004/spec.md:247` remitían el montaje de banners, Mega Blog e imágenes reales a 005/010, mientras `005/spec.md` R10/§4 lo remitía a 003/004 Parte 2. Además, el Board decidió el 2026-12-07 retirar RF-32 (vista previa del programa en el CMS): los cambios se revisan ya publicados en la web.
+
+Este anexo cierra el ensamblado público de la 005 en `/` y `/programas/[codigo]` y, **una vez montado**, retira el código de la vista previa del CMS para que `getProgramMedia` conserve un consumidor productivo y `knip` no falle. No requiere dependencias nuevas, migraciones SQL ni ADR adicional.
+
+### 11.2 Diseño por pieza
+
+#### 1. Portada `/` (`src/app/page.tsx`)
+Composición vertical dentro de `<PublicShell>` → `<div className="grid gap-8">`, respetando `005/ux.md` §1, el hueco reservado de `003/spec.md:344` / `003/ux.md` Parte 2 §1 y la jerarquía de encabezados `h1 → h2 → h3` (WCAG 2.1 AA, RNF-12):
+1. **`<h1>Programas de viaje</h1>`:** único `h1` de `/`; garantiza `h1 → h2` sobre `HomeHeroBanner` (que usa `h2` en `PromoCard`) y conserva el destino de retorno de foco de `PromoPopup` (`main h1, h1`).
+2. **`HomeHeroBanner`** (`slot: "hero"`): en el hueco superior reservado entre la cabecera/título y el buscador. `HomeHeroBanner` ya aplica `preload` solo a la primera pieza cuando `media.kind === "image"`.
+3. **Bloque del catálogo (`CatalogFilters` + grilla de `ProgramCard`):**
+   - **`PromoBannerStrip` (`slot: "inicio_grilla"`):** renderizado inmediatamente antes de `<div className={grid}>` dentro de `children` de `CatalogFilters` cuando `catalog !== null && catalog.total > 0` (sin modificar `CatalogFilters`), recibiendo `timezone={agency?.timezone}` para la lectura asistida del contador regresivo.
+4. **`PromoBannerStrip` (`slot: "rompetrafico"`):** franja entre bloques de portada, ubicada tras el bloque del catálogo y antes de `MegaBlogSection`, con `timezone={agency?.timezone}`.
+5. **`MegaBlogSection`:** bloque inferior de portada con los últimos 6 artículos, antes del pie de `PublicShell`.
+6. **`PromoPopup` (`slot: "popup"`):** al final del contenido dentro de `PublicShell`; abre el `<dialog>` nativo en top-layer sin alterar el flujo del documento.
+
+- **Cargadores existentes reutilizados:**
+  - `getActiveBanners` (`src/lib/media/banners.ts:118`) a través del wrapper cacheado sin argumentos `getPublicActiveBanners()`.
+  - `getMegaBlogPosts` (`src/lib/media/blog.ts:166`) a través del wrapper cacheado sin argumentos `getPublicMegaBlogPosts()`.
+  - `getAgencyConfig` (`src/lib/content/public-detail.ts:55`) extendido con `timezone` leído de la misma fila de `settings` (cero consultas extra).
+- **Sin datos y degradación ante fallos:**
+  - Si un slot no tiene banners vigentes (`[]`) o `blog_posts` está vacío (`[]`), cada componente (`HomeHeroBanner`, `PromoBannerStrip`, `PromoPopup`, `MegaBlogSection`) devuelve `null`: cero elementos, cero controles y cero espacio adicional en el grid (`005/ux.md` §4).
+  - En `src/app/page.tsx`, `getPublicActiveBanners()` y `getPublicMegaBlogPosts()` se ejecutan en paralelo con `listPublishedCatalog` y `getAgencyConfig`, capturando errores de lectura de forma degradada (`.catch(() => null)` → tratados como vacíos) para que un fallo en promoción o blog nunca impida mostrar el catálogo ni exponga trazas (constitución art. 13).
+  - Si `catalog === null` o `catalog.catalogTotal === 0` o `catalog.total === 0`, no se pinta `inicio_grilla`; `HomeHeroBanner`, `rompetrafico`, `MegaBlogSection` y `PromoPopup` siguen funcionando de forma independiente si tienen datos activos.
+
+#### 2. Catálogo y cards relacionadas (`getProgramCardImages`)
+- Dentro de `loadPublishedCatalogSnapshot()` (`src/lib/content/public-catalog.ts`), añadir `getProgramCardImages(ids)` (`src/lib/media/program-media.ts:90`) al mismo `Promise.all` (una sola consulta SQL agrupada para todo el catálogo publicado, cero N+1 y sin caché anidada).
+- Extender `CatalogEntry` con `cardImage?: ProgramCardImage | null` (opcional para no romper tests unitarios que invocan `indexProgram`).
+- Extender `CatalogPageResult` (`src/lib/content/public-catalog-params.ts`) con `cardImages?: Record<number, ProgramCardImage>` indexado por `mtpeCode` únicamente para los programas de la página actual (≤ 12 entradas): no modifica `ProgramJson` (005 §3) ni expone UUIDs internos (003 R18).
+- En `src/app/page.tsx`, pasar a cada `ProgramCard` `image={catalog.cardImages?.[program.code] ?? null}` y `preload={index === 0 && !heroPreloadsImage}` (donde `heroPreloadsImage = banners.hero[0]?.media.kind === "image"`), evitando precargas duplicadas y protegiendo LCP (RNF-08).
+- **Respaldo cuando falte:** si un programa no tiene imagen en el slot `card` (o su clave R2 es insegura y `getProgramCardImages` la omite), recibe `image={null}` y `ProgramCard` muestra el respaldo de marca «Sin imagen»; con imagen válida, «Sin imagen» queda fuera del DOM (005 R9, UX-7).
+- **Relacionados en `/programas/[codigo]`:** `getPublishedProgramDetail` (`src/lib/content/public-detail.ts`) ya lee de `loadPublishedCatalogSnapshot()`, por lo que `toCard` pasa `image: entry.cardImage ?? null` a `relatedPrograms` con cero consultas adicionales.
+
+#### 3. Detalle `/programas/[codigo]` (`getProgramMedia`)
+- Extender `PublishedProgramDetail` (`src/lib/content/public-detail.ts`) con `media: ProgramDetailMedia` (`heroImage`, `gallery`, `visualImage`, `itineraryPhotos`) y `passengerPhotos: PassengerPhoto[]`.
+- En `getProgramDetailRecord(code)`: tras validar `program = await getPublishedProgramJson(code)` (`state = "publicado"`) y `program.departures.length > 0`, consultar `[own]` filtrando explícitamente `and(eq(programs.mtpeCode, code), eq(programs.state, "publicado"))` y ejecutar `getProgramMedia(own.id)` en paralelo con `manual` (`program_related`) y `zonePeers`.
+- En `src/app/programas/[codigo]/page.tsx`, pasar `media={detail.media}` y `passengerPhotos={detail.passengerPhotos}` a `<ProgramDetail ... showPendingActions={false} />`. Si un programa carece de medios en un slot, `ProgramDetail` oculta galería, fotos de itinerario, imagen visual y «Experiencias de pasajeros» automáticamente (RF-09, 005 UX-8).
+- **¿Necesita `getProgramMedia` filtrar por estado publicado? No.**
+  1. Su contrato vigente (`getProgramMedia(programId)`, 1 parámetro, probado en `program-media.test.ts:81`) es un cargador de dominio por UUID que el editor del CMS en la spec 010 necesitará reutilizar también sobre borradores y retirados.
+  2. La ruta pública nunca recibe un UUID del cliente: `getProgramDetailRecord(code)` valida primero `getPublishedProgramJson(code)` (`state = "publicado"` + salidas disponibles hoy) y consulta `own.id` con `eq(programs.state, "publicado")` antes de invocar `getProgramMedia(own.id)`, aislando borradores y retirados en la frontera pública.
+  3. Por el mismo principio, `getProgramCardImages(programIds)` tampoco filtra por estado: `loadPublishedCatalogSnapshot()` solo le pasa los `ids` devueltos por `WHERE programs.state = 'publicado'`.
+
+#### 4. Retirada en código de la vista previa del CMS (después del montaje)
+- Eliminar `src/app/admin/programas/[id]/vista-previa/page.tsx` y `src/app/admin/programas/[id]/vista-previa/page.test.tsx`.
+- En `src/app/admin/programas/[id]/_editor/editor.tsx`, retirar el `<Link>` «Vista previa» (`:202-204`) y el `import Link from "next/link"` (`:3`) que queda sin uso; actualizar `editor.test.tsx` (`:22`) para comprobar que el enlace ya no se renderiza en ningún rol.
+- En `src/lib/content/editor.ts`, retirar `previewProgram` (`:64-82`), el `import` de `./export` (`:8`) que queda sin uso y la mención en el comentario (`:14`); retirar el import y el bloque `describe("previewProgram (R11)")` (`:107-118`) en `editor.test.ts`.
+
+### 11.3 Caché (`"use cache"` y tags existentes)
+Se reutilizan exclusivamente las etiquetas existentes `PUBLIC_CATALOG_TAG` (`"public-catalog"`) y `programTag(code)` (`"public-program-${code}"`) de `src/lib/content/cache.ts`, con la misma política `cacheLife({ stale: 30, revalidate: 60, expire: 60 })` (RNF-07 ≤ 1 min) y **sin cachés anidadas** (enmienda 004 R20 / `gate_4b5e881ac3e9`):
+
+| Cargador | Módulo | Directiva y tags | Invalidación CMS |
+|---|---|---|---|
+| `getPublicActiveBanners()` | `src/lib/media/banners.ts` | `"use cache"`, `cacheTag(PUBLIC_CATALOG_TAG)`, `cacheLife(30/60/60)`; reloj vía `hoursSince` (`time.ts`) | Ya cubierta: `banners/actions.ts` y `medios/actions.ts` usan `invalidateOnSuccess` |
+| `getPublicMegaBlogPosts()` | `src/lib/media/blog.ts` | `"use cache"`, `cacheTag(PUBLIC_CATALOG_TAG)`, `cacheLife(30/60/60)` | Añadir `invalidatePublicCatalog()` en `syncMegaBlogAction` (`src/app/admin/mega-blog/actions.ts`) cuando `result.status === "ok"`; el cron `sync:blog` propaga en ≤ 60 s |
+| `loadPublishedCatalogSnapshot()` | `src/lib/content/public-catalog.ts` | Mantiene `"use cache"`, `cacheTag(PUBLIC_CATALOG_TAG)`, `cacheLife(30/60/60)`; llama a `getProgramCardImages(ids)` (sin caché interna) | Ya cubierta: `medios/actions.ts` (`saveProgramMediaAction`, `updateMediaAssetAction`) y acciones de programas/salidas/promociones/catálogos usan `invalidateOnSuccess` |
+| `getProgramDetailRecord(code)` | `src/lib/content/public-detail.ts` | Mantiene `"use cache"`, `cacheTag(PUBLIC_CATALOG_TAG, programTag(code))`, `cacheLife(30/60/60)`; llama a `getProgramMedia(own.id)` (sin caché interna) | Ya cubierta vía `PUBLIC_CATALOG_TAG` |
+| `getAgencyConfig()` | `src/lib/content/public-detail.ts` | Mantiene `"use cache"`, `cacheTag(PUBLIC_CATALOG_TAG)`, `cacheLife(30/60/60)`; añade `timezone` | Ya cubierta vía `PUBLIC_CATALOG_TAG` |
+
+Las funciones base `getActiveBanners(now?)`, `getMegaBlogPosts()`, `getProgramMedia(programId)` y `getProgramCardImages(programIds)` **no** llevan `"use cache"` ni cambian de firma, conservando intactos sus tests deterministas y evitando el error de pasar un `Date` en la clave de caché.
+
+### 11.4 Requisitos y criterios UX del anexo
+
+#### Requisitos (continúan R1–R11)
+| ID | Requisito (EARS) | Criterio de aceptación |
+|---|---|---|
+| R12 | El sistema **deberá** montar en `/` (`src/app/page.tsx`) `HomeHeroBanner`, `PromoBannerStrip` en `inicio_grilla` (inmediatamente antes de la grilla cuando `catalog.total > 0`) y `rompetrafico` (entre el catálogo y Mega Blog), `PromoPopup` y `MegaBlogSection`, leyendo de `getPublicActiveBanners()`, `getPublicMegaBlogPosts()` y `getAgencyConfig().timezone` bajo `"use cache"` (`PUBLIC_CATALOG_TAG`, ≤ 60 s). `syncMegaBlogAction` **deberá** invalidar `PUBLIC_CATALOG_TAG` tras un `status === "ok"`. **Si** una ubicación no tiene datos o su cargador falla, **entonces** el bloque **deberá** omitirse sin romper el catálogo ni filtrar errores (RF-05, RF-39, RF-70, RNF-07). | Tests de `banners.test.ts`, `blog.test.ts`, `cache.test.ts` y `src/app/page.test.tsx`: tags/vida de caché verificados; invalidación solo en éxito de `syncMegaBlogAction`; portada con los 5 bloques en orden, con slots vacíos omitidos y con fallo simulado de banners/blog conservando el catálogo; `npm run build` en verde con `cacheComponents: true`. |
+| R13 | El sistema **deberá** cargar las imágenes reales de card en una sola consulta agrupada (`getProgramCardImages`) dentro de `loadPublishedCatalogSnapshot()` y entregarlas a `ProgramCard` en `/` (y en `relatedPrograms` de `/programas/[codigo]`) sin alterar `ProgramJson` ni exponer UUIDs internos, aplicando el respaldo «Sin imagen» cuando falte imagen y precargando la primera card solo si el hero no precarga ya una imagen (RF-01, RNF-08). | Tests de `public-catalog.test.ts`, `public-detail.test.ts` y `src/app/page.test.tsx`: `cardImages` indexado por `mtpeCode` (sin UUIDs), card con imagen válida omite «Sin imagen» del DOM, card sin imagen muestra «Sin imagen», `preload` único entre hero y primera card, relacionados con imagen real y benchmark 300 × 20 ≤ 500 ms. |
+| R14 | El sistema **deberá** cargar en `getProgramDetailRecord(code)` (`public-detail.ts`) los medios del programa publicado (`heroImage`, `gallery`, `visualImage`, `itineraryPhotos` y `passengerPhotos`) mediante `getProgramMedia(own.id)` únicamente tras comprobar `state = "publicado"` y salidas disponibles hoy, y pasarlos a `ProgramDetail` en `/programas/[codigo]` ocultando todo bloque multimedia vacío (RF-06, RF-07, RF-09). `getProgramMedia` mantiene su firma de 1 argumento sin filtro de estado para la spec 010. | Tests de `public-detail.test.ts` y `src/app/programas/[codigo]/page.test.tsx`: publicado con medios renderiza hero con `preload`, galería, visual, itinerario y collage con pies; borrador/retirado/sin salidas devuelve `null` sin exponer medios; programa sin medios oculta bloques por RF-09; `program-media.test.ts` intacto en verde. |
+| R15 | **Tras** completar el montaje público (R12–R14), el sistema **deberá** retirar la ruta `/admin/programas/[id]/vista-previa`, el enlace «Vista previa» de `_editor/editor.tsx` y `previewProgram` de `src/lib/content/editor.ts` junto con sus tests e imports huérfanos, manteniendo en verde `lint`, `typecheck`, `dup`, `knip`, `test` y `build` (decisión del Board, 2026-12-07). | `grep -rn "previewProgram" src` y `grep -rn "vista-previa" src/app/admin` sin resultados; `src/app/admin/programas/[id]/vista-previa` inexistente; `editor.test.tsx` confirma ausencia del enlace para los 3 roles; `npm run check && npm run build` en verde (con `getProgramMedia` consumido por `public-detail.ts`). |
+
+#### Criterios UX verificables (continúan UX-1–UX-9 de `005/ux.md`)
+- [ ] **UX-10 (Portada `/`):** con datos activos en los 4 slots de banners y en Mega Blog, comprobar el orden visual `H1 → HomeHeroBanner → CatalogFilters → inicio_grilla → grilla → rompetrafico → MegaBlogSection` y la apertura/cierre de `PromoPopup` (con retorno de foco a `H1`), jerarquía `h1 → h2 → h3`, ausencia de desplazamiento horizontal y objetivos ≥ 44 × 44 px a 360, 768 y 1280 px. Con slots vacíos, comprobar que no dejan huecos ni encabezados huérfanos.
+- [ ] **UX-11 (Imágenes en catálogo y detalle):** en `/` y en «Programas relacionados», verificar cards con imagen real R2 (superficie opaca `bg-web-surface`, sin «Sin imagen» en DOM) junto a cards sin imagen (respaldo «Sin imagen»). En `/programas/[codigo]`, verificar hero (`preload`), galería ordenada, fotos de itinerario y collage con `figcaption`, y comprobar que un programa sin medios oculta limpiamente esos bloques.
+- [ ] **UX-12 (Retirada en el CMS):** en `/admin/programas/[id]` comprobar en los 3 roles que la acción «Vista previa» ya no aparece y que navegar a `/admin/programas/[id]/vista-previa` devuelve 404.
+
+### 11.5 Tareas, presupuesto M y orden de ejecución
+Perfil M: **≤ 8 archivos y ≤ 400 líneas de diff por tarea**. Tamaño: S ≤ 150 líneas, M ≤ 400. El Auditor revisa T14a y T14b (acción CMS y aislamiento de borradores); el Arquitecto revisa T15, T16 y T17.
+
+| ID | Tarea | Dueño | Tipo | Criterios | Archivos previstos (presupuesto) | Verificación | Ola | Tamaño | Sensible |
+|---|---|---|---|---|---|---|---|---|---|
+| T14a | Caché `"use cache"` (`PUBLIC_CATALOG_TAG`, ≤ 60 s) en `banners.ts` y `blog.ts`, e invalidación en `syncMegaBlogAction` | Backend | tarea | R12 | `src/lib/media/banners.ts`, `banners.test.ts`, `src/lib/media/blog.ts`, `blog.test.ts`, `src/app/admin/mega-blog/actions.ts`, `src/lib/content/cache.test.ts` (**6 archivos**) | `npm run check`; `guard.test.ts` en verde | 1 | S | Sí (acción CMS) |
+| T14b | Conectar `getProgramCardImages` en `public-catalog.ts` y `getProgramMedia` + `timezone` + imágenes de relacionados en `public-detail.ts` | Backend | tarea | R13, R14 | `src/lib/content/public-catalog-params.ts`, `public-catalog.ts`, `public-catalog.test.ts`, `public-detail.ts`, `public-detail.test.ts` (**5 archivos**) | `npm run check`; benchmark 300 × 20 ≤ 500 ms; aislamiento de borradores | 1 | M | Sí (aislamiento público) |
+| T15 | Montar banners, popup, Mega Blog e imágenes de card en `/` y medios (`media`, `passengerPhotos`) en `/programas/[codigo]` | Frontend | tarea | R12, R13, R14, UX-10, UX-11 | `src/app/page.tsx`, `src/app/page.test.tsx`, `src/app/programas/[codigo]/page.tsx`, `src/app/programas/[codigo]/page.test.tsx` (**4 archivos**) | `npm run check && npm run build`; capturas 360/768/1280 px | 2 | M | No |
+| T16 | Retirar ruta `vista-previa/` y enlace «Vista previa» del editor del CMS (incl. import `Link` sin uso) | Frontend | tarea | R15, UX-12 | Eliminar `src/app/admin/programas/[id]/vista-previa/{page.tsx,page.test.tsx}`; editar `src/app/admin/programas/[id]/_editor/{editor.tsx,editor.test.tsx}` (**4 archivos**) | `npm run check && npm run build`; `grep -rn "vista-previa" src/app/admin` vacío | 3 | S | No |
+| T17 | Retirar `previewProgram` de `editor.ts` (incl. import de `./export` sin uso) y sus tests | Backend | tarea | R15 | `src/lib/content/editor.ts`, `src/lib/content/editor.test.ts` (**2 archivos**) | `npm run check && npm run build`; `grep -rn "previewProgram" src` vacío | 4 | S | No |
+
+**Orden obligatorio (primero montaje, después retirada):**
+1. **Ola 1 (en paralelo, sin archivos compartidos):** `T14a` y `T14b`. Al cerrar `T14b`, `getProgramMedia` y `getProgramCardImages` ya tienen consumidores productivos en `public-detail.ts` y `public-catalog.ts`.
+2. **Ola 2:** `T15` (necesita `T14a` y `T14b`). Todos los componentes de `src/components/promo/*` y las lecturas cacheadas de portada quedan montados.
+3. **Ola 3:** `T16` (necesita `T14b` y `T15`). Retira `vista-previa/` y el enlace del editor; `getProgramMedia` conserva su consumidor en `public-detail.ts`, por lo que `knip` no falla.
+4. **Ola 4:** `T17` (necesita `T16`). Retira `previewProgram` solo después de eliminar `vista-previa/page.tsx`, que lo importaba, evitando fallos de `typecheck` y `knip`.
+
+### 11.6 Riesgos y gotchas
+- **Orden montaje → retirada (`knip` y `typecheck`):** ejecutar T16 antes de T14b dejaría `getProgramMedia` sin consumidor productivo (riesgo de fallo en `knip`); ejecutar T17 antes de T16 rompería `typecheck` porque `vista-previa/page.tsx` importa `previewProgram`.
+- **Imports huérfanos en la retirada:** al quitar el `<Link>` en `_editor/editor.tsx:202` queda sin uso `import Link from "next/link"` (`:3`); al quitar `previewProgram` en `editor.ts:68` queda sin uso `import { type ProgramJson, type ProgramRows, serializeProgram } from "./export"` (`:8`). Ambos deben eliminarse en la misma tarea para mantener `eslint` y `knip` en verde.
+- **Fixture sintético en `action-bar.test.tsx:28`:** contiene la cadena `"https://example.com/admin/programas/10038/vista-previa"` únicamente como URL de prueba para verificar que `ProgramActionBar` rechaza rutas `/admin/`. No importa ni depende de la ruta retirada y no hace falta modificarlo.
+- **`cacheComponents: true` y reloj:** no anidar funciones `"use cache"` (ni `getProgramMedia` ni `getProgramCardImages` deben declarar `"use cache"`) y no pasar `new Date()` como parámetro a una función cacheada; `getPublicActiveBanners()` debe ser sin argumentos y leer la hora interna mediante `hoursSince` (`time.ts`), como `loadPublishedCatalogSnapshot()`.
+- **Entorno `R2_PUBLIC_BASE_URL`:** las imágenes reales dependen de que `R2_PUBLIC_BASE_URL` esté configurada en el entorno de build y ejecución (`next.config.ts` `images.remotePatterns` y `publicMediaUrl`); si falta, `publicMediaUrl` devuelve `null` y las cards caen al respaldo «Sin imagen» sin romper el renderizado.
+- **Precarga LCP y jerarquía de encabezados:** si hay banner hero de imagen activo, `HomeHeroBanner` ya precarga esa imagen y la primera `ProgramCard` no debe duplicar `preload`; mantener `<h1>Programas de viaje</h1>` antes de `HomeHeroBanner` evita saltar `h2` antes de `h1`.
