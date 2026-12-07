@@ -1,6 +1,6 @@
 # API · Spec 013 · Rediseño de la home pública y adaptación del CMS
 
-Estado: **en revisión de cierre (decisiones del Board D1–D5 y hallazgos de Auditor ronda 1 aplicados)** · 2026-12-07 · Fuente única: este archivo; tipos compartidos en `src/lib/content/{export,public-catalog-params,permissions}.ts` y `src/lib/media/banners.ts`.
+Estado: **aprobada, pendiente de construcción (Board, 2026-12-07: D1–D5, ampliación D4 y cierre de hallazgos Auditor rondas 1–2)** · 2026-12-07 · Fuente única: este archivo; tipos compartidos en `src/lib/content/{export,public-catalog-params,permissions}.ts` y `src/lib/media/banners.ts`.
 
 <!-- Cambios aditivos y retrocompatibles sobre los contratos de 002, 003 y 005. -->
 
@@ -109,12 +109,16 @@ export type CatalogFacetOptions = {
 
 ## 4. Permisos y Server Actions CMS · Promociones (`src/lib/content/permissions.ts`, `src/lib/content/promotions.ts`, `src/app/admin/promociones/actions.ts`)
 
-- **Matriz de permisos (`src/lib/content/permissions.ts`):** se añade `"promotions.write": ["marketing", "administrador"]` (RF-25 y decisión Board D3(b)).
-- **Guard en `src/app/admin/promociones/actions.ts`:**
+- **Matriz de permisos (`src/lib/content/permissions.ts`, alineada con 002 R8 / RF-25 / RF-58):**
+  - Crear y editar promociones (`"promotions.write": ["marketing", "administrador"]`): Marketing y Administrador; Producto → `{ error: "forbidden" }`.
+  - Leer y asignar promociones a salidas: Producto lee `/admin/promociones` en solo lectura y asigna promociones a salidas vía `assignPromotion` / `src/app/admin/salidas/actions.ts` (`assignPromotionAction` con `departures.write`, Producto y Administrador).
+  - **Eliminar promociones (solo Administrador, 002 R8):** reutiliza `previewDelete("promotion", id)` y `confirmDelete("promotion", id, confirmation)` en `src/app/admin/programas/actions.ts` con guard literal `requireRole("administrador")` (verificado por `guard.test.ts`). Marketing y Producto → `{ error: "forbidden" }`.
+- **Guards en `src/app/admin/promociones/actions.ts` y `src/app/admin/programas/actions.ts`:**
   - `upsertPromotion(id, data, version?)` comprueba literalmente `requireRole(...PERMISSIONS["promotions.write"])` antes de tocar la BD (verificable por `guard.test.ts`). Producto → `{ error: "forbidden" }`; sin sesión → redirección a `/admin/login`.
   - `assignPromotion(targets, promotionId)` conserva `requireRole("marketing", "producto", "administrador")` para no romper 002/009 (y `src/app/admin/salidas/actions.ts` mantiene `departures.write` para Producto y Administrador).
-- **Caché:** envuelto en `invalidateOnSuccess` (`PUBLIC_CATALOG_TAG`).
-- **Lectura para `/admin/promociones`:** `listPromotions()` en `src/lib/content/promotions.ts` devuelve todas las promociones (`id`, `label`, `color`, `style`, `startsOn`, `endsOn`, `version`, `updatedAt`) ordenadas por `startsOn DESC, label ASC`.
+  - `previewDelete("promotion", id)` y `confirmDelete("promotion", id, confirmation)` (reutilizadas desde `src/app/admin/programas/actions.ts`, igual que `_catalogos/editor.tsx`) comprueban literalmente `requireRole("administrador")` antes de tocar la BD; devuelven `{ error: "conflict" }` si la promoción está asignada a alguna salida (`departures.promotion_id = id`) o si el token/recuento no coincide.
+- **Caché:** `upsertPromotion`, `assignPromotion` y `confirmDelete` están envueltos en `invalidateOnSuccess` (`PUBLIC_CATALOG_TAG`).
+- **Lectura para `/admin/promociones`:** `listPromotions()` en `src/lib/content/promotions.ts` devuelve todas las promociones (`id`, `label`, `color`, `style`, `startsOn`, `endsOn`, `version`, `updatedAt`) ordenadas por `startsOn DESC, label ASC`. `/admin/promociones/page.tsx` invoca `verifySession()` y pasa `canWrite` (`marketing` o `administrador`) y `canDelete` (`administrador`) al cliente.
 
 ### Contrato de `upsertPromotion(id, data, version?)` (`parsePromotionInput` + ADR-005)
 
@@ -131,8 +135,11 @@ export type CatalogFacetOptions = {
 ## 5. Server Actions y lecturas · Banners y Popups (`src/app/admin/banners/actions.ts`, `src/lib/media/banners.ts`, `src/lib/media/rules.ts`)
 
 - **Propósito:** soportar optimización sin recorte hasta 1600 px (`FOLDER_PROFILES.banners = { maxWidth: 1600, crop: null }`, D2(a)), arte móvil, campos editoriales y contador en `inicio_grilla`, y los 3 formatos de popup (`texto`, `solo_imagen`, `carrusel` de 3 diapositivas) con escritura atómica, frecuencia y espera.
-- **Permisos:** `banners.write` (`marketing`, `administrador`) y `banners.state` (`marketing`, `administrador`). Producto → `{ error: "forbidden" }`.
-- **Caché:** acciones envueltas en `invalidateOnSuccess` (`PUBLIC_CATALOG_TAG`). Lectura pública: `getPublicActiveBanners()` (`"use cache"`, `PUBLIC_CATALOG_TAG`, `30/60/60`).
+- **Permisos (alineados con 002 R8 / RF-25 / RF-58):**
+  - Crear, editar y reordenar (`banners.write`) y cambiar estado (`banners.state`): Marketing y Administrador (`requireRole(...PERMISSIONS[action])`); Producto → `{ error: "forbidden" }`.
+  - **Eliminar banners y popups (solo Administrador, 002 R8):** reutiliza `previewDelete("banner", id)` y `confirmDelete("banner", id, confirmation)` en `src/app/admin/programas/actions.ts` con guard literal `requireRole("administrador")` (verificado por `guard.test.ts`). Marketing y Producto → `{ error: "forbidden" }`.
+  - `/admin/banners/page.tsx` invoca `verifySession()` y pasa `canWrite` (`marketing` o `administrador`) y `canDelete` (`administrador`) al cliente.
+- **Caché:** acciones de escritura y `confirmDelete` envueltas en `invalidateOnSuccess` (`PUBLIC_CATALOG_TAG`). Lectura pública: `getPublicActiveBanners()` (`"use cache"`, `PUBLIC_CATALOG_TAG`, `30/60/60`).
 - **Compatibilidad con 005:** llamadas previas que omitan `countdownEnabled` toman por defecto `countdownEnabled = countdownEndsAt !== null`, conservando la semántica anterior de `inicio_grilla`. La migración `0007` aplica backfill `countdown_enabled = true` a toda fila existente con `countdown_ends_at IS NOT NULL`.
 - **Lecturas para `/admin/banners`:** `listBannersForAdmin()` (todos los banners con `media`, `mobileMedia`, `slides` y `version`, ordenados por `slot, position`) y `listBannerMediaOptions()` (medios disponibles de `media_assets` con URL pública resuelta, `kind`, `folder`, `alt`, `width`, `height`).
 
@@ -208,11 +215,16 @@ export type PublicBanner = {
 - Límites por ubicación en `visibleBanners` (`SLOT_LIMITS` en `src/lib/media/rules.ts`): **`hero: Infinity`, `rompetrafico: 2` (Board 2026-12-07), `inicio_grilla: 2`, `popup: 1`**.
 - Si un popup `carrusel` no puede resolver las 3 URLs de sus diapositivas, se descarta por completo sin devolver carruseles rotos.
 
-### Eliminación segura (`src/lib/content/delete.ts`)
+### Eliminación segura en dos pasos (`src/app/admin/programas/actions.ts`, `src/lib/content/delete.ts`, 002 R8 / RF-58)
 
-- `previewDelete("mediaAsset", id)` y `confirmDelete("mediaAsset", id, confirmation, actor)` comprueban dentro de `cascade()` referencias en `program_media.media_asset_id`, `banners.media_asset_id`, **`banners.mobile_media_asset_id`**, **`banner_slides.media_asset_id`**, `countries.flag_key` y `airlines.logo_key`; si existe cualquiera, devuelven `{ error: "conflict" }`.
-- **Doble comprobación obligatoria (`delete.test.ts`):** si un `mediaAsset` estaba libre durante `previewDelete` (token válido emitido) y antes de `confirmDelete` pasa a ser referenciado en `banners.mobile_media_asset_id` o en `banner_slides.media_asset_id`, `confirmDelete` (que bloquea la fila con `FOR UPDATE` y vuelve a ejecutar `cascade`) devuelve `{ error: "conflict" }` y no borra ni la fila ni el objeto en R2.
-- En `cascade()` para `entity === "banner"`, incluir el recuento de `banner_slides` que caen por `ON DELETE CASCADE` para que la vista previa de borrado refleje exactamente todo lo eliminado (RF-58).
+- **Guard único en servidor:** `previewDelete(entity, id)` y `confirmDelete(entity, id, confirmation)` en `src/app/admin/programas/actions.ts` ejecutan `requireRole("administrador")` antes de consultar la BD (verificado por `guard.test.ts`). Cualquier llamada de `marketing` o `producto` devuelve `{ error: "forbidden" }` sin filtrar existencia ni recuentos; sin sesión redirige a `/admin/login`.
+- **Flujo en dos pasos:**
+  1. `previewDelete(entity, id)` calcula `cascade()` en transacción de lectura sin borrar nada y devuelve `{ counts, token }` (HMAC ligado a `actor + entity + id + counts`), o `{ error: "conflict" }` si el registro no existe o está en uso.
+  2. `confirmDelete(entity, id, confirmation)` valida el token HMAC del mismo Administrador, bloquea la fila raíz con `SELECT ... FOR UPDATE`, recalcula `cascade()`, verifica igualdad exacta de `counts` (si el elemento pasó a estar en uso o cambió su cascada entre preview y confirm → `{ error: "conflict" }` sin borrar), ejecuta el `DELETE` e invalida `PUBLIC_CATALOG_TAG` vía `invalidateOnSuccess`.
+- **Reglas por entidad:**
+  - **`promotion`:** en `LEAVES.promotion`, si existe ≥ 1 salida en `departures` con `promotion_id = id` (FK `ON DELETE RESTRICT`), tanto `previewDelete("promotion", id)` como `confirmDelete("promotion", id, confirmation)` (incluyendo asignación concurrente entre ambos pasos) devuelven `{ error: "conflict" }` sin borrar. Si está libre, devuelve `{ counts: { promotions: 1 }, token }` y borra al confirmar.
+  - **`banner`:** en `cascade()` para `entity === "banner"`, bloquea la fila con `FOR UPDATE` al confirmar e incluye `{ banners: 1, banner_slides: N }` con el recuento exacto de diapositivas hijas que caen por `ON DELETE CASCADE` (RF-58). Conserva todos los `media_assets` en BD y R2 (005 R7). Si el banner desaparece o cambia su número de `banner_slides` entre preview y confirm, devuelve `{ error: "conflict" }` sin borrar.
+  - **`mediaAsset`:** `previewDelete("mediaAsset", id)` y `confirmDelete("mediaAsset", id, confirmation, actor)` comprueban dentro de `cascade()` referencias en `program_media.media_asset_id`, `banners.media_asset_id`, **`banners.mobile_media_asset_id`**, **`banner_slides.media_asset_id`**, `countries.flag_key` y `airlines.logo_key`; si existe cualquiera, devuelven `{ error: "conflict" }`. **Doble comprobación obligatoria (`delete.test.ts`):** si un `mediaAsset` estaba libre durante `previewDelete` (token válido emitido) y antes de `confirmDelete` pasa a ser referenciado en `banners.mobile_media_asset_id` o en `banner_slides.media_asset_id`, `confirmDelete` (con `FOR UPDATE` + nuevo `cascade`) devuelve `{ error: "conflict" }` y no borra ni la fila ni el objeto en R2.
 
 ---
 
@@ -230,3 +242,4 @@ export type PublicBanner = {
 |---|---|---|---|
 | 2026-12-07 | Spec 013 (borrador inicial) | Extensiones aditivas en `ProgramJson`, `public-catalog*`, `programas/actions.ts`, `promociones/actions.ts`, `banners/actions.ts`, `getPublicActiveBanners` y `delete.ts` | Retrocompatible |
 | 2026-12-07 | Spec 013 (ronda 1 · Board D1–D5 + Auditor) | Separación de `categoria_hotel` respecto a `categoria` (003), backfill y default retrocompatible de `countdownEnabled`, `promotions.write` + `version` en `upsertPromotion`, escritura atómica de `banner_slides` + prohibición de video en `solo_imagen`, `rompetrafico: 2`, `variant` en `ProgramCardProps` y doble comprobación en `confirmDelete` | Retrocompatible (con cambio autorizado de rol en `upsertPromotion` por D3(b)/RF-25) |
+| 2026-12-07 | Spec 013 (cierre · ronda 2 Auditor + aprobación Board) | Alineación de borrado en `/admin/promociones` y `/admin/banners` con 002 R8: solo Administrador elimina vía `previewDelete`/`confirmDelete` (`requireRole("administrador")`), Marketing y Administrador crean/editan, Producto solo lee promociones y las asigna a salidas; detalle de confirmación en dos pasos y `conflict` si está en uso o cambia antes de confirmar | Retrocompatible (reutiliza `previewDelete`/`confirmDelete` de 002/009) |
