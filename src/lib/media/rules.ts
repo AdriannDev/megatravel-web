@@ -38,6 +38,9 @@ export type BannerRuleInput = {
   startsOn: string | null;
   endsOn: string | null;
   position: number;
+  /** Tie-breakers for equal positions: most recently updated first, then id. */
+  updatedAt: Date;
+  id: string;
 };
 
 /** R5: published and "today" in the agency time zone within [startsOn, endsOn], both inclusive. */
@@ -55,10 +58,15 @@ export function isCountdownActive(countdownEndsAt: Date | null, now: Date): bool
 /** UX R5/R10 A: the first two pieces per strip and only the first popup; the hero shows all. */
 const SLOT_LIMITS: Record<BannerSlot, number> = { hero: Infinity, rompetrafico: 2, inicio_grilla: 2, popup: 1 };
 
-/** Active banners of each slot, ordered by `position`, cut to the slot limit. */
+/** Stable order: `position`, then `updatedAt` descending, then `id`, so equal positions never depend on input order. */
+function byPosition(a: BannerRuleInput, b: BannerRuleInput): number {
+  return a.position - b.position || b.updatedAt.getTime() - a.updatedAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+}
+
+/** Active banners of each slot, in stable position order, cut to the slot limit. */
 export function visibleBanners<T extends BannerRuleInput>(banners: readonly T[], clock: Clock): Record<BannerSlot, T[]> {
   const result: Record<BannerSlot, T[]> = { hero: [], rompetrafico: [], inicio_grilla: [], popup: [] };
-  const active = banners.filter((banner) => isBannerActive(banner, clock)).sort((a, b) => a.position - b.position);
+  const active = banners.filter((banner) => isBannerActive(banner, clock)).sort(byPosition);
   for (const banner of active) {
     const slot = result[banner.slot];
     if (slot.length < SLOT_LIMITS[banner.slot]) slot.push(banner);
