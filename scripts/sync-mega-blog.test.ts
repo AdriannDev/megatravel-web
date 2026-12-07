@@ -1,4 +1,3 @@
-import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -9,6 +8,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { blogPosts, blogSyncRuns } from "../src/db/schema";
+import { runNpmScript } from "./run-npm-script-test";
 
 const testDatabaseUrl = process.env.TEST_DATABASE_URL;
 if (!testDatabaseUrl) throw new Error("TEST_DATABASE_URL is required for database tests");
@@ -50,12 +50,11 @@ afterAll(async () => {
   await server.$client.end();
 });
 
-type Run = { code: number; stdout: string; stderr: string };
 function syncBlog(args: string[] = []) {
-  return new Promise<Run>((resolve) => {
-    execFile("npm", ["run", "--silent", "sync:blog", "--", ...args],
-      { env: { ...process.env, DATABASE_URL: dbUrl.href, MEGA_BLOG_URL: "https://www.megatravel.pe/es/blog", NODE_OPTIONS } },
-      (error, stdout, stderr) => resolve({ code: error ? Number(error.code) : 0, stdout, stderr }));
+  return runNpmScript(["run", "--silent", "sync:blog", "--", ...args], {
+    DATABASE_URL: dbUrl.href,
+    MEGA_BLOG_URL: "https://www.megatravel.pe/es/blog",
+    NODE_OPTIONS,
   });
 }
 const posts = () => db.select().from(blogPosts).orderBy(asc(blogPosts.position));

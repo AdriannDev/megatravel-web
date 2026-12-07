@@ -6,6 +6,7 @@ import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { users } from "../src/db/schema";
 import { hashPassword, verifyPassword } from "../src/lib/auth/password";
+import { runNpmScript } from "./run-npm-script-test";
 
 const testDatabaseUrl = process.env.TEST_DATABASE_URL;
 if (!testDatabaseUrl) {
@@ -35,16 +36,9 @@ afterAll(async () => {
   await server.$client.end();
 });
 
-type Run = { code: number; stdout: string; stderr: string };
-
 function adminCreate(...args: string[]) {
-  return new Promise<Run>((resolve) => {
-    execFile(
-      "npm",
-      ["run", "--silent", "admin:create", "--", ...args],
-      { env: { ...process.env, DATABASE_URL: dbUrl.href } },
-      (error, stdout, stderr) => resolve({ code: error ? Number(error.code) : 0, stdout, stderr }),
-    );
+  return runNpmScript(["run", "--silent", "admin:create", "--", ...args], {
+    DATABASE_URL: dbUrl.href,
   });
 }
 

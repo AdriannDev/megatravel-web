@@ -1,4 +1,3 @@
-import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { asc, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
@@ -6,6 +5,7 @@ import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { departures, programs, settings, stateChanges } from "../src/db/schema";
 import { addDays, todayIn } from "../src/lib/content/time";
+import { runNpmScript } from "./run-npm-script-test";
 
 const testDatabaseUrl = process.env.TEST_DATABASE_URL;
 if (!testDatabaseUrl) {
@@ -36,8 +36,6 @@ afterAll(async () => {
   await server.$client.end();
 });
 
-type Run = { code: number; stdout: string; stderr: string };
-
 // One fixed instant for seeding, the CLI and the assertions (only `time.ts` reads the real clock).
 // 12:00 UTC is already the next day in Kiritimati (UTC+14), so a run that used the UTC date would
 // retire a different set. The child gets it through a preload that only replaces `Date`.
@@ -50,13 +48,9 @@ const fixedClock = encodeURIComponent(
 const NODE_OPTIONS = `${process.env.NODE_OPTIONS ?? ""} --import=data:text/javascript,${fixedClock}`.trim();
 
 function retireDepartures(databaseUrl = dbUrl.href) {
-  return new Promise<Run>((resolve) => {
-    execFile(
-      "npm",
-      ["run", "--silent", "retire:departures"],
-      { env: { ...process.env, DATABASE_URL: databaseUrl, NODE_OPTIONS } },
-      (error, stdout, stderr) => resolve({ code: error ? Number(error.code) : 0, stdout, stderr }),
-    );
+  return runNpmScript(["run", "--silent", "retire:departures"], {
+    DATABASE_URL: databaseUrl,
+    NODE_OPTIONS,
   });
 }
 
