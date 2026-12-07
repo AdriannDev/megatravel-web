@@ -718,7 +718,7 @@ El 7 de diciembre de 2026 se borraron las seis miniaturas huérfanas de Mega Blo
 
 - Aplicar la migración 0006 en `production` cuando corresponda.
 - Comprobar la respuesta `412` de R2 en el cliente.
-- Conectar los componentes de promoción y Mega Blog a la portada en la spec 003 Parte 2, con filtro de programas publicados y vigentes en `getProgramMedia`.
+- Publicar y verificar el [montaje del §11](#spec-005--montaje-público-y-retirada-de-la-vista-previa), ya integrado en Windows.
 - Cerrar el issue de ajustes P2 de la spec 005.
 
 ## Spec 005 · Ajustes P2 integrados
@@ -741,3 +741,22 @@ Integración local del 7 de diciembre de 2026 en `windows/continuidad` desde `5e
 | `npm test -- --no-file-parallelism` sobre las 23 suites que usan `TEST_DATABASE_URL` | Código `1`. Pasaron 20 suites y 498 de 508 pruebas. Se repitieron los diez fallos de los scripts y no hubo timeouts de hooks. |
 | `npm run build` | Código `0`. Next.js `16.4.6` validó TypeScript y generó 14 de 14 páginas. |
 | `graphify update .` | Código `0`. El grafo de código quedó en 2044 nodos y 5206 aristas. Graphify informó que ocho archivos SQL quedaron fuera por falta de `tree_sitter_sql`. |
+
+## Spec 005 · Montaje público y retirada de la vista previa
+
+El 7 de diciembre de 2026, DevOps integró la cadena aprobada en `windows/continuidad` desde `eb05e9398c0effcf467ead42c651063d00811e8d`. El merge `a6ca657edbcad5f8100e544cabaa7bdc7d462d28` coincide con el árbol simulado y quedó sin conflictos.
+
+| Rama | SHA aprobado | Revisión |
+|---|---|---|
+| `windows/montaje-backend` | `b129e8543a4bca14d013ce45da71e8318a136b6b` | Auditor, ronda 2 · **APROBADO** |
+| `windows/montaje-frontend` | `de2f0cbded2d7f99591871a677fb3b031ec7e605` | Arquitecto · **APROBADO CON NOTAS** |
+| `windows/montaje-retirada` | `92bee3e0c8daa63d2c621f5c87d8893d3b091af2` | Auditor · **APROBADO CON NOTAS** |
+
+| Comando | Resultado |
+|---|---|
+| `git merge-tree --write-tree`, `git merge --no-ff` y `git diff --check` | Código `0`. El diff de migraciones y lockfile frente a `develop` (`a3e360b`) quedó vacío. |
+| `npm ci` y `next typegen` | Código `0`. Tras reinstalar las dependencias del lockfile y regenerar los tipos de Next.js, desaparecieron los errores de tipos de la ruta retirada y del mock de `page.test.tsx` del listado CMS. |
+| `npm run check` con el PostgreSQL local | Código `1`. Pasaron ESLint, TypeScript, jscpd (0 clones) y Knip. Vitest pasó 1055 de 1065 pruebas. Fallaron las mismas diez pruebas de `admin-create` (7), `retire-departures` (2) y `sync-mega-blog` (1) que en la base. Hubo 16 timeouts de hooks frente a 13 en la base. |
+| `npm run build` | Código `0`. Next.js `16.4.6` compiló y generó las 13 páginas previstas. El manifiesto ya no lista `/admin/programas/[id]/vista-previa`. |
+| `graphify update .` | Código `0`. El grafo quedó en 2076 nodos y 5269 aristas. Se verificó que ya no contiene `previewProgram` ni la ruta retirada. Ocho archivos SQL quedaron fuera por falta de `tree_sitter_sql`. |
+| `Entorno.ps1 -Accion Check -PostgresDesechable -Worktree (Get-Location).Path` | Código `0`. Pasaron ESLint, TypeScript, jscpd y Knip. Vitest pasó las 1065 pruebas en 68 archivos, incluidas las suites afectadas por el entorno local. PostgreSQL se apagó correctamente. |
