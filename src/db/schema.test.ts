@@ -4,11 +4,12 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { eq, getTableColumns, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
-import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { getDb } from "./client";
-import { createTestSchema } from "./test-schema";
+import { createTestSchema, registerTestSchema } from "./test-schema";
 import {
   airlines,
+  bannerSlides,
   banners,
   blogPosts,
   blogSyncRuns,
@@ -159,7 +160,7 @@ test("deleting a user deletes their sessions", async () => {
 });
 
 const CATALOG_COLUMNS: Record<string, string[]> = {
-  programs: ["id", "mtpe_code", "state", "title", "days", "nights", "retirement_lead_days", "zone_id", "cities", "is_cruise", "flight_label", "air_route", "meganet_url", "cafe_url", "featured_label", "origin", "notes_keep_in_mind", "notes_conditions", "embed_url", "cruise_line_id", "version"],
+  programs: ["id", "mtpe_code", "state", "title", "days", "nights", "retirement_lead_days", "zone_id", "cities", "is_cruise", "flight_label", "air_route", "meganet_url", "cafe_url", "featured_label", "origin", "notes_keep_in_mind", "notes_conditions", "embed_url", "cruise_line_id", "new_badge_enabled", "new_badge_label", "new_badge_ends_on", "featured_priority", "version"],
   departures: ["id", "program_id", "date", "quota", "quota_visible", "last_seats", "last_seats_threshold", "price_double", "price_previous", "state", "promotion_id", "quota_reviewed_at", "version"],
   program_rates: ["id", "program_id", "label", "amount", "position"],
   supplements: ["id", "program_id", "label", "amount", "position"],
@@ -178,14 +179,15 @@ const CATALOG_COLUMNS: Record<string, string[]> = {
   program_countries: ["program_id", "country_id"],
   program_categories: ["program_id", "category_id"],
   program_airlines: ["program_id", "airline_id"],
-  promotions: ["id", "label", "color", "starts_on", "ends_on"],
+  promotions: ["id", "label", "color", "starts_on", "ends_on", "style", "version"],
   origins: ["id", "name"],
   cruise_lines: ["id", "name"],
   tour_catalog: ["id", "name", "body", "amount"],
   program_related: ["program_id", "related_id", "position"],
   media_assets: ["id", "folder", "kind", "source", "object_key", "external_url", "mime_type", "bytes", "width", "height", "sha256", "title", "alt", "tags"],
   program_media: ["id", "program_id", "media_asset_id", "slot", "position", "caption"],
-  banners: ["id", "slot", "title", "subtitle", "media_asset_id", "link_url", "countdown_ends_at", "starts_on", "ends_on", "position", "state", "version"],
+  banners: ["id", "slot", "title", "subtitle", "media_asset_id", "mobile_media_asset_id", "link_url", "eyebrow", "button_label", "countdown_enabled", "countdown_ends_at", "popup_format", "popup_kind", "popup_frequency", "popup_delay_seconds", "starts_on", "ends_on", "position", "state", "version"],
+  banner_slides: ["id", "banner_id", "position", "media_asset_id", "eyebrow", "title", "message", "link_url", "button_label"],
   blog_posts: ["id", "guid", "title", "summary", "category", "article_url", "image_key", "published_at", "position", "synced_at"],
   blog_sync_runs: ["id", "status", "source", "actor", "items_count", "error_code", "ran_at"],
 };
@@ -193,9 +195,9 @@ const AUDIT_COLUMNS = ["created_at", "updated_at", "created_by", "updated_by"];
 
 type ColumnRow = { column_name: string; data_type: string };
 
-async function columnTypes(table: string): Promise<Record<string, string>> {
-  const { rows } = await getDb().execute<ColumnRow>(
-    sql`select column_name, data_type from information_schema.columns where table_schema = 'public' and table_name = ${table}`,
+async function columnTypes(table: string, db: Pick<ReturnType<typeof getDb>, "execute"> = getDb()): Promise<Record<string, string>> {
+  const { rows } = await db.execute<ColumnRow>(
+    sql`select column_name, data_type from information_schema.columns where table_schema = current_schema() and table_name = ${table}`,
   );
   return Object.fromEntries(rows.map((row: ColumnRow) => [row.column_name, row.data_type]));
 }
@@ -238,16 +240,29 @@ test("the company's MTPE code is required and unique, with no sequence or defaul
   });
 });
 
-// Own database: the rollback changes the schema, and the other test files share TEST_DATABASE_URL.
+// A schema of its own (shared helper), and a copy of drizzle/ whose journal keeps only the first `migrations` entries.
+function ownSchema(migrations: number) {
+  const fixture = createTestSchema();
+  const migrationsFolder = mkdtempSync(`${tmpdir()}/megatravel-migrations-`);
+  cpSync("drizzle", migrationsFolder, { recursive: true });
+  const journal = JSON.parse(readFileSync("drizzle/meta/_journal.json", "utf8")) as { entries: { tag: string }[] };
+  writeFileSync(`${migrationsFolder}/meta/_journal.json`, JSON.stringify({ ...journal, entries: journal.entries.slice(0, migrations) }));
+  const dispose = async () => {
+    try {
+      await fixture.drop();
+    } finally {
+      rmSync(migrationsFolder, { recursive: true, force: true });
+    }
+  };
+  return { ...fixture, migrationsFolder, dispose };
+}
+
+// Own schema: the rollback changes the schema, and the other test files share TEST_DATABASE_URL.
 test(
   "the 0004 rollback keeps existing codes, lets the old insert work and is re-applied by the next migrate (002 §6)",
   async () => {
-    const { db, create, migrate: migrateFixture, drop, rewriteSql } = createTestSchema();
     // The 0004 rollback applies only while 0004 is the latest migration: migrate from a copy whose journal ends at 0004.
-    const migrationsFolder = mkdtempSync(`${tmpdir()}/megatravel-migrations-`);
-    cpSync("drizzle", migrationsFolder, { recursive: true });
-    const journal = JSON.parse(readFileSync("drizzle/meta/_journal.json", "utf8")) as { entries: { tag: string }[] };
-    writeFileSync(`${migrationsFolder}/meta/_journal.json`, JSON.stringify({ ...journal, entries: journal.entries.slice(0, 5) }));
+    const { db, create, migrate: migrateFixture, rewriteSql, migrationsFolder, dispose } = ownSchema(5);
     const down = readFileSync("drizzle/rollback/0004_mtpe_code_assigned.down.sql", "utf8").split("--> statement-breakpoint");
     const rollback = () =>
       db.transaction(async (tx) => {
@@ -357,11 +372,7 @@ test(
       await expectCleanAfter0004();
       expect(await codes()).toEqual([20500, 20501, 20502]);
     } finally {
-      try {
-        await drop();
-      } finally {
-        rmSync(migrationsFolder, { recursive: true, force: true });
-      }
+      await dispose();
     }
   },
   30_000,
@@ -489,8 +500,8 @@ const R2_IMAGE = { folder: "programas", kind: "image", source: "r2", objectKey: 
 const EXTERNAL_VIDEO = { folder: "experiencias_pasajeros", kind: "video", source: "external", externalUrl: "https://www.youtube.com/watch?v=abc123",
   mimeType: "video/youtube", bytes: 0, title: "Testimonio" } as const;
 
-async function enumValues(name: string) {
-  const { rows } = await getDb().execute<{ values: string[] }>(sql`select enum_range(null::${sql.identifier(name)})::text[] as values`);
+async function enumValues(name: string, db: Pick<ReturnType<typeof getDb>, "execute"> = getDb()) {
+  const { rows } = await db.execute<{ values: string[] }>(sql`select enum_range(null::${sql.identifier(name)})::text[] as values`);
   return rows[0].values;
 }
 
@@ -608,3 +619,94 @@ test.each(["./schema.ts", "./schema/catalog.ts", "./schema/taxonomy.ts", "./sche
   const url = new URL(path, import.meta.url).href;
   expect(() => execFileSync(process.execPath, ["--no-warnings", "-e", `await import(${JSON.stringify(url)})`], { stdio: "pipe" })).not.toThrow();
 });
+
+// Own schema (shared helper): the public schema is shared with other test files that may run in parallel.
+describe("spec 013 R1", () => {
+  const { db } = registerTestSchema({ useAppDb: false });
+
+  beforeEach(async () => {
+    await db.execute(sql`truncate ${promotions}, ${programs}, ${banners}, ${mediaAssets} cascade`);
+  });
+
+  test("spec 013 R1: creates the promotion style and popup enums; promotions start as estandar v1", async () => {
+    expect(await enumValues("promotion_style", db)).toEqual(["estandar", "flash_sale", "cinta"]);
+    expect(await enumValues("popup_format", db)).toEqual(["texto", "solo_imagen", "carrusel"]);
+    expect(await enumValues("popup_kind", db)).toEqual(["promocion", "noticia"]);
+    expect(await enumValues("popup_frequency", db)).toEqual(["sesion", "diaria"]);
+    const promotion = { label: "Cyber", color: "#ff7420", startsOn: "2027-01-01", endsOn: "2027-01-31" };
+    const [created] = await db.insert(promotions).values(promotion).returning();
+
+    expect(created).toMatchObject({ style: "estandar", version: 1 });
+    await expect(db.insert(promotions).values({ ...promotion, style: "nuevo" } as never)).rejects.toMatchObject({ cause: { code: "22P02" } });
+  });
+
+  test("spec 013 R1: programs start without the Nuevo badge or a featured priority, which is 1 or more", async () => {
+    const program = { title: "Turquía", days: 10, nights: 9 };
+    const [created] = await db.insert(programs).values({ ...program, mtpeCode: 13001 }).returning();
+
+    expect(created).toMatchObject({ newBadgeEnabled: false, newBadgeLabel: null, newBadgeEndsOn: null, featuredPriority: null });
+    await db.insert(programs).values({ ...program, mtpeCode: 13002, newBadgeEnabled: true, newBadgeLabel: "NUEVO", newBadgeEndsOn: "2027-03-31", featuredPriority: 1 });
+    expect((await columnTypes("programs", db)).new_badge_ends_on).toBe("date");
+    expect(await constraintOf(db.insert(programs).values({ ...program, mtpeCode: 13003, featuredPriority: 0 }))).toBe("programs_featured_priority_positive");
+  });
+
+  test("spec 013 R1: only popups that are not solo_imagen may omit the image; mobile art blocks deleting its asset", async () => {
+    const [asset] = await db.insert(mediaAssets).values({ ...R2_IMAGE, folder: "banners" }).returning();
+    const add = (values: Record<string, unknown>) => db.insert(banners).values({ title: "Oferta", ...values } as never).returning();
+    const [popup] = await add({ slot: "popup", popupFormat: "texto", popupKind: "noticia", popupFrequency: "diaria", popupDelaySeconds: 60 });
+    await add({ slot: "popup", popupFormat: "carrusel", popupDelaySeconds: 0 });
+    await add({ slot: "popup", popupFormat: "solo_imagen", mediaAssetId: asset.id });
+    const [mobile] = await db.insert(mediaAssets).values({ ...R2_IMAGE, folder: "banners", objectKey: "develop/banners/movil.webp" }).returning();
+    const [hero] = await add({ slot: "hero", mediaAssetId: asset.id, mobileMediaAssetId: mobile.id });
+
+    expect(popup).toMatchObject({ mediaAssetId: null, countdownEnabled: false, eyebrow: null, buttonLabel: null });
+    expect(hero).toMatchObject({ countdownEnabled: false, popupFormat: null, popupDelaySeconds: null });
+    expect(await constraintOf(add({ slot: "hero" }))).toBe("banners_media_required");
+    expect(await constraintOf(add({ slot: "popup", popupFormat: "solo_imagen" }))).toBe("banners_media_required");
+    for (const popupDelaySeconds of [-1, 61]) expect(await constraintOf(add({ slot: "popup", popupFormat: "texto", popupDelaySeconds }))).toBe("banners_popup_delay_range");
+    expect(await constraintOf(db.delete(mediaAssets).where(eq(mediaAssets.id, mobile.id)))).toBe("banners_mobile_media_asset_id_media_assets_id_fk");
+  });
+
+  test("spec 013 R1: a carrusel holds slides 1 to 3 once each, drops them with the banner and keeps their asset", async () => {
+    const [asset] = await db.insert(mediaAssets).values({ ...R2_IMAGE, folder: "banners" }).returning();
+    const [banner] = await db.insert(banners).values({ slot: "popup", title: "Verano", popupFormat: "carrusel" }).returning();
+    const slide = (position: number) => db.insert(bannerSlides).values({ bannerId: banner.id, mediaAssetId: asset.id, position });
+    for (const position of [1, 2, 3]) await slide(position);
+
+    expect(await constraintOf(slide(1))).toBe("banner_slides_banner_id_position_idx");
+    for (const position of [0, 4]) expect(await constraintOf(slide(position))).toBe("banner_slides_position_range");
+    expect(await constraintOf(db.delete(mediaAssets))).toBe("banner_slides_media_asset_id_media_assets_id_fk");
+    const { rows } = await db.execute(sql`select indexdef from pg_indexes where schemaname = current_schema() and indexname = 'banner_slides_media_asset_id_idx'`);
+    expect(rows).toEqual([{ indexdef: expect.stringContaining("(media_asset_id)") }]);
+    await db.delete(banners);
+    expect(await db.$count(bannerSlides)).toBe(0);
+    expect(await db.$count(mediaAssets)).toBe(1);
+  });
+});
+
+// Own schema: it stops at 0006 to seed the banners that 0007 must backfill.
+test(
+  "spec 013 R1: migration 0007 keeps countdown_enabled on the banners that already had a countdown",
+  async () => {
+    const { db, create, migrate: migrateFixture, migrationsFolder: upTo0006, dispose } = ownSchema(7);
+    try {
+      await create();
+      await migrateFixture(upTo0006);
+      await db.execute(sql`insert into media_assets (id, folder, kind, source, object_key, mime_type, bytes, width, sha256, title)
+        values ('00000000-0000-4000-8000-000000000001', 'banners', 'image', 'r2', 'k', 'image/webp', 1, 1, ${"a".repeat(64)}, 'Banner')`);
+      await db.execute(sql`insert into banners (slot, title, media_asset_id, countdown_ends_at) values
+        ('inicio_grilla', 'con contador', '00000000-0000-4000-8000-000000000001', '2027-11-26T23:59:59-05:00'),
+        ('inicio_grilla', 'sin contador', '00000000-0000-4000-8000-000000000001', null)`);
+      await migrateFixture();
+      const { rows } = await db.execute(sql`select title, countdown_enabled, version from banners order by title`);
+
+      expect(rows).toEqual([
+        { title: "con contador", countdown_enabled: true, version: 1 },
+        { title: "sin contador", countdown_enabled: false, version: 1 },
+      ]);
+    } finally {
+      await dispose();
+    }
+  },
+  30_000,
+);
