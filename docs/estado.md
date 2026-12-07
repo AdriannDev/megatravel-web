@@ -720,3 +720,24 @@ El 7 de diciembre de 2026 se borraron las seis miniaturas huérfanas de Mega Blo
 - Comprobar la respuesta `412` de R2 en el cliente.
 - Conectar los componentes de promoción y Mega Blog a la portada en la spec 003 Parte 2, con filtro de programas publicados y vigentes en `getProgramMedia`.
 - Cerrar el issue de ajustes P2 de la spec 005.
+
+## Spec 005 · Ajustes P2 integrados
+
+Integración local del 7 de diciembre de 2026 en `windows/continuidad` desde `5eae8eb`.
+
+| Rama | SHA aprobado | Veredicto | Commit de integración |
+|---|---|---|---|
+| `windows/ajustes005-frontend` | `51081624d373eb5962b9d91b931dcfae104a2866` | **APROBADO** · Arquitecto | `9614cd2` |
+| `windows/ajustes005-backend` | `66d934a9a3a3d6a861338c0a7787e158e42e1c37` | **APROBADO** · Auditor, ronda 2 | `9614cd2` |
+| `windows/ajustes005-spec` | `b35dac1952b1bed7e6c60f9168e1c859979f80eb` | **APROBADO** | `9614cd2` |
+| `windows/ajustes005-ops` | `c8e336d758c00b99bb1d030b34cf730ce181d8a9` | **APROBADO** | `9614cd2` |
+
+### Evidencia local
+
+| Comando | Resultado |
+|---|---|
+| `git merge-tree --write-tree`, `git merge --no-ff` y `git diff --check 5eae8eb 9614cd2` | Código `0`. El merge de las cuatro ramas coincide con el árbol simulado y conserva el lockfile y las migraciones. |
+| `npm run check` con `TEST_DATABASE_URL` | Código `1` en base e integración. Pasaron ESLint, TypeScript, jscpd y Knip. Vitest repitió las diez pruebas fallidas de `admin-create`, `retire-departures` y `sync-mega-blog`. Los timeouts de hooks bajaron de 13 a 8 y todos los de la integración ya aparecían en la base. Pasaron 1026 de 1036 pruebas en la base y 1044 de 1054 en la integración. |
+| `npm test -- --no-file-parallelism` sobre las 23 suites que usan `TEST_DATABASE_URL` | Código `1`. Pasaron 20 suites y 498 de 508 pruebas. Se repitieron los diez fallos de los scripts y no hubo timeouts de hooks. |
+| `npm run build` | Código `0`. Next.js `16.4.6` validó TypeScript y generó 14 de 14 páginas. |
+| `graphify update .` | Código `0`. El grafo de código quedó en 2044 nodos y 5206 aristas. Graphify informó que ocho archivos SQL quedaron fuera por falta de `tree_sitter_sql`. |
