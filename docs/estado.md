@@ -700,10 +700,17 @@ Validación de `68767d4` en Windows con Node `v24.22.1` y npm `11.19.1`.
 | 005 T11 | Revisar `px-2` en «Ver promoción». |
 | 005 T12 | `vista-previa/page.test.tsx:82` deja `passengerPhotos` vacío y no comprueba que `vista-previa/page.tsx:77` lo reenvíe a `ProgramDetail`. |
 
+### Evidencia de T13 en `develop` del 7 de diciembre de 2026
+
+El Board autorizó la publicación en `develop` (`task_f593090428ae`). El push avanzó de `28be6f8` a `96775bcbe84d9e66fa5d1363b762f984eaa5352d` tras confirmar la preflight de R2. El despliegue web `2c0c6765-aaeb-4080-8ebf-0b8e71a6cc3d` aplicó las migraciones 0005 y 0006. Las rutas `/api/health` y `/` devolvieron `200`, y `/` respondió sin `Set-Cookie`.
+
+Mega Blog sincronizó seis artículos a las 03:09 UTC y devolvió `status=skipped items=0` a las 03:14 UTC con su comando habitual. La usuaria confirmó la entrega por correo de `Deployment.crashed`. [Publicación](ops/runbook.md#evidencia-de-la-publicación-005-en-develop) · [Cron de Mega Blog](ops/runbook.md#evidencia-del-cron-y-de-la-guarda-en-develop)
+
+Por decisión del Board, la copia diaria de medios y la prueba de restauración quedaron sin activar. La biblioteca de contenido de Marketing ya respalda las fotos y los vídeos. Antes de recibir esa decisión, el ensayo de `media-backup` detectó seis objetos y una única copia manual guardó los seis. Se retiró el horario y se conservó el servicio. El informe de solo lectura devolvió `media_orphans count=6`, todos correspondientes a miniaturas de Mega Blog. [Backup de medios](ops/runbook.md#evidencia-de-copia-informe-y-restauración-en-develop)
+
 ### Pendientes para cerrar la spec 005
 
-- Con autorización del Board, completar T13 en `develop`. Configurar `sync-mega-blog` y `media-backup` en Railway, el bucket de backups con Bucket Lock de 7 días y Lifecycle de 30 días, la credencial de solo lectura para el bucket de medios y las variables `MEGA_BLOG_URL`, `R2_PUBLIC_BASE_URL` y `BACKUP_R2_*`. Ejecutar `docker build` y verificar una restauración real mediante SHA-256.
-- Aplicar la migración 0006 en `develop` y `production`.
-- Configurar el CORS de R2 para permitir PUT con `content-type` e `if-none-match` desde `APP_ORIGIN` y comprobar la respuesta `412` en el cliente.
+- Aplicar la migración 0006 en `production` cuando corresponda.
+- Comprobar la respuesta `412` de R2 en el cliente.
 - Conectar los componentes de promoción y Mega Blog a la portada en la spec 003 Parte 2, con filtro de programas publicados y vigentes en `getProgramMedia`.
 - Cerrar el issue de ajustes P2 de la spec 005.

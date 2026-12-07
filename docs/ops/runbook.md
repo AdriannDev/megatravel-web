@@ -13,6 +13,12 @@ Lo mantiene DevOps. Solo pasos verificados.
 2. En Railway, abre `mega-landing` → `develop` → `megatravel-web-develop` → Deployments. Comprueba que el SHA coincide y que el despliegue completó el pre-deploy y el healthcheck.
 3. Ejecuta `curl -i https://megatravel-web-develop-develop.up.railway.app/api/health`. Debe devolver 200. Comprueba que `curl -i https://megatravel-web-develop-develop.up.railway.app/` devuelve 200 sin `Set-Cookie`.
 
+### Evidencia de la publicación 005 en `develop`
+
+El 7 de diciembre de 2026 a las 03:03:46 UTC, `git push origin windows/continuidad:develop` avanzó de `28be6f8` a `96775bcbe84d9e66fa5d1363b762f984eaa5352d`. Antes del push, la preflight de R2 devolvió `204` y permitió el origen de la app, `PUT`, `content-type` e `if-none-match`. Queda pendiente comprobar la respuesta `412` en el cliente.
+
+El despliegue web `2c0c6765-aaeb-4080-8ebf-0b8e71a6cc3d` terminó en `SUCCESS` con ese SHA. A las 03:05:01 UTC, `npm run db:migrate` registró `migrations applied successfully!` tras incorporar `0005_media` y `0006_media_video_uploads`. A las 03:05:36 UTC, `/api/health` y `/` devolvieron `200`, y `/` respondió sin `Set-Cookie`.
+
 ## Rollback
 1. Si falla el pre-deploy, revisa su log y confirma que el despliegue activo anterior sigue sirviendo en `/api/health`.
 2. Si el fallo aparece tras activar un release, elige **Rollback** en el menú del último despliegue sano de Railway y comprueba de nuevo el healthcheck. Antes de volver a una versión anterior, verifica su compatibilidad con el esquema aplicado.
@@ -80,9 +86,20 @@ Tras la autorización del Board, crea el servicio privado `sync-mega-blog` en `m
 - La guarda usa el último éxito en `blog_sync_runs`. Si tiene menos de 120 horas, `sync:blog status=skipped items=0` termina con código 0. Un éxito registra `sync:blog status=ok items=N` y reemplaza los artículos. Un fallo de descarga o extracción, incluido obtener cero artículos válidos, conserva los artículos, registra el fallo y sale con código 1. Habilita las notificaciones de `Deployment.crashed` y revisa **Cron Runs** y **Deployments** ante un fallo. [Acciones de despliegue](https://docs.railway.com/deployments/deployment-actions)
 - Lanza una ejecución manual con `railway cron run --project 080ae9b6-c4e6-4589-85af-56ec26c11b89 --environment develop --service sync-mega-blog --yes`. El disparo manual usa el Start Command configurado y aplica la guarda. Para saltarla, cambia temporalmente el Start Command a `npm run sync:blog -- --force`, despliega el mismo SHA y dispara una vez fuera del horario del cron y sin ejecuciones activas. Restablece `npm run sync:blog` y verifica el siguiente horario. [CLI de cron](https://docs.railway.com/cli/cron)
 
-**Evidencia del cron y de la guarda** · pendiente de ejecución en develop. Registra el SHA, fecha UTC, ID y log de un éxito y de una segunda ejecución sin `--force` dentro de las 120 horas.
+### Evidencia del cron y de la guarda en `develop`
+
+Railpack desplegó `96775bcbe84d9e66fa5d1363b762f984eaa5352d` en el servicio privado, con una réplica, horario `15 5 * * *` UTC y reinicio `Never`. Ambas ejecuciones del 7 de diciembre de 2026 terminaron en `EXITED`.
+
+| Hora UTC de inicio | Despliegue | ID de cron | Resultado |
+|---|---|---|---|
+| 03:09:16 | `907cd48c-a9d5-4f1b-bdaa-460f0b44211b` | `d214e823-f5cd-4476-b1de-2fd12d3ee7c6` | `sync:blog status=ok items=6` con el comando forzado. |
+| 03:14:50 | `3ab72392-3912-4bf4-888e-d0bb2d200a53` | `e5c9dd35-0c64-455c-829d-50b5fd3f4c4c` | `sync:blog status=skipped items=0`, tras restablecer `npm run sync:blog`. |
+
+La usuaria confirmó que recibió por correo la alerta `Deployment.crashed`.
 
 ## Backup de medios (R11, P4)
+
+En `develop`, el Board dejó sin activar la copia diaria de medios y la prueba de restauración. Las fotos y los vídeos proceden de la biblioteca de contenido de Marketing, que tiene su propio respaldo. El servicio `media-backup` permanece disponible sin horario.
 
 Tras la autorización del Board, crea `media-backup` como servicio privado de `mega-landing` → `develop`, con raíz `/ops/media-backup` y su `Dockerfile`. Usa una réplica, **Restart Policy** `Never` y programa la copia diaria a las `0 9 * * *` UTC (04:00 Lima). El comando por defecto del contenedor hace la copia y termina. [Dockerfiles en Railway](https://docs.railway.com/builds/dockerfiles)
 
@@ -124,4 +141,14 @@ Ejecuta el contenedor con `--orphans-report` y las cuatro variables `R2_*` de or
 
 Contrasta las claves con los logs privados que contienen `media_r2_delete_orphan` y revisa la edad del objeto. Una subida o sincronización en curso puede aparecer antes de registrar su fila. Repite el informe tras finalizar esas operaciones antes de clasificar un candidato.
 
-**Evidencia de copia, informe y restauración** · pendiente de ejecución en develop.
+### Evidencia de copia, informe y restauración en `develop`
+
+Railway construyó el Dockerfile en `/ops/media-backup` para `96775bcbe84d9e66fa5d1363b762f984eaa5352d`, con una réplica y reinicio `Never`. El ensayo del 7 de diciembre de 2026 a las 03:09:16 UTC usó el despliegue `45bbfd74-68e5-4bb4-92ab-18763c87329f` y el cron `cacd1f28-d523-409d-9ccc-42bd8e0d2eac`. Terminó en `CRASHED` con `media_backup_error Endpoint R2 inválido`. Se retiró el horario `0 9 * * *` y el despliegue pasó al historial. `railway cron list` confirmó que el servicio quedó sin cron.
+
+Al guardar `DATABASE_URL`, Railway desplegó de nuevo el mismo SHA sin horario (`4601b99f-fcf7-48b2-bb8d-c6f18f0e5243`). El 7 de diciembre de 2026 a las 03:54:20 UTC, ese ensayo volvió a registrar `media_backup_error Endpoint R2 inválido`. El despliegue pasó al historial. Una comprobación local con `railway run` confirmó que las dos variables de endpoint que inyectó la CLI pasaban la validación de formato del script.
+
+Tras una actualización de `R2_ENDPOINT`, Railway desplegó sin horario `3f0b40cc-eff1-4ba0-a055-5e769ec8d795` en el mismo SHA. A las 03:59:09 UTC, el ensayo registró `media_backup_dry_run would_copy=6` y `media_backup_ok copied=0 skipped=0`. El ensayo manual del despliegue `15b53abe-ffd8-45d0-ad2e-7411e00432be` confirmó el mismo resultado a las 04:03:03 UTC. El diagnóstico confirmó que el endpoint de origen del backup y el de la web tenían el mismo host. El de la web incluía una ruta.
+
+La primera copia manual, disparada bajo la instrucción anterior a la comunicación de la decisión del Board, registró `media_backup_ok copied=6 skipped=0` a las 04:04:24 UTC. El cron `12f24c36-9731-4961-a21f-c806a07bf3e6` del despliegue `ad235182-41c2-4c69-a5a7-f05e5840dfd2` terminó en `EXITED`. Al recibir la decisión del Board se retiró el horario y ese despliegue pasó al historial. Se conservan los seis objetos de la copia manual.
+
+El despliegue manual `e230de9d-cb9d-4742-a8be-72151f72d2e2` ejecutó una vez `--orphans-report` sin horario. A las 04:05:26 UTC registró `media_orphans count=6`. Las seis claves correspondían a miniaturas `.webp` de Mega Blog. La configuración del servicio quedó sin horario y en modo `--dry-run`. [Informe de huérfanos](https://railway.com/project/080ae9b6-c4e6-4589-85af-56ec26c11b89/service/b153ff45-e18f-40be-ba3c-f69c12524b8b?id=e230de9d-cb9d-4742-a8be-72151f72d2e2&environmentId=d4e411ed-627f-4943-9b9c-06d0ab01681f)
