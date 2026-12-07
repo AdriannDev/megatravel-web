@@ -1,19 +1,16 @@
 import { eq, sql } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
-import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import { upsertCatalogItemAction as upsert } from "../../app/admin/catalogos/actions";
 import { confirmDelete, previewDelete } from "../../app/admin/programas/actions";
 import { getDb } from "../../db/client";
 import * as s from "../../db/schema";
+import { registerTestSchema } from "../../db/test-schema";
 import type { Role } from "../auth/session";
 import { type CatalogKind, listCatalogItems } from "./catalogs";
 
-const url = process.env.TEST_DATABASE_URL;
-if (!url) throw new Error("TEST_DATABASE_URL is required for database tests");
-// Own database per file (others truncate users in a shared one). Real requireRole: only the session lookup is faked.
-const catalogDb = `megatravel_test_catalogs_${process.pid}`;
-const server = drizzle({ connection: url });
+registerTestSchema();
+
+// Real requireRole: only the session lookup is faked.
 const lookup = vi.hoisted(() => vi.fn());
 vi.mock("next/headers", async () => {
   const { SESSION_COOKIE: name } = await vi.importActual<typeof import("../auth/session")>("../auth/session");
@@ -39,25 +36,12 @@ const NEW = {
   tour: { name: "Capri", body: "Excursión en barco", amount: "90.50" },
 };
 
-beforeAll(async () => {
-  for (const ddl of [`drop database if exists "${catalogDb}"`, `create database "${catalogDb}"`]) await server.execute(sql.raw(ddl));
-  vi.stubEnv("DATABASE_URL", Object.assign(new URL(url), { pathname: `/${catalogDb}` }).href);
-  await migrate(db(), { migrationsFolder: "./drizzle" });
-});
-
 beforeEach(async () => {
   await db().execute(sql`truncate ${s.programs}, ${s.users}, ${s.mediaAssets}, ${sql.join(TABLES, sql`, `)} cascade`);
   const hash = `$argon2id$v=19$m=19456,t=2,p=1$${"C".repeat(21)}A$${"C".repeat(42)}A`;
   for (const role of ["marketing", "producto", "administrador"] as const)
     [{ id: staff[role] }] = await db().insert(s.users).values({ role, email: `${role}@catalogs.test`, passwordHash: hash }).returning();
   as("producto");
-});
-
-afterAll(async () => {
-  await db().$client.end();
-  await server.execute(sql.raw(`drop database "${catalogDb}"`));
-  await server.$client.end();
-  vi.unstubAllEnvs();
 });
 
 // R19: role × action. Marketing never writes; producto and administrador hold taxonomies.write.

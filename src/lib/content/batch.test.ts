@@ -1,23 +1,17 @@
 import { sql } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
-import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import * as salidas from "../../app/admin/salidas/actions";
 import { getDb } from "../../db/client";
 import { departures, programs, promotions, quotaHistory, stateChanges, users } from "../../db/schema";
-import type { Role } from "../auth/session";
+import { registerTestSchema } from "../../db/test-schema";
+import { type Role, SESSION_COOKIE } from "../auth/session";
 import { QUICK_ADD_REASON, createDepartures, retireDepartures, setDepartureStateVersioned } from "./batch";
 
-const pgUrl = process.env.TEST_DATABASE_URL;
-if (!pgUrl) throw new Error("TEST_DATABASE_URL is required for database tests");
-// Own database per file (others truncate users in a shared one). Real requireRole: only the session lookup is faked.
-const batchDb = `megatravel_test_batch_${process.pid}`;
-const admin = drizzle({ connection: pgUrl });
+registerTestSchema();
+
+// Keep the real role checks and stub the cookie and session lookup.
 const session = vi.hoisted(() => vi.fn());
-vi.mock("next/headers", async () => {
-  const { SESSION_COOKIE } = await vi.importActual<typeof import("../auth/session")>("../auth/session");
-  return { cookies: async () => new Map([[SESSION_COOKIE, { value: "batch" }]]) };
-});
+vi.mock("next/headers", () => ({ cookies: async () => new Map([[SESSION_COOKIE, { value: "batch" }]]) }));
 vi.mock(import("../auth/session"), async (real) => ({ ...(await real()), validateSessionToken: session }));
 
 const HASH = `$argon2id$v=19$m=19456,t=2,p=1$${"B".repeat(21)}A$${"B".repeat(42)}A`;
@@ -40,13 +34,6 @@ async function three() {
   return (result as Created).departures;
 }
 
-beforeAll(async () => {
-  await admin.execute(sql.raw(`drop database if exists "${batchDb}"`));
-  await admin.execute(sql.raw(`create database "${batchDb}"`));
-  vi.stubEnv("DATABASE_URL", Object.assign(new URL(pgUrl), { pathname: `/${batchDb}` }).href);
-  await migrate(pg(), { migrationsFolder: "./drizzle" });
-});
-
 beforeEach(async () => {
   await pg().execute(sql`truncate ${programs}, ${promotions}, ${stateChanges}, ${users} cascade`);
   for (const role of ["marketing", "producto", "administrador"] as const) {
@@ -55,13 +42,6 @@ beforeEach(async () => {
   mtpe = (await pg().insert(programs).values({ mtpeCode: 10001, title: "Asia", days: 10, nights: 9 }).returning())[0].id;
   promo = (await pg().insert(promotions).values({ label: "Verano", color: "#FF6600", startsOn: "2027-01-01", endsOn: "2027-12-31" }).returning())[0].id;
   signIn("producto");
-});
-
-afterAll(async () => {
-  await pg().$client.end();
-  await admin.execute(sql.raw(`drop database "${batchDb}"`));
-  await admin.$client.end();
-  vi.unstubAllEnvs();
 });
 
 test("R6: updateQuotas sets quota and «Últimas plazas» on all, bumps versions and logs 1 quota_history row per change", async () => {
