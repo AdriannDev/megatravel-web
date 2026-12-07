@@ -1,44 +1,20 @@
 import { execFile } from "node:child_process";
-import { randomBytes } from "node:crypto";
 import { sql } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
-import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, test } from "vitest";
 import { users } from "../src/db/schema";
+import { registerTestSchema } from "../src/db/test-schema";
 import { hashPassword, verifyPassword } from "../src/lib/auth/password";
 import { runNpmScript } from "./run-npm-script-test";
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
-if (!testDatabaseUrl) {
-  throw new Error("TEST_DATABASE_URL is required for database tests");
-}
-
-// Own throwaway database: other test files truncate `users` on TEST_DATABASE_URL in parallel.
-const dbName = `admin_create_${randomBytes(6).toString("hex")}`;
-const dbUrl = new URL(testDatabaseUrl);
-dbUrl.pathname = `/${dbName}`;
-
-const server = drizzle(testDatabaseUrl);
-const db = drizzle(dbUrl.href);
-
-beforeAll(async () => {
-  await server.execute(sql.raw(`create database "${dbName}"`));
-  await migrate(db, { migrationsFolder: "./drizzle" });
-});
+const { db, url } = registerTestSchema({ useAppDb: false });
 
 beforeEach(async () => {
   await db.execute(sql`truncate ${users} cascade`);
 });
 
-afterAll(async () => {
-  await db.$client.end();
-  await server.execute(sql.raw(`drop database if exists "${dbName}" with (force)`));
-  await server.$client.end();
-});
-
 function adminCreate(...args: string[]) {
   return runNpmScript(["run", "--silent", "admin:create", "--", ...args], {
-    DATABASE_URL: dbUrl.href,
+    DATABASE_URL: url,
   });
 }
 

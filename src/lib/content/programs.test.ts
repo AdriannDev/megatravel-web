@@ -1,18 +1,12 @@
 import { eq, sql } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
-import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import { createProgram, setProgramState, updateProgram } from "../../app/admin/programas/actions";
 import { getDb } from "../../db/client";
+import { registerTestSchema } from "../../db/test-schema";
 import { cruiseLines, programs, settings, stateChanges, users } from "../../db/schema";
 import type { Role } from "../auth/session";
 
-const url = process.env.TEST_DATABASE_URL;
-if (!url) throw new Error("TEST_DATABASE_URL is required for database tests");
-
-// Private database: test files run in parallel and others truncate users (and so programs) in the shared one.
-const name = `megatravel_test_programs_${process.pid}`;
-const admin = drizzle({ connection: url });
+registerTestSchema();
 
 // The real requireRole runs; only the cookie jar and the session lookup are faked.
 const session = vi.hoisted(() => vi.fn());
@@ -37,15 +31,6 @@ async function created(input: object = PERU) {
   return result;
 }
 
-beforeAll(async () => {
-  await admin.execute(sql.raw(`drop database if exists "${name}"`));
-  await admin.execute(sql.raw(`create database "${name}"`));
-  const own = new URL(url);
-  own.pathname = `/${name}`;
-  vi.stubEnv("DATABASE_URL", own.href);
-  await migrate(db(), { migrationsFolder: "./drizzle" });
-});
-
 beforeEach(async () => {
   await db().execute(sql`truncate ${programs}, ${stateChanges}, ${users} cascade`);
   // Truncating users cascades to settings; restore the single row the migration seeds.
@@ -55,13 +40,6 @@ beforeEach(async () => {
     ids[role] = user.id;
   }
   signInAs("producto");
-});
-
-afterAll(async () => {
-  await db().$client.end();
-  await admin.execute(sql.raw(`drop database "${name}"`));
-  await admin.$client.end();
-  vi.unstubAllEnvs();
 });
 
 test("R13: a program keeps the MTPE code it was given, and notes copy the current templates", async () => {

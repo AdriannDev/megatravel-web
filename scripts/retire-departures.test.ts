@@ -1,39 +1,17 @@
 import { randomBytes } from "node:crypto";
-import { asc, sql } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { asc } from "drizzle-orm";
+import { beforeAll, expect, test } from "vitest";
 import { departures, programs, settings, stateChanges } from "../src/db/schema";
+import { registerTestSchema } from "../src/db/test-schema";
 import { addDays, todayIn } from "../src/lib/content/time";
 import { runNpmScript } from "./run-npm-script-test";
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
-if (!testDatabaseUrl) {
-  throw new Error("TEST_DATABASE_URL is required for database tests");
-}
-
-// Own throwaway database: other test files truncate catalog tables on TEST_DATABASE_URL in parallel.
-const dbName = `retire_departures_${randomBytes(6).toString("hex")}`;
-const dbUrl = new URL(testDatabaseUrl);
-dbUrl.pathname = `/${dbName}`;
-
-const server = drizzle(testDatabaseUrl);
-const db = drizzle(dbUrl.href);
-// `drop … with (force)` in afterAll may kill a pooled connection that is still closing (57P01).
-db.$client.on("error", () => {});
+const { db, url } = registerTestSchema({ useAppDb: false });
 // A zone far from UTC, so a run that compared against the server date would show up.
 const TIMEZONE = "Pacific/Kiritimati";
 
 beforeAll(async () => {
-  await server.execute(sql.raw(`create database "${dbName}"`));
-  await migrate(db, { migrationsFolder: "./drizzle" });
   await db.update(settings).set({ timezone: TIMEZONE });
-});
-
-afterAll(async () => {
-  await db.$client.end();
-  await server.execute(sql.raw(`drop database if exists "${dbName}" with (force)`));
-  await server.$client.end();
 });
 
 // One fixed instant for seeding, the CLI and the assertions (only `time.ts` reads the real clock).
@@ -47,7 +25,7 @@ const fixedClock = encodeURIComponent(
 );
 const NODE_OPTIONS = `${process.env.NODE_OPTIONS ?? ""} --import=data:text/javascript,${fixedClock}`.trim();
 
-function retireDepartures(databaseUrl = dbUrl.href) {
+function retireDepartures(databaseUrl = url) {
   return runNpmScript(["run", "--silent", "retire:departures"], {
     DATABASE_URL: databaseUrl,
     NODE_OPTIONS,
@@ -174,8 +152,8 @@ test("retires expired departures and programs without available departures, logs
 }, 30_000);
 
 test("exits with 1 and only an error code when the database fails", async () => {
-  const missing = new URL(dbUrl.href);
-  missing.pathname = `/${dbName}_missing`;
+  const missing = new URL(url);
+  missing.pathname = `/retire_departures_${randomBytes(8).toString("hex")}_missing`;
 
   const run = await retireDepartures(missing.href);
 

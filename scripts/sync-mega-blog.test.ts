@@ -1,24 +1,14 @@
-import { randomBytes } from "node:crypto";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { asc, sql } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { asc } from "drizzle-orm";
+import { expect, test } from "vitest";
 import { blogPosts, blogSyncRuns } from "../src/db/schema";
+import { registerTestSchema } from "../src/db/test-schema";
 import { runNpmScript } from "./run-npm-script-test";
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
-if (!testDatabaseUrl) throw new Error("TEST_DATABASE_URL is required for database tests");
-
-const dbName = `sync_mega_blog_${randomBytes(6).toString("hex")}`;
-const dbUrl = new URL(testDatabaseUrl);
-dbUrl.pathname = `/${dbName}`;
-const server = drizzle(testDatabaseUrl);
-const db = drizzle(dbUrl.href);
-db.$client.on("error", () => {});
+const { db, url } = registerTestSchema({ useAppDb: false });
 
 // No real network: the child gets a preload that answers DNS with a public IP and serves the blog page from a
 // file (thumbnails get 404, so image_key stays null and R2 is never called).
@@ -39,20 +29,9 @@ process.getBuiltinModule("node:module").syncBuiltinESMExports();
 const NODE_OPTIONS = `${process.env.NODE_OPTIONS ?? ""} --import=${pathToFileURL(preload).href}`.trim();
 const fixture = readFileSync("docs/specs/005-medios-promocion/fixtures/mega-blog.html", "utf8");
 
-beforeAll(async () => {
-  await server.execute(sql.raw(`create database "${dbName}"`));
-  await migrate(db, { migrationsFolder: "./drizzle" });
-});
-
-afterAll(async () => {
-  await db.$client.end();
-  await server.execute(sql.raw(`drop database if exists "${dbName}" with (force)`));
-  await server.$client.end();
-});
-
 function syncBlog(args: string[] = []) {
   return runNpmScript(["run", "--silent", "sync:blog", "--", ...args], {
-    DATABASE_URL: dbUrl.href,
+    DATABASE_URL: url,
     MEGA_BLOG_URL: "https://www.megatravel.pe/es/blog",
     NODE_OPTIONS,
   });

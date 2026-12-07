@@ -1,20 +1,14 @@
 import { eq, sql } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
-import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import * as actions from "../../app/admin/programas/actions";
 import { getDb } from "../../db/client";
+import { registerTestSchema } from "../../db/test-schema";
 import { departures, programs, quotaHistory, stateChanges, users } from "../../db/schema";
 import type { Role } from "../auth/session";
 import * as lib from "./departures";
 import { showsLastSeats } from "./rules";
 
-const url = process.env.TEST_DATABASE_URL;
-if (!url) throw new Error("TEST_DATABASE_URL is required for database tests");
-
-// Own database, like programs.test.ts: other files truncate users in the shared one.
-const dbName = `megatravel_test_departures_${process.pid}`;
-const server = drizzle({ connection: url });
+registerTestSchema();
 
 // Real requireRole; only the cookie and the session lookup are faked.
 const validate = vi.hoisted(() => vi.fn());
@@ -39,15 +33,6 @@ async function departure(data: object = MARCH) {
   return result.id;
 }
 
-beforeAll(async () => {
-  await server.execute(sql.raw(`drop database if exists "${dbName}"`));
-  await server.execute(sql.raw(`create database "${dbName}"`));
-  const target = new URL(url);
-  target.pathname = `/${dbName}`;
-  vi.stubEnv("DATABASE_URL", target.href);
-  await migrate(db(), { migrationsFolder: "./drizzle" });
-});
-
 beforeEach(async () => {
   await db().execute(sql`truncate ${programs}, ${stateChanges}, ${users} cascade`);
   for (const role of ["marketing", "producto", "administrador"] as const) {
@@ -56,13 +41,6 @@ beforeEach(async () => {
   }
   [{ id: programId }] = await db().insert(programs).values({ mtpeCode: 10001, title: "Europa", days: 14, nights: 13 }).returning();
   as("producto");
-});
-
-afterAll(async () => {
-  await db().$client.end();
-  await server.execute(sql.raw(`drop database "${dbName}"`));
-  await server.$client.end();
-  vi.unstubAllEnvs();
 });
 
 test("createDeparture stores a borrador with money as numeric text; an initial quota leaves 1 history row", async () => {

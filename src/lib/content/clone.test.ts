@@ -1,19 +1,14 @@
 import { asc, eq, sql } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
-import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import { cloneProgramAction } from "../../app/admin/programas/actions";
 import { getDb } from "../../db/client";
+import { registerTestSchema } from "../../db/test-schema";
 import * as t from "../../db/schema";
 import type { Role } from "../auth/session";
 import { cloneProgram } from "./clone";
 
-const pgUrl = process.env.TEST_DATABASE_URL;
-if (!pgUrl) throw new Error("TEST_DATABASE_URL is required for database tests");
-
-// Own database per file; real requireRole, only the session lookup is faked (as blocks.test.ts).
-const cloneDb = `megatravel_test_clone_${process.pid}`;
-const root = drizzle({ connection: pgUrl });
+registerTestSchema();
+// Real requireRole, only the session lookup is faked (as blocks.test.ts).
 const sessionOf = vi.hoisted(() => vi.fn());
 vi.mock("next/headers", async () => {
   const { SESSION_COOKIE } = await vi.importActual<typeof import("../auth/session")>("../auth/session");
@@ -47,13 +42,6 @@ async function snapshot(id: string) {
     related: await db.select().from(t.programRelated).where(eq(t.programRelated.programId, id)).orderBy(asc(t.programRelated.position)),
   };
 }
-
-beforeAll(async () => {
-  await root.execute(sql.raw(`drop database if exists "${cloneDb}"`));
-  await root.execute(sql.raw(`create database "${cloneDb}"`));
-  vi.stubEnv("DATABASE_URL", Object.assign(new URL(pgUrl), { pathname: `/${cloneDb}` }).href);
-  await migrate(pg(), { migrationsFolder: "./drizzle" });
-});
 
 beforeEach(async () => {
   const db = pg();
@@ -135,13 +123,6 @@ beforeEach(async () => {
     { programId: ids.relA, relatedId: ids.source, position: 0, ...admin }, // incoming link stays untouched
   ]);
   signIn("producto");
-});
-
-afterAll(async () => {
-  await pg().$client.end();
-  await root.execute(sql.raw(`drop database if exists "${cloneDb}"`));
-  await root.$client.end();
-  vi.unstubAllEnvs();
 });
 
 test("R12, R21: full clone copies all program fields, children, related and draft departures without history, leaving original intact", async () => {

@@ -3,10 +3,10 @@ import { createHash, randomBytes } from "node:crypto";
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { eq, getTableColumns, sql } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { getDb } from "./client";
+import { createTestSchema } from "./test-schema";
 import {
   airlines,
   banners,
@@ -242,13 +242,7 @@ test("the company's MTPE code is required and unique, with no sequence or defaul
 test(
   "the 0004 rollback keeps existing codes, lets the old insert work and is re-applied by the next migrate (002 §6)",
   async () => {
-    const name = `megatravel_test_rollback_${process.pid}`;
-    const admin = drizzle({ connection: testDatabaseUrl });
-    const own = new URL(testDatabaseUrl);
-    own.pathname = `/${name}`;
-    await admin.execute(sql.raw(`drop database if exists "${name}"`));
-    await admin.execute(sql.raw(`create database "${name}"`));
-    const db = drizzle({ connection: own.href });
+    const { db, create, migrate: migrateFixture, drop, rewriteSql } = createTestSchema();
     // The 0004 rollback applies only while 0004 is the latest migration: migrate from a copy whose journal ends at 0004.
     const migrationsFolder = mkdtempSync(`${tmpdir()}/megatravel-migrations-`);
     cpSync("drizzle", migrationsFolder, { recursive: true });
@@ -257,7 +251,7 @@ test(
     const down = readFileSync("drizzle/rollback/0004_mtpe_code_assigned.down.sql", "utf8").split("--> statement-breakpoint");
     const rollback = () =>
       db.transaction(async (tx) => {
-        for (const statement of down) await tx.execute(sql.raw(statement));
+        for (const statement of down) await tx.execute(sql.raw(rewriteSql(statement)));
       });
     const codes = () =>
       db.execute<{ mtpe_code: number }>(sql`select mtpe_code from programs order by mtpe_code`).then((r) => r.rows.map((row: { mtpe_code: number }) => row.mtpe_code));
@@ -268,17 +262,18 @@ test(
       db.execute<{ mtpe_code: number }>(sql`insert into programs (title, days, nights) values ('Chile', 6, 5) returning mtpe_code`).then((r) => r.rows[0].mtpe_code);
     // Back to the state after 0004, with no programs.
     const reset = async () => {
-      await migrate(db, { migrationsFolder });
+      await migrateFixture(migrationsFolder);
       await db.execute(sql`truncate programs cascade`);
     };
     const expectCleanAfter0004 = async () => {
-      const { rows: sequences } = await db.execute(sql`select 1 from pg_sequences where schemaname = 'public'`);
-      const { rows: functions } = await db.execute(sql`select proname from pg_proc where pronamespace = 'public'::regnamespace`);
+      const { rows: sequences } = await db.execute(sql`select 1 from pg_sequences where schemaname = current_schema()`);
+      const { rows: functions } = await db.execute(sql`select proname from pg_proc where pronamespace = to_regnamespace(current_schema())`);
       const { rows: triggers } = await db.execute(
-        sql`select tgname from pg_trigger where tgrelid = '"public"."programs"'::regclass and not tgisinternal`,
+        sql`select tgname from pg_trigger where tgrelid = 'programs'::regclass and not tgisinternal`,
       );
       const { rows: columns } = await db.execute(
-        sql`select column_default from information_schema.columns where table_name = 'programs' and column_name = 'mtpe_code'`,
+        sql`select column_default from information_schema.columns
+          where table_schema = current_schema() and table_name = 'programs' and column_name = 'mtpe_code'`,
       );
 
       expect(columns).toEqual([{ column_default: null }]);
@@ -287,10 +282,11 @@ test(
       expect(triggers).toEqual([]);
     };
     try {
+      await create();
       await reset();
       await seed(10038, 20500);
       await rollback();
-      const applied = await db.execute(sql`select 1 from drizzle.__drizzle_migrations`);
+      const applied = await db.execute(sql.raw(rewriteSql('select 1 from "drizzle"."__drizzle_migrations"')));
 
       expect(applied.rows).toHaveLength(4);
       expect(await oldInsert()).toBe(20501);
@@ -299,7 +295,7 @@ test(
       expect(await oldInsert()).toBe(20503);
       expect(await codes()).toEqual([10038, 20500, 20501, 20502, 20503]);
 
-      await migrate(db, { migrationsFolder });
+      await migrateFixture(migrationsFolder);
       await expectCleanAfter0004();
       expect(await codes()).toEqual([10038, 20500, 20501, 20502, 20503]);
 
@@ -357,14 +353,15 @@ test(
       }
 
       // Re-applying 0004 after the concurrent window removes every rollback object without losing any code.
-      await migrate(db, { migrationsFolder });
+      await migrateFixture(migrationsFolder);
       await expectCleanAfter0004();
       expect(await codes()).toEqual([20500, 20501, 20502]);
     } finally {
-      await db.$client.end();
-      await admin.execute(sql.raw(`drop database "${name}"`));
-      await admin.$client.end();
-      rmSync(migrationsFolder, { recursive: true, force: true });
+      try {
+        await drop();
+      } finally {
+        rmSync(migrationsFolder, { recursive: true, force: true });
+      }
     }
   },
   30_000,

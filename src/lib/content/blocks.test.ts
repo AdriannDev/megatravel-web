@@ -1,18 +1,14 @@
 import { asc, eq, sql } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
-import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import { saveBlockAction } from "../../app/admin/programas/actions";
 import { getDb } from "../../db/client";
+import { registerTestSchema } from "../../db/test-schema";
 import * as t from "../../db/schema";
 import type { Role } from "../auth/session";
 import { type Block, blockAction } from "./blocks";
 
-const pgUrl = process.env.TEST_DATABASE_URL;
-if (!pgUrl) throw new Error("TEST_DATABASE_URL is required for database tests");
-// Own database per file; real requireRole, only the session lookup is faked (as batch.test.ts).
-const blocksDb = `megatravel_test_blocks_${process.pid}`;
-const root = drizzle({ connection: pgUrl });
+registerTestSchema();
+// Real requireRole, only the session lookup is faked (as batch.test.ts).
 const sessionOf = vi.hoisted(() => vi.fn());
 vi.mock("next/headers", async () => {
   const cookie = (await vi.importActual<typeof import("../auth/session")>("../auth/session")).SESSION_COOKIE;
@@ -62,13 +58,6 @@ const CASES: Record<Block, () => { first: unknown[]; second: unknown[]; read: ()
 };
 const BLOCKS = Object.keys(CASES) as Block[];
 
-beforeAll(async () => {
-  await root.execute(sql.raw(`drop database if exists "${blocksDb}"`));
-  await root.execute(sql.raw(`create database "${blocksDb}"`));
-  vi.stubEnv("DATABASE_URL", Object.assign(new URL(pgUrl), { pathname: `/${blocksDb}` }).href);
-  await migrate(pg(), { migrationsFolder: "./drizzle" });
-});
-
 beforeEach(async () => {
   await pg().execute(sql`truncate ${t.programs}, ${t.countries}, ${t.categories}, ${t.airlines}, ${t.tourCatalog}, ${t.users} cascade`);
   for (const role of ["marketing", "producto", "administrador"] as const) {
@@ -85,13 +74,6 @@ beforeEach(async () => {
   ref.category = (await pg().insert(t.categories).values({ name: "Circuitos" }).returning())[0].id;
   ref.airline = (await pg().insert(t.airlines).values({ name: "Iberia" }).returning())[0].id;
   signIn("producto");
-});
-
-afterAll(async () => {
-  await pg().$client.end();
-  await root.execute(sql.raw(`drop database "${blocksDb}"`));
-  await root.$client.end();
-  vi.unstubAllEnvs();
 });
 
 test.each(BLOCKS)("R10: saving «%s» replaces all its rows and bumps the program version", async (block) => {

@@ -1,15 +1,11 @@
 import { sql } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
-import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { afterAll, beforeEach, expect, test, vi } from "vitest";
 import { getDb } from "../../db/client";
+import { registerTestSchema } from "../../db/test-schema";
 import { departures, programs, promotions, quotaHistory, settings, stateChanges, zones } from "../../db/schema";
 import { automationLog, indicators, listDepartures, listPromotions, retiringSoonCount, TABS, type Tab } from "./board";
 
-const base = process.env.TEST_DATABASE_URL;
-if (!base) throw new Error("TEST_DATABASE_URL is required for database tests");
-const testDb = `megatravel_test_board_${process.pid}`;
-const root = drizzle({ connection: base });
+registerTestSchema();
 const conn = () => getDb();
 
 // Fixed clock: 03:00 UTC on 2027-01-10 is still 2027-01-09 in Lima (settings.timezone), so the window is 01-09..01-16.
@@ -36,13 +32,6 @@ const EXPECTED: Record<Tab, string> = {
 };
 const names = (rows: { id: string }[]) => rows.map((row) => Object.keys(ids).find((key) => ids[key] === row.id)).sort().join("");
 
-// Own database: other test files truncate the catalog tables in the shared one.
-beforeAll(async () => {
-  for (const statement of [`drop database if exists "${testDb}"`, `create database "${testDb}"`]) await root.execute(sql.raw(statement));
-  vi.stubEnv("DATABASE_URL", new URL(`/${testDb}`, base).href);
-  await migrate(conn(), { migrationsFolder: "./drizzle" });
-});
-
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: NOW });
   await conn().execute(sql`truncate ${programs}, ${promotions}, ${zones}, ${stateChanges} cascade`);
@@ -63,13 +52,7 @@ beforeEach(async () => {
   }
 });
 
-afterAll(async () => {
-  vi.useRealTimers();
-  await conn().$client.end();
-  await root.execute(sql.raw(`drop database "${testDb}"`));
-  await root.$client.end();
-  vi.unstubAllEnvs();
-});
+afterAll(() => vi.useRealTimers());
 
 test("R1/R5: with a fixed clock, each departure falls in its tabs (agency time zone, ≤ 7 days, quotaReviewStatus)", async () => {
   for (const tab of TABS) expect([tab, names(await listDepartures({ tab }))]).toEqual([tab, EXPECTED[tab]]);

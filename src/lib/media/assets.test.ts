@@ -1,18 +1,14 @@
 import { sql } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
 import sharp from "sharp";
-import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import * as actions from "../../app/admin/medios/actions";
 import { getDb } from "../../db/client";
+import { registerTestSchema } from "../../db/test-schema";
 import * as s from "../../db/schema";
 import { confirmVideoUpload, listMediaAssets, uploadImage } from "./assets";
 import * as storage from "./storage";
 
-const url = process.env.TEST_DATABASE_URL;
-if (!url) throw new Error("TEST_DATABASE_URL is required for database tests");
-const own = `megatravel_test_assets_${process.pid}`;
-const server = drizzle({ connection: url });
+registerTestSchema();
 const whoami = vi.hoisted(() => vi.fn());
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => ({ value: "t" }) }) }));
 vi.mock(import("../auth/session"), async (real) => ({ ...(await real()), validateSessionToken: whoami }));
@@ -25,24 +21,15 @@ let user = "";
 const actAs = (role: string | null) => whoami.mockResolvedValue(role && { userId: user, role });
 const count = () => getDb().$count(s.mediaAssets);
 
-beforeAll(async () => {
-  for (const ddl of [`drop database if exists "${own}"`, `create database "${own}"`]) await server.execute(sql.raw(ddl));
-  vi.stubEnv("DATABASE_URL", Object.assign(new URL(url), { pathname: `/${own}` }).href);
+beforeAll(() => {
   vi.stubEnv("RAILWAY_ENVIRONMENT_NAME", "develop");
   vi.stubEnv("R2_PUBLIC_BASE_URL", "https://media.test");
-  await migrate(getDb(), { migrationsFolder: "./drizzle" });
 });
 beforeEach(async () => {
   vi.clearAllMocks();
   await getDb().execute(sql`truncate ${s.mediaAssets}, ${s.users} cascade`);
   [{ id: user }] = await getDb().insert(s.users).values({ role: "producto", email: "p@assets.test", passwordHash: HASH }).returning();
   actAs("producto");
-});
-afterAll(async () => {
-  await getDb().$client.end();
-  await server.execute(sql.raw(`drop database "${own}"`));
-  await server.$client.end();
-  vi.unstubAllEnvs();
 });
 const video = (key = "develop/banners/00000000-0000-4000-8000-000000000000.mp4") => ({ folder: "banners", objectKey: key, title: "V", mimeType: "video/mp4", bytes: 10 });
 

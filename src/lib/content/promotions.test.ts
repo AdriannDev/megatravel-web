@@ -1,18 +1,14 @@
 import { eq, sql } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
-import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import { assignPromotion, upsertPromotion } from "../../app/admin/promociones/actions";
 import { getDb } from "../../db/client";
+import { registerTestSchema } from "../../db/test-schema";
 import { departures, programs, promotions, users } from "../../db/schema";
 import type { Role } from "../auth/session";
 import { isPromotionActive } from "./rules";
 
-const base = process.env.TEST_DATABASE_URL;
-if (!base) throw new Error("TEST_DATABASE_URL is required for database tests");
-// Separate database per file (parallel files truncate users in a shared one). Real requireRole; only the session is stubbed.
-const testDb = `megatravel_test_promotions_${process.pid}`;
-const root = drizzle({ connection: base });
+registerTestSchema();
+// Real requireRole; only the session is stubbed.
 const lookup = vi.hoisted(() => vi.fn());
 vi.mock("next/headers", async () => {
   const { SESSION_COOKIE } = await vi.importActual<typeof import("../auth/session")>("../auth/session");
@@ -30,13 +26,6 @@ const login = (role: Role) => lookup.mockResolvedValue({ userId: people[role]!, 
 const trip = () => conn().select().from(departures).orderBy(departures.date);
 const promotion = async () => ((await upsertPromotion(null, SUMMER)) as { id: string }).id;
 
-beforeAll(async () => {
-  await root.execute(sql.raw(`drop database if exists "${testDb}"`));
-  await root.execute(sql.raw(`create database "${testDb}"`));
-  vi.stubEnv("DATABASE_URL", Object.assign(new URL(base), { pathname: `/${testDb}` }).href);
-  await migrate(conn(), { migrationsFolder: "./drizzle" });
-});
-
 beforeEach(async () => {
   await conn().execute(sql`truncate ${programs}, ${promotions}, ${users} cascade`);
   const staff = (["marketing", "producto", "administrador"] as const).map((role) => ({ email: `${role}@p.test`, passwordHash: ARGON, role }));
@@ -45,13 +34,6 @@ beforeEach(async () => {
   const rows = ["2027-01-10", "2027-02-10", "2027-03-10"].map((date) => ({ programId: program.id, date, quotaVisible: true, priceDouble: "999.00" }));
   trips = (await conn().insert(departures).values(rows).returning()).map((row) => row.id);
   login("marketing");
-});
-
-afterAll(async () => {
-  await conn().$client.end();
-  await root.execute(sql.raw(`drop database "${testDb}"`));
-  await root.$client.end();
-  vi.unstubAllEnvs();
 });
 
 test("upsertPromotion creates and then replaces label, color and range; a missing id is a conflict", async () => {

@@ -1,18 +1,14 @@
 import { sql } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { getDb } from "../../db/client";
+import { registerTestSchema } from "../../db/test-schema";
 import {
   countries, departures, itineraryDays, programCountries, programListItems, programRates, programs, settings, zones,
 } from "../../db/schema";
 import { completeness, type CompletenessInput } from "./completeness";
 import { getProgramForEditor, listPrograms, searchPrograms } from "./editor";
 
-const base = process.env.TEST_DATABASE_URL;
-if (!base) throw new Error("TEST_DATABASE_URL is required for database tests");
-const testDb = `megatravel_test_editor_${process.pid}`;
-const root = drizzle({ connection: base });
+registerTestSchema();
 const conn = () => getDb();
 const NOW = new Date("2027-01-10T15:00:00Z");
 
@@ -59,22 +55,8 @@ describe("completeness (R9)", () => {
   });
 });
 
-// Own database: other test files truncate the catalog tables in the shared one.
-beforeAll(async () => {
-  await root.execute(sql.raw(`drop database if exists "${testDb}"`));
-  await root.execute(sql.raw(`create database "${testDb}"`));
-  vi.stubEnv("DATABASE_URL", new URL(`/${testDb}`, base).href);
-  await migrate(getDb(), { migrationsFolder: "./drizzle" });
-});
-
 afterEach(() => vi.useRealTimers());
 // Close the pool before dropping: no database is left behind per run.
-afterAll(async () => {
-  await conn().$client.end();
-  await root.execute(sql.raw(`drop database if exists "${testDb}" with (force)`));
-  await root.$client.end();
-  vi.unstubAllEnvs();
-});
 
 let peru = "";
 beforeEach(async () => {
