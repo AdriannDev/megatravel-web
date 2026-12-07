@@ -224,10 +224,11 @@ test("stores the departure date without time and no return date (R17)", async ()
 });
 
 test("the company's MTPE code is required and unique, with no sequence or default (R13)", async () => {
-  // The old MTPE sequence (dropped by 0004) was the only one in public: ids are uuid.
-  const { rows: sequences } = await getDb().execute(sql`select sequencename from pg_sequences where schemaname = 'public'`);
+  // The old MTPE sequence (dropped by 0004) was the only one in the schema: ids are uuid.
+  // Catalog queries filter by current_schema(): suites running in parallel share the cluster.
+  const { rows: sequences } = await getDb().execute(sql`select sequencename from pg_sequences where schemaname = current_schema()`);
   const { rows: columns } = await getDb().execute<{ column_default: string | null; is_nullable: string }>(
-    sql`select column_default, is_nullable from information_schema.columns where table_name = 'programs' and column_name = 'mtpe_code'`,
+    sql`select column_default, is_nullable from information_schema.columns where table_schema = current_schema() and table_name = 'programs' and column_name = 'mtpe_code'`,
   );
   const insert = (mtpeCode: unknown) => getDb().execute(sql`insert into programs (mtpe_code, title, days, nights) values (${mtpeCode}, 'Perú', 8, 7)`);
   await insert(10038);
@@ -516,7 +517,7 @@ test("spec 005 R1: creates the media enums with their exact values", async () =>
   expect(getTableColumns(banners).state.enumValues).toEqual(contentState.enumValues);
   expect(getTableColumns(blogSyncRuns).source.enumValues).toEqual(stateChangeSource.enumValues);
   const types = await getDb().execute<{ udt_name: string }>(
-    sql`select udt_name from information_schema.columns where (table_name, column_name) in (('banners', 'state'), ('blog_sync_runs', 'source')) order by table_name`,
+    sql`select udt_name from information_schema.columns where table_schema = current_schema() and (table_name, column_name) in (('banners', 'state'), ('blog_sync_runs', 'source')) order by table_name`,
   );
   expect(types.rows).toEqual([{ udt_name: "content_state" }, { udt_name: "state_change_source" }]);
 });
@@ -608,7 +609,7 @@ test("spec 005 R3: a video upload ticket is unique per key, checks type and size
   ] as const)
     expect(await constraintOf(add(values))).toBe(constraint);
   await add({ objectKey: "k4", mimeType: "video/webm", bytes: 104_857_600 });
-  const { rows } = await getDb().execute(sql`select indexdef from pg_indexes where indexname = 'media_video_uploads_expires_at_idx'`);
+  const { rows } = await getDb().execute(sql`select indexdef from pg_indexes where schemaname = current_schema() and indexname = 'media_video_uploads_expires_at_idx'`);
   expect(rows).toEqual([{ indexdef: expect.stringContaining("(expires_at)") }]);
   await getDb().delete(users);
   expect(await getDb().$count(mediaVideoUploads)).toBe(0);
