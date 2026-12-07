@@ -19,6 +19,8 @@ El 7 de diciembre de 2026 a las 03:03:46 UTC, `git push origin windows/continuid
 
 El despliegue web `2c0c6765-aaeb-4080-8ebf-0b8e71a6cc3d` terminó en `SUCCESS` con ese SHA. A las 03:05:01 UTC, `npm run db:migrate` registró `migrations applied successfully!` tras incorporar `0005_media` y `0006_media_video_uploads`. A las 03:05:36 UTC, `/api/health` y `/` devolvieron `200`, y `/` respondió sin `Set-Cookie`.
 
+El 7 de diciembre de 2026 a las 06:43:49 UTC, el push de los ajustes de la spec 005 avanzó `develop` por fast-forward de `96775bc` a `a3e360b521c83abe771a823e8c589ebf331caf3b`. Railway creó el despliegue `09b4a6e0-2d62-4e49-bb1c-4b319adb827d` a las 06:43:50 UTC y se observó `SUCCESS` a las 06:44:48 UTC. El pre-deploy terminó a las 06:44:40 UTC sin migraciones nuevas, con `0006_media_video_uploads` ya aplicada. A las 06:45:01 UTC, `/api/health` devolvió `200`. A las 06:45:02 UTC, `/` devolvió `200` sin `Set-Cookie`.
+
 ## Rollback
 1. Si falla el pre-deploy, revisa su log y confirma que el despliegue activo anterior sigue sirviendo en `/api/health`.
 2. Si el fallo aparece tras activar un release, elige **Rollback** en el menú del último despliegue sano de Railway y comprueba de nuevo el healthcheck. Antes de volver a una versión anterior, verifica su compatibilidad con el esquema aplicado.
