@@ -1,19 +1,15 @@
 import { readFileSync } from "node:fs";
-import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { sql } from "drizzle-orm";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
-import { drizzle } from "drizzle-orm/node-postgres";
 import { cacheLife, cacheTag } from "next/cache";
 import * as s from "../../db/schema";
 import { getDb } from "../../db/client";
+import { registerTestSchema } from "../../db/test-schema";
 import { createBanner, getActiveBanners, getPublicActiveBanners, parseBannerInput, parseReorderItems, reorderBanners, setBannerState, updateBanner } from "./banners";
 
 vi.mock("next/cache", () => ({ cacheTag: vi.fn(), cacheLife: vi.fn() }));
 
-const url = process.env.TEST_DATABASE_URL;
-if (!url) throw new Error("TEST_DATABASE_URL is required for database tests");
-const bannersDb = `megatravel_test_banners_${process.pid}`;
-const server = drizzle({ connection: url });
+registerTestSchema();
 const db = () => getDb();
 let actor: string;
 const asset: Record<"wide" | "square" | "video", string> = { wide: "", square: "", video: "" };
@@ -23,11 +19,8 @@ const image = (name: string, width: number, height: number) => ({
   mimeType: "image/webp", bytes: 10, width, height, sha256: "a".repeat(64), title: name, alt: `Alt ${name}`,
 });
 
-beforeAll(async () => {
-  for (const ddl of [`drop database if exists "${bannersDb}"`, `create database "${bannersDb}"`]) await server.execute(sql.raw(ddl));
+beforeAll(() => {
   vi.stubEnv("R2_PUBLIC_BASE_URL", "https://media.test");
-  vi.stubEnv("DATABASE_URL", Object.assign(new URL(url), { pathname: `/${bannersDb}` }).href);
-  await migrate(db(), { migrationsFolder: "./drizzle" });
 });
 
 beforeEach(async () => {
@@ -39,12 +32,6 @@ beforeEach(async () => {
   [{ id: asset.video }] = await db().insert(s.mediaAssets).values({
     folder: "banners", kind: "video", source: "external", externalUrl: "https://youtu.be/x", mimeType: "video/mp4", bytes: 0, title: "v",
   }).returning();
-});
-
-afterAll(async () => {
-  vi.unstubAllEnvs();
-  await db().$client.end();
-  await server.execute(sql.raw(`drop database "${bannersDb}"`)).finally(() => server.$client.end());
 });
 
 const input = (extra: Record<string, unknown> = {}) => parseBannerInput({ slot: "hero", title: " Verano ", mediaAssetId: asset.wide, ...extra })!;
@@ -112,7 +99,8 @@ test("ADR-005: two reorders of the same banners in reverse order do not deadlock
   const runs = [pair, [...pair].reverse()].map((order) =>
     reorderBanners("hero", order.map(({ id }, index) => ({ id, version: 1, position: index + 1 })), actor));
   await vi.waitFor(async () => {
-    const { rows } = await db().execute(sql`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`);
+    const { rows } = await db().execute(sql`select count(*)::int as n from pg_stat_activity
+      where application_name = current_setting('application_name') and wait_event_type = 'Lock'`);
     expect(rows[0].n).toBe(2);
   });
   release.resolve();

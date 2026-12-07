@@ -1,15 +1,11 @@
 import { eq, sql } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
-import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { getDb } from "../../db/client";
+import { registerTestSchema } from "../../db/test-schema";
 import * as s from "../../db/schema";
 import { getProgramCardImages, getProgramMedia, saveProgramMedia } from "./program-media";
 
-const url = process.env.TEST_DATABASE_URL;
-if (!url) throw new Error("TEST_DATABASE_URL is required for database tests");
-const mediaDb = `megatravel_test_program_media_${process.pid}`;
-const server = drizzle({ connection: url });
+registerTestSchema();
 const db = () => getDb();
 
 let ACTOR: string;
@@ -22,11 +18,8 @@ const image = (key: string, folder: "programas" | "experiencias_pasajeros" = "pr
   sha256: "a".repeat(64), title: key, alt: `Alt ${key}`,
 });
 
-beforeAll(async () => {
-  for (const ddl of [`drop database if exists "${mediaDb}"`, `create database "${mediaDb}"`]) await server.execute(sql.raw(ddl));
+beforeAll(() => {
   vi.stubEnv("R2_PUBLIC_BASE_URL", "https://media.test");
-  vi.stubEnv("DATABASE_URL", Object.assign(new URL(url), { pathname: `/${mediaDb}` }).href);
-  await migrate(db(), { migrationsFolder: "./drizzle" });
 });
 
 beforeEach(async () => {
@@ -41,13 +34,6 @@ beforeEach(async () => {
   [{ id: asset.video }] = await db().insert(s.mediaAssets).values({
     folder: "programas", kind: "video", source: "external", externalUrl: "https://youtu.be/x", mimeType: "video/mp4", bytes: 0, title: "v",
   }).returning();
-});
-
-afterAll(async () => {
-  await db().$client.end();
-  await server.execute(sql.raw(`drop database "${mediaDb}"`));
-  await server.$client.end();
-  vi.unstubAllEnvs();
 });
 
 const ITEMS = () => [

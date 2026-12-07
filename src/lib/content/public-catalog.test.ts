@@ -1,7 +1,5 @@
 import { readFileSync } from "node:fs";
 import { sql } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { cacheLife, cacheTag } from "next/cache";
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { getDb } from "../../db/client";
@@ -9,6 +7,7 @@ import {
   categories, countries, departures, itineraryDays, mediaAssets, optionalTours, programCategories, programCountries, programHotels,
   programListItems, programMedia, programs, promotions, settings, zones,
 } from "../../db/schema";
+import { registerTestSchema } from "../../db/test-schema";
 import type { ProgramJson } from "./export";
 import { filterCatalogSnapshot, indexProgram, listPublishedCatalog, loadPublishedCatalogSnapshot } from "./public-catalog";
 import {
@@ -140,31 +139,18 @@ describe("filterCatalogSnapshot (R11–R13)", () => {
   });
 });
 
-// Own database: other test files truncate the catalog tables in the shared one.
-const base = process.env.TEST_DATABASE_URL;
-if (!base) throw new Error("TEST_DATABASE_URL is required for database tests");
-const testDb = `megatravel_test_public_catalog_${process.pid}`;
-const root = drizzle({ connection: base });
+registerTestSchema();
+
 const conn = () => getDb();
 // 2027-03-10 22:00 in Lima is already 2027-03-11 in UTC: "today" must come from settings.timezone, whatever TZ runs.
 const NOW = new Date("2027-03-11T03:00:00Z");
 
-const admin = (statement: string) => root.execute(sql.raw(statement));
-beforeAll(async () => {
-  await admin(`drop database if exists "${testDb}"`);
-  await admin(`create database "${testDb}"`);
-  vi.stubEnv("DATABASE_URL", new URL(`/${testDb}`, base).href);
+beforeAll(() => {
   vi.stubEnv("R2_PUBLIC_BASE_URL", "https://media.test");
-  await migrate(conn(), { migrationsFolder: "./drizzle" });
 });
 
-// The pool closes before the drop, so no database is left behind.
-afterAll(async () => {
+afterAll(() => {
   vi.useRealTimers();
-  await conn().$client.end();
-  await admin(`drop database if exists "${testDb}" with (force)`);
-  await root.$client.end();
-  vi.unstubAllEnvs();
 });
 
 const reset = async () => {

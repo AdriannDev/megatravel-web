@@ -1,20 +1,15 @@
 import { eq, sql } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
-import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import { confirmDelete, previewDelete } from "../../app/admin/programas/actions";
 import { getDb } from "../../db/client";
+import { registerTestSchema } from "../../db/test-schema";
 import * as s from "../../db/schema";
 import type { Role } from "../auth/session";
 import { confirmVideoUpload, requestVideoUpload } from "../media/assets";
 import { deleteMediaObject, headAndSniffObject } from "../media/storage";
 
-const pg = process.env.TEST_DATABASE_URL;
-if (!pg) throw new Error("TEST_DATABASE_URL is required for database tests");
-
-// One database for this file only (parallel files truncate users); requireRole is real, the session is replaced.
-const own = `megatravel_test_delete_${process.pid}`;
-const maintenance = drizzle({ connection: pg });
+registerTestSchema();
+// Real requireRole; the session is replaced.
 const whoami = vi.hoisted(() => vi.fn());
 vi.mock("next/headers", async () => {
   const { SESSION_COOKIE } = await vi.importActual<typeof import("../auth/session")>("../auth/session");
@@ -37,13 +32,6 @@ const PROGRAM_CASCADE = { programs: 1, departures: 2, quota_history: 2, program_
   program_list_items: 0, program_hotels: 0, optional_tours: 0, program_countries: 1, program_categories: 0, program_airlines: 0,
   program_related: 0 };
 
-beforeAll(async () => {
-  await maintenance.execute(sql.raw(`drop database if exists "${own}"`));
-  await maintenance.execute(sql.raw(`create database "${own}"`));
-  vi.stubEnv("DATABASE_URL", Object.assign(new URL(pg), { pathname: `/${own}` }).href);
-  await migrate(q(), { migrationsFolder: "./drizzle" });
-});
-
 beforeEach(async () => {
   await q().execute(sql`truncate ${s.programs}, ${s.promotions}, ${s.countries}, ${s.zones}, ${s.cruiseLines}, ${s.origins}, ${s.tourCatalog}, ${s.users} cascade`);
   const rows = (["marketing", "producto", "administrador"] as const).map((role) => ({ email: `${role}@x.test`, passwordHash: HASHED, role }));
@@ -57,13 +45,6 @@ beforeEach(async () => {
   await q().insert(s.programRates).values({ programId: program, label: "Doble", amount: "500.00", position: 1 });
   await q().insert(s.programCountries).values({ programId: program, targetId: country });
   actAs("administrador");
-});
-
-afterAll(async () => {
-  await q().$client.end();
-  await maintenance.execute(sql.raw(`drop database "${own}"`));
-  await maintenance.$client.end();
-  vi.unstubAllEnvs();
 });
 
 test.each(["producto", "marketing"] as const)("%s cannot preview or delete: forbidden and nothing changes", async (role) => {
@@ -114,7 +95,8 @@ test("a quota change in flight during the confirmation is waited for and counted
   });
   await isLocked;
   const confirming = confirmDelete("program", program, issued);
-  const waiting = sql`select count(*)::int as n from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database()`;
+  const waiting = sql`select count(*)::int as n from pg_stat_activity
+    where wait_event_type = 'Lock' and application_name = current_setting('application_name')`;
   while (((await q().execute(waiting)).rows[0] as { n: number }).n === 0);
   release();
   await writer;

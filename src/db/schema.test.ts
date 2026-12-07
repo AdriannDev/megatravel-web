@@ -3,10 +3,10 @@ import { createHash, randomBytes } from "node:crypto";
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { eq, getTableColumns, sql } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { getDb } from "./client";
+import { createTestSchema } from "./test-schema";
 import {
   airlines,
   bannerSlides,
@@ -240,37 +240,33 @@ test("the company's MTPE code is required and unique, with no sequence or defaul
   });
 });
 
-// A database of its own, and a copy of drizzle/ whose journal keeps only the first `migrations` entries.
-async function ownDatabase(name: string, migrations: number) {
-  const admin = drizzle({ connection: testDatabaseUrl });
-  const own = new URL(testDatabaseUrl!);
-  own.pathname = `/${name}`;
-  await admin.execute(sql.raw(`drop database if exists "${name}"`));
-  await admin.execute(sql.raw(`create database "${name}"`));
-  const db = drizzle({ connection: own.href });
+// A schema of its own (shared helper), and a copy of drizzle/ whose journal keeps only the first `migrations` entries.
+function ownSchema(migrations: number) {
+  const fixture = createTestSchema();
   const migrationsFolder = mkdtempSync(`${tmpdir()}/megatravel-migrations-`);
   cpSync("drizzle", migrationsFolder, { recursive: true });
   const journal = JSON.parse(readFileSync("drizzle/meta/_journal.json", "utf8")) as { entries: { tag: string }[] };
   writeFileSync(`${migrationsFolder}/meta/_journal.json`, JSON.stringify({ ...journal, entries: journal.entries.slice(0, migrations) }));
   const dispose = async () => {
-    await db.$client.end();
-    await admin.execute(sql.raw(`drop database "${name}"`));
-    await admin.$client.end();
-    rmSync(migrationsFolder, { recursive: true, force: true });
+    try {
+      await fixture.drop();
+    } finally {
+      rmSync(migrationsFolder, { recursive: true, force: true });
+    }
   };
-  return { db, migrationsFolder, dispose };
+  return { ...fixture, migrationsFolder, dispose };
 }
 
-// Own database: the rollback changes the schema, and the other test files share TEST_DATABASE_URL.
+// Own schema: the rollback changes the schema, and the other test files share TEST_DATABASE_URL.
 test(
   "the 0004 rollback keeps existing codes, lets the old insert work and is re-applied by the next migrate (002 §6)",
   async () => {
     // The 0004 rollback applies only while 0004 is the latest migration: migrate from a copy whose journal ends at 0004.
-    const { db, migrationsFolder, dispose } = await ownDatabase(`megatravel_test_rollback_${process.pid}`, 5);
+    const { db, create, migrate: migrateFixture, rewriteSql, migrationsFolder, dispose } = ownSchema(5);
     const down = readFileSync("drizzle/rollback/0004_mtpe_code_assigned.down.sql", "utf8").split("--> statement-breakpoint");
     const rollback = () =>
       db.transaction(async (tx) => {
-        for (const statement of down) await tx.execute(sql.raw(statement));
+        for (const statement of down) await tx.execute(sql.raw(rewriteSql(statement)));
       });
     const codes = () =>
       db.execute<{ mtpe_code: number }>(sql`select mtpe_code from programs order by mtpe_code`).then((r) => r.rows.map((row: { mtpe_code: number }) => row.mtpe_code));
@@ -281,17 +277,18 @@ test(
       db.execute<{ mtpe_code: number }>(sql`insert into programs (title, days, nights) values ('Chile', 6, 5) returning mtpe_code`).then((r) => r.rows[0].mtpe_code);
     // Back to the state after 0004, with no programs.
     const reset = async () => {
-      await migrate(db, { migrationsFolder });
+      await migrateFixture(migrationsFolder);
       await db.execute(sql`truncate programs cascade`);
     };
     const expectCleanAfter0004 = async () => {
-      const { rows: sequences } = await db.execute(sql`select 1 from pg_sequences where schemaname = 'public'`);
-      const { rows: functions } = await db.execute(sql`select proname from pg_proc where pronamespace = 'public'::regnamespace`);
+      const { rows: sequences } = await db.execute(sql`select 1 from pg_sequences where schemaname = current_schema()`);
+      const { rows: functions } = await db.execute(sql`select proname from pg_proc where pronamespace = to_regnamespace(current_schema())`);
       const { rows: triggers } = await db.execute(
-        sql`select tgname from pg_trigger where tgrelid = '"public"."programs"'::regclass and not tgisinternal`,
+        sql`select tgname from pg_trigger where tgrelid = 'programs'::regclass and not tgisinternal`,
       );
       const { rows: columns } = await db.execute(
-        sql`select column_default from information_schema.columns where table_name = 'programs' and column_name = 'mtpe_code'`,
+        sql`select column_default from information_schema.columns
+          where table_schema = current_schema() and table_name = 'programs' and column_name = 'mtpe_code'`,
       );
 
       expect(columns).toEqual([{ column_default: null }]);
@@ -300,10 +297,11 @@ test(
       expect(triggers).toEqual([]);
     };
     try {
+      await create();
       await reset();
       await seed(10038, 20500);
       await rollback();
-      const applied = await db.execute(sql`select 1 from drizzle.__drizzle_migrations`);
+      const applied = await db.execute(sql.raw(rewriteSql('select 1 from "drizzle"."__drizzle_migrations"')));
 
       expect(applied.rows).toHaveLength(4);
       expect(await oldInsert()).toBe(20501);
@@ -312,7 +310,7 @@ test(
       expect(await oldInsert()).toBe(20503);
       expect(await codes()).toEqual([10038, 20500, 20501, 20502, 20503]);
 
-      await migrate(db, { migrationsFolder });
+      await migrateFixture(migrationsFolder);
       await expectCleanAfter0004();
       expect(await codes()).toEqual([10038, 20500, 20501, 20502, 20503]);
 
@@ -370,7 +368,7 @@ test(
       }
 
       // Re-applying 0004 after the concurrent window removes every rollback object without losing any code.
-      await migrate(db, { migrationsFolder });
+      await migrateFixture(migrationsFolder);
       await expectCleanAfter0004();
       expect(await codes()).toEqual([20500, 20501, 20502]);
     } finally {
@@ -677,19 +675,20 @@ test("spec 013 R1: a carrusel holds slides 1 to 3 once each, drops them with the
   expect(await getDb().$count(mediaAssets)).toBe(1);
 });
 
-// Own database: it stops at 0006 to seed the banners that 0007 must backfill.
+// Own schema: it stops at 0006 to seed the banners that 0007 must backfill.
 test(
   "spec 013 R1: migration 0007 keeps countdown_enabled on the banners that already had a countdown",
   async () => {
-    const { db, migrationsFolder: upTo0006, dispose } = await ownDatabase(`megatravel_test_0007_${process.pid}`, 7);
+    const { db, create, migrate: migrateFixture, migrationsFolder: upTo0006, dispose } = ownSchema(7);
     try {
-      await migrate(db, { migrationsFolder: upTo0006 });
+      await create();
+      await migrateFixture(upTo0006);
       await db.execute(sql`insert into media_assets (id, folder, kind, source, object_key, mime_type, bytes, width, sha256, title)
         values ('00000000-0000-4000-8000-000000000001', 'banners', 'image', 'r2', 'k', 'image/webp', 1, 1, ${"a".repeat(64)}, 'Banner')`);
       await db.execute(sql`insert into banners (slot, title, media_asset_id, countdown_ends_at) values
         ('inicio_grilla', 'con contador', '00000000-0000-4000-8000-000000000001', '2027-11-26T23:59:59-05:00'),
         ('inicio_grilla', 'sin contador', '00000000-0000-4000-8000-000000000001', null)`);
-      await migrate(db, { migrationsFolder: "./drizzle" });
+      await migrateFixture();
       const { rows } = await db.execute(sql`select title, countdown_enabled, version from banners order by title`);
 
       expect(rows).toEqual([

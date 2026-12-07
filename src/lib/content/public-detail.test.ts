@@ -1,11 +1,10 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { cacheLife, cacheTag } from "next/cache";
 import { readFileSync } from "node:fs";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
-import { drizzle } from "drizzle-orm/node-postgres";
 import { eq, sql } from "drizzle-orm";
 import { departures, mediaAssets, programMedia, programRelated, programs, settings, zones } from "../../db/schema";
 import { getDb } from "../../db/client";
+import { registerTestSchema } from "../../db/test-schema";
 import { getAgencyConfig, getPublishedProgramDetail, parsePublicProgramCode } from "./public-detail";
 import { loadPublishedCatalogSnapshot } from "./public-catalog";
 import { programTag } from "./cache";
@@ -28,11 +27,7 @@ describe("parsePublicProgramCode (R15, R16)", () => {
     });
 });
 
-// Own database, created and dropped here: other test files truncate the catalog tables in the shared one.
-const TEST_URL = process.env.TEST_DATABASE_URL ?? "";
-const DB_NAME = `megatravel_test_public_detail_${process.pid}`;
-const server = drizzle({ connection: TEST_URL || "postgresql://missing" });
-const dropOwn = () => server.execute(sql.raw(`drop database if exists "${DB_NAME}" with (force)`));
+registerTestSchema();
 // 2027-03-10 22:00 in Lima is already 2027-03-11 in UTC: "today" must come from settings.timezone, whatever TZ runs.
 const NOW = new Date("2027-03-11T03:00:00Z");
 const ENV = ["AGENCY_CONTACT_EMAIL", "AGENCY_CONTACT_PHONE", "NEXT_PUBLIC_SITE_URL"] as const;
@@ -40,23 +35,11 @@ const env = (values: Partial<Record<(typeof ENV)[number], string>> = {}) => {
   for (const name of ENV) vi.stubEnv(name, values[name] ?? "");
 };
 
-beforeAll(async () => {
-  if (!TEST_URL) throw new Error("TEST_DATABASE_URL is required for database tests");
-  await dropOwn();
-  await server.execute(sql.raw(`create database "${DB_NAME}"`));
-  vi.stubEnv("DATABASE_URL", new URL(`/${DB_NAME}`, TEST_URL).href);
+beforeAll(() => {
   vi.stubEnv("R2_PUBLIC_BASE_URL", "https://media.test");
-  await migrate(getDb(), { migrationsFolder: "./drizzle" });
 });
 
-// Close the app pool first so the drop leaves nothing behind.
-afterAll(async () => {
-  await getDb().$client.end();
-  await dropOwn();
-  await server.$client.end();
-  vi.unstubAllEnvs();
-  vi.useRealTimers();
-});
+afterAll(() => vi.useRealTimers());
 
 const conn = () => getDb();
 const codesOf = async (code: number) => (await getPublishedProgramDetail(code))?.relatedPrograms.map((card) => card.program.code);

@@ -1,31 +1,19 @@
-import { sql } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
-import { afterAll, beforeAll, expect, test, vi } from "vitest";
+import { beforeAll, expect, test, vi } from "vitest";
 import { getDb } from "../../../../db/client";
+import { registerTestSchema } from "../../../../db/test-schema";
 import { departures, programListItems, programRates, programs, settings } from "../../../../db/schema";
 import type { ProgramJson } from "../../../../lib/content/export";
 import { GET } from "./route";
 
 vi.mock("next/server", () => ({ connection: async () => {} }));
 
-const url = process.env.TEST_DATABASE_URL;
-if (!url) throw new Error("TEST_DATABASE_URL is required for database tests");
-
-// Own database, like the content tests: other files truncate tables in the shared one.
-const dbName = `megatravel_test_export_${process.pid}`;
-const server = drizzle({ connection: url });
+registerTestSchema();
 const get = (codigo: string) => GET(new Request(`http://test/api/programas/${codigo}`), { params: Promise.resolve({ codigo }) });
 let published = 0;
 let draft = 0;
 
 beforeAll(async () => {
-  for (const statement of [`drop database if exists "${dbName}"`, `create database "${dbName}"`]) {
-    await server.execute(sql.raw(statement));
-  }
-  vi.stubEnv("DATABASE_URL", Object.assign(new URL(url), { pathname: `/${dbName}` }).href);
   const db = getDb();
-  await migrate(db, { migrationsFolder: "./drizzle" });
   await db.update(settings).set({ timezone: "America/Lima" });
   const [program, other] = await db.insert(programs).values([
     {
@@ -42,13 +30,6 @@ beforeAll(async () => {
   ]);
   await db.insert(programListItems).values({ programId: program.id, kind: "incluye", body: "Vuelos <b>y</b> hoteles", position: 1 });
   await db.insert(programRates).values({ programId: program.id, label: "Doble", amount: "1899.50", position: 1 });
-});
-
-afterAll(async () => {
-  await getDb().$client.end();
-  vi.unstubAllEnvs();
-  await server.execute(sql.raw(`drop database if exists "${dbName}"`));
-  await server.$client.end();
 });
 
 test("R15: a published program is typed JSON without HTML and with available departures only", async () => {

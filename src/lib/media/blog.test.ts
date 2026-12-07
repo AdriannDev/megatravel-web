@@ -4,13 +4,12 @@ import type { RequestOptions } from "node:https";
 import { request } from "node:https";
 import { Readable } from "node:stream";
 import { asc, sql } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { cacheLife, cacheTag, updateTag } from "next/cache";
 import sharp from "sharp";
-import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import { syncMegaBlogAction } from "../../app/admin/mega-blog/actions";
 import { getDb } from "../../db/client";
+import { registerTestSchema } from "../../db/test-schema";
 import { ForbiddenError, requireRole } from "../auth/dal";
 import { blogPosts, blogSyncRuns } from "../../db/schema";
 import { getMegaBlogPosts, getMegaBlogStatus, getPublicMegaBlogPosts, syncMegaBlog } from "./blog";
@@ -22,10 +21,7 @@ vi.mock("next/cache", () => ({ cacheTag: vi.fn(), cacheLife: vi.fn(), updateTag:
 vi.mock(import("../auth/dal"), async (importOriginal) => ({ ...(await importOriginal()), requireRole: vi.fn() }));
 vi.mock("./storage", () => ({ putMediaObject: vi.fn(), publicMediaUrl: (key: string) => `https://media.test/${key}` }));
 
-const url = process.env.TEST_DATABASE_URL;
-if (!url) throw new Error("TEST_DATABASE_URL is required for database tests");
-const blogDb = `megatravel_test_blog_${process.pid}`;
-const server = drizzle({ connection: url });
+registerTestSchema();
 const db = () => getDb();
 const BLOG = "https://www.megatravel.pe/es/blog";
 const fixture = readFileSync("docs/specs/005-medios-promocion/fixtures/mega-blog.html", "utf8");
@@ -47,12 +43,6 @@ const auto = { source: "automatico" as const, actor: "sync-mega-blog", force: tr
 const rows = () => db().select().from(blogPosts).orderBy(asc(blogPosts.position));
 const runs = () => db().select().from(blogSyncRuns).orderBy(asc(blogSyncRuns.ranAt));
 
-beforeAll(async () => {
-  for (const ddl of [`drop database if exists "${blogDb}"`, `create database "${blogDb}"`]) await server.execute(sql.raw(ddl));
-  vi.stubEnv("DATABASE_URL", Object.assign(new URL(url), { pathname: `/${blogDb}` }).href);
-  await migrate(db(), { migrationsFolder: "./drizzle" });
-});
-
 beforeEach(async () => {
   await db().execute(sql`truncate ${blogPosts}, ${blogSyncRuns}`);
   vi.stubEnv("MEGA_BLOG_URL", BLOG);
@@ -62,13 +52,6 @@ beforeEach(async () => {
   vi.mocked(putMediaObject).mockReset();
   vi.mocked(lookup).mockReset().mockResolvedValue([{ address: "93.184.216.34", family: 4 }] as never);
   route = page;
-});
-
-afterAll(async () => {
-  await db().$client.end();
-  await server.execute(sql.raw(`drop database "${blogDb}"`));
-  await server.$client.end();
-  vi.unstubAllEnvs();
 });
 
 test("replaces blog_posts with the 6 latest posts and WebP thumbnails in R2, logging an ok run", async () => {
