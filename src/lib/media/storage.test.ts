@@ -146,6 +146,12 @@ test.each([
   "https://user:pass@account.r2.cloudflarestorage.com",
   "https://account.r2.cloudflarestorage.com/?x=1",
   "https://account.r2.cloudflarestorage.com/#x",
+  "https://account.r2.cloudflarestorage.com/media-test/..",
+  "https://account.r2.cloudflarestorage.com/./",
+  "https://account.r2.cloudflarestorage.com//",
+  "https://Account.R2.cloudflarestorage.com",
+  "https://account.r2.cloudflarestorage.com/media-test%2F",
+  "https://account.r2.cloudflarestorage.com%2Fmedia-test",
 ])("R8: R2_ENDPOINT %s is a configuration error", async (endpoint) => {
   vi.resetModules();
   vi.stubEnv("R2_ENDPOINT", endpoint);
