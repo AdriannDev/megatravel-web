@@ -1,0 +1,126 @@
+import React, { useEffect, useId, useRef, useState } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, expect, test, vi } from "vitest";
+import { HomeHeroBanner } from "./home-hero-banner";
+import { PromoBannerStrip } from "./promo-banner-strip";
+import { PromoCountdown, PromoPopup } from "./promo-popup";
+
+vi.mock("react", async (original) => {
+  const react = await original<typeof import("react")>();
+  return { ...react, useEffect: vi.fn(react.useEffect), useId: vi.fn(react.useId),
+    useRef: vi.fn(react.useRef), useState: vi.fn(react.useState) };
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.resetAllMocks();
+  vi.unstubAllGlobals();
+});
+
+const first = {
+  id: "primera", slot: "inicio_grilla", title: "Promoción Cusco", subtitle: "Salidas confirmadas",
+  linkUrl: "/programas/10038", updatedAt: new Date("2026-12-01T12:00:00Z"), countdownEndsAt: null,
+  media: { kind: "image" as const, url: "/cusco.webp", alt: "Montañas de Cusco" },
+};
+const second = { ...first, id: "segunda", title: "Promoción Paracas", media: { ...first.media, url: "/paracas.webp" } };
+
+test("omits all three blocks when their slot has no active banners", () => {
+  expect(renderToStaticMarkup(<>
+    <HomeHeroBanner banners={[]} /><PromoBannerStrip banners={[]} /><PromoPopup banners={[]} />
+  </>)).toBe("");
+});
+
+test("renders the first hero artwork with preload and navigation for multiple banners", () => {
+  const html = renderToStaticMarkup(<HomeHeroBanner banners={[first, second]} />);
+  expect(html.match(/rel="preload"/g)).toHaveLength(1);
+  expect(html).toContain("Promoción 1 de 2: Promoción Cusco");
+  expect(html).toContain("Anterior");
+  expect(html).toContain("Siguiente");
+  expect(html).not.toContain("paracas.webp");
+  expect(renderToStaticMarkup(<HomeHeroBanner banners={[first]} />)).not.toContain("Siguiente");
+});
+
+test("keeps uploaded video on demand and does not preload the following image", () => {
+  const video = { ...first, media: { ...first.media, kind: "video" as const, url: "/cusco.webm" } };
+  const html = renderToStaticMarkup(<HomeHeroBanner banners={[video, second]} />);
+  expect(html).toContain('controls="" preload="none"');
+  expect(html).not.toContain('rel="preload"');
+});
+
+test("keeps the external player behind consent and preserves both destinations", () => {
+  const external = { ...first, media: { ...first.media, kind: "video" as const, url: "https://www.youtube.com/watch?v=aqz-KE-bpKQ" } };
+  const blocked = renderToStaticMarkup(<HomeHeroBanner banners={[external]} embedsAllowed={false} />);
+  expect(blocked).toContain("Para reproducir este contenido, acepta las cookies de terceros");
+  expect(blocked).toContain("Abrir en YouTube");
+  expect(blocked).toContain('aria-label="Ver promoción: Promoción Cusco"');
+  expect(blocked).not.toContain("<iframe");
+  const allowed = renderToStaticMarkup(<HomeHeroBanner banners={[external]} />);
+  expect(allowed).toContain(">Reproducir</button>");
+  expect(allowed).not.toContain("<iframe");
+});
+
+test("shows at most two ordered pieces and only includes a deadline before the grid", () => {
+  const deadline = new Date("2026-12-07T05:00:00Z");
+  const html = renderToStaticMarkup(<PromoBannerStrip banners={[
+    { ...first, countdownEndsAt: deadline }, { ...second, slot: "rompetrafico", countdownEndsAt: deadline },
+    { ...first, id: "tercera", title: "Oculta" },
+  ]} />);
+  expect(html.indexOf(first.title)).toBeLessThan(html.indexOf(second.title));
+  expect(html).not.toContain("Oculta");
+  expect(html.match(/<time /g)).toHaveLength(1);
+  expect(html).toContain("America/Lima");
+});
+
+test("counts the final second, clamps at zero and stops scheduling ticks", () => {
+  vi.useFakeTimers();
+  const end = Date.now() + 1000;
+  const setRemaining = vi.fn();
+  vi.mocked(useState).mockReturnValueOnce([null, setRemaining]);
+  vi.mocked(useEffect).mockImplementationOnce((effect) => { effect(); });
+  PromoCountdown({ end });
+  vi.advanceTimersByTime(0);
+  expect(setRemaining).toHaveBeenLastCalledWith(1);
+  vi.advanceTimersByTime(2000);
+  expect(setRemaining.mock.calls).toEqual([[1], [0]]);
+  expect(vi.getTimerCount()).toBe(0);
+  vi.mocked(useState).mockReturnValueOnce([0, setRemaining]);
+  vi.mocked(useEffect).mockImplementationOnce(() => {});
+  expect(renderToStaticMarkup(PromoCountdown({ end }))).toBe("<p>Cuenta regresiva finalizada</p>");
+});
+
+test.each(["javascript:alert(1)", "//example.com", "/\\example.com"])("drops unsafe links from all blocks: %s", (linkUrl) => {
+  const banner = { ...first, linkUrl };
+  const html = renderToStaticMarkup(<>
+    <HomeHeroBanner banners={[banner]} /><PromoBannerStrip banners={[banner]} /><PromoPopup banners={[banner]} />
+  </>);
+  expect(html).not.toContain("Ver promoción");
+  expect(html).toContain('role="dialog"');
+  expect(html).toContain("Cerrar promoción");
+});
+
+test("handles Escape and suppresses that revision when mounted again in the session", () => {
+  const showModal = vi.fn();
+  const session = new Map<string, string>();
+  const setDismissed = vi.fn();
+  vi.stubGlobal("window", { sessionStorage: { getItem: session.get.bind(session), setItem: session.set.bind(session) } });
+  vi.stubGlobal("document", { activeElement: null });
+  const mount = (banner = first) => {
+    const popup = PromoPopup({ banners: [banner] })!;
+    vi.mocked(useId).mockReturnValueOnce("popup-title");
+    vi.mocked(useRef).mockReturnValueOnce({ current: { showModal } }).mockReturnValueOnce({ current: { focus: vi.fn() } });
+    vi.mocked(useState).mockReturnValueOnce([false, setDismissed]);
+    vi.mocked(useEffect).mockImplementationOnce((effect) => { effect(); });
+    return popup.type(popup.props);
+  };
+
+  const dialog = mount();
+  expect(showModal).toHaveBeenCalledTimes(1);
+  const preventDefault = vi.fn();
+  dialog.props.onCancel({ preventDefault });
+  expect(preventDefault).toHaveBeenCalledOnce();
+  expect(setDismissed).toHaveBeenCalledExactlyOnceWith(true);
+  mount();
+  expect(showModal).toHaveBeenCalledTimes(1);
+  mount({ ...first, updatedAt: new Date("2026-12-02T12:00:00Z") });
+  expect(showModal).toHaveBeenCalledTimes(2);
+});
