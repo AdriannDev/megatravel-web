@@ -664,3 +664,46 @@ Validación de `ad7df96` en Windows con Node `v24.22.1` y npm `11.19.1`.
 - Aplicar la migración 0006 en `develop` y `production` al publicar.
 - El CORS del bucket R2 debe permitir PUT con `content-type` e `if-none-match` desde `APP_ORIGIN`. El cliente debe poder recibir y tolerar la respuesta `412`.
 - Las páginas públicas deben filtrar por programas publicados y vigentes al usar `getProgramMedia`.
+
+## Spec 005 · Ola 4 integrada en Windows
+
+El Board autorizó integrar la Ola 4 el 6 de diciembre de 2026 tras la aprobación de T12. DevOps integró T11, T12 y T13 en ese orden con `git merge --no-ff` en `windows/continuidad` desde `a91dc214ae893bc25df6ed84016e4f8e9aed7b6e`. Las tres entregas cerraron su revisión con 0 P0 y 0 P1.
+
+| Entrega | Rama y SHA aprobados | Dictamen | SHA del merge local |
+|---|---|---|---|
+| 005 T11 · Componentes de promoción | `windows/s005-t11-promo` · `84c662244691d97ccf4edd65a371e9f621642993` | Arquitecto, ronda 1 · **APROBADO CON NOTAS** (`task_f761511041cf`) | `90b3b3044771476c1d7f51f2e3503df532d313c4` |
+| 005 T12 · Sección de Mega Blog | `windows/s005-t12-blog-section` · `c775eed64654a5b49b8cbc341526c3a608379f2e` | Arquitecto, ronda 1 · **APROBADO CON NOTAS** (`task_1fc65937c734`) | `9d576cadef7b85d4c6fbd89c10b038fbc815b4ba` |
+| 005 T13 · Operación en fase local | `windows/s005-t13-ops` · `0b568cde3dabf03c31d99adbf6aaa795c670ab46` | Auditor, ronda 1 · **APROBADO** (`task_0114f472680b`) | `68767d4bfb07fedd4aea6bb9a5b054fa3197931f` |
+
+### Decisión del Board
+
+El Board acotó T13 a una fase local (`task_cd40767f43de`). La ejecución de los cron y la verificación con buckets reales se reservan para una fase posterior en `develop`, sujeta a autorización del Board.
+
+### Evidencia local del 6 de diciembre de 2026
+
+Validación de `68767d4` en Windows con Node `v24.22.1` y npm `11.19.1`.
+
+| Comando | Resultado |
+|---|---|
+| `git merge-tree --write-tree` y `git merge --no-ff` | Tres merges con código `0` y sin conflictos. Se verificaron los SHA antes de cada merge, los padres de cada commit y la coincidencia de su árbol con `merge-tree`. |
+| `git -c core.whitespace=cr-at-eol diff --check a91dc21 68767d4` | Código `0`. El diff de `package-lock.json` y las migraciones quedó vacío frente a `a91dc21`. |
+| `npm ci` | Código `0`, 456 paquetes instalados. npm informó una vulnerabilidad baja y avisos de scripts de instalación de `esbuild`. El lockfile conservó el blob `81dfeda22b5a6ac90a0ac4fcafb2809ab3abf4d6`. |
+| `Entorno.ps1 -Accion Check -PostgresDesechable -Worktree (Get-Location).Path` | Código `0`. Pasaron ESLint, TypeScript y Knip. jscpd detectó 0 clones. Vitest `5.1.2` pasó 1036 pruebas en 69 archivos en 197,69 s. PostgreSQL desechable se apagó correctamente. |
+| `Entorno.ps1 -Accion Build` | Código `0`. Next.js `16.4.6` con Turbopack compiló en 2,9 s, validó TypeScript y generó 14 de 14 páginas. |
+
+### Backlog P3
+
+| Entrega | Hallazgo |
+|---|---|
+| 005 T11 | La regex de ruta relativa está repetida y admite caracteres de control ASCII. Reutilizar `safeLinkUrl`. |
+| 005 T11 | El bucle de Tab del popup debe incluir `video[controls]` cuando no hay `linkUrl`. |
+| 005 T11 | Revisar `px-2` en «Ver promoción». |
+| 005 T12 | `vista-previa/page.test.tsx:82` deja `passengerPhotos` vacío y no comprueba que `vista-previa/page.tsx:77` lo reenvíe a `ProgramDetail`. |
+
+### Pendientes para cerrar la spec 005
+
+- Con autorización del Board, completar T13 en `develop`. Configurar `sync-mega-blog` y `media-backup` en Railway, el bucket de backups con Bucket Lock de 7 días y Lifecycle de 30 días, la credencial de solo lectura para el bucket de medios y las variables `MEGA_BLOG_URL`, `R2_PUBLIC_BASE_URL` y `BACKUP_R2_*`. Ejecutar `docker build` y verificar una restauración real mediante SHA-256.
+- Aplicar la migración 0006 en `develop` y `production`.
+- Configurar el CORS de R2 para permitir PUT con `content-type` e `if-none-match` desde `APP_ORIGIN` y comprobar la respuesta `412` en el cliente.
+- Conectar los componentes de promoción y Mega Blog a la portada en la spec 003 Parte 2, con filtro de programas publicados y vigentes en `getProgramMedia`.
+- Cerrar el issue de ajustes P2 de la spec 005.
