@@ -5,7 +5,8 @@ const LIMA = "America/Lima";
 /** 2026-12-05 04:30 UTC = 2026-12-04 23:30 in Lima: dates differ by TZ, whatever the process TZ is. */
 const lateNight = { timezone: LIMA, now: new Date("2026-12-05T04:30:00Z") };
 const banner = (over: Partial<BannerRuleInput> = {}): BannerRuleInput => ({
-  slot: "rompetrafico", state: "publicado", startsOn: null, endsOn: null, position: 1, ...over,
+  slot: "rompetrafico", state: "publicado", startsOn: null, endsOn: null, position: 1,
+  updatedAt: new Date("2026-12-01T00:00:00Z"), id: "00000000-0000-4000-8000-000000000001", ...over,
 });
 
 describe("isBannerActive", () => {
@@ -49,6 +50,19 @@ describe("visibleBanners (UX R5/R10 A)", () => {
     expect(result.inicio_grilla.map((b) => b.position)).toEqual([2]);
     expect(result.popup.map((b) => b.position)).toEqual([2]);
     expect(result.hero.map((b) => b.position)).toEqual([1, 2, 3]);
+  });
+
+  it("breaks equal positions by updatedAt descending, then id, whatever the input order", () => {
+    const older = banner({ slot: "popup", id: "a", updatedAt: new Date("2026-12-01T00:00:00Z") });
+    const newer = banner({ slot: "popup", id: "b", updatedAt: new Date("2026-12-02T00:00:00Z") });
+    const twin = banner({ slot: "popup", id: "c", updatedAt: new Date("2026-12-02T00:00:00Z") });
+    const strip = [older, twin, newer].map((b) => ({ ...b, slot: "rompetrafico" as const }));
+    for (const input of [[older, newer, twin], [twin, older, newer], [newer, twin, older]]) {
+      expect(visibleBanners(input, lateNight).popup).toEqual([newer]);
+    }
+    for (const input of [strip, [...strip].reverse()]) {
+      expect(visibleBanners(input, lateNight).rompetrafico.map((b) => b.id)).toEqual(["b", "c"]);
+    }
   });
 
   it("returns empty slots when nothing is active", () => {

@@ -1,4 +1,4 @@
-import { TransactionRollbackError, and, eq, inArray, sql } from "drizzle-orm";
+import { TransactionRollbackError, and, desc, eq, inArray, sql } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import { bannerSlot, banners, mediaAssets, settings } from "../../db/schema";
 import type { ContentState } from "../content/rules";
@@ -124,7 +124,8 @@ export async function getActiveBanners(now: Date = new Date()) {
       countdownEndsAt: banners.countdownEndsAt, startsOn: banners.startsOn, endsOn: banners.endsOn, position: banners.position,
       state: banners.state, updatedAt: banners.updatedAt, kind: mediaAssets.kind, objectKey: mediaAssets.objectKey,
       externalUrl: mediaAssets.externalUrl, alt: mediaAssets.alt, width: mediaAssets.width, height: mediaAssets.height,
-    }).from(banners).innerJoin(mediaAssets, eq(mediaAssets.id, banners.mediaAssetId)).where(eq(banners.state, "publicado")),
+    }).from(banners).innerJoin(mediaAssets, eq(mediaAssets.id, banners.mediaAssetId)).where(eq(banners.state, "publicado"))
+      .orderBy(banners.position, desc(banners.updatedAt), banners.id),
   ]);
   const resolved = rows.flatMap(({ objectKey, externalUrl, kind, alt, width, height, countdownEndsAt, ...banner }) => {
     const url = objectKey === null ? externalUrl : publicMediaUrl(objectKey);
