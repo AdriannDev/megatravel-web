@@ -4,9 +4,9 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { eq, getTableColumns, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
-import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { getDb } from "./client";
-import { createTestSchema } from "./test-schema";
+import { createTestSchema, registerTestSchema } from "./test-schema";
 import {
   airlines,
   bannerSlides,
@@ -195,9 +195,9 @@ const AUDIT_COLUMNS = ["created_at", "updated_at", "created_by", "updated_by"];
 
 type ColumnRow = { column_name: string; data_type: string };
 
-async function columnTypes(table: string): Promise<Record<string, string>> {
-  const { rows } = await getDb().execute<ColumnRow>(
-    sql`select column_name, data_type from information_schema.columns where table_schema = 'public' and table_name = ${table}`,
+async function columnTypes(table: string, db: Pick<ReturnType<typeof getDb>, "execute"> = getDb()): Promise<Record<string, string>> {
+  const { rows } = await db.execute<ColumnRow>(
+    sql`select column_name, data_type from information_schema.columns where table_schema = current_schema() and table_name = ${table}`,
   );
   return Object.fromEntries(rows.map((row: ColumnRow) => [row.column_name, row.data_type]));
 }
@@ -500,8 +500,8 @@ const R2_IMAGE = { folder: "programas", kind: "image", source: "r2", objectKey: 
 const EXTERNAL_VIDEO = { folder: "experiencias_pasajeros", kind: "video", source: "external", externalUrl: "https://www.youtube.com/watch?v=abc123",
   mimeType: "video/youtube", bytes: 0, title: "Testimonio" } as const;
 
-async function enumValues(name: string) {
-  const { rows } = await getDb().execute<{ values: string[] }>(sql`select enum_range(null::${sql.identifier(name)})::text[] as values`);
+async function enumValues(name: string, db: Pick<ReturnType<typeof getDb>, "execute"> = getDb()) {
+  const { rows } = await db.execute<{ values: string[] }>(sql`select enum_range(null::${sql.identifier(name)})::text[] as values`);
   return rows[0].values;
 }
 
@@ -620,59 +620,68 @@ test.each(["./schema.ts", "./schema/catalog.ts", "./schema/taxonomy.ts", "./sche
   expect(() => execFileSync(process.execPath, ["--no-warnings", "-e", `await import(${JSON.stringify(url)})`], { stdio: "pipe" })).not.toThrow();
 });
 
-test("spec 013 R1: creates the promotion style and popup enums; promotions start as estandar v1", async () => {
-  expect(await enumValues("promotion_style")).toEqual(["estandar", "flash_sale", "cinta"]);
-  expect(await enumValues("popup_format")).toEqual(["texto", "solo_imagen", "carrusel"]);
-  expect(await enumValues("popup_kind")).toEqual(["promocion", "noticia"]);
-  expect(await enumValues("popup_frequency")).toEqual(["sesion", "diaria"]);
-  const promotion = { label: "Cyber", color: "#ff7420", startsOn: "2027-01-01", endsOn: "2027-01-31" };
-  const [created] = await getDb().insert(promotions).values(promotion).returning();
+// Own schema (shared helper): the public schema is shared with other test files that may run in parallel.
+describe("spec 013 R1", () => {
+  const { db } = registerTestSchema({ useAppDb: false });
 
-  expect(created).toMatchObject({ style: "estandar", version: 1 });
-  await expect(getDb().insert(promotions).values({ ...promotion, style: "nuevo" } as never)).rejects.toMatchObject({ cause: { code: "22P02" } });
-});
+  beforeEach(async () => {
+    await db.execute(sql`truncate ${promotions}, ${programs}, ${banners}, ${mediaAssets} cascade`);
+  });
 
-test("spec 013 R1: programs start without the Nuevo badge or a featured priority, which is 1 or more", async () => {
-  const program = { title: "Turquía", days: 10, nights: 9 };
-  const [created] = await getDb().insert(programs).values({ ...program, mtpeCode: 13001 }).returning();
+  test("spec 013 R1: creates the promotion style and popup enums; promotions start as estandar v1", async () => {
+    expect(await enumValues("promotion_style", db)).toEqual(["estandar", "flash_sale", "cinta"]);
+    expect(await enumValues("popup_format", db)).toEqual(["texto", "solo_imagen", "carrusel"]);
+    expect(await enumValues("popup_kind", db)).toEqual(["promocion", "noticia"]);
+    expect(await enumValues("popup_frequency", db)).toEqual(["sesion", "diaria"]);
+    const promotion = { label: "Cyber", color: "#ff7420", startsOn: "2027-01-01", endsOn: "2027-01-31" };
+    const [created] = await db.insert(promotions).values(promotion).returning();
 
-  expect(created).toMatchObject({ newBadgeEnabled: false, newBadgeLabel: null, newBadgeEndsOn: null, featuredPriority: null });
-  await getDb().insert(programs).values({ ...program, mtpeCode: 13002, newBadgeEnabled: true, newBadgeLabel: "NUEVO", newBadgeEndsOn: "2027-03-31", featuredPriority: 1 });
-  expect((await columnTypes("programs")).new_badge_ends_on).toBe("date");
-  expect(await constraintOf(getDb().insert(programs).values({ ...program, mtpeCode: 13003, featuredPriority: 0 }))).toBe("programs_featured_priority_positive");
-});
+    expect(created).toMatchObject({ style: "estandar", version: 1 });
+    await expect(db.insert(promotions).values({ ...promotion, style: "nuevo" } as never)).rejects.toMatchObject({ cause: { code: "22P02" } });
+  });
 
-test("spec 013 R1: only popups that are not solo_imagen may omit the image; mobile art blocks deleting its asset", async () => {
-  const [asset] = await getDb().insert(mediaAssets).values({ ...R2_IMAGE, folder: "banners" }).returning();
-  const add = (values: Record<string, unknown>) => getDb().insert(banners).values({ title: "Oferta", ...values } as never).returning();
-  const [popup] = await add({ slot: "popup", popupFormat: "texto", popupKind: "noticia", popupFrequency: "diaria", popupDelaySeconds: 60 });
-  await add({ slot: "popup", popupFormat: "carrusel", popupDelaySeconds: 0 });
-  await add({ slot: "popup", popupFormat: "solo_imagen", mediaAssetId: asset.id });
-  const [mobile] = await getDb().insert(mediaAssets).values({ ...R2_IMAGE, folder: "banners", objectKey: "develop/banners/movil.webp" }).returning();
-  const [hero] = await add({ slot: "hero", mediaAssetId: asset.id, mobileMediaAssetId: mobile.id });
+  test("spec 013 R1: programs start without the Nuevo badge or a featured priority, which is 1 or more", async () => {
+    const program = { title: "Turquía", days: 10, nights: 9 };
+    const [created] = await db.insert(programs).values({ ...program, mtpeCode: 13001 }).returning();
 
-  expect(popup).toMatchObject({ mediaAssetId: null, countdownEnabled: false, eyebrow: null, buttonLabel: null });
-  expect(hero).toMatchObject({ countdownEnabled: false, popupFormat: null, popupDelaySeconds: null });
-  expect(await constraintOf(add({ slot: "hero" }))).toBe("banners_media_required");
-  expect(await constraintOf(add({ slot: "popup", popupFormat: "solo_imagen" }))).toBe("banners_media_required");
-  for (const popupDelaySeconds of [-1, 61]) expect(await constraintOf(add({ slot: "popup", popupFormat: "texto", popupDelaySeconds }))).toBe("banners_popup_delay_range");
-  expect(await constraintOf(getDb().delete(mediaAssets).where(eq(mediaAssets.id, mobile.id)))).toBe("banners_mobile_media_asset_id_media_assets_id_fk");
-});
+    expect(created).toMatchObject({ newBadgeEnabled: false, newBadgeLabel: null, newBadgeEndsOn: null, featuredPriority: null });
+    await db.insert(programs).values({ ...program, mtpeCode: 13002, newBadgeEnabled: true, newBadgeLabel: "NUEVO", newBadgeEndsOn: "2027-03-31", featuredPriority: 1 });
+    expect((await columnTypes("programs", db)).new_badge_ends_on).toBe("date");
+    expect(await constraintOf(db.insert(programs).values({ ...program, mtpeCode: 13003, featuredPriority: 0 }))).toBe("programs_featured_priority_positive");
+  });
 
-test("spec 013 R1: a carrusel holds slides 1 to 3 once each, drops them with the banner and keeps their asset", async () => {
-  const [asset] = await getDb().insert(mediaAssets).values({ ...R2_IMAGE, folder: "banners" }).returning();
-  const [banner] = await getDb().insert(banners).values({ slot: "popup", title: "Verano", popupFormat: "carrusel" }).returning();
-  const slide = (position: number) => getDb().insert(bannerSlides).values({ bannerId: banner.id, mediaAssetId: asset.id, position });
-  for (const position of [1, 2, 3]) await slide(position);
+  test("spec 013 R1: only popups that are not solo_imagen may omit the image; mobile art blocks deleting its asset", async () => {
+    const [asset] = await db.insert(mediaAssets).values({ ...R2_IMAGE, folder: "banners" }).returning();
+    const add = (values: Record<string, unknown>) => db.insert(banners).values({ title: "Oferta", ...values } as never).returning();
+    const [popup] = await add({ slot: "popup", popupFormat: "texto", popupKind: "noticia", popupFrequency: "diaria", popupDelaySeconds: 60 });
+    await add({ slot: "popup", popupFormat: "carrusel", popupDelaySeconds: 0 });
+    await add({ slot: "popup", popupFormat: "solo_imagen", mediaAssetId: asset.id });
+    const [mobile] = await db.insert(mediaAssets).values({ ...R2_IMAGE, folder: "banners", objectKey: "develop/banners/movil.webp" }).returning();
+    const [hero] = await add({ slot: "hero", mediaAssetId: asset.id, mobileMediaAssetId: mobile.id });
 
-  expect(await constraintOf(slide(1))).toBe("banner_slides_banner_id_position_idx");
-  for (const position of [0, 4]) expect(await constraintOf(slide(position))).toBe("banner_slides_position_range");
-  expect(await constraintOf(getDb().delete(mediaAssets))).toBe("banner_slides_media_asset_id_media_assets_id_fk");
-  const { rows } = await getDb().execute(sql`select indexdef from pg_indexes where indexname = 'banner_slides_media_asset_id_idx'`);
-  expect(rows).toEqual([{ indexdef: expect.stringContaining("(media_asset_id)") }]);
-  await getDb().delete(banners);
-  expect(await getDb().$count(bannerSlides)).toBe(0);
-  expect(await getDb().$count(mediaAssets)).toBe(1);
+    expect(popup).toMatchObject({ mediaAssetId: null, countdownEnabled: false, eyebrow: null, buttonLabel: null });
+    expect(hero).toMatchObject({ countdownEnabled: false, popupFormat: null, popupDelaySeconds: null });
+    expect(await constraintOf(add({ slot: "hero" }))).toBe("banners_media_required");
+    expect(await constraintOf(add({ slot: "popup", popupFormat: "solo_imagen" }))).toBe("banners_media_required");
+    for (const popupDelaySeconds of [-1, 61]) expect(await constraintOf(add({ slot: "popup", popupFormat: "texto", popupDelaySeconds }))).toBe("banners_popup_delay_range");
+    expect(await constraintOf(db.delete(mediaAssets).where(eq(mediaAssets.id, mobile.id)))).toBe("banners_mobile_media_asset_id_media_assets_id_fk");
+  });
+
+  test("spec 013 R1: a carrusel holds slides 1 to 3 once each, drops them with the banner and keeps their asset", async () => {
+    const [asset] = await db.insert(mediaAssets).values({ ...R2_IMAGE, folder: "banners" }).returning();
+    const [banner] = await db.insert(banners).values({ slot: "popup", title: "Verano", popupFormat: "carrusel" }).returning();
+    const slide = (position: number) => db.insert(bannerSlides).values({ bannerId: banner.id, mediaAssetId: asset.id, position });
+    for (const position of [1, 2, 3]) await slide(position);
+
+    expect(await constraintOf(slide(1))).toBe("banner_slides_banner_id_position_idx");
+    for (const position of [0, 4]) expect(await constraintOf(slide(position))).toBe("banner_slides_position_range");
+    expect(await constraintOf(db.delete(mediaAssets))).toBe("banner_slides_media_asset_id_media_assets_id_fk");
+    const { rows } = await db.execute(sql`select indexdef from pg_indexes where schemaname = current_schema() and indexname = 'banner_slides_media_asset_id_idx'`);
+    expect(rows).toEqual([{ indexdef: expect.stringContaining("(media_asset_id)") }]);
+    await db.delete(banners);
+    expect(await db.$count(bannerSlides)).toBe(0);
+    expect(await db.$count(mediaAssets)).toBe(1);
+  });
 });
 
 // Own schema: it stops at 0006 to seed the banners that 0007 must backfill.

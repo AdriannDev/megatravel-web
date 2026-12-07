@@ -276,9 +276,9 @@
     "semantic_hash": ""
   },
   "src/db/schema.test.ts": {
-    "mtime": 1796666047.0366304,
-    "seen": 1796666745.420585,
-    "ast_hash": "16dcc1d3abbb125db4d193f72763c822",
+    "mtime": 1796667685.7846746,
+    "seen": 1796668355.017308,
+    "ast_hash": "6d409bbbdec029c7f1b14e61d09a438d",
     "semantic_hash": ""
   },
   "src/db/schema.ts": {

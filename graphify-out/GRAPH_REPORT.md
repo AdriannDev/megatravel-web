@@ -1,17 +1,17 @@
 # Graph Report - s013-t1a  (2026-12-07)
 
 ## Corpus Check
-- 255 files · ~265,233 words
+- 255 files · ~265,303 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 10 file(s) not represented in the graph (top: (none) 7, .toml 1, .example 1)
 
 ## Summary
-- 2119 nodes · 5440 edges · 153 communities (136 shown, 17 thin omitted)
+- 2119 nodes · 5439 edges · 152 communities (135 shown, 17 thin omitted)
 - Extraction: 88% EXTRACTED · 12% INFERRED · 0% AMBIGUOUS · INFERRED: 677 edges (avg confidence: 0.94)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `0fe15e6c`
+- Built from commit: `6109aa92`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -95,7 +95,6 @@
 - dependencies
 - session.ts
 - public-detail.ts
-- promotions.ts
 - batch.test.ts
 - visualResource
 - Runbook
@@ -164,7 +163,7 @@
 - overrides
 
 ## God Nodes (most connected - your core abstractions)
-1. `getDb()` - 126 edges
+1. `getDb()` - 124 edges
 2. `vitest` - 71 edges
 3. `react` - 62 edges
 4. `next` - 58 edges
@@ -176,22 +175,22 @@
 10. `safeHttpsUrl()` - 38 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `Datos (migración `drizzle/0005_*`, aditiva)` --references--> `audit()`  [INFERRED]
-  docs/specs/005-medios-promocion/spec.md → src/db/schema/catalog.ts
 - `3. No debe cambiar` --references--> `ProgramJson`  [INFERRED]
   docs/specs/009-cms-gestion-programas/spec.md → src/lib/content/export.ts
-- `Prerrequisitos y decisiones abiertas para el Board` --references--> `listPublishedCatalog()`  [INFERRED]
-  docs/specs/003-web-listado-programas/spec.md → src/lib/content/public-catalog.ts
-- `7. Criterios de aceptación UX` --references--> `saveProgramMedia()`  [INFERRED]
-  docs/specs/005-medios-promocion/ux.md → src/lib/media/program-media.ts
+- `Entrada` --references--> `parseMtpe()`  [INFERRED]
+  docs/specs/009-cms-gestion-programas/api.md → src/lib/content/mtpe.ts
+- `Entrada` --references--> `parseMtpe()`  [INFERRED]
+  docs/specs/009-cms-gestion-programas/api.md → src/lib/content/mtpe.ts
 - `Permisos` --references--> `verifySession()`  [INFERRED]
   docs/specs/003-web-listado-programas/spec.md → src/lib/auth/dal.ts
+- `Permisos` --references--> `verifySession()`  [INFERRED]
+  docs/specs/004-web-detalle-programa/spec.md → src/lib/auth/dal.ts
 
 ## Import Cycles
 - 2-file cycle: `src/db/schema/catalog.ts -> src/db/schema/taxonomy.ts -> src/db/schema/catalog.ts`
 - 3-file cycle: `src/db/schema.ts -> src/db/schema/taxonomy.ts -> src/db/schema/catalog.ts -> src/db/schema.ts`
 
-## Communities (153 total, 17 thin omitted)
+## Communities (152 total, 17 thin omitted)
 
 ### Community 0 - "_common.py"
 Cohesion: 0.16
@@ -250,7 +249,7 @@ Cohesion: 0.10
 Nodes (19): compilerOptions, allowImportingTsExtensions, allowJs, esModuleInterop, incremental, isolatedModules, jsx, lib (+11 more)
 
 ### Community 22 - "banners.ts"
-Cohesion: 0.16
+Cohesion: 0.17
 Nodes (15): Backlog P3, BannerInput, CONFLICT, instant(), isBannerSlot(), isBannerState(), isDate(), isPosition() (+7 more)
 
 ### Community 23 - "ci.yml"
@@ -270,8 +269,8 @@ Cohesion: 0.12
 Nodes (17): Estado del proyecto, Evidencia local del 4 de diciembre de 2026, Siguiente paso · Decisión del Board sobre la spec 002, Spec 001b · Corrección R7 integrada, Spec 001b · Ola 1 integrada, Spec 001b · Ola 2 integrada, Spec 001b · Ola 3 integrada, Spec 001b · Ola 4 integrada (+9 more)
 
 ### Community 27 - "retire-departures.test.ts"
-Cohesion: 0.08
-Nodes (23): vitest, adminCreate(), { db, url }, { db, url }, departure(), fixedClock, NODE_OPTIONS, NOW (+15 more)
+Cohesion: 0.07
+Nodes (20): vitest, adminCreate(), { db, url }, { db, url }, departure(), fixedClock, NODE_OPTIONS, NOW (+12 more)
 
 ### Community 28 - "backup.sh"
 Cohesion: 0.50
@@ -315,7 +314,7 @@ Nodes (13): removeCatalogItem(), administrador(), confirmDelete(), previewDelete
 
 ### Community 39 - "app/page.tsx"
 Cohesion: 0.08
-Nodes (49): 2. Requisitos, Módulos, Tests, 2. Contrato de URL y cargador de catálogo (`src/lib/content/public-catalog*.ts`), Parámetros de URL en `/` (`parseCatalogParams` / `buildCatalogHref`), Tipo `CatalogFacetOptions`, `CatalogPageResult` y `ProgramCardProps`, CatalogLoading(), CatalogPage() (+41 more)
+Nodes (53): 2. Requisitos, Módulos, Tests, 2. Contrato de URL y cargador de catálogo (`src/lib/content/public-catalog*.ts`), Parámetros de URL en `/` (`parseCatalogParams` / `buildCatalogHref`), Tipo `CatalogFacetOptions`, `CatalogPageResult` y `ProgramCardProps`, CatalogLoading(), CatalogPage() (+45 more)
 
 ### Community 40 - "programs.ts"
 Cohesion: 0.07
@@ -398,8 +397,8 @@ Cohesion: 0.20
 Nodes (9): jscpd@^5, @types/react-dom@^19, engines, node, name, private, version, jscpd (+1 more)
 
 ### Community 60 - "schema.test.ts"
-Cohesion: 0.11
-Nodes (18): banners, bannerSlides, bannerSlot, blogPosts, blogSyncRuns, contentState, mediaAssetId(), mediaFolder (+10 more)
+Cohesion: 0.10
+Nodes (19): Transacción atómica y rollback (`createBanner` y `updateBanner`), banners, bannerSlides, bannerSlot, blogPosts, blogSyncRuns, contentState, mediaAssetId() (+11 more)
 
 ### Community 61 - "automatizaciones/page.test.tsx"
 Cohesion: 0.12
@@ -446,8 +445,8 @@ Cohesion: 0.10
 Nodes (22): 6. Diseño, Contrato de datos, Mapa de código, Módulos, Permisos, Prerrequisitos (decisiones del Board aprobadas el 2026-12-05 · `task_059881548a11`, `gate_b1930816f89a`), Tests, countLabel() (+14 more)
 
 ### Community 73 - "public-catalog.ts"
-Cohesion: 0.11
-Nodes (16): clock(), now(), ProgramSearchResult, NOW, DEPARTURE_COLUMNS, PROGRAM_COLUMNS, PROMOTION_COLUMNS, SORT_KEYS (+8 more)
+Cohesion: 0.10
+Nodes (13): clock(), now(), ProgramSearchResult, conn(), NOW, conn(), DEFAULT, Departure (+5 more)
 
 ### Community 74 - "blocks-4-6.test.tsx"
 Cohesion: 0.25
@@ -466,8 +465,8 @@ Cohesion: 0.25
 Nodes (6): confirmVideo(), count(), MP4_OK, S3, video(), whoami
 
 ### Community 78 - "banners.test.ts"
-Cohesion: 0.23
-Nodes (13): Transacción atómica y rollback (`createBanner` y `updateBanner`), bump(), createBanner(), current(), reorderBanners(), setBannerState(), asset, create() (+5 more)
+Cohesion: 0.24
+Nodes (12): bump(), createBanner(), current(), reorderBanners(), setBannerState(), asset, create(), db() (+4 more)
 
 ### Community 79 - "safeHttpsUrl"
 Cohesion: 0.16
@@ -492,10 +491,6 @@ Nodes (25): FORBIDDEN, allowed(), FORBIDDEN, upsertCatalogItemAction(), actor(),
 ### Community 84 - "public-detail.ts"
 Cohesion: 0.25
 Nodes (17): 2. Requisitos, Prerrequisitos y decisiones abiertas para el Board, 2. Catálogo y cards relacionadas (`getProgramCardImages`), ProgramCardProps, programTag(), CatalogEntry, email(), getAgencyConfig() (+9 more)
-
-### Community 85 - "promotions.ts"
-Cohesion: 0.22
-Nodes (7): conn(), lookup, people, promotion(), SUMMER, trip(), trips
 
 ### Community 86 - "batch.test.ts"
 Cohesion: 0.15
@@ -559,7 +554,7 @@ Nodes (19): API · Spec 005 · Medios, banners y Mega Blog, Cambios, Eliminació
 
 ### Community 101 - "getDb"
 Cohesion: 0.08
-Nodes (29): drizzle-orm, attempt(), failedAttempts(), form(), jar, LOGIN_FAILED, revokeAllSessionsAsAdmin(), sessionCount() (+21 more)
+Nodes (32): drizzle-orm, attempt(), failedAttempts(), form(), jar, LOGIN_FAILED, revokeAllSessionsAsAdmin(), sessionCount() (+24 more)
 
 ### Community 102 - "ADR-006 · Dependencias para optimización y subida de medios"
 Cohesion: 0.29
@@ -631,11 +626,11 @@ Nodes (17): 10. Tareas, 1. Problema y objetivo, 4. Fuera de alcance, 5. Inventar
 
 ### Community 120 - "schema.test.ts"
 Cohesion: 0.07
-Nodes (17): sessions, AUDIT_COLUMNS, CATALOG_COLUMNS, ColumnRow, columnTypes(), enumValues(), EXTERNAL_VIDEO, insertUser() (+9 more)
+Nodes (15): sessions, AUDIT_COLUMNS, CATALOG_COLUMNS, ColumnRow, EXTERNAL_VIDEO, insertUser(), INVALID_PHC_HASHES, PROMOTION (+7 more)
 
 ### Community 121 - "board.test.ts"
-Cohesion: 0.12
-Nodes (13): TABS, conn(), EXPECTED, FIXTURE, ids, NOW, program, db() (+5 more)
+Cohesion: 0.08
+Nodes (19): TABS, conn(), EXPECTED, FIXTURE, ids, NOW, program, db() (+11 more)
 
 ### Community 122 - "Specs 003 y 004 · Parte 1 integrada en Windows"
 Cohesion: 0.67
@@ -738,24 +733,24 @@ Cohesion: 0.67
 Nodes (3): esbuild, overrides, @esbuild-kit/core-utils
 
 ## Knowledge Gaps
-- **21 isolated node(s):** `ADR-0005`, `ADR-0005`, `ADR-0005`, `ADR-0005`, `LC_ALL` (+16 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 908 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **21 isolated node(s):** `LC_ALL`, `ADR-0003`, `ADR-0005`, `ADR-0005`, `ADR-0005` (+16 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 910 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **17 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `getDb()` connect `getDb` to `program-media.ts`, `catalogs.test.ts`, `Server action: `createDeparturesAction(mtpeCode, dates, data, publish)``, `blocks.ts`, `banners.ts`, `retire-departures.test.ts`, `departures.ts`, `catalogs.ts`, `assets.ts`, `delete.test.ts`, `delete.ts`, `programs.ts`, `getProgramMedia`, `[id]/page.tsx`, `batch.ts`, `board.ts`, `retire-departures.ts`, `admin/page.test.tsx`, `automatizaciones/page.test.tsx`, `loadPublishedCatalogSnapshot`, `admin-create.ts`, `public-catalog.ts`, `promotions.ts`, `assets.test.ts`, `banners.test.ts`, `session.ts`, `public-detail.ts`, `promotions.ts`, `batch.test.ts`, `export.ts`, `validateSessionToken`, `medios/actions.ts`, `salidas/actions.ts`, `session.ts`, `getPublicActiveBanners`, `Spec 009 · CMS: gestión de programas`, `confirmVideoUpload`, `blog.ts`, `schema.test.ts`, `board.test.ts`?**
-  _High betweenness centrality (0.127) - this node is a cross-community bridge._
-- **What connects `ADR-0005`, `ADR-0005`, `ADR-0005` to the rest of the system?**
+- **Why does `Estado del proyecto` connect `Estado del proyecto` to `runbook.md`, `Spec 005 · Ajustes P2 integrados`, `Spec 005 · Ola 3 integrada en Windows`, `Specs 003 y 004 · Parte 1 · Ola 1 integrada en Windows`, `export.ts`, `Specs 003 y 004 · Parte 2 · Ola 3 integrada en Windows`, `Specs 003 y 004 · Parte 1 · Ola 2 integrada en Windows`, `Spec 009 · Ola 5 · Fix QA-O4-01 integrado en Windows`, `Spec 009 · Ola 5 · T19 integrada en Windows`, `Ajustes P2 integrados en Windows`, `Specs 003 y 004 · Parte 2 · Ola 1 integrada en Windows`, `Spec 005 · Ola 1 integrada en Windows`, `Specs 003 y 004 · Parte 2 · Ola 2 integrada en Windows`, `Spec 009 · Ola 4 integrada en Windows`, `Spec 009 · Ola 5 · T17 y T18 integradas en Windows`, `Spec 005 · Ola 2 integrada en Windows`, `Spec 005 · Ola 4 integrada en Windows`, `Specs 003 y 004 · Parte 1 integrada en Windows`, `Spec 009 · Ola 2 integrada en Windows`, `Spec 009 · Ola 3 integrada en Windows`?**
+  _High betweenness centrality (0.093) - this node is a cross-community bridge._
+- **What connects `LC_ALL`, `ADR-0003`, `ADR-0005` to the rest of the system?**
   _21 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `Megatravel web` be split into smaller, more focused modules?**
   _Cohesion score 0.13333333333333333 - nodes in this community are weakly interconnected._
-- **Why does `Estado del proyecto` connect `Estado del proyecto` to `runbook.md`, `Spec 005 · Ajustes P2 integrados`, `Spec 005 · Ola 3 integrada en Windows`, `Specs 003 y 004 · Parte 1 · Ola 1 integrada en Windows`, `export.ts`, `Specs 003 y 004 · Parte 2 · Ola 3 integrada en Windows`, `Specs 003 y 004 · Parte 1 · Ola 2 integrada en Windows`, `Spec 009 · Ola 5 · Fix QA-O4-01 integrado en Windows`, `Spec 009 · Ola 5 · T19 integrada en Windows`, `Ajustes P2 integrados en Windows`, `Specs 003 y 004 · Parte 2 · Ola 1 integrada en Windows`, `Spec 005 · Ola 1 integrada en Windows`, `Specs 003 y 004 · Parte 2 · Ola 2 integrada en Windows`, `Spec 009 · Ola 4 integrada en Windows`, `Spec 009 · Ola 5 · T17 y T18 integradas en Windows`, `Spec 005 · Ola 2 integrada en Windows`, `Spec 005 · Ola 4 integrada en Windows`, `Specs 003 y 004 · Parte 1 integrada en Windows`, `Spec 009 · Ola 2 integrada en Windows`, `Spec 009 · Ola 3 integrada en Windows`?**
-  _High betweenness centrality (0.086) - this node is a cross-community bridge._
+- **Why does `getDb()` connect `getDb` to `program-media.ts`, `catalogs.test.ts`, `Server action: `createDeparturesAction(mtpeCode, dates, data, publish)``, `blocks.ts`, `banners.ts`, `departures.ts`, `catalogs.ts`, `assets.ts`, `delete.test.ts`, `delete.ts`, `app/page.tsx`, `programs.ts`, `getProgramMedia`, `[id]/page.tsx`, `batch.ts`, `board.ts`, `retire-departures.ts`, `admin/page.test.tsx`, `automatizaciones/page.test.tsx`, `loadPublishedCatalogSnapshot`, `admin-create.ts`, `public-catalog.ts`, `promotions.ts`, `assets.test.ts`, `banners.test.ts`, `session.ts`, `public-detail.ts`, `batch.test.ts`, `export.ts`, `validateSessionToken`, `medios/actions.ts`, `salidas/actions.ts`, `session.ts`, `getPublicActiveBanners`, `Spec 009 · CMS: gestión de programas`, `confirmVideoUpload`, `blog.ts`, `schema.test.ts`, `board.test.ts`?**
+  _High betweenness centrality (0.090) - this node is a cross-community bridge._
 - **Should `Funcionales` be split into smaller, more focused modules?**
   _Cohesion score 0.08695652173913043 - nodes in this community are weakly interconnected._
-- **Why does `vitest` connect `retire-departures.test.ts` to `catalogs.test.ts`, `devDependencies`, `ProgramActionBar`, `departures-calendar.test.tsx`, `parsePublicProgramCode`, `blocks.ts`, `home-hero-banner.tsx`, `delete.test.ts`, `media/rules.ts`, `next`, `app/page.tsx`, `blocks-7-9.test.tsx`, `[id]/page.tsx`, `board.ts`, `_editor/editor.tsx`, `validate.ts`, `package.json`, `automatizaciones/page.test.tsx`, `next`, `blog-html.ts`, `storage.ts`, `block-5.tsx`, `admin-create.ts`, `formatMtpe`, `write`, `format.ts`, `public-catalog.ts`, `blocks-4-6.test.tsx`, `export.test.ts`, `assets.test.ts`, `banners.test.ts`, `safeHttpsUrl`, `react`, `programas/page.test.tsx`, `session.ts`, `promotions.ts`, `batch.test.ts`, `validateSessionToken`, `login/page.test.tsx`, `optimize.ts`, `proxy.ts`, `visualResource`, `getDb`, `blog.ts`, `_catalogos/editor.tsx`, `react-dom`, `schema.test.ts`, `board.test.ts`?**
-  _High betweenness centrality (0.070) - this node is a cross-community bridge._
+- **Why does `vitest` connect `retire-departures.test.ts` to `catalogs.test.ts`, `devDependencies`, `ProgramActionBar`, `departures-calendar.test.tsx`, `parsePublicProgramCode`, `blocks.ts`, `home-hero-banner.tsx`, `delete.test.ts`, `media/rules.ts`, `next`, `app/page.tsx`, `blocks-7-9.test.tsx`, `[id]/page.tsx`, `board.ts`, `_editor/editor.tsx`, `validate.ts`, `package.json`, `automatizaciones/page.test.tsx`, `next`, `blog-html.ts`, `storage.ts`, `block-5.tsx`, `admin-create.ts`, `formatMtpe`, `write`, `format.ts`, `public-catalog.ts`, `blocks-4-6.test.tsx`, `export.test.ts`, `assets.test.ts`, `banners.test.ts`, `safeHttpsUrl`, `react`, `programas/page.test.tsx`, `session.ts`, `batch.test.ts`, `validateSessionToken`, `login/page.test.tsx`, `optimize.ts`, `proxy.ts`, `visualResource`, `getDb`, `blog.ts`, `_catalogos/editor.tsx`, `react-dom`, `schema.test.ts`, `board.test.ts`?**
+  _High betweenness centrality (0.083) - this node is a cross-community bridge._
 - **Should `parseCatalogParams` be split into smaller, more focused modules?**
   _Cohesion score 0.14285714285714285 - nodes in this community are weakly interconnected._
