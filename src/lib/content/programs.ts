@@ -37,6 +37,19 @@ const optional = (value: unknown) =>
 export const isDate = (value: unknown): value is string =>
   typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && addDays(value, 0) === value;
 
+/**
+ * Spec 013 R2: «Nuevo» end date, a real `YYYY-MM-DD` from 2000-01-01 to 2100-12-31 (Orquestador decision, T3a).
+ * Checked with integer arithmetic: `Date` maps years 0–99 to 1900–1999.
+ */
+const isBadgeEndDate = (value: unknown): value is string => {
+  const match = typeof value === "string" ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(value) : null;
+  if (!match) return false;
+  const [year, month, day] = match.slice(1).map(Number);
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  return year >= 2000 && year <= 2100 && daysInMonth !== undefined && day >= 1 && day <= daysInMonth;
+};
+
 const nullableId = (value: unknown) => (value === null || (typeof value === "string" && UUID.test(value)) ? value : INVALID);
 
 const FIELDS: { [K in keyof Editable]-?: (value: unknown) => Editable[K] | typeof INVALID } = {
@@ -64,7 +77,7 @@ const FIELDS: { [K in keyof Editable]-?: (value: unknown) => Editable[K] | typeo
     const label = optional(value);
     return label !== INVALID && label !== null && label.length > 30 ? INVALID : label;
   },
-  newBadgeEndsOn: (value) => (value === null || isDate(value) ? value : INVALID),
+  newBadgeEndsOn: (value) => (value === null || isBadgeEndDate(value) ? value : INVALID),
   featuredPriority: (value) => (value === null ? null : integer(1)(value)),
 };
 // R13: on create the company's MTPE code is required (Board decision, MEG-93) and the notes come from the global
