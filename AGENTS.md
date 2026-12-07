@@ -91,8 +91,8 @@ Una tarea que no cabe en una sesión estaba mal dimensionada.
 
 ## Cron de Mega Blog y backup de medios en Railway
 
-- `sync-mega-blog` es un servicio separado de `retire-departures`. Ejecuta `npm run sync:blog` a las `15 5 * * *` UTC (00:15 Lima), con guarda de 120 h, `MEGA_BLOG_URL` y alerta `Deployment.crashed`. Para forzar una ejecución manual, usa `npm run sync:blog -- --force` según el [runbook](docs/ops/runbook.md#cron-de-mega-blog-r6-p3).
-- `media-backup` usa `/ops/media-backup/Dockerfile`, credenciales de solo lectura en el bucket de medios y el prefijo `media/{env}/` del bucket privado `BACKUP_R2_BUCKET`, con Bucket Lock de 7 días y Lifecycle de 30. El [runbook](docs/ops/runbook.md#backup-de-medios-r11-p4) describe la verificación SHA-256 y el informe de huérfanos. Ambos cron quedan pendientes de ejecución en `develop`.
+- `sync-mega-blog` está activo en `develop`, separado de `retire-departures`. Ejecuta `npm run sync:blog` a las `15 5 * * *` UTC (00:15 Lima), con guarda de 120 h, `MEGA_BLOG_URL` y alerta `Deployment.crashed`. Para forzar una ejecución manual, usa `npm run sync:blog -- --force` según el [runbook](docs/ops/runbook.md#cron-de-mega-blog-r6-p3).
+- `media-backup` está disponible en `develop` bajo demanda y sin cron. Usa `/ops/media-backup/Dockerfile`, credenciales de solo lectura en el bucket de medios y un `R2_ENDPOINT` S3 HTTPS sin ruta ni bucket. El [runbook](docs/ops/runbook.md#backup-de-medios-r11-p4) describe cómo ejecutar `--dry-run` y `--orphans-report`.
 
 ## Convenciones
 <!-- Solo lo que difiera de los defaults del formateador. Se rellena en la spec 001. -->

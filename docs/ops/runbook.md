@@ -101,45 +101,32 @@ La usuaria confirmó que recibió por correo la alerta `Deployment.crashed`.
 
 ## Backup de medios (R11, P4)
 
-En `develop`, el Board dejó sin activar la copia diaria de medios y la prueba de restauración. Las fotos y los vídeos proceden de la biblioteca de contenido de Marketing, que tiene su propio respaldo. El servicio `media-backup` permanece disponible sin horario.
+El Board mantuvo `media-backup` como herramienta bajo demanda el 7 de diciembre de 2026 (enmienda R11). Las fotos y los vídeos cuentan con el respaldo de la biblioteca de Marketing.
 
-Tras la autorización del Board, crea `media-backup` como servicio privado de `mega-landing` → `develop`, con raíz `/ops/media-backup` y su `Dockerfile`. Usa una réplica, **Restart Policy** `Never` y programa la copia diaria a las `0 9 * * *` UTC (04:00 Lima). El comando por defecto del contenedor hace la copia y termina. [Dockerfiles en Railway](https://docs.railway.com/builds/dockerfiles)
+En `mega-landing` → `develop`, usa el servicio privado `media-backup`, con raíz `/ops/media-backup` y su `Dockerfile`. Mantén una réplica, **Restart Policy** `Never` y **Cron Schedule** vacío. [Dockerfiles en Railway](https://docs.railway.com/builds/dockerfiles)
 
 | Variables del contenedor | Configuración |
 |---|---|
-| `R2_ENDPOINT`, `R2_BUCKET` | Endpoint S3 HTTPS y bucket de medios del entorno |
+| `R2_ENDPOINT`, `R2_BUCKET` | Endpoint S3 HTTPS sin ruta ni bucket, y nombre del bucket de medios del entorno |
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Credencial **Object Read Only** limitada al bucket de medios |
-| `BACKUP_R2_ENDPOINT`, `BACKUP_R2_BUCKET` | Endpoint S3 HTTPS y bucket privado de backups |
+| `BACKUP_R2_ENDPOINT`, `BACKUP_R2_BUCKET` | Endpoint S3 HTTPS sin ruta ni bucket, y nombre del bucket privado de backups |
 | `BACKUP_R2_ACCESS_KEY_ID`, `BACKUP_R2_SECRET_ACCESS_KEY` | Credencial distinta con **Object Read & Write** limitada al bucket de backups |
 | `R2_SESSION_TOKEN`, `BACKUP_R2_SESSION_TOKEN` | Solo para credenciales temporales |
 | `RAILWAY_ENVIRONMENT_NAME` | Automática en Railway. Define `media/develop/` en `develop` |
 | `DATABASE_URL` | Solo para el informe manual. Usa una conexión de lectura al PostgreSQL del mismo entorno |
 
-En `BACKUP_R2_BUCKET` → **Settings**, aplica **Bucket Lock Rules** de 7 días y expiración a los 30 días con **Object Lifecycle Rules**, ambas sobre `media/develop/`. Configura el prefijo de cada otro entorno por separado. Comprueba que el bucket es privado y que el origen y destino son distintos. [Permisos R2](https://developers.cloudflare.com/r2/api/tokens/) · [Bucket Lock](https://developers.cloudflare.com/r2/buckets/bucket-locks/) · [Lifecycle](https://developers.cloudflare.com/r2/buckets/object-lifecycles/)
+En una copia manual, el contenedor conserva la clave completa del origen tras `media/{env}/`. Por ejemplo, `develop/banners/a.webp` queda en `media/develop/develop/banners/a.webp`. Guarda el SHA-256 en `x-amz-meta-sha256`, junto con `Content-Type` y `Cache-Control` cuando el origen los informa. Omite los objetos con metadato SHA-256 válido.
 
-La copia conserva la clave completa del origen tras `media/{env}/`. Por ejemplo, `develop/banners/a.webp` queda en `media/develop/develop/banners/a.webp`. Guarda el SHA-256 de los bytes en `x-amz-meta-sha256`, junto con `Content-Type` y `Cache-Control` cuando el origen los informa. Un objeto existente con metadato SHA-256 válido se omite. Si Lifecycle expira una copia y el objeto sigue en origen, el primer cron que detecte su ausencia vuelve a copiarlo.
+### Ejecutar manualmente en Railway
 
-- Ejecuta `--dry-run` con las variables de copia para comprobar el listado y el acceso al destino sin escribir en los buckets. `media_backup_dry_run would_copy=N` cuenta los objetos faltantes y `media_backup_ok copied=0 skipped=M` cuenta los existentes en `skipped`.
-- En la primera ejecución real, conserva el ID, hora UTC y `media_backup_ok copied=N skipped=M`. Comprueba que una segunda ejecución con el mismo inventario termina con `copied=0`. Ante una salida distinta de cero, revisa el estado del cron y los permisos antes de reintentar. Si necesitas revertir la activación, pausa el horario y conserva las reglas de retención y los objetos copiados.
-
-### Restaurar y verificar en un bucket privado de prueba
-
-1. Elige un objeto de una ejecución exitosa y anota su clave de backup. Usa una URL GET firmada de corta duración para descargarlo. La clave de restauración es la clave de backup sin el prefijo `media/{env}/`.
-2. En un directorio privado, carga la URL como `RESTORE_DOWNLOAD_URL` mediante el canal seguro y verifica los bytes con el contenido de `x-amz-meta-sha256` de la respuesta.
-
-   ```sh
-   set -eu
-   expected_sha256=$(curl --disable --fail --silent --show-error --proto '=https' \
-     --variable '%RESTORE_DOWNLOAD_URL' --expand-url '{{RESTORE_DOWNLOAD_URL}}' \
-     --output media-object --write-out '%header{x-amz-meta-sha256}')
-   printf '%s  %s\n' "$expected_sha256" media-object | sha256sum --check -
-   ```
-
-3. Con una credencial de restauración autorizada, sube `media-object` al bucket privado de prueba bajo la clave original. Conserva el `Content-Type` y `Cache-Control` del backup y usa una clave libre. Descarga lo restaurado a `media-restored` desde ese bucket y ejecuta `printf '%s  %s\n' "$expected_sha256" media-restored | sha256sum --check -`. Registra fecha UTC, ID del cron, clave de backup, clave restaurada y los dos resultados del hash.
+1. En **Settings** → **Deploy** → **Custom Start Command**, elige `/usr/local/bin/megatravel-media-backup --dry-run` para simular la copia o `/usr/local/bin/megatravel-media-backup --orphans-report` para generar el informe. Configura el acceso R2 de origen y destino para `--dry-run`, o el acceso R2 de origen y PostgreSQL para `--orphans-report`. El comando sin argumentos realiza una copia. [Comando de arranque en Railway](https://docs.railway.com/deployments/start-command)
+2. Aplica los cambios del servicio para iniciar un despliegue sin horario. Para repetir el mismo modo con la misma configuración, usa **Redeploy** sobre ese despliegue. Revisa el estado y los logs en **Deployments** y registra el ID y el resultado. [Acciones de despliegue](https://docs.railway.com/deployments/deployment-actions)
+3. `--dry-run` comprueba el listado y el acceso al bucket privado de destino sin escribir en los buckets. En los logs, `media_backup_dry_run would_copy=N` cuenta los objetos faltantes y `media_backup_ok copied=0 skipped=M` registra los omitidos.
+4. Tras un informe, vuelve a configurar el comando con `--dry-run`. Mantén pulsada la tecla **Alt** al hacer clic en **Deploy** para guardar el cambio sin iniciar otro despliegue. [Cambios pendientes en Railway](https://docs.railway.com/deployments/staged-changes)
 
 ### Leer el informe de huérfanos
 
-Ejecuta el contenedor con `--orphans-report` y las cuatro variables `R2_*` de origen y `DATABASE_URL`, desde un entorno con acceso a PostgreSQL. Admite `--orphans-report --dry-run` con el mismo resultado. Cada `media_orphan key=...` identifica una clave codificada para URL sin fila en `media_assets`, miniatura vigente en `blog_posts` ni ticket de vídeo sin expirar. `media_orphans count=N` es el total. El informe solo lee R2 y PostgreSQL.
+Para `--orphans-report`, configura las cuatro variables `R2_*` de origen y `DATABASE_URL` con acceso de lectura a PostgreSQL. Cada `media_orphan key=...` identifica una clave codificada para URL sin fila en `media_assets`, miniatura vigente en `blog_posts` ni ticket de vídeo sin expirar. `media_orphans count=N` es el total. El informe solo lee R2 y PostgreSQL.
 
 Contrasta las claves con los logs privados que contienen `media_r2_delete_orphan` y revisa la edad del objeto. Una subida o sincronización en curso puede aparecer antes de registrar su fila. Repite el informe tras finalizar esas operaciones antes de clasificar un candidato.
 
