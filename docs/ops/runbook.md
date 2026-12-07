@@ -21,6 +21,14 @@ El despliegue web `2c0c6765-aaeb-4080-8ebf-0b8e71a6cc3d` terminó en `SUCCESS` c
 
 El 7 de diciembre de 2026 a las 06:43:49 UTC, el push de los ajustes de la spec 005 avanzó `develop` por fast-forward de `96775bc` a `a3e360b521c83abe771a823e8c589ebf331caf3b`. Railway creó el despliegue `09b4a6e0-2d62-4e49-bb1c-4b319adb827d` a las 06:43:50 UTC y se observó `SUCCESS` a las 06:44:48 UTC. El pre-deploy terminó a las 06:44:40 UTC sin migraciones nuevas, con `0006_media_video_uploads` ya aplicada. A las 06:45:01 UTC, `/api/health` devolvió `200`. A las 06:45:02 UTC, `/` devolvió `200` sin `Set-Cookie`.
 
+#### Montaje público y retirada de la vista previa
+
+El 7 de diciembre de 2026 a las 15:34:19 UTC, `git push origin windows/continuidad:develop` avanzó `develop` por fast-forward de `a3e360b` a `e20ec4159871a9b497f963f9b004800d1149ea02`. Railway creó el despliegue `744c058f-e572-4ae2-ba87-880ff6f38abe` a las 15:34:21 UTC. A las 15:35:22 UTC se confirmó `SUCCESS` con el SHA publicado.
+
+El pre-deploy `npm run db:migrate` registró `migrations applied successfully!` a las 15:35:15 UTC. El diff de `drizzle/` frente al despliegue anterior quedó vacío. `0006_media_video_uploads` era la última migración aplicada. A las 15:35:37 UTC, `GET /api/health` devolvió `200`. A las 15:35:38 UTC, `GET /` devolvió `200` sin `Set-Cookie`.
+
+El manifiesto del build `.next/server/app-paths-manifest.json` confirma que se retiró `/admin/programas/[id]/vista-previa`. A las 15:35:38 UTC, un `GET` a esa ruta con un UUID de prueba y sin sesión devolvió `307` hacia `/admin/login`. El CMS rechazó el inicio de sesión, por lo que quedó pendiente medir el `404` autenticado. El coordinador autorizó usar el manifiesto y el `307` como evidencia para esta publicación.
+
 ## Rollback
 1. Si falla el pre-deploy, revisa su log y confirma que el despliegue activo anterior sigue sirviendo en `/api/health`.
 2. Si el fallo aparece tras activar un release, elige **Rollback** en el menú del último despliegue sano de Railway y comprueba de nuevo el healthcheck. Antes de volver a una versión anterior, verifica su compatibilidad con el esquema aplicado.
