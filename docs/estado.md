@@ -618,3 +618,49 @@ Validación de `2946225` en Windows con Node `v24.22.1` y npm `11.19.1`.
 - El CORS del bucket R2 debe permitir PUT con `content-type` e `if-none-match` desde `APP_ORIGIN`. El cliente debe poder recibir y tolerar la respuesta `412`.
 - T8 debe comprobar `program_media.write` antes de acceder a la base de datos.
 - Las páginas públicas deben filtrar por programas publicados y vigentes al usar `getProgramMedia`.
+
+## Spec 005 · Ola 3 integrada en Windows
+
+El Board cerró el gate técnico con 0 P0 y 0 P1 en las tres entregas. DevOps integró T8, T9 y T10 en ese orden con `git merge --no-ff` en `windows/continuidad` desde `62df7fb93aa6c1432a5fcb504e8e92a9eeca4671`.
+
+| Entrega | Rama y SHA aprobados | Dictamen | SHA del merge local |
+|---|---|---|---|
+| 005 T8 · Medios | `windows/s005-t8-assets` · `146d41e1296b125a00b3dd1f973137fb4978a123` | Auditor, ronda 2 de verificación de la implementación · **APROBADO CON NOTAS** (`task_f8dbe414b572`) | `f4f106ebbb4c3c4c912b6e3d82dc9efeabba5771` |
+| 005 T9 · Banners | `windows/s005-t9-banners` · `7839c970aa87f405d4463124fbf1d97ae5007039` | Auditor, ronda 2 (`task_f07a318d4a08`) · **APROBADO CON NOTAS** tras la decisión del Board (`task_b9ef3fed2527`) | `9b2a2c1d43947b4eadbafa9fe48dd91b91ca1158` |
+| 005 T10 · Mega Blog | `windows/s005-t10-blog` · `cd8e53dd74749f00caec8b88165542e00688a947` | Auditor, verificación extra autorizada por el Board · **APROBADO** (`task_791bf2296854`) | `ad7df965174aa229d2e2bfbbf80fea01e2ec8219` |
+
+### Decisiones del Board
+
+- **T8.** Excepción de hasta 520 líneas frente a `62df7fb` para la primera corrección (`task_1d0c7ce8614e`). El Board encargó al Arquitecto el diseño `cb460db` para el borrado y la confirmación de vídeo (`task_70cdc0dc46a1`). Aprobó 320 líneas para implementarlo (`task_52b511bcae4f`) y amplió el tope a 340 frente a `cb460db`, con `drizzle/meta/*` fuera del cómputo, para corregir el 404 de `GetObject` y documentar el huérfano como P2 (`task_f31b8d02cb13`). El Auditor verificó 338 de 340 líneas.
+- **T9.** Excepción de hasta 420 líneas frente a `62df7fb`, con 419 en `7839c97` (`task_859a6204a399`). Tras la ronda 2, el Board reclasificó de P1 a P3 el hallazgo de los años 0000–0099 (`task_b9ef3fed2527`).
+- **T10.** El Board aprobó la verificación extra del P0 de reutilización de sockets y elevó el tope de 510 a 530 líneas frente a `62df7fb` (`task_740d81e0a1c7`, `task_cad55646f9c9`). El Auditor verificó 529 de 530 líneas.
+
+### Evidencia local del 6 de diciembre de 2026
+
+Validación de `ad7df96` en Windows con Node `v24.22.1` y npm `11.19.1`.
+
+| Comando | Resultado |
+|---|---|
+| `git merge --no-ff` | Tres merges en el orden previsto. El único conflicto fue el historial de `api.md` entre T8 y T9. Se conservaron los contratos de borrado y confirmación de vídeo, los contratos de banners y las tres entradas del historial. Los demás archivos coinciden con sus entregas aprobadas. |
+| `git -c core.whitespace=cr-at-eol diff --check 62df7fb ad7df96` | Código `0`. |
+| `git diff 62df7fb -- package-lock.json` y diff de las migraciones 0000–0005 | Sin diferencias. Se añadieron `0006_media_video_uploads.sql` y su snapshot y se actualizó `_journal.json`. |
+| `npm ci` | Código `0`, 456 paquetes instalados. npm informó una vulnerabilidad de severidad baja y avisos sobre los scripts de instalación de `esbuild`. El hash del lockfile siguió siendo `81dfeda22b5a6ac90a0ac4fcafb2809ab3abf4d6`. |
+| `Entorno.ps1 -Accion Check -PostgresDesechable -Worktree (Get-Location).Path` | Código `0`. Pasaron ESLint, TypeScript y Knip. jscpd detectó 0 clones. Vitest `5.1.2` pasó 1021 pruebas en 67 archivos en 179,64 s. PostgreSQL desechable se apagó correctamente. |
+| `Entorno.ps1 -Accion Build` | Código `0`. Next.js `16.4.6` con Turbopack compiló en 2,5 s, validó TypeScript y generó 14 de 14 páginas. |
+| `Entorno.ps1 -Accion Migrar` | Código `0`. La base local tenía pendientes la tabla y el índice de 0006. Tras migrar, se verificaron `media_video_uploads`, `media_video_uploads_expires_at_idx` y el registro de 0006 en `drizzle.__drizzle_migrations`. |
+
+### Ajustes P2 y backlog
+
+| Nivel | Entrega | Hallazgo |
+|---|---|---|
+| P2 | 005 T8 | Tras rechazar un vídeo, una nueva subida dentro de los 300 s de vigencia del PUT firmado puede dejar un objeto huérfano en R2. Va al issue de ajustes de la 005. [Contrato de API](specs/005-medios-promocion/api.md#borrado-de-medios-y-confirmación-de-vídeo) |
+| P2 | 005 T9 | Añadir un desempate estable al ordenar banners con el mismo `position`. Va al issue de ajustes de la 005. |
+| P3 | 005 T9 | Añadir al backlog los años 0000–0099 en `countdownEndsAt` e `isDate` (`startsOn` y `endsOn`). |
+| P3 | 005 T10 | Añadir al backlog la duplicación de `mediaEnv` con `assets.ts`. |
+
+### Pendientes de las olas siguientes
+
+- T13 debe barrer los objetos de R2 sin fila en `media_assets`, incluidos los huérfanos de vídeo y los registrados como `media_r2_delete_orphan`.
+- Aplicar la migración 0006 en `develop` y `production` al publicar.
+- El CORS del bucket R2 debe permitir PUT con `content-type` e `if-none-match` desde `APP_ORIGIN`. El cliente debe poder recibir y tolerar la respuesta `412`.
+- Las páginas públicas deben filtrar por programas publicados y vigentes al usar `getProgramMedia`.
