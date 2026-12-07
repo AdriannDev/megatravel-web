@@ -184,6 +184,17 @@ const mediaColumns = (table: typeof mediaAssets | typeof mobileAssets) => ({ kin
 type MediaRow = { kind: "image" | "video" | null; objectKey: string | null; externalUrl: string | null; alt: string | null; width: number | null; height: number | null };
 type BannerMedia = { kind: "image" | "video"; url: string; alt: string; width: number | null; height: number | null };
 
+/** 013 api.md §5: public banner shape, without the editor-only asset UUIDs. */
+export type PublicPopupSlide = { position: 1 | 2 | 3; media: BannerMedia; eyebrow: string | null; title: string | null; message: string | null;
+  linkUrl: string | null; buttonLabel: string | null };
+export type PublicBanner = { id: string; slot: BannerSlot; title: string; subtitle: string | null; eyebrow: string | null; buttonLabel: string | null;
+  linkUrl: string | null; countdownEnabled: boolean; countdownEndsAt: Date | null; startsOn: string | null; endsOn: string | null; position: number;
+  state: ContentState; version: number; updatedAt: Date; media: BannerMedia | null; mobileMedia: BannerMedia | null;
+  popupFormat: (typeof popupFormat.enumValues)[number] | null; popupKind: (typeof popupKind.enumValues)[number] | null;
+  popupFrequency: (typeof popupFrequency.enumValues)[number] | null; popupDelaySeconds: number | null; slides: PublicPopupSlide[] };
+type WithMedia = PublicBanner & { media: BannerMedia };
+export type PublicActiveBanners = { hero: WithMedia[]; rompetrafico: WithMedia[]; inicio_grilla: WithMedia[]; popup: PublicBanner[] };
+
 /** Public URL of the R2 object or the external video; null when there is no media or it cannot be resolved. */
 function resolveMedia(media: MediaRow | null): BannerMedia | null {
   const url = !media?.kind ? null : media.objectKey === null ? media.externalUrl : publicMediaUrl(media.objectKey);
@@ -216,7 +227,8 @@ function readBanners(published: boolean) {
       ...banner, ...(published ? {} : { mediaAssetId, mobileMediaAssetId }), media: resolveMedia(media), mobileMedia: resolveMedia(mobile),
       slides: slideRows.flatMap(({ bannerId, media: slideMedia, mediaAssetId: slideAssetId, ...slide }) => {
         const resolved = bannerId === banner.id ? resolveMedia(slideMedia) : null;
-        return resolved ? [{ ...slide, ...(published ? {} : { mediaAssetId: slideAssetId }), media: resolved }] : [];
+        // banner_slides_position_range keeps position in 1..3.
+        return resolved ? [{ ...slide, position: slide.position as PublicPopupSlide["position"], ...(published ? {} : { mediaAssetId: slideAssetId }), media: resolved }] : [];
       }),
     }));
   }, { isolationLevel: "repeatable read", accessMode: "read only" });
@@ -258,7 +270,7 @@ export async function getActiveBanners(now: Date = new Date()) {
  * Spec 005 §11.3 (R12): `getActiveBanners` for `/`, cached ≤ 60 s under the public tag. No arguments, so no `Date` in the
  * cache key: the instant is read through time.ts, like `loadPublishedCatalogSnapshot`.
  */
-export async function getPublicActiveBanners() {
+export async function getPublicActiveBanners(): Promise<PublicActiveBanners> {
   "use cache";
   cacheTag(PUBLIC_CATALOG_TAG);
   cacheLife({ stale: 30, revalidate: 60, expire: 60 });

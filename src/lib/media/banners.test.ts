@@ -1,12 +1,12 @@
 import { readFileSync } from "node:fs";
-import { beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { beforeAll, beforeEach, expect, expectTypeOf, test, vi } from "vitest";
 import { sql } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
 import * as s from "../../db/schema";
 import { getDb } from "../../db/client";
 import { registerTestSchema } from "../../db/test-schema";
 import { createBanner, getActiveBanners, getPublicActiveBanners, listBannerMediaOptions, listBannersForAdmin, parseBannerInput, parseReorderItems, reorderBanners, setBannerState,
-  updateBanner } from "./banners";
+  updateBanner, type PublicActiveBanners } from "./banners";
 
 vi.mock("next/cache", () => ({ cacheTag: vi.fn(), cacheLife: vi.fn() }));
 
@@ -174,7 +174,17 @@ test("R12: the public wrapper is cached ≤ 60 s under the public tag and reads 
   expect(cacheTag).toHaveBeenCalledWith("public-catalog");
   expect(cacheLife).toHaveBeenCalledWith({ stale: 30, revalidate: 60, expire: 60 });
   expect(getPublicActiveBanners).toHaveLength(0);
-  expect(readFileSync(new URL("./banners.ts", import.meta.url), "utf8")).toMatch(/getPublicActiveBanners\(\) \{\s+"use cache";/);
+  expect(readFileSync(new URL("./banners.ts", import.meta.url), "utf8")).toMatch(/getPublicActiveBanners\(\): Promise<PublicActiveBanners> \{\s+"use cache";/);
+});
+
+test("013 api.md §5: the public banner type carries no asset UUIDs", () => {
+  type Banners = Awaited<ReturnType<typeof getPublicActiveBanners>>;
+  type Banner = Banners[keyof Banners][number];
+  expectTypeOf<Banners>().toEqualTypeOf<PublicActiveBanners>();
+  expectTypeOf<Extract<keyof Banner, "mediaAssetId" | "mobileMediaAssetId">>().toEqualTypeOf<never>();
+  expectTypeOf<Extract<keyof Banner["slides"][number], "mediaAssetId">>().toEqualTypeOf<never>();
+  expectTypeOf<Banner>().toHaveProperty("state");
+  expectTypeOf<Banner>().toHaveProperty("version");
 });
 
 const carrusel = (extra: Record<string, unknown> = {}) => ({ slot: "popup", popupFormat: "carrusel", mediaAssetId: null,
