@@ -2,6 +2,7 @@ import { TransactionRollbackError, and, eq, or, sql } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import { departures, promotions } from "../../db/schema";
 import { type ContentError, VALIDATION, isId, isVersion } from "./programs";
+import { isReservedPromotion } from "./public-catalog-params";
 import { addDays } from "./time";
 
 // Server-only. Spec 002 R14 (RF-69). Callers check permissions first. Visibility is isPromotionActive (rules.ts).
@@ -12,11 +13,15 @@ export type PromotionInput = Pick<typeof promotions.$inferInsert, "label" | "col
 
 const isDate = (value: unknown): value is string => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && addDays(value, 0) === value;
 
-/** All 4 fields, no others: label not blank, color `#RRGGBB`, existing dates with startsOn <= endsOn (same checks as the table). */
+/**
+ * All 4 fields, no others: label not blank nor a reserved `promocion` value ("nuevo", "activas", 013 api.md §2), color
+ * `#RRGGBB`, existing dates with startsOn <= endsOn (same checks as the table).
+ */
 export function parsePromotionInput(raw: unknown): PromotionInput | null {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
   const { label, color, startsOn, endsOn, ...rest } = raw as Record<string, unknown>;
   if (Object.keys(rest).length > 0 || typeof label !== "string" || !label.trim()) return null;
+  if (isReservedPromotion(label)) return null;
   if (typeof color !== "string" || !/^#[0-9A-Fa-f]{6}$/.test(color)) return null;
   if (!isDate(startsOn) || !isDate(endsOn) || startsOn > endsOn) return null;
   return { label: label.trim(), color, startsOn, endsOn };

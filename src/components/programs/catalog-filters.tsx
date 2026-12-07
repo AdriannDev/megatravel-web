@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import React, { useEffect, useRef, useTransition, type FormEvent, type ReactNode } from "react";
 import { formatMonthYear } from "../../lib/content/format";
 import { buildCatalogHref, parseCatalogParams, type CatalogDurationRange, type CatalogListKey, type CatalogPageResult,
-  type CatalogQuery, type CatalogSort } from "../../lib/content/public-catalog-params";
+  type CatalogQuery, type CatalogSort, type CatalogView } from "../../lib/content/public-catalog-params";
 
 const durations: Record<CatalogDurationRange, string> = {
   "1-7": "De 1 a 7 días", "8-14": "De 8 a 14 días", "15+": "15 días o más",
@@ -13,6 +13,8 @@ const durations: Record<CatalogDurationRange, string> = {
 const sorts: Record<CatalogSort, string> = {
   destacados: "Destacados", proxima: "Próxima salida", precio_asc: "Menor precio", precio_desc: "Mayor precio", duracion_asc: "Menor duración",
 };
+/** Default `vista` (api.md §2): left out of the URL. */
+const defaultView: CatalogView = "tarjetas";
 const focus = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-web-focus";
 const control = `min-h-11 w-full min-w-0 rounded-lg border border-web-border bg-web-surface px-3 text-web-ink ${focus}`;
 const link = `inline-flex min-h-11 min-w-11 items-center rounded-lg px-3 text-web-brand wrap-anywhere hover:underline ${focus}`;
@@ -121,7 +123,7 @@ export function CatalogFilters({ query, facets, total, page, totalPages, childre
             })}
             {query.categoria.map((value) => <input key={value} type="hidden" name="categoria" value={value} />)}
             {query.crucero && <input type="hidden" name="crucero" value="1" />}
-            {query.vista !== "tarjetas" && <input type="hidden" name="vista" value={query.vista} />}
+            {query.vista !== defaultView && <input type="hidden" name="vista" value={query.vista} />}
           </div>
         </details>
         <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">

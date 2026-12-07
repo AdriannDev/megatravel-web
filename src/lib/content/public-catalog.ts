@@ -12,7 +12,8 @@ import { type ProgramJson, type ProgramRows, serializeProgram } from "./export";
 import { parseMtpe } from "./mtpe";
 import {
   CATALOG_DURATIONS, CATALOG_PAGE_SIZE, type CatalogDurationRange, type CatalogFacetOptions, type CatalogPageResult,
-  type CatalogQuery, type CatalogSort, isCatalogValue, NEW_PROMOTION, parseCatalogParams, type RawCatalogParams,
+  type CatalogQuery, type CatalogSort, ACTIVE_PROMOTIONS, isCatalogValue, isReservedPromotion, NEW_PROMOTION, parseCatalogParams,
+  type RawCatalogParams,
 } from "./public-catalog-params";
 import { hoursSince } from "./time";
 
@@ -170,7 +171,8 @@ function matchesFilters(program: ProgramJson, query: CatalogQuery): boolean {
     && anyOf(query.duracion, (range) => inDuration(program, range))
     && anyOf(query.categoria, (value) => program.categories.includes(value))
     && anyOf(query.promocion, (value) => (value === NEW_PROMOTION ? program.newBadge !== null : departures.some((departure) =>
-      departure.promotion !== null && (value === "activas" || departure.promotion.label === value))))
+      departure.promotion !== null && (value === ACTIVE_PROMOTIONS
+        || (!isReservedPromotion(value) && departure.promotion.label === value)))))
     && anyOf(query.categoria_hotel, (value) => program.hotels.some((hotel) => hotel.category === value))
     && anyOf(query.aerolinea, (value) => program.airlines.includes(value))
     && anyOf(query.naviera, (value) => program.cruiseLine === value)
@@ -202,7 +204,9 @@ function facetsOf(programs: ProgramJson[]): CatalogFacetOptions {
   const zoneCounts = new Map<string, number>();
   for (const { zone } of programs) if (zone !== null) zoneCounts.set(zone, (zoneCounts.get(zone) ?? 0) + 1);
   const styles = new Map<string, CatalogFacetOptions["promotions"][number]["style"]>();
-  for (const { promotion } of departuresOf) if (promotion && !styles.has(promotion.label)) styles.set(promotion.label, promotion.style);
+  for (const { promotion } of departuresOf) {
+    if (promotion && !isReservedPromotion(promotion.label) && !styles.has(promotion.label)) styles.set(promotion.label, promotion.style);
+  }
   return {
     countries: sorted(programs.flatMap((program) => program.countries)),
     zones: sorted([...zoneCounts.keys()]).map((name) => ({ name, count: zoneCounts.get(name) ?? 0 })),

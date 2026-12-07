@@ -15,10 +15,19 @@ const SORTS = ["destacados", "proxima", "precio_asc", "precio_desc", "duracion_a
 export type CatalogSort = (typeof SORTS)[number];
 
 const VIEWS = ["tarjetas", "lista"] as const;
-type CatalogView = (typeof VIEWS)[number];
+export type CatalogView = (typeof VIEWS)[number];
 
 /** `promocion` value for programs with a current «Nuevo» badge (013 R4). */
 export const NEW_PROMOTION = "nuevo";
+/** `promocion` value for programs with any promotion active today (003). */
+export const ACTIVE_PROMOTIONS = "activas";
+
+/**
+ * api.md §2: "nuevo" and "activas" are reserved `promocion` values, never a promotion label. Case and surrounding spaces do
+ * not matter, so the CMS rejects such labels and the loader ignores any left over.
+ */
+export const isReservedPromotion = (value: string) =>
+  [NEW_PROMOTION, ACTIVE_PROMOTIONS].includes(value.trim().toLowerCase());
 
 /**
  * Multi-select groups: OR within a group, AND between groups. Keys are the URL parameters, in the order of the canonical

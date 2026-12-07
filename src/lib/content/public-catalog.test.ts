@@ -155,6 +155,20 @@ describe("the nine filter groups of 013 R4 over a snapshot", () => {
     expect(plain.promotions.map((option) => option.value)).toEqual(["FLASH SALE"]);
     expect(plain.durations).toEqual(["8-14"]);
   });
+
+  test("«nuevo» and «activas» are reserved (api.md §2): a promotion labeled «Nuevo» does not collide with them", () => {
+    const legacy = [
+      program(5, { departures: [departure("2027-05-04", { promotion: promo("nuevo") })] }),
+      program(6, { departures: [departure("2027-05-05", { promotion: promo(" Nuevo ") })] }),
+      program(7, { departures: [departure("2027-05-06", { promotion: promo("Activas") })] }),
+    ].map(indexProgram);
+    const run = (raw: RawCatalogParams) => filterCatalogSnapshot([...snapshot, ...legacy], parseCatalogParams(raw));
+    expect(codes(run({ promocion: "nuevo" }))).toEqual([2]);
+    expect(codes(run({ promocion: "Nuevo" }))).toEqual([]);
+    expect(codes(run({ promocion: "Activas" }))).toEqual([]);
+    expect(codes(run({ promocion: "activas" }))).toEqual([1, 5, 6, 7, 3]);
+    expect(run({}).facets.promotions.map((option) => option.value)).toEqual(["nuevo", "FLASH SALE", "VERANO"]);
+  });
 });
 
 registerTestSchema();

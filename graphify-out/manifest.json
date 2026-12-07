@@ -780,15 +780,15 @@
     "semantic_hash": ""
   },
   "src/lib/content/promotions.test.ts": {
-    "mtime": 1796671960.7526512,
-    "seen": 1796680301.2072794,
-    "ast_hash": "4d9b8e1a191d8caeecd21a73d34b0100",
+    "mtime": 1796684359.2920775,
+    "seen": 1796685255.7996933,
+    "ast_hash": "a487b6e4dfcf52a6a9e17716114e6411",
     "semantic_hash": ""
   },
   "src/lib/content/promotions.ts": {
-    "mtime": 1796671960.7526512,
-    "seen": 1796680301.2072794,
-    "ast_hash": "141bc5754b338d6bbc68310366007034",
+    "mtime": 1796684354.5915115,
+    "seen": 1796685255.7996933,
+    "ast_hash": "295ea6ffa546d3fbdb84cda7beadf6f0",
     "semantic_hash": ""
   },
   "docs/specs/002-modelo-contenido/api.md": {
@@ -1260,21 +1260,21 @@
     "semantic_hash": ""
   },
   "src/lib/content/public-catalog-params.ts": {
-    "mtime": 1796682258.38681,
-    "seen": 1796683641.4431584,
-    "ast_hash": "a6f083450d26beb8f115191215381aad",
+    "mtime": 1796684348.2530732,
+    "seen": 1796685255.8016763,
+    "ast_hash": "8c6aabe971c79c18e66efd556837dab2",
     "semantic_hash": ""
   },
   "src/lib/content/public-catalog.test.ts": {
-    "mtime": 1796683629.638974,
-    "seen": 1796683641.4431584,
-    "ast_hash": "f7a8059df84d7edd760fc92003dc9c39",
+    "mtime": 1796684461.4182482,
+    "seen": 1796685255.8016763,
+    "ast_hash": "76d1ec2e321f28ff8ebe2032849ac406",
     "semantic_hash": ""
   },
   "src/lib/content/public-catalog.ts": {
-    "mtime": 1796682179.7756543,
-    "seen": 1796683641.4431584,
-    "ast_hash": "600e9d8fe74f5f3ff7b660d2764b0c1f",
+    "mtime": 1796684352.7386892,
+    "seen": 1796685255.8016763,
+    "ast_hash": "94f273a94a3c07c5273f7fc907d3845a",
     "semantic_hash": ""
   },
   "drizzle/meta/0005_snapshot.json": {
@@ -1362,9 +1362,9 @@
     "semantic_hash": ""
   },
   "src/components/programs/catalog-filters.tsx": {
-    "mtime": 1796681949.4823515,
-    "seen": 1796683641.43131,
-    "ast_hash": "57413904faf77b7091aa20a72868188e",
+    "mtime": 1796684348.3075554,
+    "seen": 1796685255.7673106,
+    "ast_hash": "fa96510cf5997da844d031b7f3b08bfc",
     "semantic_hash": ""
   },
   "src/components/public/site-shell.test.tsx": {

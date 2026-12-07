@@ -50,6 +50,16 @@ test("upsertPromotion rejects short color, missing field, impossible date, inver
   expect(await conn().$count(promotions)).toBe(0);
 });
 
+test("upsertPromotion rejects a reserved label of the catalog filter (013 api.md §2), in any case and with spaces", async () => {
+  for (const label of ["nuevo", "Nuevo", " NUEVO ", "activas", "  Activas"]) {
+    expect(await upsertPromotion(null, { ...SUMMER, label })).toEqual({ error: "validation" });
+  }
+  const id = await promotion();
+  expect(await upsertPromotion(id, { ...SUMMER, label: "Nuevo" })).toEqual({ error: "validation" });
+  expect(await conn().select({ label: promotions.label }).from(promotions)).toEqual([{ label: "Verano" }]);
+  expect(await upsertPromotion(null, { ...SUMMER, label: "Nuevos destinos" })).toHaveProperty("id");
+});
+
 test("a saved range is shown on its first and last day only (isPromotionActive, agency zone)", async () => {
   const [row] = await conn().select().from(promotions).where(eq(promotions.id, await promotion()));
   const at = (iso: string) => isPromotionActive(row, { timezone: "America/Lima", now: new Date(iso) });
