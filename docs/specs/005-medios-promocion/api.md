@@ -84,7 +84,7 @@ Cada acción recibe un solo objeto y llama a `requireRole(...PERMISSIONS[…])` 
 |---|---|---|---|
 | `syncMegaBlogAction` | (ninguna) | `{ status: "ok", itemsCount, syncedAt }` · Errores: `{ error: "forbidden" \| "rate_limited" \| "sync_failed" }` | `blog.sync` (`marketing`, `administrador`) |
 
-- Límite de frecuencia manual: 60 s entre ejecuciones. Serializado con `pg_advisory_xact_lock`. Si falla la descarga/extracción HTML de `MEGA_BLOG_URL` o devuelve 0 artículos válidos, `blog_posts` no se modifica y se registra una fila `error` en `blog_sync_runs`.
+- Límite de frecuencia manual: 60 s entre ejecuciones. Serializado con `pg_advisory_xact_lock`. Si falla la descarga/extracción HTML de `MEGA_BLOG_URL` o devuelve 0 artículos válidos, `blog_posts` no se modifica y se registra una fila `error` en `blog_sync_runs`. Cuando responde `status: "ok"`, invalida `PUBLIC_CATALOG_TAG` (`invalidatePublicCatalog()`, §11 T14a).
 
 ---
 
@@ -156,11 +156,11 @@ No requiere ADR ni dependencias nuevas. Estimación para fijar presupuesto del B
 ---
 
 ## Lecturas para Server Components (sin endpoint HTTP público adicional)
-Siguiendo el patrón de Next.js App Router (ADR-001, constitución art. 4), las páginas públicas y la vista previa importan directamente desde `src/lib/media/*`:
-- `getActiveBanners(now?)`: devuelve `{ hero, rompetrafico, inicio_grilla, popup }` (claves de `banner_slot`) con los banners `publicado` que `isBannerActive` da por vigentes en `settings.timezone`, ordenados por `position` y cortados por UX R5/R10 A (`visibleBanners`: 2 por franja, 1 popup, hero sin límite). Cada uno: `{ id, slot, title, subtitle, linkUrl, countdownEndsAt (null fuera de inicio_grilla), startsOn, endsOn, position, state, updatedAt, media: { kind, url, alt, width, height } }`; `url` es `publicMediaUrl(objectKey)` o la URL externa del video, y se omiten los banners sin URL resoluble.
-- `getMegaBlogPosts()`: devuelve hasta 6 artículos ordenados por `position` con URL pública de miniatura resuelta (o `null`).
-- `getProgramMedia(programId)`: devuelve `{ cardImage: ProgramCardImage | null, media: ProgramDetailMedia, passengerPhotos: PassengerPhoto[] }`.
-- `getProgramCardImages(programIds)`: devuelve `Map<string, ProgramCardImage>` en una consulta para la grilla pública (003 Parte 2).
+Siguiendo el patrón de Next.js App Router (ADR-001, constitución art. 4), las páginas públicas importan directamente desde `src/lib/media/*` (o a través de `public-catalog.ts` / `public-detail.ts`; la vista previa del CMS se retira en §11 por decisión del Board del 2026-12-07):
+- `getActiveBanners(now?)` y su wrapper cacheado `getPublicActiveBanners()` (`"use cache"`, `PUBLIC_CATALOG_TAG`, ≤ 60 s, §11 T14a): devuelven `{ hero, rompetrafico, inicio_grilla, popup }` (claves de `banner_slot`) con los banners `publicado` que `isBannerActive` da por vigentes en `settings.timezone`, ordenados por `position` y cortados por UX R5/R10 A (`visibleBanners`: 2 por franja, 1 popup, hero sin límite). Cada uno: `{ id, slot, title, subtitle, linkUrl, countdownEndsAt (null fuera de inicio_grilla), startsOn, endsOn, position, state, updatedAt, media: { kind, url, alt, width, height } }`; `url` es `publicMediaUrl(objectKey)` o la URL externa del video, y se omiten los banners sin URL resoluble.
+- `getMegaBlogPosts()` y su wrapper cacheado `getPublicMegaBlogPosts()` (`"use cache"`, `PUBLIC_CATALOG_TAG`, ≤ 60 s, §11 T14a): devuelven hasta 6 artículos ordenados por `position` con URL pública de miniatura resuelta (o `null`).
+- `getProgramMedia(programId)`: devuelve `{ cardImage: ProgramCardImage | null, media: ProgramDetailMedia, passengerPhotos: PassengerPhoto[] }`. Mantiene su firma de 1 argumento sin filtro de estado para la spec 010; en `/programas/[codigo]` lo invoca `getProgramDetailRecord(code)` tras verificar `state = "publicado"` y salidas disponibles (§11 T14b).
+- `getProgramCardImages(programIds)`: devuelve `Map<string, ProgramCardImage>` en una consulta para la grilla pública y los relacionados vía `loadPublishedCatalogSnapshot()` (§11 T14b).
 
 ## Cambios
 | Fecha | Endpoint / Acción | Cambio | Compatibilidad |
@@ -170,3 +170,4 @@ Siguiendo el patrón de Next.js App Router (ADR-001, constitución art. 4), las 
 | 2026-12-06 | `requestVideoUploadAction`, `confirmVideoUploadAction`, `confirmDelete("mediaAsset")` | Diseño de subida pendiente de un solo uso (`media_video_uploads`, `0006`) y borrado/confirmación sin conexiones ni bloqueos de BD durante R2 | Compatible (exige clave firmada por `requestVideoUploadAction`) |
 | 2026-12-06 | `banners/actions.ts`, `getActiveBanners` | T9: entrada de un solo objeto, `update` sustituye todos los campos, reglas de validación detalladas y claves por `slot` (`inicio_grilla`) con límites UX A | Nuevo (sin consumidores previos) |
 | 2026-12-06 | `requestVideoUploadAction` | T8: `requiredHeaders` incluye `If-None-Match: *` y añade `alreadyExistsStatus: 412` | Aditivo |
+| 2026-12-07 | `getPublicActiveBanners`, `getPublicMegaBlogPosts`, `syncMegaBlogAction` | Anexo §11 (pendiente de aprobación del Board): wrappers cacheados de portada (`PUBLIC_CATALOG_TAG`, ≤ 60 s), invalidación en sincronización manual del Mega Blog y conexión de `getProgramMedia`/`getProgramCardImages` en rutas públicas | Aditivo |
