@@ -74,6 +74,28 @@ test("Administrador without confirmation gets only the count; a different count,
   expect(await sizes()).toEqual(before);
 });
 
+test("api.md §5: a forged or malformed token is a conflict before any lock, even while the row is locked", async () => {
+  const [banner] = await q().insert(s.banners).values({ slot: "popup", popupFormat: "texto", popupKind: "noticia", popupFrequency: "sesion", popupDelaySeconds: 2, title: "B" }).returning();
+  const issued = await preview("banner", banner.id);
+  expect(issued.token).toMatch(/^1\.[\w-]{43}$/);
+  const locked = Promise.withResolvers<void>(), release = Promise.withResolvers<void>();
+  const holder = q().transaction(async (tx) => {
+    await tx.select().from(s.banners).where(eq(s.banners.id, banner.id)).for("update");
+    locked.resolve();
+    await release.promise;
+  });
+  await locked.promise;
+  try {
+    const hmac = issued.token.slice(2);
+    for (const token of ["forged", hmac, `2.${hmac}`, `.${hmac}`, `01.${hmac}`, `1.${hmac.slice(1)}x`, `${issued.token}.`])
+      expect(await confirmDelete("banner", banner.id, { counts: issued.counts, token })).toEqual({ error: "conflict" });
+  } finally {
+    release.resolve();
+    await holder;
+  }
+  expect(await confirmDelete("banner", banner.id, issued)).toEqual({ deleted: { banners: 1, banner_slides: 0 } });
+});
+
 test("the right confirmation deletes the program and its cascade; the state log stays", async () => {
   await q().insert(s.stateChanges).values({ entity: "program", entityId: program, fromState: "borrador", toState: "publicado", source: "manual", actor: "x" });
   expect(await confirmDelete("program", program, await preview("program", program))).toEqual({ deleted: PROGRAM_CASCADE });

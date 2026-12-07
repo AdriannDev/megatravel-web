@@ -190,31 +190,36 @@ function resolveMedia(media: MediaRow | null): BannerMedia | null {
   return url ? { kind: media!.kind!, url, alt: media!.alt ?? "", width: media!.width, height: media!.height } : null;
 }
 
-/** Banners (only published ones when `published`) with their media, mobile art and slides whose media resolves. */
-async function readBanners(published: boolean) {
-  const db = getDb();
+/**
+ * Banners (only published ones when `published`) with their media, mobile art and slides whose media resolves, and the asset
+ * UUIDs the editor sends back (two assets may share a URL). Both reads share one snapshot, so the slides always belong to the
+ * returned version and saving that version cannot overwrite a concurrent edit (ADR-005).
+ */
+function readBanners(published: boolean) {
   const where = published ? eq(banners.state, "publicado") : undefined;
-  const [rows, slideRows] = await Promise.all([
-    db.select({
+  return getDb().transaction(async (tx) => {
+    const rows = await tx.select({
       id: banners.id, slot: banners.slot, title: banners.title, subtitle: banners.subtitle, eyebrow: banners.eyebrow, buttonLabel: banners.buttonLabel,
       linkUrl: banners.linkUrl, countdownEnabled: banners.countdownEnabled, countdownEndsAt: banners.countdownEndsAt, startsOn: banners.startsOn,
       endsOn: banners.endsOn, position: banners.position, state: banners.state, version: banners.version, updatedAt: banners.updatedAt,
       popupFormat: banners.popupFormat, popupKind: banners.popupKind, popupFrequency: banners.popupFrequency, popupDelaySeconds: banners.popupDelaySeconds,
-      media: mediaColumns(mediaAssets), mobile: mediaColumns(mobileAssets),
+      mediaAssetId: banners.mediaAssetId, mobileMediaAssetId: banners.mobileMediaAssetId, media: mediaColumns(mediaAssets), mobile: mediaColumns(mobileAssets),
     }).from(banners).leftJoin(mediaAssets, eq(mediaAssets.id, banners.mediaAssetId)).leftJoin(mobileAssets, eq(mobileAssets.id, banners.mobileMediaAssetId))
-      .where(where).orderBy(banners.slot, banners.position, desc(banners.updatedAt), banners.id),
-    db.select({ bannerId: bannerSlides.bannerId, position: bannerSlides.position, eyebrow: bannerSlides.eyebrow, title: bannerSlides.title,
-      message: bannerSlides.message, linkUrl: bannerSlides.linkUrl, buttonLabel: bannerSlides.buttonLabel, media: mediaColumns(mediaAssets) })
+      .where(where).orderBy(banners.slot, banners.position, desc(banners.updatedAt), banners.id);
+    const slideRows = await tx.select({ bannerId: bannerSlides.bannerId, position: bannerSlides.position, mediaAssetId: bannerSlides.mediaAssetId,
+      eyebrow: bannerSlides.eyebrow, title: bannerSlides.title, message: bannerSlides.message, linkUrl: bannerSlides.linkUrl,
+      buttonLabel: bannerSlides.buttonLabel, media: mediaColumns(mediaAssets) })
       .from(bannerSlides).innerJoin(banners, eq(banners.id, bannerSlides.bannerId)).innerJoin(mediaAssets, eq(mediaAssets.id, bannerSlides.mediaAssetId))
-      .where(where).orderBy(bannerSlides.position),
-  ]);
-  return rows.map(({ media, mobile, ...banner }) => ({
-    ...banner, media: resolveMedia(media), mobileMedia: resolveMedia(mobile),
-    slides: slideRows.flatMap(({ bannerId, media: slideMedia, ...slide }) => {
-      const resolved = bannerId === banner.id ? resolveMedia(slideMedia) : null;
-      return resolved ? [{ ...slide, media: resolved }] : [];
-    }),
-  }));
+      .where(where).orderBy(bannerSlides.position);
+    // The asset UUIDs are for the editor only, not for the public page.
+    return rows.map(({ media, mobile, mediaAssetId, mobileMediaAssetId, ...banner }) => ({
+      ...banner, ...(published ? {} : { mediaAssetId, mobileMediaAssetId }), media: resolveMedia(media), mobileMedia: resolveMedia(mobile),
+      slides: slideRows.flatMap(({ bannerId, media: slideMedia, mediaAssetId: slideAssetId, ...slide }) => {
+        const resolved = bannerId === banner.id ? resolveMedia(slideMedia) : null;
+        return resolved ? [{ ...slide, ...(published ? {} : { mediaAssetId: slideAssetId }), media: resolved }] : [];
+      }),
+    }));
+  }, { isolationLevel: "repeatable read", accessMode: "read only" });
 }
 
 /** 013 api.md §5: every banner for /admin/banners, by slot and position, with its version. */

@@ -90,10 +90,13 @@ const sign = (actor: string, entity: Entity, id: string, counts: Cascade) =>
 
 export type Confirmation = { counts: Cascade; token: string };
 
+// The token is `<version>.<hmac>` (no version for unversioned entities), so confirmDelete checks the HMAC before any lock (api.md §5).
+const TOKEN = /^([1-9]\d{0,9})?\.([\w-]{43})$/;
+
 /** Step 1: the count to show and to repeat (with its token) in confirmDelete. Writes nothing. */
 export async function previewDelete(entity: Entity, id: string, actor: string) {
   const found = await getDb().transaction((tx) => cascade(tx, entity, id, false));
-  return found ? { counts: found.counts, token: sign(actor, entity, versionKey(id, found.version), found.counts) } : CONFLICT;
+  return found ? { counts: found.counts, token: `${found.version ?? ""}.${sign(actor, entity, versionKey(id, found.version), found.counts)}` } : CONFLICT;
 }
 
 const sameCounts = (a: Cascade, b: Cascade) => Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([k, n]) => b[k] === n);
@@ -112,11 +115,21 @@ const signed = (actor: string, entity: Entity, id: string, { counts, token }: Co
   return expected.length === Buffer.byteLength(token) && timingSafeEqual(expected, Buffer.from(token));
 };
 
+/** The version a well-formed token of this actor's preview was signed at (null when unversioned); undefined when it is not one. */
+function signedVersion(actor: string, entity: Entity, id: string, { counts, token }: Confirmation) {
+  const match = TOKEN.exec(token);
+  const version = match?.[1] ? Number(match[1]) : null;
+  return match && signed(actor, entity, versionKey(id, version), { counts, token: match[2] }) ? version : undefined;
+}
+
 /** Step 2: deletes in one transaction only if the token is this actor's preview of the current version and count. */
 export async function confirmDelete(entity: Entity, id: string, confirmation: Confirmation, actor: string) {
+  // api.md §5 step 2: the token is checked first; a forged one is a conflict without taking any lock.
+  const version = signedVersion(actor, entity, id, confirmation);
+  if (version === undefined) return CONFLICT;
   const result = await getDb().transaction(async (tx) => {
     const found = await cascade(tx, entity, id, true);
-    if (!found || !signed(actor, entity, versionKey(id, found.version), confirmation) || !sameCounts(found.counts, confirmation.counts)) return CONFLICT;
+    if (!found || found.version !== version || !sameCounts(found.counts, confirmation.counts)) return CONFLICT;
     const { counts } = found;
     const [{ key } = { key: null }] = await tx.delete(ROOTS[entity]).where(eq(ROOTS[entity].id, id))
       .returning({ key: entity === "mediaAsset" ? t.mediaAssets.objectKey : sql<null>`null` });

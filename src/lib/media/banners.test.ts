@@ -232,6 +232,45 @@ test("013 R2: public popups, mobile art and countdown to the end of endsOn in se
   expect(admin.find(({ id }) => id === draft.id)).toMatchObject({ media: null, mobileMedia: null, slides: [] });
 });
 
+test("ADR-005: the admin read pairs each version with its own slides, so saving it cannot overwrite a concurrent edit", async () => {
+  const at = (n: number) => input(carrusel({ title: `v${n}`, slides: carrusel().slides.map((slide) => ({ ...slide, title: `v${n}` })) }));
+  const { id } = (await createBanner(at(1), actor)) as { id: string };
+  const consistent = async () => {
+    const [banner] = await listBannersForAdmin();
+    return banner.slides.every(({ title }) => title === `v${banner.version}`) && banner.title === `v${banner.version}`;
+  };
+  // Concurrent saves and admin reads: every read is one snapshot (banner version and slides of that same version).
+  for (let version = 1; version <= 20; version++) {
+    const [saved, ...reads] = await Promise.all([updateBanner(id, version, at(version + 1), actor), ...Array.from({ length: 5 }, consistent)]);
+    expect(saved).toEqual({ id, version: version + 1 });
+    expect(reads).toEqual(Array(5).fill(true));
+  }
+  // Two editors open version 21; the second save is a conflict and leaves the first editor's banner and slides untouched.
+  const [opened] = await listBannersForAdmin();
+  expect(await updateBanner(id, opened.version, at(100), actor)).toEqual({ id, version: 22 });
+  expect(await updateBanner(id, opened.version, input(carrusel({ title: "Pisado" })), actor)).toEqual({ error: "conflict" });
+  const [after] = await listBannersForAdmin();
+  expect([after.version, after.title, ...after.slides.map(({ title }) => title)]).toEqual([22, "v100", "v100", "v100", "v100"]);
+});
+
+test("013 api.md §5: the admin read carries every asset UUID, so two videos with the same URL are kept apart", async () => {
+  const [{ id: twin }] = await db().insert(s.mediaAssets).values({ folder: "banners", kind: "video", source: "external",
+    externalUrl: "https://youtu.be/x", mimeType: "video/mp4", bytes: 0, title: "v2" }).returning();
+  const { id } = await create({ mediaAssetId: twin, mobileMediaAssetId: asset.square });
+  const popup = await create(carrusel({ slides: [asset.square, asset.wide, asset.square].map((mediaAssetId) => ({ mediaAssetId })) }));
+  const admin = await listBannersForAdmin();
+  const hero = admin.find((banner) => banner.id === id)!;
+  expect(hero).toMatchObject({ mediaAssetId: twin, mobileMediaAssetId: asset.square, media: { kind: "video", url: "https://youtu.be/x" } });
+  expect(admin.find((banner) => banner.id === popup.id)!.slides.map(({ mediaAssetId }) => mediaAssetId)).toEqual([asset.square, asset.wide, asset.square]);
+  // Saving what the editor read keeps the twin, not the first asset with that URL.
+  const { mediaAssetId, mobileMediaAssetId } = hero;
+  expect(await updateBanner(id, hero.version, input({ title: "Editado", mediaAssetId, mobileMediaAssetId }), actor)).toEqual({ id, version: 2 });
+  const [row] = await db().select({ media: s.banners.mediaAssetId }).from(s.banners).where(sql`${s.banners.id} = ${id}`);
+  expect(row.media).toBe(twin);
+  await setBannerState(id, 2, "publicado", actor);
+  expect((await getActiveBanners()).hero[0]).not.toHaveProperty("mediaAssetId");
+});
+
 test("013 api.md §5: media options for /admin/banners carry the public URL, kind, folder, alt and size", async () => {
   expect(await listBannerMediaOptions()).toEqual([
     { id: asset.square, title: "square", folder: "banners", kind: "image", url: "https://media.test/develop/banners/square.webp", alt: "Alt square", width: 800, height: 800 },
