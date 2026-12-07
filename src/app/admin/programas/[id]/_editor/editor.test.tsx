@@ -19,7 +19,7 @@ test.each(["administrador", "producto", "marketing"] as const)("shows saved comp
   const html = renderToStaticMarkup(<Editor general={general} role={role} progress={progress} catalogs={[]}><p>Sin datos</p></Editor>);
   expect(html).toContain("MTPE-10038");
   expect(html).toContain(`${progress.ready}/9 bloques listos`);
-  expect(html).toContain(`href="/admin/programas/${program.id}/vista-previa">Vista previa</a>`);
+  expect(html).not.toContain("Vista previa");
   expect(html.includes('aria-label="Eliminar Circuito Perú"')).toBe(role === "administrador");
   expect(/<(form|input|button)\b/.test(html)).toBe(role !== "marketing");
   expect(html.includes('id="editor-general" noValidate=""')).toBe(role !== "marketing");
