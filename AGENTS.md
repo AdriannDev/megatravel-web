@@ -23,6 +23,8 @@ Rutas: web pública en `/` · CMS en `/admin`, en la misma app. **1 sola instanc
 **Repositorio y Orca**
 - En el repo va lo que un agente futuro necesita para construir: lo de la tabla de arriba, más el código y los tests.
 - Orca guarda el Run, las tareas, dependencias, decisiones del Board, despachos y reportes. Lee `docs/ops/orca-windows.md` para lanzar por rol y conservar el modelo, esfuerzo y perfil definidos. Las referencias a Paperclip en documentos históricos describen el trabajo anterior.
+- En Orca, las reglas de este archivo y de `docs/ops/orca-windows.md` prevalecen sobre las fichas y skills del marco cuando difieran.
+- Fuente de estado: Orca durante el trabajo (tareas, informes y SHAs) y el mensaje del merge. `docs/estado.md` solo se actualiza al cerrar una spec o al publicar en producción, dentro del mismo commit de integración; no hay commits `record` por ola.
 
 ## Cómo se trabaja (siempre)
 1. **El issue es tu contrato.** Su `Tipo` dice qué skill usar. Lee solo su *Lectura mínima*: no explores el repo.
@@ -32,14 +34,14 @@ Rutas: web pública en `/` · CMS en `/admin`, en la misma app. **1 sola instanc
 5. **Ninguna dependencia nueva sin ADR** aprobado por el Board.
 6. **Tu alcance**: solo los archivos permitidos y dentro del presupuesto.
 7. **Evidencia**: salida de tests, lint o build, o capturas. Nunca solo "listo".
-8. **Trabaja en la rama de tu tarea.** DevOps integra en `windows/continuidad` tras revisión y comprobaciones. GitHub y Railway se gestionan durante la publicación autorizada. Usa el remoto `origin` y el runbook para identificar las ramas y los servicios de destino.
+8. **Trabaja en la rama de tu tarea.** Con las revisiones que exige el contrato aprobadas sobre el SHA (o con Check verde en tareas no sensibles), DevOps integra en `windows/continuidad` y hace push a `develop` sin gate ni autorización aparte. `main` y producción siguen siendo del Board. Usa el remoto `origin` y el runbook para identificar las ramas y los servicios de destino.
 9. **No debilites la CI**: ni umbrales, ni tests saltados, ni `ignore` sin ADR.
 10. **No leas ni edites** `.env*` (salvo `.env.example`) ni secretos; pide el nombre de la variable. Los lockfiles solo los actualiza DevOps, con el gestor de paquetes y con ADR.
 
 ## Cómo respondes
 - **Formato**: solo la plantilla de tu skill. No repites el contrato, no explicas teoría ni resumes lo que ya está enlazado.
 - **Comentarios**: 15 líneas como máximo, salvo las tablas de evidencia.
-- **Preguntas al Board**: agrúpalas en una decisión de Orca con opciones concretas. El Orquestador mantiene bloqueada la tarea hasta que el Board registre su respuesta.
+- **Preguntas al Board**: solo sobre spec, ADR, alcance o requisitos y producción/`main`. Agrúpalas en una decisión de Orca con opciones concretas; el Orquestador bloquea solo las tareas afectadas. Las olas de una spec aprobada, las integraciones y las excepciones de presupuesto por archivos generados (lockfile, snapshot de Drizzle, `graphify-out`) no pasan por el Board: las decide el Orquestador.
 - Las propuestas de mejora van en la "Salud del proceso" del dictamen pre-merge.
 
 ## Severidad y veredictos (únicos para todo el equipo)
@@ -55,10 +57,14 @@ Rutas: web pública en `/` · CMS en `/admin`, en la misma app. **1 sola instanc
 - `APROBADO CON NOTAS`: solo P2 o P3.
 - `CAMBIOS REQUERIDOS`: hay algún P0 o P1.
 
+**Revisión según el riesgo** (el contrato indica `Sensible: sí/no` y el motivo; en caso de duda, `sí`):
+- **Sensible**: datos o migraciones, permisos o autenticación, seguridad, integraciones externas (R2, RSS, Railway) o validación de entradas externas. Revisión cruzada: el Auditor revisa Backend y el Arquitecto la infraestructura de DevOps.
+- **No sensible**: UI, tokens, copy, docs, tests o refactor sin cambio de comportamiento. Sin revisión cruzada: el autor entrega el Check completo en verde y la QA de la spec lo verifica.
+
 **Rondas:**
-- Como máximo **2** por revisión o verificación.
-- La 2.ª solo comprueba los hallazgos de la 1.ª; algo nuevo solo bloquea si es una regresión.
-- Después, el Orquestador corta el ciclo.
+- Como máximo **2** por revisión o verificación. La 2.ª solo comprueba los hallazgos de la 1.ª; algo nuevo solo bloquea si es una regresión.
+- Si tras la 2.ª queda un P0 o P1, no hay verificación extra ni escalado a la usuaria: decide el Arquitecto (o el Auditor si revisó el Arquitecto) en una sola decisión vinculante. La tarea de corrección la verifica el mismo revisor solo en ese punto.
+- Solo va al Board si la decisión cambia un requisito o el alcance.
 
 ## Contexto (semáforo)
 - **Verde** (< 40 % de 200k): trabaja.
@@ -80,6 +86,7 @@ Una tarea que no cabe en una sesión estaba mal dimensionada.
 - Sensores rápidos (lint, tipos, jscpd, knip): `npm run lint && npm run typecheck && npm run dup && npm run knip`
 - CI completa: `npm ci && npm run check && npm run build`
 - Build: `npm run build`
+- Check en Windows: `Entorno.ps1 -Accion Check -PostgresDesechable` (tests en paralelo; se admiten Checks simultáneos). Una vez por SHA: el autor ejecuta el Check completo; el revisor de una tarea sensible solo los sensores rápidos y los tests de la zona; DevOps un Check y un Build sobre el resultado integrado.
 
 ## Cron de retirada en Railway
 
