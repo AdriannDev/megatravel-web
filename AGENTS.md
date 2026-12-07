@@ -86,7 +86,7 @@ Una tarea que no cabe en una sesión estaba mal dimensionada.
 - Sensores rápidos (lint, tipos, jscpd, knip): `npm run lint && npm run typecheck && npm run dup && npm run knip`
 - CI completa: `npm ci && npm run check && npm run build`
 - Build: `npm run build`
-- Check en Windows: `Entorno.ps1 -Accion Check -PostgresDesechable` (tests en paralelo; se admiten Checks simultáneos). Una vez por SHA: el autor ejecuta el Check completo; el revisor de una tarea sensible solo los sensores rápidos y los tests de la zona; DevOps un Check y un Build sobre el resultado integrado.
+- Check en Windows: `Entorno.ps1 -Accion Check -PostgresDesechable` (cada Check usa su propio PostgreSQL, así que se admiten Checks simultáneos). Una vez por SHA: el autor ejecuta el Check completo; el revisor de una tarea sensible solo los sensores rápidos y los tests de la zona; DevOps un Check y un Build sobre el resultado integrado.
 
 ## Cron de retirada en Railway
 
