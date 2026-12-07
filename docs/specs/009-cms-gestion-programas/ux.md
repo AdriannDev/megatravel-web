@@ -1,6 +1,7 @@
 # UX · Gestión de programas y salidas
 
 Spec 009 · SHA aprobado `a98f797` · Contrato de UX para Frontend · 2026-12-03
+Enmienda (decisión del Board, 2026-12-07): se retira la vista previa del programa en el CMS (RF-32); los cambios se revisan ya publicados en la web. Las capturas 17 a 20 quedan como referencia histórica.
 
 ## 1. Objetivo y flujo
 
@@ -25,13 +26,13 @@ La búsqueda por MTPE, nombre, destino o ciudad presenta enlaces «MTPE {código
 
 ### Programas y eliminación (05, 07, T14)
 
-`/admin/programas`: título «Programas», búsqueda y «Nuevo programa». Cada ficha muestra MTPE, título enlazado, destino, estado, «X/9 bloques listos», salidas activas y precio mínimo («Sin precio» si falta). Acciones: «Editar ficha», «Vista previa», «Importar Word», «Clonar» y, solo para Administrador, «Eliminar». Clonar abre el nuevo MTPE en borrador, con el contenido copiado, salidas en borrador e historial de cupos vacío.
+`/admin/programas`: título «Programas», búsqueda y «Nuevo programa». Cada ficha muestra MTPE, título enlazado, destino, estado, «X/9 bloques listos», salidas activas y precio mínimo («Sin precio» si falta). Acciones: «Editar ficha», ~~«Vista previa»~~ *(retirada, Board 2026-12-07)*, «Importar Word», «Clonar» y, solo para Administrador, «Eliminar». Clonar abre el nuevo MTPE en borrador, con el contenido copiado, salidas en borrador e historial de cupos vacío.
 
 El diálogo «Eliminar {nombre}» muestra MTPE o identificador visible, todos los tipos y cantidades devueltos por `previewDelete` y «Esta eliminación es permanente». Foco inicial en «Cancelar». Habilitar «Eliminar» tras cargar el recuento y enviar exactamente su par `{counts, token}`. Si cambia, renovar la previsión y exigir otra confirmación. Tras eliminar un programa, volver al listado y enfocar el siguiente título o el encabezado si se vacía. El mismo patrón rige para salidas y catálogos.
 
 ### Editor (08–16, T16–T18)
 
-`/admin/programas/[id]`: MTPE, título, estado y «X/9 bloques listos». Acciones «Vista previa», «Guardar borrador», «Publicar», «Importar Word», «Clonar» y «Eliminar» según permiso y transición. En un programa publicado, guardar el contenido mediante «Guardar cambios». El índice enlaza a los nueve bloques e indica «Listo» o «Incompleto» además del número. El indicador usa la misma función sobre los datos guardados en ficha y listado. La completitud es informativa.
+`/admin/programas/[id]`: MTPE, título, estado y «X/9 bloques listos». Acciones ~~«Vista previa»~~ *(retirada por decisión del Board, 2026-12-07; los cambios se revisan ya publicados en la web)*, «Guardar borrador», «Publicar», «Importar Word», «Clonar» y «Eliminar» según permiso y transición. En un programa publicado, guardar el contenido mediante «Guardar cambios». El índice enlaza a los nueve bloques e indica «Listo» o «Incompleto» además del número. El indicador usa la misma función sobre los datos guardados en ficha y listado. La completitud es informativa.
 
 | Bloque | Contenido y operación | Suma 1 cuando… |
 |---|---|---|
@@ -47,9 +48,9 @@ El diálogo «Eliminar {nombre}» muestra MTPE o identificador visible, todos lo
 
 Cada colección editable tiene «Guardar cambios» junto a sus filas. Guardar envía la colección completa con la versión del programa y actualiza la versión antes del siguiente guardado. Señalar «Cambios sin guardar» hasta confirmar. Al publicar, guardar primero las ediciones pendientes y detenerse en la primera que falle. Solo tras guardar, ejecutar `setProgramState` con destino `publicado` y motivo de §6. Conservar el estado vigente si falla la transición. En la 009, el estado del programa se muestra como texto y «Publicar» es la única acción que lo cambia. El selector de estado de cada salida ofrece solo las transiciones admitidas por la 002.
 
-### Vista previa, catálogos y automatizaciones (17–20, 26–29, T13, T18–T19)
+### ~~Vista previa,~~ Catálogos y automatizaciones (capturas 17–20 históricas; 26–29, T13, T18; ~~T19~~ retirada)
 
-- **Vista previa** en `/admin/programas/[id]/vista-previa`. Cabecera con MTPE, «Vista previa», «Card del catálogo», «Detalle del programa» y «Volver al editor». Abrir en Card; «Ver salidas» conduce al calendario del detalle y «Ver descriptivo» a su encabezado. Usar la card de 003 y el detalle de 004, con sus acciones, hero, calendario, listas, itinerario y hoteles. Cargar el contenido guardado en cualquier estado con sesión CMS; tratar salidas en borrador como publicadas, excluir las retiradas y aplicar las reglas de disponibilidad. Sin sesión, entrar por el login existente.
+- ~~**Vista previa** en `/admin/programas/[id]/vista-previa`. Cabecera con MTPE, «Vista previa», «Card del catálogo», «Detalle del programa» y «Volver al editor». Abrir en Card; «Ver salidas» conduce al calendario del detalle y «Ver descriptivo» a su encabezado. Usar la card de 003 y el detalle de 004, con sus acciones, hero, calendario, listas, itinerario y hoteles. Cargar el contenido guardado en cualquier estado con sesión CMS; tratar salidas en borrador como publicadas, excluir las retiradas y aplicar las reglas de disponibilidad. Sin sesión, entrar por el login existente.~~ **Retirada (Board, 2026-12-07):** se retira la vista previa del programa en el CMS; los cambios se revisan ya publicados en la web. Las capturas `17-vista-previa-card-catalogo.png` a `20-vista-previa-detalle-incluye-hoteles.png` se conservan solo como **históricas** (referencia visual de card y detalle públicos).
 - **Catálogos** en `/admin/catalogos/[tipo]`. Navegación por tipo: Países, Aerolíneas, Categorías de hotel, Tours opcionales, Destinos, Categorías, Orígenes y Navieras. Destinos corresponde a zonas. Cada vista muestra nombre, «Añadir», «Editar» y «Eliminar» según permiso. Formulario con «Nombre»; Países añade «Código ISO» (dos letras), Aerolíneas «Código IATA» y «Color de respaldo», Tours «Descripción» e «Importe» opcional. Guardar o cancelar devuelve al elemento. Usar copia propia si existe e insignia de código si falta o falla. Si un registro anterior carece de código, mostrar el nombre. Las ciudades se sugieren en el editor.
 - **Automatizaciones** en `/admin/automatizaciones`. «Historial de cupos» permite elegir salida por MTPE y fecha. Cada entrada muestra fecha/hora, origen del cambio, autor o proceso, cupo anterior y nuevo. «Retiradas automáticas recientes» muestra fecha/hora, MTPE y salida, de más reciente a más antigua. Ambas secciones son de consulta.
 
@@ -68,7 +69,7 @@ HTML nativo y utilidades del tema Tailwind de `src/app/globals.css`. Las variant
 
 ## 3. Responsive
 
-- **360 px:** botón «Abrir menú» antes de la búsqueda. Accesos de la barra en «Acciones». Indicadores en dos columnas; pestañas y filtros envuelven. Filas como tarjetas con MTPE y fecha de cabecera, etiqueta visible delante de cada valor. Acciones de lote en el flujo tras la selección. Editor con índice desplegable «Ir al bloque», campos y acciones apilados. Diálogos con desplazamiento vertical y botones alcanzables. Vista previa y registros en una columna.
+- **360 px:** botón «Abrir menú» antes de la búsqueda. Accesos de la barra en «Acciones». Indicadores en dos columnas; pestañas y filtros envuelven. Filas como tarjetas con MTPE y fecha de cabecera, etiqueta visible delante de cada valor. Acciones de lote en el flujo tras la selección. Editor con índice desplegable «Ir al bloque», campos y acciones apilados. Diálogos con desplazamiento vertical y botones alcanzables. Registros en una columna *(vista previa retirada, Board 2026-12-07)*.
 - **768 px (`md`):** menú contraíble, búsqueda visible, filtros y formularios en dos columnas. Mantener tarjetas si las etiquetas necesitan más ancho. Índice encima del editor; catálogos y fichas en dos columnas.
 - **1280 px (`xl`):** menú lateral y barra de accesos visibles, cuatro indicadores en una fila, tabla plana o agrupada; índice junto al bloque activo. Admitir salto de línea en nombres, importes y acciones. Mantener los mismos campos, orden de lectura y acciones en los tres anchos.
 
@@ -81,10 +82,10 @@ El esqueleto ocupa el lugar indicado y se oculta a tecnología de apoyo. Anuncia
 | Barra y búsqueda | Líneas de resultados bajo el campo | «Escribe un código, nombre, destino o ciudad»; sin coincidencias, «No encontramos programas. Prueba otra búsqueda». | Consulta sin conflicto de escritura. Marketing conserva búsqueda, catálogo público y navegación. |
 | Inicio plano o agrupado | Siluetas de indicadores y filas | «No hay salidas en esta vista». Ofrecer «Limpiar filtros» o «Ver todas». | Recargar fila o selección afectada; conservar filtros. Marketing puede filtrar, agrupar y abrir fichas. Valores como texto, sin selección ni acciones de escritura. |
 | Lote y alta rápida | Mostrar «Guardando…» en la confirmación | Sin selección, ocultar barra. Alta sin fechas: «Añade una fecha de salida». | En conflicto, mantener el diálogo e identificar los valores actualizados antes de confirmar de nuevo. Marketing carece de estos accesos. |
-| Programas | Siluetas de fichas | «No hay programas» y «Nuevo programa» con permiso; búsqueda vacía de resultados ofrece «Limpiar búsqueda». | Actualizar ficha afectada. Marketing abre ficha o vista previa. |
+| Programas | Siluetas de fichas | «No hay programas» y «Nuevo programa» con permiso; búsqueda vacía de resultados ofrece «Limpiar búsqueda». | Actualizar ficha afectada. Marketing abre la ficha en solo lectura *(vista previa retirada, Board 2026-12-07)*. |
 | Eliminación | Reservar espacio para el recuento | Recuento cero visible por tipo. Si ya desapareció el elemento, actualizar lista y cerrarlo. | Conflicto de recuento: §1. Solo Administrador ve el acceso. Fallo de previsión: «Reintentar», con confirmación desactivada. |
-| Editor | Cabecera, índice y campos del bloque | Cada lista vacía ofrece su alta de §1. Marketing lee «Sin datos»; bloques 3 y 8 conservan su aviso. | Conservar edición local para copiar, cargar la versión vigente y ofrecer «Volver a editar». Marketing navega por el índice y abre la vista previa, con valores como texto. |
-| Vista previa | Silueta de card o detalle según pestaña | Sin salidas visibles, usar el estado vacío del detalle público y conservar «Volver al editor». | Consulta sin conflicto de escritura. Marketing alterna ambas vistas. |
+| Editor | Cabecera, índice y campos del bloque | Cada lista vacía ofrece su alta de §1. Marketing lee «Sin datos»; bloques 3 y 8 conservan su aviso. | Conservar edición local para copiar, cargar la versión vigente y ofrecer «Volver a editar». Marketing navega por el índice en solo lectura, con valores como texto *(vista previa retirada, Board 2026-12-07)*. |
+| ~~Vista previa~~ *(Retirada, Board 2026-12-07)* | ~~Silueta de card o detalle según pestaña~~ | ~~Sin salidas visibles, usar el estado vacío del detalle público y conservar «Volver al editor».~~ | ~~Consulta sin conflicto de escritura. Marketing alterna ambas vistas.~~ **Retirada (Board, 2026-12-07).** |
 | Catálogos | Siluetas de elementos | «Este catálogo está vacío». Ofrecer «Añadir» con permiso. | Si está en uso, conservar elemento y explicar §6. Marketing consulta tipos, nombres y códigos. |
 | Automatizaciones | Siluetas en cada historial | «Elige una salida para ver su historial», «Esta salida aún no tiene cambios de cupo» o «No hay retiradas automáticas recientes». | Consulta sin conflicto de escritura; todos los roles pueden seleccionar salida y leer registros. |
 
@@ -120,17 +121,17 @@ Marketing ve «Solo lectura» junto al encabezado. Si una sesión pierde permiso
 | `forbidden` | «Tu rol no permite realizar esta acción». Volver a la vista de consulta. |
 | `validation` | «Revisa los campos indicados antes de guardar». Conservar valores y mostrar el error específico junto al campo. |
 | `DUPLICATE_CODE` («Nuevo programa» y diálogo de clonar) | «El código MTPE ya existe. Introduce otro código». Conservar el formulario abierto y sus valores, sin navegar ni crear nada. |
-| `NOT_FOUND` (lectura pública de la 002) | «No encontramos este programa». La vista previa usa la lectura privada. |
+| `NOT_FOUND` (lectura pública de la 002) | «No encontramos este programa». *(Nota de vista previa retirada, Board 2026-12-07.)* |
 
 ## 7. Criterios de aceptación UX
 
 - [ ] UX-1. Las tres anchuras de §3 usan los tokens de §2. A 360 px cada operación cabe sin desplazamiento horizontal y mantiene un objetivo de al menos 44 × 44 px.
-- [ ] UX-2. Teclado permite buscar y abrir una ficha, operar un grupo y una celda, seleccionar un lote, recorrer los nueve bloques y volver de la vista previa. Escape cancela la edición o el diálogo y restaura foco según §5.
+- [ ] UX-2. Teclado permite buscar y abrir una ficha, operar un grupo y una celda, seleccionar un lote y recorrer los nueve bloques *(vista previa retirada, Board 2026-12-07)*. Escape cancela la edición o el diálogo y restaura foco según §5.
 - [ ] UX-3. Las vistas reproducen los estados de §4. Marketing conserva lectura, navegación, búsqueda y filtros; Administrador es el único rol con acceso a «Eliminar».
 - [ ] UX-4. Inicio ofrece los cuatro indicadores, seis pestañas y filtros de §1. La insignia y la pestaña de retiros coinciden; cada grupo muestra su precio mínimo.
 - [ ] UX-5. Cambiar cupo a cero muestra «oculta en la web» y desactiva «Últimas plazas». «Revisar» renueva la vigencia y conserva el cupo. Un conflicto actualiza la fila sin reenviar.
 - [ ] UX-6. Retirar una o varias salidas exige uno de los cuatro motivos y texto para «Otro». Al elegir «Retirada» en línea y cancelar, la salida conserva su estado. Alta rápida muestra el retiro de cada fecha; duplicar crea un borrador a +14 días.
 - [ ] UX-7. Ficha y listado presentan el mismo X/9 según los nueve criterios de §1. Los cuatro usos de medios muestran el aviso literal. «Publicar» registra el motivo fijo.
 - [ ] UX-8. El pegado permite revisar cada día o fila antes de guardar. Una línea inválida conserva los datos y recibe un mensaje localizado. Crear un tour desde la ficha lo deja disponible en el catálogo.
-- [ ] UX-9. Vista previa permite alternar card y detalle, consultar salidas en borrador disponibles y regresar a la ficha. Un programa retirado sigue siendo consultable con sesión.
+- [ ] ~~UX-9. Vista previa permite alternar card y detalle, consultar salidas en borrador disponibles y regresar a la ficha. Un programa retirado sigue siendo consultable con sesión.~~ **Retirado (Board, 2026-12-07).**
 - [ ] UX-10. Catálogos muestran respaldo local y el panel identifica antes, después y responsable de cada cambio. La eliminación confirma el recuento vigente y los tres errores de escritura usan los textos de §6.
