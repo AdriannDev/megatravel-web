@@ -32,6 +32,8 @@ Ver `.env.example`: nombre, formato y si es obligatoria.
 
 En Railway, configura `DATABASE_URL` como referencia al Postgres del mismo entorno, por ejemplo `${{Postgres.DATABASE_URL}}`. El servidor comprueba que la variable existe y que Node ofrece `crypto.argon2` al arrancar.
 
+Las variables `*_ENDPOINT` de R2 apuntan a la raíz HTTPS del servicio S3 de la cuenta, con formato `https://<cuenta>.r2.cloudflarestorage.com`. Omite la ruta, el nombre del bucket y la barra final. Configura el bucket en su variable `*_BUCKET`.
+
 ## Backup diario de PostgreSQL (R14)
 
 En Railway `mega-landing` → `develop`, usa un servicio privado `postgres-backup` con el repo de Megatravel, el directorio raíz `/ops/backup` y su `Dockerfile`. Durante la revisión, fija el SHA de la rama del issue. Tras integrar, usa `develop`. Configura **Cron Schedule** en `0 8 * * *` (03:00 en Lima), una sola réplica y **Restart Policy** en `Never`. El servicio termina al acabar cada copia.
@@ -152,3 +154,25 @@ Tras una actualización de `R2_ENDPOINT`, Railway desplegó sin horario `3f0b40c
 La primera copia manual, disparada bajo la instrucción anterior a la comunicación de la decisión del Board, registró `media_backup_ok copied=6 skipped=0` a las 04:04:24 UTC. El cron `12f24c36-9731-4961-a21f-c806a07bf3e6` del despliegue `ad235182-41c2-4c69-a5a7-f05e5840dfd2` terminó en `EXITED`. Al recibir la decisión del Board se retiró el horario y ese despliegue pasó al historial. Se conservan los seis objetos de la copia manual.
 
 El despliegue manual `e230de9d-cb9d-4742-a8be-72151f72d2e2` ejecutó una vez `--orphans-report` sin horario. A las 04:05:26 UTC registró `media_orphans count=6`. Las seis claves correspondían a miniaturas `.webp` de Mega Blog. La configuración del servicio quedó sin horario y en modo `--dry-run`. [Informe de huérfanos](https://railway.com/project/080ae9b6-c4e6-4589-85af-56ec26c11b89/service/b153ff45-e18f-40be-ba3c-f69c12524b8b?id=e230de9d-cb9d-4742-a8be-72151f72d2e2&environmentId=d4e411ed-627f-4943-9b9c-06d0ab01681f)
+
+### Corrección de R2_ENDPOINT en `develop`
+
+La corrección en `megatravel-web-develop` se aplicó el 7 de diciembre de 2026 a las 04:16:10 UTC. Los despliegues de esta comprobación usaron el SHA publicado `96775bcbe84d9e66fa5d1363b762f984eaa5352d`.
+
+| Verificación | Hora UTC | Evidencia |
+|---|---|---|
+| Formato y coincidencia | 04:21:37 | `railway run` confirmó HTTPS, sufijo `.r2.cloudflarestorage.com` e igualdad en la web y `sync-mega-blog`. Ruta, barra final, espacios y mayúsculas dieron `false` en ambos servicios. |
+| Web | 04:16:58, 04:19:56–57 | El despliegue `b25f3f77-fe80-421d-b13a-2e24e12f9da3` alcanzó `SUCCESS` tras el cambio. `/api/health` y `/` devolvieron `200`, y `/` respondió sin `Set-Cookie`. |
+| Sincronización forzada | 04:21:51–55 | El cron `5a7f1392-be07-4743-b0cb-d9584d0a75a4` del despliegue `abc1b11d-62d1-4243-8d46-440b16b586f3` terminó en `EXITED` y registró `sync:blog status=ok items=6`. |
+| Programación de Mega Blog | 04:22:39 | El despliegue `04ffe138-0a0d-4f37-9f49-d045c6df1769` alcanzó `SUCCESS` con `npm run sync:blog` y `15 5 * * *`. |
+| Inventario R2 | 04:22:20 | `ListObjectsV2` con la credencial de solo lectura de `media-backup` devolvió seis miniaturas actualizadas durante la sincronización en `develop/mega-blog/` y seis antiguas en `<bucket>/develop/mega-blog/`. |
+| Informe de huérfanos | 04:22:58, 04:23:38 | El despliegue manual `5279a049-bef8-41a8-a144-ee1b012995b1` ejecutó `--orphans-report` una vez, sin cron, y registró `media_orphans count=6`. Se verificó la vuelta a `--dry-run` sin horario. [Informe de huérfanos](https://railway.com/project/080ae9b6-c4e6-4589-85af-56ec26c11b89/service/b153ff45-e18f-40be-ba3c-f69c12524b8b?id=5279a049-bef8-41a8-a144-ee1b012995b1&environmentId=d4e411ed-627f-4943-9b9c-06d0ab01681f) |
+
+Los seis huérfanos coinciden con las claves antiguas del inventario y se conservan en R2. En las claves siguientes, `<bucket>` oculta el nombre del bucket configurado.
+
+- `<bucket>/develop/mega-blog/7d5e9740df74046ec3da0320beced208.webp`
+- `<bucket>/develop/mega-blog/93724c4a7aa4221c5b4ddf74d77f1a4d.webp`
+- `<bucket>/develop/mega-blog/be688022bdfa13190bae8bee0d78b8d7.webp`
+- `<bucket>/develop/mega-blog/dc2f7b59f7f2b847ec02fa34e5cfe072.webp`
+- `<bucket>/develop/mega-blog/e531d0abea0ed9b0729416c5bbea62ae.webp`
+- `<bucket>/develop/mega-blog/eaa6e2dc4dea7f1fe61f11e739caf29c.webp`

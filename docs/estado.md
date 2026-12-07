@@ -708,6 +708,10 @@ Mega Blog sincronizó seis artículos a las 03:09 UTC y devolvió `status=skippe
 
 Por decisión del Board, la copia diaria de medios y la prueba de restauración quedaron sin activar. La biblioteca de contenido de Marketing ya respalda las fotos y los vídeos. Antes de recibir esa decisión, el ensayo de `media-backup` detectó seis objetos y una única copia manual guardó los seis. Se retiró el horario y se conservó el servicio. El informe de solo lectura devolvió `media_orphans count=6`, todos correspondientes a miniaturas de Mega Blog. [Backup de medios](ops/runbook.md#evidencia-de-copia-informe-y-restauración-en-develop)
 
+#### Corrección del P1 de R2_ENDPOINT
+
+La verificación confirmó que la web y `sync-mega-blog` usan el mismo endpoint raíz de R2. El despliegue web posterior al cambio alcanzó `SUCCESS` y ambas rutas devolvieron `200`. A las 04:21 UTC, el cron forzado registró `status=ok items=6`. R2 confirmó las seis miniaturas bajo `develop/mega-blog/` y el informe de huérfanos devolvió únicamente las seis claves antiguas con el prefijo del bucket. Se conservaron esos objetos y se restableció el horario habitual de Mega Blog a las 05:15 UTC. [Evidencia de la corrección](ops/runbook.md#corrección-de-r2_endpoint-en-develop)
+
 ### Pendientes para cerrar la spec 005
 
 - Aplicar la migración 0006 en `production` cuando corresponda.
