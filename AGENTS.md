@@ -89,6 +89,11 @@ Una tarea que no cabe en una sesión estaba mal dimensionada.
 - El cron usa la política de reinicio `Never`. Una salida con error aparece como `CRASHED` en Cron Runs y activa la alerta `Deployment.crashed`. Activa el correo y las notificaciones en la aplicación desde tu cuenta de Railway. [Acciones de despliegue](https://docs.railway.com/deployments/deployment-actions).
 - Para activar en `production`, espera el merge del Board, comprueba que el despliegue web incluye el script y que se aplicaron `0001` y `0002`, y obtén la aprobación del Board para el despliegue. Configura el cron con el mismo repositorio, rama `main`, commit y builder (Railpack) que la web. Usa el mismo comando y horario que en `develop` y `${{Postgres-MNSV.DATABASE_URL}}` como `DATABASE_URL` del servicio.
 
+## Cron de Mega Blog y backup de medios en Railway
+
+- `sync-mega-blog` es un servicio separado de `retire-departures`. Ejecuta `npm run sync:blog` a las `15 5 * * *` UTC (00:15 Lima), con guarda de 120 h, `MEGA_BLOG_URL` y alerta `Deployment.crashed`. Para forzar una ejecución manual, usa `npm run sync:blog -- --force` según el [runbook](docs/ops/runbook.md#cron-de-mega-blog-r6-p3).
+- `media-backup` usa `/ops/media-backup/Dockerfile`, credenciales de solo lectura en el bucket de medios y el prefijo `media/{env}/` del bucket privado `BACKUP_R2_BUCKET`, con Bucket Lock de 7 días y Lifecycle de 30. El [runbook](docs/ops/runbook.md#backup-de-medios-r11-p4) describe la verificación SHA-256 y el informe de huérfanos. Ambos cron quedan pendientes de ejecución en `develop`.
+
 ## Convenciones
 <!-- Solo lo que difiera de los defaults del formateador. Se rellena en la spec 001. -->
 - Ramas locales: `windows/continuidad` (integración de DevOps) ← `windows/<id>-<slug>` (worktree por tarea).
