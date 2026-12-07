@@ -1,10 +1,12 @@
 import { updateTag } from "next/cache";
 import { beforeEach, expect, test, vi } from "vitest";
 import { upsertCatalogItemAction } from "../../app/admin/catalogos/actions";
+import { syncMegaBlogAction } from "../../app/admin/mega-blog/actions";
 import { setProgramState } from "../../app/admin/programas/actions";
 import { assignPromotion } from "../../app/admin/promociones/actions";
 import { retireDeparturesAction } from "../../app/admin/salidas/actions";
 import { ForbiddenError, requireRole } from "../auth/dal";
+import { syncMegaBlog } from "../media/blog";
 import * as batch from "./batch";
 import { PUBLIC_CATALOG_TAG, invalidatePublicCatalog, programTag } from "./cache";
 import * as catalogs from "./catalogs";
@@ -17,6 +19,7 @@ vi.mock(import("./programs"), async (original) => ({ ...(await original()), setP
 vi.mock(import("./batch"), async (original) => ({ ...(await original()), retireDepartures: vi.fn() }));
 vi.mock(import("./promotions"), async (original) => ({ ...(await original()), assignPromotion: vi.fn() }));
 vi.mock(import("./catalogs"), async (original) => ({ ...(await original()), upsertCatalogItem: vi.fn() }));
+vi.mock(import("../media/blog"), async (original) => ({ ...(await original()), syncMegaBlog: vi.fn() }));
 
 const ID = "00000000-0000-4000-8000-000000000001";
 const TARGETS = [{ id: ID, version: 1 }];
@@ -75,5 +78,22 @@ test.each(zones)("$zone: invalidates only after a successful write", async ({ wr
   await expect(run(false)).resolves.toEqual({ error: "validation" });
   vi.mocked(requireRole).mockRejectedValue(new ForbiddenError());
   await expect(run(true)).resolves.toEqual({ error: "forbidden" });
+  expect(updateTag).not.toHaveBeenCalled();
+});
+
+test("mega-blog: syncMegaBlogAction invalidates only when the sync result is ok (005 §11.3, R12)", async () => {
+  vi.mocked(syncMegaBlog).mockResolvedValue({ status: "ok", itemsCount: 6, syncedAt: new Date("2026-12-07T05:15:00Z") });
+  await expect(syncMegaBlogAction()).resolves.toEqual({ status: "ok", itemsCount: 6, syncedAt: "2026-12-07T05:15:00.000Z" });
+  expect(updateTag).toHaveBeenCalledExactlyOnceWith("public-catalog");
+  vi.mocked(updateTag).mockClear();
+
+  for (const result of [
+    { status: "error", errorCode: "TIMEOUT" }, { status: "rate_limited" }, { status: "skipped", lastOkAt: new Date() },
+  ] as const) {
+    vi.mocked(syncMegaBlog).mockResolvedValueOnce(result);
+    await expect(syncMegaBlogAction()).resolves.toHaveProperty("error");
+  }
+  vi.mocked(requireRole).mockRejectedValue(new ForbiddenError());
+  await expect(syncMegaBlogAction()).resolves.toEqual({ error: "forbidden" });
   expect(updateTag).not.toHaveBeenCalled();
 });
