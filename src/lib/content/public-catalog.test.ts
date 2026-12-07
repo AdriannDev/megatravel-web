@@ -91,7 +91,7 @@ const departure = (date: string, extra: Partial<Departure> = {}): Departure => (
 const program = (code: number, extra: Partial<ProgramJson> = {}): ProgramJson => ({
   code, title: `Programa ${code}`, days: 8, nights: 7, zone: null, countries: [], categories: [], airlines: [], cities: [],
   isCruise: false, flightLabel: null, airRoute: null, featuredLabel: null, meganetUrl: null, cafeUrl: null, embedUrl: null,
-  fromPrice: 1000, departures: [departure("2027-05-01")], rates: [], supplements: [], itinerary: [], includes: [], excludes: [],
+  fromPrice: 1000, cruiseLine: null, newBadge: null, featuredPriority: null, departures: [departure("2027-05-01")], rates: [], supplements: [], itinerary: [], includes: [], excludes: [],
   requirements: [], conditions: [], hotels: [], optionalTours: [], notes: { keepInMind: "", conditions: "" }, ...extra,
 });
 const codes = (result: { items: ProgramJson[] }) => result.items.map((item) => item.code);
@@ -329,7 +329,7 @@ describe("volume of 300 programs × 20 departures (R16, RNF-03, RNF-08)", () => 
     countries: [`País ${index % 20}`, `País ${(index + 3) % 20}`], cities: Array.from({ length: 8 }, (_, n) => `Ciudad ${n}`),
     categories: [`Categoría ${index % 6}`], isCruise: index % 10 === 0, fromPrice: 1000 + index,
     departures: Array.from({ length: DEPARTURES }, (_, n) => departure(`2027-${String(4 + (n % 9)).padStart(2, "0")}-${10 + (n % 18)}`,
-      { priceDouble: 1000 + index + n, promotion: n === 0 && index % 4 === 0 ? { label: "FLASH SALE", color: "#FF0000" } : null })),
+      { priceDouble: 1000 + index + n, promotion: n === 0 && index % 4 === 0 ? { label: "FLASH SALE", color: "#FF0000", style: "estandar" } : null })),
     itinerary: Array.from({ length: 12 }, (_, n) => ({ day: n + 1, title: `Día ${n + 1}`, body: "Desayuno y visita guiada. ".repeat(20) })),
     hotels: Array.from({ length: 4 }, (_, n) => ({ country: "País", city: `Ciudad ${n}`, hotel: `Hotel ${index}${n}`, category: "Primera" })),
     includes: ["Vuelos", "Traslados", "Guía"], conditions: ["No reembolsable"],

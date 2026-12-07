@@ -26,9 +26,10 @@ const snapshot = Array.from({ length: 25 }, (_, index) => indexProgram({
   zone: "Sudamérica", countries: ["Perú"], categories: ["Turismo"], cities: ["Lima"], airlines: [],
   isCruise: true, flightLabel: null, airRoute: null, featuredLabel: null,
   meganetUrl: "https://reservas.example/viaje", cafeUrl: null, embedUrl: null, fromPrice: 800,
+  cruiseLine: null, newBadge: null, featuredPriority: null,
   departures: [{
     date: "2027-03-02", returnDate: "2027-03-11", priceDouble: 800, pricePrevious: null,
-    quota: null, lastSeats: false, promotion: { label: "FLASH SALE", color: "#004488" },
+    quota: null, lastSeats: false, promotion: { label: "FLASH SALE", color: "#004488", style: "estandar" },
   }],
   rates: [], supplements: [], itinerary: [], includes: [], excludes: [], requirements: [], conditions: [],
   hotels: [], optionalTours: [], notes: { keepInMind: "", conditions: "" },

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { plain, type ProgramRows, serializeProgram } from "./export";
+import { plain, type ProgramJson, type ProgramRows, serializeProgram } from "./export";
 
 // 2027-03-10 22:00 in Lima is already 2027-03-11 in UTC: "today" must come from settings.timezone (R16).
 const clock = { timezone: "America/Lima", now: new Date("2027-03-11T03:00:00Z") };
@@ -23,7 +23,7 @@ const rows = {
     departure("2027-04-02", { state: "retirado" }),
     departure("2027-05-01", {
       quota: null, quotaVisible: false, pricePrevious: "2100.00",
-      promotion: { label: "Verano", color: "#FF0000", startsOn: "2027-03-10", endsOn: "2027-03-10" },
+      promotion: { label: "Verano", color: "#FF0000", style: "cinta", startsOn: "2027-03-10", endsOn: "2027-03-10" },
     }),
   ],
   rates: [{ label: "Doble", amount: "1899.50" }], supplements: [],
@@ -39,7 +39,7 @@ test("R15: only available departures (R3, agency time zone), typed values and de
     { date: "2027-03-13", returnDate: "2027-03-26", priceDouble: 1500, pricePrevious: null, quota: 2, lastSeats: true, promotion: null },
     {
       date: "2027-05-01", returnDate: "2027-05-14", priceDouble: 1899.5, pricePrevious: 2100, quota: null, lastSeats: false,
-      promotion: { label: "Verano", color: "#FF0000" },
+      promotion: { label: "Verano", color: "#FF0000", style: "cinta" },
     },
   ]);
   expect(json.fromPrice).toBe(1500);
@@ -69,4 +69,30 @@ test("R14: an expired promotion is not exported; no available departure gives fr
 
   expect(json.departures.map((d) => [d.date, d.promotion])).toEqual([["2027-05-01", null]]);
   expect(serializeProgram({ ...rows, departures: [] }, clock).fromPrice).toBeNull();
+});
+
+type HomeFields = Pick<ProgramJson, "cruiseLine" | "newBadge" | "featuredPriority">;
+const homeFields = (json: ProgramJson): HomeFields =>
+  ({ cruiseLine: json.cruiseLine, newBadge: json.newBadge, featuredPriority: json.featuredPriority });
+const withProgram = (extra: object, more: Partial<ProgramRows> = {}) =>
+  ({ ...rows, ...more, program: { ...rows.program, ...extra } }) as ProgramRows;
+
+test("013 R3: cruise line, featured priority and «Nuevo» badge as plain text, null when absent (002/004 shape kept)", () => {
+  const badge = { newBadgeEnabled: true, newBadgeLabel: "<b>Estreno</b> 2027", newBadgeEndsOn: "2027-03-10", featuredPriority: 1 };
+
+  expect(homeFields(serializeProgram(withProgram(badge, { cruiseLine: "MSC <i>Cruceros</i>" }), clock))).toStrictEqual({
+    cruiseLine: "MSC Cruceros", newBadge: { label: "Estreno 2027", endsOn: "2027-03-10" }, featuredPriority: 1,
+  });
+  expect(homeFields(serializeProgram(rows, clock))).toStrictEqual({ cruiseLine: null, newBadge: null, featuredPriority: null });
+  expect(Object.keys(serializeProgram(rows, clock))).not.toContain("origin");
+});
+
+test("013 R3: «Nuevo» lasts through endsOn in the agency time zone, defaults to NUEVO and is null when disabled or expired", () => {
+  const badge = (extra: object, at = clock) => serializeProgram(withProgram({ newBadgeEnabled: true, ...extra }), at).newBadge;
+  // 2027-03-11 03:00 UTC is still 2027-03-10 in Lima.
+  expect(badge({ newBadgeLabel: null, newBadgeEndsOn: "2027-03-10" })).toStrictEqual({ label: "NUEVO", endsOn: "2027-03-10" });
+  expect(badge({ newBadgeLabel: " <i></i> ", newBadgeEndsOn: null })).toStrictEqual({ label: "NUEVO", endsOn: null });
+  expect(badge({ newBadgeLabel: "Nuevo", newBadgeEndsOn: "2027-03-10" }, { ...clock, now: new Date("2027-03-11T05:00:00Z") })).toBeNull();
+  expect(serializeProgram(withProgram({ newBadgeEnabled: false, newBadgeLabel: "Nuevo", newBadgeEndsOn: null }), clock).newBadge)
+    .toBeNull();
 });
