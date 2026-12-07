@@ -3,10 +3,16 @@ import Link from "next/link";
 import React, { Suspense } from "react";
 import { CatalogFilters } from "../components/programs/catalog-filters";
 import { ProgramCard } from "../components/programs/program-card";
+import { HomeHeroBanner } from "../components/promo/home-hero-banner";
+import { MegaBlogSection } from "../components/promo/mega-blog-section";
+import { PromoBannerStrip } from "../components/promo/promo-banner-strip";
+import { PromoPopup } from "../components/promo/promo-popup";
 import { PublicShell } from "../components/public/site-shell";
 import { listPublishedCatalog } from "../lib/content/public-catalog";
 import { buildCatalogHref, parseCatalogParams, type RawCatalogParams } from "../lib/content/public-catalog-params";
 import { getAgencyConfig } from "../lib/content/public-detail";
+import { getPublicActiveBanners } from "../lib/media/banners";
+import { getPublicMegaBlogPosts } from "../lib/media/blog";
 
 export const metadata: Metadata = { title: "Programas de viaje | Megatravel" };
 
@@ -43,15 +49,20 @@ function CatalogLoading() {
 async function CatalogPage({ searchParams }: HomePageProps) {
   const raw = await searchParams;
   const query = parseCatalogParams(raw);
-  const [catalog, agency] = await Promise.all([
+  const [catalog, agency, banners, posts] = await Promise.all([
     listPublishedCatalog(raw).catch(() => null),
     getAgencyConfig().catch(() => null),
+    getPublicActiveBanners().catch(() => null),
+    getPublicMegaBlogPosts().catch(() => null),
   ]);
+  const hero = banners?.hero ?? [];
+  const heroPreloadsImage = hero[0]?.media.kind === "image";
 
   return (
     <PublicShell contact={agency?.contact} legalNotice={agency?.legalNotice}>
       <div className="grid gap-8">
         {heading}
+        <HomeHeroBanner banners={hero} />
         {catalog === null ? (
           <section aria-labelledby="catalog-results" className="grid gap-4">
             <h2 id="catalog-results" className="text-xl font-semibold">Resultados</h2>
@@ -75,16 +86,23 @@ async function CatalogPage({ searchParams }: HomePageProps) {
             {catalog.total === 0 ? (
               <p>No encontramos programas con estos filtros</p>
             ) : (
-              <div className={grid}>
-                {catalog.items.map((program) => {
-                  const detailHref = `/programas/${program.code}`;
-                  return <ProgramCard key={program.code} program={program} detailHref={detailHref}
-                    departuresHref={`${detailHref}#salidas`} image={null} />;
-                })}
-              </div>
+              <>
+                <PromoBannerStrip banners={banners?.inicio_grilla ?? []} timezone={agency?.timezone} />
+                <div className={grid}>
+                  {catalog.items.map((program, index) => {
+                    const detailHref = `/programas/${program.code}`;
+                    return <ProgramCard key={program.code} program={program} detailHref={detailHref}
+                      departuresHref={`${detailHref}#salidas`} image={catalog.cardImages?.[program.code] ?? null}
+                      preload={index === 0 && !heroPreloadsImage} />;
+                  })}
+                </div>
+              </>
             )}
           </CatalogFilters>
         )}
+        <PromoBannerStrip banners={banners?.rompetrafico ?? []} timezone={agency?.timezone} />
+        <MegaBlogSection posts={posts ?? []} />
+        <PromoPopup banners={banners?.popup ?? []} />
       </div>
     </PublicShell>
   );
