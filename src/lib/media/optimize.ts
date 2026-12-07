@@ -13,7 +13,8 @@ export type OptimizedImage = { data: Buffer; width: number; height: number; byte
 
 /**
  * R2: JPEG, PNG, WebP or AVIF (by magic bytes) up to 40 MP → auto-rotated WebP without EXIF/GPS,
- * cropped 16:9 to 1200 × 675 in `banners` or shrunk, keeping its ratio, to the folder's width and WebP's 16 383 px height.
+ * shrunk, keeping its ratio, to the folder's width (1600 px in `banners`, uncropped since spec 013 D2(a)) and WebP's 16 383 px height.
+ * A folder `crop` profile, if any, is cut with `fit: "cover"`.
  * Null for any other or broken input.
  */
 export async function optimizeImage(input: Uint8Array, folder: MediaFolder): Promise<OptimizedImage | null> {

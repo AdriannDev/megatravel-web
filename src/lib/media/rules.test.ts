@@ -70,8 +70,8 @@ describe("visibleBanners (UX R5/R10 A)", () => {
   });
 });
 
-it("FOLDER_PROFILES crops banners to 1200 × 675 and caps the rest", () => {
-  expect(FOLDER_PROFILES.banners.crop).toEqual({ width: 1200, height: 675 });
+it("FOLDER_PROFILES keeps banners uncropped up to 1600 px (013 D2(a)) and caps the rest", () => {
+  expect(FOLDER_PROFILES.banners).toEqual({ maxWidth: 1600, crop: null });
   expect(FOLDER_PROFILES.programas).toEqual({ maxWidth: 1600, crop: null });
   expect(FOLDER_PROFILES.paises_banderas.maxWidth).toBe(400);
 });
