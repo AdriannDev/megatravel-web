@@ -37,7 +37,9 @@ No es L porque no hay pagos, ni datos personales, ni SLA, y la integración con 
 |---|---|
 | Tamaño de tarea | ≤ 8 archivos · ≤ 400 líneas de diff |
 | Techo de contexto | < 50 % de 200k (≈100k tokens); handoff al 40 % |
-| Rondas por revisión | 2 (después corta el Orquestador) |
+| Revisión cruzada | Solo tareas sensibles (ver `AGENTS.md`); las demás, Check verde del autor y QA de la spec |
+| Rondas por revisión | 2; después decide el Arquitecto (o el Auditor) sin rondas extra |
+| Decisiones del Board | Spec, ADR, alcance o requisitos y producción/`main` |
 | Dictamen pre-merge | Por release, antes de cada merge a `main` |
 
 ## Ramas
