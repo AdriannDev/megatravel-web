@@ -108,9 +108,9 @@
     "semantic_hash": ""
   },
   "docs/roadmap.md": {
-    "mtime": 1796626617.4918058,
-    "seen": 1796657126.083383,
-    "ast_hash": "0133f45f3a9aec3f76f1abeb75e833b0",
+    "mtime": 1796663620.4250247,
+    "seen": 1796663702.642518,
+    "ast_hash": "e758d827e58dc2f630e01a360d8cea87",
     "semantic_hash": ""
   },
   ".githooks/post-checkout": {
@@ -1158,15 +1158,15 @@
     "semantic_hash": ""
   },
   "docs/specs/003-web-listado-programas/spec.md": {
-    "mtime": 1796527232.1082354,
-    "seen": 1796657126.083383,
-    "ast_hash": "52173ba20b625f79289617f1e2a7d83e",
+    "mtime": 1796663620.4280193,
+    "seen": 1796663702.6486359,
+    "ast_hash": "7954d9ba1ca0bbfde692261b7facd0b1",
     "semantic_hash": ""
   },
   "docs/specs/003-web-listado-programas/ux.md": {
-    "mtime": 1796527232.1082354,
-    "seen": 1796657126.083383,
-    "ast_hash": "404317f18311582e0d7ccc23eb77bdee",
+    "mtime": 1796663620.4310162,
+    "seen": 1796663702.6486359,
+    "ast_hash": "1ebf85967b0dba84f70c0c889db7bfeb",
     "semantic_hash": ""
   },
   "docs/specs/004-web-detalle-programa/spec.md": {
@@ -1659,6 +1659,24 @@
     "mtime": 1796662013.8329542,
     "seen": 1796662637.245347,
     "ast_hash": "2f42c97d8e1db0ca93395133a248d84c",
+    "semantic_hash": ""
+  },
+  "docs/specs/013-web-home-rediseno/api.md": {
+    "mtime": 1796663620.4361908,
+    "seen": 1796663702.6512156,
+    "ast_hash": "439827b16778d9303c8e7011e2096407",
+    "semantic_hash": ""
+  },
+  "docs/specs/013-web-home-rediseno/spec.md": {
+    "mtime": 1796663620.4387207,
+    "seen": 1796663702.6512156,
+    "ast_hash": "e815689ca81e1d09164f1562c5f49b1f",
+    "semantic_hash": ""
+  },
+  "docs/specs/013-web-home-rediseno/ux.md": {
+    "mtime": 1796663620.440722,
+    "seen": 1796663702.6512156,
+    "ast_hash": "6ee82b4b4aeb72f105bcdf1da64bffe1",
     "semantic_hash": ""
   },
   "package-lock.json": {
