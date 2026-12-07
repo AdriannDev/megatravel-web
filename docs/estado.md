@@ -760,3 +760,25 @@ El 7 de diciembre de 2026, DevOps integró la cadena aprobada en `windows/contin
 | `npm run build` | Código `0`. Next.js `16.4.6` compiló y generó las 13 páginas previstas. El manifiesto ya no lista `/admin/programas/[id]/vista-previa`. |
 | `graphify update .` | Código `0`. El grafo quedó en 2076 nodos y 5269 aristas. Se verificó que ya no contiene `previewProgram` ni la ruta retirada. Ocho archivos SQL quedaron fuera por falta de `tree_sitter_sql`. |
 | `Entorno.ps1 -Accion Check -PostgresDesechable -Worktree (Get-Location).Path` | Código `0`. Pasaron ESLint, TypeScript, jscpd y Knip. Vitest pasó las 1065 pruebas en 68 archivos, incluidas las suites afectadas por el entorno local. PostgreSQL se apagó correctamente. |
+
+
+## Spec 013 · Ola 1 integrada
+
+Integración del 7 de diciembre de 2026 en `windows/continuidad`, desde `3d21cdee89afb3f0bba84319baf9052d528ed756`.
+
+| Tarea | Rama | SHA aprobado | Merge |
+|---|---|---|---|
+| T1a · Esquema y migración 0007 | `windows/s013-t1a` | `0406bda` | `f10ca09` |
+| T1b · Fin de día y banners sin recorte | `windows/s013-t1b` | `10de207` | `9e65e9b` |
+| T2 · Tokens de la home e Inter | `windows/s013-t2` | `ace5c2c` | `342fe57` |
+
+Punto de restauración anterior a la migración. El cron `034bf46f-2c7b-4e8c-887d-305684a86109` de `postgres-backup` registró `backup_ok` el 7 de diciembre de 2026 a las 08:00:06 UTC. Objeto `develop/20261207T080002Z-XXGikBbk.dump`, SHA-256 `822932701eb41437643977b751727c5323850e1afc6e47a38543baabd84cfd2e`.
+
+| Verificación | Resultado |
+|---|---|
+| `npm ci` (Node 24.22.1) | Código `0`. El lockfile coincide con la base. |
+| `Entorno.ps1 -Accion Check -PostgresDesechable` (PostgreSQL 18.7) | Código `0`. ESLint, TypeScript, jscpd (0 clones) y Knip pasaron. Vitest pasó 1086 pruebas en 68 archivos. |
+| `npm run db:migrate` y `npm run build` (otro PostgreSQL 18.7 desechable) | Ambos con código `0`. La consulta a Drizzle encontró un registro para la 0007 con el hash esperado, la tabla `banner_slides` y la columna `banners.countdown_enabled`. Next.js prerenderizó 13 páginas. |
+| `graphify update .` | Código `0`. El grafo quedó en 2123 nodos y 5445 aristas. La consulta encontró `endOfDayIn` y `bannerSlides`. Nueve archivos SQL quedaron fuera por falta de `tree_sitter_sql`. |
+
+Siguiente paso de la spec tras verificar la publicación en `develop`: Ola 2 (T3a, T3b y T4).
