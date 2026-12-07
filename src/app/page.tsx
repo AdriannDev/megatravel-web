@@ -102,7 +102,8 @@ async function CatalogPage({ searchParams }: HomePageProps) {
         )}
         <PromoBannerStrip banners={banners?.rompetrafico ?? []} timezone={agency?.timezone} />
         <MegaBlogSection posts={posts ?? []} />
-        <PromoPopup banners={banners?.popup ?? []} />
+        {/* Spec 013: until T8 replaces PromoPopup, only popups with their own media (not texto without one or carrusel). */}
+        <PromoPopup banners={(banners?.popup ?? []).flatMap(({ media, ...popup }) => (media ? [{ ...popup, media }] : []))} />
       </div>
     </PublicShell>
   );

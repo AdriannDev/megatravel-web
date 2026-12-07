@@ -7,7 +7,8 @@ import { PERMISSIONS } from "../../../lib/content/permissions";
 import { type ContentError, VALIDATION, isId, isVersion } from "../../../lib/content/programs";
 import * as banners from "../../../lib/media/banners";
 
-// Spec 005 R5/R7: Marketing and Administrador; the session and role are checked before any database access.
+// Spec 005 R5/R7 and 013 R2: Marketing and Administrador; the session and role are checked before any database access.
+// Only the Administrador deletes, through previewDelete/confirmDelete in programas/actions.ts (002 R8).
 const FORBIDDEN: ContentError = { error: "forbidden" };
 
 const actor = (action: "banners.write" | "banners.state") =>
@@ -18,7 +19,7 @@ const actor = (action: "banners.write" | "banners.state") =>
 
 const write = <T>(operation: string, run: () => Promise<T>) => invalidateOnSuccess(redactDbErrors(operation, run));
 
-/** `{ slot, title, subtitle?, mediaAssetId, linkUrl?, countdownEndsAt?, startsOn?, endsOn?, position? }`; born in `borrador`. */
+/** The BannerInput fields (013 api.md §5, slides of a carrusel included, saved atomically); born in `borrador`. */
 export async function createBannerAction(data: unknown) {
   const userId = await actor("banners.write");
   if (!userId) return FORBIDDEN;

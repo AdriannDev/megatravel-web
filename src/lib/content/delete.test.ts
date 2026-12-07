@@ -33,7 +33,7 @@ const PROGRAM_CASCADE = { programs: 1, departures: 2, quota_history: 2, program_
   program_related: 0 };
 
 beforeEach(async () => {
-  await q().execute(sql`truncate ${s.programs}, ${s.promotions}, ${s.countries}, ${s.zones}, ${s.cruiseLines}, ${s.origins}, ${s.tourCatalog}, ${s.users} cascade`);
+  await q().execute(sql`truncate ${s.programs}, ${s.promotions}, ${s.countries}, ${s.zones}, ${s.cruiseLines}, ${s.origins}, ${s.tourCatalog}, ${s.banners}, ${s.mediaAssets}, ${s.users} cascade`);
   const rows = (["marketing", "producto", "administrador"] as const).map((role) => ({ email: `${role}@x.test`, passwordHash: HASHED, role }));
   for (const user of await q().insert(s.users).values(rows).returning()) team[user.role] = user.id;
   [{ id: promotion }] = await q().insert(s.promotions).values({ label: "Hot", color: "#000000", startsOn: "2027-01-01", endsOn: "2027-01-02" }).returning();
@@ -112,6 +112,15 @@ test("a departure goes with its quota history; a promotion or term in use is a c
   expect(await previewDelete("promotion", promotion)).toEqual({ error: "conflict" });
   expect(await previewDelete("country", country)).toEqual({ error: "conflict" });
   await q().update(s.departures).set({ promotionId: null });
+  // 013 R2: assigned between the preview and the confirmation, it is still a conflict.
+  const freed = await preview("promotion", promotion);
+  await q().update(s.departures).set({ promotionId: promotion });
+  expect(await confirmDelete("promotion", promotion, freed)).toEqual({ error: "conflict" });
+  await q().update(s.departures).set({ promotionId: null });
+  // T3a P1 (ADR-005): edited to v2 between the preview and the confirmation, with the same count, it is a conflict.
+  const atV1 = await preview("promotion", promotion);
+  await q().update(s.promotions).set({ label: "Hot 2", version: 2 });
+  expect(await confirmDelete("promotion", promotion, atV1)).toEqual({ error: "conflict" });
   const unused = await preview("promotion", promotion);
   expect(unused.counts).toEqual({ promotions: 1 });
   expect(await confirmDelete("promotion", promotion, unused)).toEqual({ deleted: { promotions: 1 } });
@@ -185,7 +194,7 @@ test("spec 005 R7: a media asset in use is a conflict; free, only the Administra
   expect(await previewDelete("mediaAsset", asset.id)).toEqual({ error: "conflict" });
   await q().delete(s.programMedia);
   expect(await previewDelete("mediaAsset", asset.id)).toEqual({ error: "conflict" }); // still the banner's
-  expect(await confirmDelete("banner", banner.id, await preview("banner", banner.id))).toEqual({ deleted: { banners: 1 } });
+  expect(await confirmDelete("banner", banner.id, await preview("banner", banner.id))).toEqual({ deleted: { banners: 1, banner_slides: 0 } });
   const issued = await preview("mediaAsset", asset.id);
   expect(issued.counts).toEqual({ media_assets: 1 });
   actAs("marketing");
@@ -246,3 +255,44 @@ test("spec 005 R7: 14 concurrent media deletes with R2 held over 3 s all reach R
   expect(await deleting).toEqual(assets.map(() => ({ deleted: { media_assets: 1 } })));
   expect(await q().$count(s.mediaAssets)).toBe(0);
 }, 15_000);
+
+const image = (name: string) => ({ folder: "banners" as const, kind: "image" as const, source: "r2" as const, objectKey: `develop/banners/${name}.webp`,
+  mimeType: "image/webp", bytes: 1, width: 1, height: 1, sha256: "a".repeat(64), title: name });
+
+test("013 R2: a banner goes with its slides and keeps its media; a slide change after the preview is a conflict", async () => {
+  const [wide, square] = await q().insert(s.mediaAssets).values([image("wide"), image("square")]).returning();
+  const [banner] = await q().insert(s.banners).values({ slot: "popup", popupFormat: "carrusel", title: "C" }).returning();
+  await q().insert(s.bannerSlides).values([1, 2, 3].map((position) => ({ bannerId: banner.id, position, mediaAssetId: position === 2 ? square.id : wide.id })));
+  const issued = await preview("banner", banner.id);
+  expect(issued.counts).toEqual({ banners: 1, banner_slides: 3 });
+  for (const role of ["marketing", "producto"] as const) {
+    actAs(role);
+    expect(await previewDelete("banner", banner.id)).toEqual({ error: "forbidden" });
+    expect(await confirmDelete("banner", banner.id, issued)).toEqual({ error: "forbidden" });
+  }
+  actAs("administrador");
+  await q().update(s.banners).set({ title: "C2", version: 2 });
+  expect(await confirmDelete("banner", banner.id, issued)).toEqual({ error: "conflict" }); // edited, same count
+  const atV2 = await preview("banner", banner.id);
+  await q().delete(s.bannerSlides).where(eq(s.bannerSlides.position, 3));
+  expect(await confirmDelete("banner", banner.id, atV2)).toEqual({ error: "conflict" });
+  expect(await confirmDelete("banner", banner.id, await preview("banner", banner.id))).toEqual({ deleted: { banners: 1, banner_slides: 2 } });
+  expect([await q().$count(s.banners), await q().$count(s.bannerSlides), await q().$count(s.mediaAssets)]).toEqual([0, 0, 2]);
+  expect(deleteMediaObject).not.toHaveBeenCalled();
+});
+
+test.each(["mobile art", "carrusel slide"] as const)("013 R2: a media asset used as %s after the preview is a conflict at confirmation", async (use) => {
+  const [free, other] = await q().insert(s.mediaAssets).values([image("free"), image("other")]).returning();
+  const issued = await preview("mediaAsset", free.id);
+  expect(issued.counts).toEqual({ media_assets: 1 });
+  if (use === "mobile art") {
+    await q().insert(s.banners).values({ slot: "hero", title: "H", mediaAssetId: other.id, mobileMediaAssetId: free.id });
+  } else {
+    const [popup] = await q().insert(s.banners).values({ slot: "popup", popupFormat: "carrusel", title: "C" }).returning();
+    await q().insert(s.bannerSlides).values([free.id, other.id, other.id].map((mediaAssetId, i) => ({ bannerId: popup.id, position: i + 1, mediaAssetId })));
+  }
+  expect(await confirmDelete("mediaAsset", free.id, issued)).toEqual({ error: "conflict" });
+  expect(await previewDelete("mediaAsset", free.id)).toEqual({ error: "conflict" });
+  expect(await q().$count(s.mediaAssets)).toBe(2);
+  expect(deleteMediaObject).not.toHaveBeenCalled();
+});
