@@ -46,9 +46,11 @@ const program: PublishedProgramDetail["program"] = {
 
 const minimal: PublishedProgramDetail = {
   program: { ...program, zone: null },
-  agency: { contact: {}, legalNotice: null, siteUrl: null },
+  agency: { contact: {}, legalNotice: null, siteUrl: null, timezone: "America/Lima" },
   shareUrl: null,
   relatedPrograms: [],
+  media: { heroImage: null, gallery: [], visualImage: null, itineraryPhotos: [] },
+  passengerPhotos: [],
 };
 
 async function html(element: React.ReactElement, onError: (error: unknown) => void = () => {}) {
@@ -91,6 +93,7 @@ test("renders the public breadcrumb, anchor targets and configured actions", asy
       contact: { whatsapp: "+51999888777", email: "ventas@agencia.pe", phone: "+51 (1) 234-5678" },
       legalNotice: "Sujeto a disponibilidad de la agencia",
       siteUrl: "https://agencia.pe",
+      timezone: "America/Lima",
     },
     shareUrl: "https://agencia.pe/programas/10038",
     relatedPrograms: [{
@@ -132,8 +135,34 @@ test("keeps a working breadcrumb and calendar when optional public data is absen
   expect(markup).toMatch(/>Inicio<\/a><\/li><li aria-current="page"><span[^>]*>›<\/span>Escapada a Cusco<\/li>/);
   expect(markup).toContain("Elige tu fecha de salida");
   expect(markup).not.toMatch(/wa\.me|mailto:|tel:|Contactar asesor|Cotizar ahora|Programas relacionados|<iframe/);
+  expect(markup).not.toMatch(/<figure|Experiencias de pasajeros|rel="preload" as="image"/);
   expect(markup).toMatch(/<button[^>]*disabled=""[^>]*>Compartir<\/button>/);
   expect(markup).toMatch(/<button[^>]*disabled=""[^>]*>Copiar enlace<\/button>/);
+});
+
+test("renders the published hero, gallery, visual, itinerary and passenger photos", async () => {
+  loadDetail.mockResolvedValue({
+    ...minimal,
+    program: { ...program, itinerary: [{ day: 1, title: "Llegada a Cusco", body: "Traslado al hotel" }] },
+    media: {
+      heroImage: { url: "https://media.example/cusco-hero.webp", alt: "Vista de Cusco" },
+      gallery: [
+        { url: "https://media.example/plaza.webp", alt: "Plaza de Armas" },
+        { url: "https://media.example/san-blas.webp", alt: "Barrio de San Blas" },
+      ],
+      visualImage: { url: "https://media.example/ruta.webp", alt: "Mapa del viaje a Cusco" },
+      itineraryPhotos: [{ url: "https://media.example/mercado.webp", alt: "Mercado de San Pedro", caption: "Mercado del primer día" }],
+    },
+    passengerPhotos: [{ url: "https://media.example/viajeros.webp", alt: "Viajeros en Cusco", caption: "El grupo en Cusco" }],
+  });
+
+  const markup = await renderPage();
+
+  expect(markup.match(/<link rel="preload"[^>]*>/g)).toEqual([expect.stringContaining("cusco-hero.webp")]);
+  expect(markup).toMatch(/<img[^>]*alt="Vista de Cusco".*<img[^>]*alt="Plaza de Armas".*<img[^>]*alt="Barrio de San Blas"/);
+  expect(markup).toMatch(/<img[^>]*alt="Mapa del viaje a Cusco"/);
+  expect(markup).toMatch(/<img[^>]*alt="Mercado de San Pedro"[^>]*\/><figcaption[^>]*>Mercado del primer día<\/figcaption>/);
+  expect(markup).toMatch(/Experiencias de pasajeros.*<img[^>]*alt="Viajeros en Cusco"[^>]*\/><figcaption[^>]*>El grupo en Cusco<\/figcaption>/);
 });
 
 test.each(["abc", "MTPE-10038", "010038", "+10038", "-5", "10038.5", "10038 ", "0", "2147483648", "9999999999"])(

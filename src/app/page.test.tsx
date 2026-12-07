@@ -8,6 +8,8 @@ import {
 } from "../lib/content/public-catalog";
 import { parseCatalogParams, type RawCatalogParams } from "../lib/content/public-catalog-params";
 import { getAgencyConfig } from "../lib/content/public-detail";
+import { getPublicActiveBanners } from "../lib/media/banners";
+import { getPublicMegaBlogPosts } from "../lib/media/blog";
 import HomePage from "./page";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
@@ -16,6 +18,8 @@ vi.mock("../lib/content/public-catalog", async (importOriginal) => ({
   listPublishedCatalog: vi.fn(),
 }));
 vi.mock("../lib/content/public-detail", () => ({ getAgencyConfig: vi.fn() }));
+vi.mock("../lib/media/banners", () => ({ getPublicActiveBanners: vi.fn() }));
+vi.mock("../lib/media/blog", () => ({ getPublicMegaBlogPosts: vi.fn() }));
 
 const snapshot = Array.from({ length: 25 }, (_, index) => indexProgram({
   code: 10001 + index, title: `Crucero por Perú ${index + 1}`, days: 10, nights: 9,
@@ -36,6 +40,24 @@ const filters = {
 };
 const filteredHref = "/?q=crucero+Peru&pais=Per%C3%BA&zona=Sudam%C3%A9rica&mes=2027-03&duracion=8-14&categoria=Turismo&promocion=FLASH+SALE&crucero=1&orden=precio_asc";
 
+const heroBanner = {
+  id: "hero", slot: "hero", title: "Viajes destacados", subtitle: null, linkUrl: null, countdownEndsAt: null,
+  startsOn: null, endsOn: null, position: 1, state: "publicado", updatedAt: new Date("2026-12-01T12:00:00Z"),
+  media: { kind: "image", url: "https://media.example/hero.webp", alt: "Vista de Cusco", width: 1200, height: 675 },
+} as const;
+const activeBanners = {
+  hero: [heroBanner],
+  inicio_grilla: [{ ...heroBanner, id: "inicio", slot: "inicio_grilla" as const, title: "Oferta en el catálogo",
+    countdownEndsAt: new Date("2027-01-01T05:00:00Z") }],
+  rompetrafico: [{ ...heroBanner, id: "franja", slot: "rompetrafico" as const, title: "Escapadas de temporada" }],
+  popup: [{ ...heroBanner, id: "popup", slot: "popup" as const, title: "Promoción de bienvenida" }],
+};
+const posts = [{
+  guid: "cusco", title: "Guía de Cusco", summary: "Recorre el Valle Sagrado", category: "Destinos", publishedAt: null,
+  articleUrl: "https://blog.example/cusco", imageUrl: "https://media.example/blog.webp",
+}];
+const cardImage = { url: "https://media.example/card.webp", alt: "Centro histórico de Lima", width: 800, height: 800 };
+
 function useSnapshot(entries: CatalogEntry[]) {
   vi.mocked(listPublishedCatalog).mockImplementation(async (raw) => filterCatalogSnapshot(entries, parseCatalogParams(raw)));
 }
@@ -49,8 +71,10 @@ beforeEach(() => {
   vi.resetAllMocks();
   useSnapshot(snapshot);
   vi.mocked(getAgencyConfig).mockResolvedValue({
-    contact: { email: "ventas@example.com" }, legalNotice: "Aviso de Megatravel", siteUrl: null,
+    contact: { email: "ventas@example.com" }, legalNotice: "Aviso de Megatravel", siteUrl: null, timezone: "America/Lima",
   });
+  vi.mocked(getPublicActiveBanners).mockResolvedValue({ hero: [], inicio_grilla: [], rompetrafico: [], popup: [] });
+  vi.mocked(getPublicMegaBlogPosts).mockResolvedValue([]);
 });
 
 test("shows the public shell and hides card silhouettes from assistive technology while loading", () => {
@@ -84,6 +108,69 @@ test("renders a shared filtered URL with the public footer and all three card ac
   expect(html).toContain('aria-current="page">Página 2 de 3');
   expect(html).toContain(`href="${filteredHref}">Anterior`);
   expect(html).toContain(`href="${filteredHref}&pagina=3">Siguiente`);
+  expect(html).not.toMatch(/Mega Blog|<dialog|rel="preload"/);
+});
+
+test("mounts every promotion and the blog in order and preloads only the hero image", async () => {
+  useSnapshot([{ ...snapshot[0], cardImage }, snapshot[1]]);
+  vi.mocked(getPublicActiveBanners).mockResolvedValue(activeBanners);
+  vi.mocked(getPublicMegaBlogPosts).mockResolvedValue(posts);
+  vi.mocked(getAgencyConfig).mockResolvedValue({
+    contact: {}, legalNotice: null, siteUrl: null, timezone: "America/Bogota",
+  });
+
+  const html = await render();
+
+  expect([...html.matchAll(/<h[1-3][^>]*>([^<]+)<\/h[1-3]>|<form\b/g)].map(([, title]) => title ?? "form"))
+    .toEqual([
+      "Programas de viaje", "Viajes destacados", "form", "Resultados", "Oferta en el catálogo",
+      "Crucero por Perú 1", "Crucero por Perú 2", "Escapadas de temporada", "Mega Blog", "Guía de Cusco",
+      "Promoción de bienvenida",
+    ]);
+  expect(html).toMatch(/<dialog[^>]*>.*Cerrar promoción.*Promoción de bienvenida/);
+  expect(html).toMatch(/<time[^>]*dateTime="2027-01-01T05:00:00.000Z">[^<]*\(America\/Bogota\)<\/time>/);
+  expect(html.match(/<link rel="preload"[^>]*>/g)).toEqual([expect.stringContaining("hero.webp")]);
+  expect(html).toMatch(/<img alt="Centro histórico de Lima"[^>]*card.webp/);
+  expect(html.match(/>Sin imagen<\/span>/g)).toHaveLength(1);
+});
+
+test.each(["empty", "video"])("only preloads the first card with a %s hero", async (heroType) => {
+  const secondImage = { ...cardImage, url: "https://media.example/second.webp" };
+  useSnapshot([{ ...snapshot[0], cardImage }, { ...snapshot[1], cardImage: secondImage }]);
+  if (heroType === "video") {
+    const video = { ...heroBanner, id: "video", media: { ...heroBanner.media, kind: "video" as const, url: "/hero.webm" } };
+    vi.mocked(getPublicActiveBanners).mockResolvedValue({ ...activeBanners, hero: [video, heroBanner] });
+  }
+
+  expect((await render()).match(/<link rel="preload"[^>]*>/g)).toEqual([expect.stringContaining("card.webp")]);
+});
+
+test.each(["banners", "blog", "both"])("keeps catalog results when reading %s fails", async (failure) => {
+  vi.mocked(getPublicActiveBanners).mockResolvedValue(activeBanners);
+  vi.mocked(getPublicMegaBlogPosts).mockResolvedValue(posts);
+  if (failure !== "blog") vi.mocked(getPublicActiveBanners).mockRejectedValue(new Error("Private banner trace"));
+  if (failure !== "banners") vi.mocked(getPublicMegaBlogPosts).mockRejectedValue(new Error("Private blog trace"));
+
+  const html = await render();
+
+  expect(html).toContain("Crucero por Perú 1");
+  expect(html.includes("Oferta en el catálogo")).toBe(failure === "blog");
+  expect(html.includes("Guía de Cusco")).toBe(failure === "banners");
+  expect(html).not.toMatch(/Private .* trace|No pudimos cargar los programas/);
+});
+
+test.each(["unavailable", "empty", "filtered"])("omits only the grid promotion when the catalog is %s", async (state) => {
+  vi.mocked(getPublicActiveBanners).mockResolvedValue(activeBanners);
+  vi.mocked(getPublicMegaBlogPosts).mockResolvedValue(posts);
+  if (state === "unavailable") vi.mocked(listPublishedCatalog).mockRejectedValue(new Error("Database unavailable"));
+  if (state === "empty") useSnapshot([]);
+
+  const html = await render(state === "filtered" ? { pais: "Japón" } : {});
+
+  for (const title of ["Viajes destacados", "Escapadas de temporada", "Guía de Cusco", "Promoción de bienvenida"]) {
+    expect(html).toContain(title);
+  }
+  expect(html).not.toContain("Oferta en el catálogo");
 });
 
 test("normalizes malformed parameters before rendering their values and escapes search text", async () => {

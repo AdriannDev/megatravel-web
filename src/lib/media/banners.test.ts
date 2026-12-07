@@ -1,10 +1,14 @@
+import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { drizzle } from "drizzle-orm/node-postgres";
+import { cacheLife, cacheTag } from "next/cache";
 import * as s from "../../db/schema";
 import { getDb } from "../../db/client";
-import { createBanner, getActiveBanners, parseBannerInput, parseReorderItems, reorderBanners, setBannerState, updateBanner } from "./banners";
+import { createBanner, getActiveBanners, getPublicActiveBanners, parseBannerInput, parseReorderItems, reorderBanners, setBannerState, updateBanner } from "./banners";
+
+vi.mock("next/cache", () => ({ cacheTag: vi.fn(), cacheLife: vi.fn() }));
 
 const url = process.env.TEST_DATABASE_URL;
 if (!url) throw new Error("TEST_DATABASE_URL is required for database tests");
@@ -149,4 +153,19 @@ test.each([
   await published({ title: "Termina el 6", endsOn: "2026-12-06" });
   await published({ title: "Empieza el 7", startsOn: "2026-12-07", endsOn: "2026-12-07" });
   expect((await getActiveBanners(new Date(now))).hero.map(({ title }) => title)).toEqual(titles);
+});
+
+test("R12: the public wrapper is cached ≤ 60 s under the public tag and reads the clock itself", async () => {
+  await published({ title: "Termina el 6", endsOn: "2026-12-06" });
+  await published({ title: "Empieza el 7", startsOn: "2026-12-07", endsOn: "2026-12-07" });
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-07T05:00:00Z") });
+  try {
+    expect((await getPublicActiveBanners()).hero.map(({ title }) => title)).toEqual(["Empieza el 7"]);
+  } finally {
+    vi.useRealTimers();
+  }
+  expect(cacheTag).toHaveBeenCalledWith("public-catalog");
+  expect(cacheLife).toHaveBeenCalledWith({ stale: 30, revalidate: 60, expire: 60 });
+  expect(getPublicActiveBanners).toHaveLength(0);
+  expect(readFileSync(new URL("./banners.ts", import.meta.url), "utf8")).toMatch(/getPublicActiveBanners\(\) \{\s+"use cache";/);
 });

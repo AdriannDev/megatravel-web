@@ -5,13 +5,12 @@ import {
   programCountries, programHotels, programListItems, programRates, programRelated, programs, promotions, settings, supplements, zones,
 } from "../../db/schema";
 import { type Completeness, completeness } from "./completeness";
-import { type ProgramJson, type ProgramRows, serializeProgram } from "./export";
 import { isId } from "./programs";
 import { parseMtpe } from "./mtpe";
 import { type ContentState, fromPrice, isDepartureAvailable } from "./rules";
 import { hoursSince } from "./time";
 
-// Server-only. Spec 009 §6 `editor.ts`: reads for the program list, search, editor and preview.
+// Server-only. Spec 009 §6 `editor.ts`: reads for the program list, search and editor.
 // `completeness` lives in completeness.ts so Client Components can import it without the database (R9).
 // ~70 programs (not confirmed): search folds case and accents in JS because `unaccent` is not installed (§6).
 
@@ -59,26 +58,6 @@ export async function getProgramForEditor(id: string) {
     departures: departureRows.map(({ departure, promotion }) => ({ ...departure, promotion })),
     rates, supplements: supplementRows, itinerary, listItems, hotels, optionalTours: tours, related,
   };
-}
-
-/**
- * R11 (RF-32): the program as the web would show it, in any state. Draft departures count as published and retired
- * ones are left out; availability (retirement date, sold out) still applies. null when the program does not exist.
- */
-export async function previewProgram(id: string): Promise<ProgramJson | null> {
-  const [loaded, at] = await Promise.all([getProgramForEditor(id), clock()]);
-  if (!loaded) return null;
-  const name = (row: { name: string }) => row.name;
-  const rows: ProgramRows = {
-    ...loaded,
-    countries: loaded.countries.map(name),
-    categories: loaded.categories.map(name),
-    airlines: loaded.airlines.map(name),
-    departures: loaded.departures
-      .filter((departure) => departure.state !== "retirado")
-      .map((departure) => ({ ...departure, state: "publicado" as const })),
-  };
-  return serializeProgram(rows, at);
 }
 
 export type ProgramListItem = {

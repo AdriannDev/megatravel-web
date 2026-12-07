@@ -1,9 +1,11 @@
 import { TransactionRollbackError, and, desc, eq, inArray, sql } from "drizzle-orm";
+import { cacheLife, cacheTag } from "next/cache";
 import { getDb } from "../../db/client";
 import { bannerSlot, banners, mediaAssets, settings } from "../../db/schema";
+import { PUBLIC_CATALOG_TAG } from "../content/cache";
 import type { ContentState } from "../content/rules";
 import { type ContentError, VALIDATION, isId, isVersion } from "../content/programs";
-import { addDays } from "../content/time";
+import { addDays, hoursSince } from "../content/time";
 import { type BannerSlot, visibleBanners } from "./rules";
 import { publicMediaUrl } from "./storage";
 import { safeLinkUrl } from "./validate";
@@ -133,4 +135,15 @@ export async function getActiveBanners(now: Date = new Date()) {
     return [{ ...banner, countdownEndsAt: banner.slot === "inicio_grilla" ? countdownEndsAt : null, media: { kind, url, alt, width, height } }];
   });
   return visibleBanners(resolved, { timezone: config?.timezone ?? "America/Lima", now });
+}
+
+/**
+ * Spec 005 §11.3 (R12): `getActiveBanners` for `/`, cached ≤ 60 s under the public tag. No arguments, so no `Date` in the
+ * cache key: the instant is read through time.ts, like `loadPublishedCatalogSnapshot`.
+ */
+export async function getPublicActiveBanners() {
+  "use cache";
+  cacheTag(PUBLIC_CATALOG_TAG);
+  cacheLife({ stale: 30, revalidate: 60, expire: 60 });
+  return getActiveBanners(new Date(Math.round(hoursSince(new Date(0)) * 3_600_000)));
 }

@@ -34,7 +34,7 @@ async function PublishedProgram({ params }: Props) {
   const detail = await getPublishedProgramDetail(code);
   if (!detail) notFound();
 
-  const { program, agency, shareUrl, relatedPrograms } = detail;
+  const { program, agency, shareUrl, relatedPrograms, media, passengerPhotos } = detail;
   return <PublicShell contact={agency.contact} legalNotice={agency.legalNotice}>
     <div className="grid items-start md:flex md:flex-wrap md:justify-between md:gap-x-4 print:hidden">
       <nav aria-label="Ruta de navegación">
@@ -49,7 +49,8 @@ async function PublishedProgram({ params }: Props) {
     <div className="-mx-4">
       <DetailFocus code={program.code} />
       <ProgramDetail program={program} contact={agency.contact} legalNotice={agency.legalNotice}
-        shareUrl={shareUrl} relatedPrograms={relatedPrograms} showPendingActions={false} />
+        shareUrl={shareUrl} relatedPrograms={relatedPrograms} media={media} passengerPhotos={passengerPhotos}
+        showPendingActions={false} />
     </div>
   </PublicShell>;
 }

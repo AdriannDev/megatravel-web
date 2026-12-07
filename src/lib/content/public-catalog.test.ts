@@ -6,8 +6,8 @@ import { cacheLife, cacheTag } from "next/cache";
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { getDb } from "../../db/client";
 import {
-  categories, countries, departures, itineraryDays, optionalTours, programCategories, programCountries, programHotels,
-  programListItems, programs, promotions, settings, zones,
+  categories, countries, departures, itineraryDays, mediaAssets, optionalTours, programCategories, programCountries, programHotels,
+  programListItems, programMedia, programs, promotions, settings, zones,
 } from "../../db/schema";
 import type { ProgramJson } from "./export";
 import { filterCatalogSnapshot, indexProgram, listPublishedCatalog, loadPublishedCatalogSnapshot } from "./public-catalog";
@@ -154,6 +154,7 @@ beforeAll(async () => {
   await admin(`drop database if exists "${testDb}"`);
   await admin(`create database "${testDb}"`);
   vi.stubEnv("DATABASE_URL", new URL(`/${testDb}`, base).href);
+  vi.stubEnv("R2_PUBLIC_BASE_URL", "https://media.test");
   await migrate(conn(), { migrationsFolder: "./drizzle" });
 });
 
@@ -168,7 +169,7 @@ afterAll(async () => {
 
 const reset = async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: NOW });
-  await conn().execute(sql`truncate ${programs}, ${zones}, ${countries}, ${categories}, ${promotions} cascade`);
+  await conn().execute(sql`truncate ${programs}, ${zones}, ${countries}, ${categories}, ${promotions}, ${mediaAssets} cascade`);
   await conn().update(settings).set({ timezone: "America/Lima" });
 };
 
@@ -221,6 +222,23 @@ describe("listPublishedCatalog against PostgreSQL (R9–R11, R15, R18)", () => {
       .values({ programId: a.id, country: "Turquía", city: "Estambul", hotel: "Hôtel Lumière", hotelCategory: "Primera", position: 0 });
     await conn().insert(programListItems).values({ programId: a.id, kind: "incluye", body: "Vuelos internacionales", position: 0 });
     await conn().insert(optionalTours).values({ programId: a.id, name: "Paseo nocturno", body: "Amanecer sobre Göreme", position: 0 });
+    // 005 R13: a safe card for 10038 and the draft, an unsafe key for 110038 (left out), none for 20001.
+    const [safe, unsafe] = await conn().insert(mediaAssets).values(["develop/programas/turquia.webp", "develop/../x.webp"].map((key) => ({
+      folder: "programas" as const, kind: "image" as const, source: "r2" as const, objectKey: key, mimeType: "image/webp", bytes: 10,
+      width: 10, height: 10, sha256: "a".repeat(64), title: key, alt: "Capadocia al amanecer",
+    }))).returning();
+    await conn().insert(programMedia).values([[a, safe], [c, unsafe], [d, safe]]
+      .map(([program, asset]) => ({ programId: program.id, mediaAssetId: asset.id, slot: "card" as const, position: 0 })));
+  });
+
+  test("R13: card images in one grouped query, by MTPE code, only for the current page and without UUIDs", async () => {
+    const result = await listPublishedCatalog({});
+    expect(result.cardImages).toEqual({ 10038: { url: "https://media.test/develop/programas/turquia.webp", alt: "Capadocia al amanecer" } });
+    expect(JSON.stringify(result)).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/);
+    expect((await listPublishedCatalog({ q: "japon" })).cardImages).toEqual({});
+    const snapshot = await loadPublishedCatalogSnapshot();
+    expect(snapshot.map((entry) => [entry.program.code, entry.cardImage?.alt ?? null]))
+      .toEqual([[10038, "Capadocia al amanecer"], [20001, null], [110038, null]]);
   });
 
   test("R9: only published programs with an available departure, at the agency time zone, without internal data", async () => {
@@ -354,14 +372,21 @@ describe("volume of 300 programs × 20 departures (R16, RNF-03, RNF-08)", () => 
     }))));
     await conn().insert(itineraryDays).values(inserted.flatMap(({ id }) =>
       Array.from({ length: 12 }, (_, n) => ({ programId: id, day: n + 1, title: `Día ${n + 1}`, body: "Visita guiada." }))));
+    const [asset] = await conn().insert(mediaAssets).values({
+      folder: "programas", kind: "image", source: "r2", objectKey: "develop/programas/card.webp", mimeType: "image/webp", bytes: 10,
+      width: 10, height: 10, sha256: "a".repeat(64), title: "card", alt: "Card",
+    }).returning();
+    await conn().insert(programMedia).values(inserted.map(({ id }) => ({ programId: id, mediaAssetId: asset.id, slot: "card" as const, position: 0 })));
     const queries = vi.spyOn(conn().$client, "query");
     const snapshot = await loadPublishedCatalogSnapshot();
-    expect(queries).toHaveBeenCalledTimes(12); // programs, settings and the 10 child tables
+    expect(queries).toHaveBeenCalledTimes(13); // programs, settings, the 10 child tables and the card images (005 R13)
     queries.mockRestore();
     const started = performance.now();
     const result = filterCatalogSnapshot(snapshot, parseCatalogParams({ q: "estambul", orden: "precio_desc", pagina: "2" }));
     expect(performance.now() - started).toBeLessThan(LIMIT_MS);
     expect(result).toMatchObject({ total: PROGRAMS, catalogTotal: PROGRAMS, page: 2, totalPages: 25 });
     expect(result.items[0].departures).toHaveLength(DEPARTURES);
+    // Integer keys enumerate in ascending order, so compare as sets.
+    expect(new Set(Object.keys(result.cardImages ?? {}).map(Number))).toEqual(new Set(result.items.map((item) => item.code)));
   }, 60_000);
 });

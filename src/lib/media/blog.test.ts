@@ -6,17 +6,19 @@ import { Readable } from "node:stream";
 import { asc, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
+import { cacheLife, cacheTag, updateTag } from "next/cache";
 import sharp from "sharp";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { syncMegaBlogAction } from "../../app/admin/mega-blog/actions";
 import { getDb } from "../../db/client";
 import { ForbiddenError, requireRole } from "../auth/dal";
 import { blogPosts, blogSyncRuns } from "../../db/schema";
-import { getMegaBlogPosts, getMegaBlogStatus, syncMegaBlog } from "./blog";
+import { getMegaBlogPosts, getMegaBlogStatus, getPublicMegaBlogPosts, syncMegaBlog } from "./blog";
 import { putMediaObject } from "./storage";
 
 vi.mock("node:dns/promises", () => ({ lookup: vi.fn() }));
 vi.mock("node:https", () => ({ request: vi.fn() }));
+vi.mock("next/cache", () => ({ cacheTag: vi.fn(), cacheLife: vi.fn(), updateTag: vi.fn() }));
 vi.mock(import("../auth/dal"), async (importOriginal) => ({ ...(await importOriginal()), requireRole: vi.fn() }));
 vi.mock("./storage", () => ({ putMediaObject: vi.fn(), publicMediaUrl: (key: string) => `https://media.test/${key}` }));
 
@@ -159,6 +161,10 @@ test("the public read returns at most 6 posts", async () => {
   await db().insert(blogPosts).values([1, 2, 3, 4, 5, 6, 6].map((position) => ({
     guid: `g${position}-${Math.random()}`, title: "t", summary: "s", articleUrl: BLOG, position })));
   expect((await getMegaBlogPosts()).length).toBe(6);
+  expect(await getPublicMegaBlogPosts()).toEqual(await getMegaBlogPosts());
+  expect(cacheTag).toHaveBeenCalledWith("public-catalog");
+  expect(cacheLife).toHaveBeenCalledWith({ stale: 30, revalidate: 60, expire: 60 });
+  expect(readFileSync(new URL("./blog.ts", import.meta.url), "utf8")).toMatch(/getPublicMegaBlogPosts\(\) \{\s+"use cache";/);
 });
 
 test("follows a safe redirect on the fixed host, revalidating DNS on each hop", async () => {
@@ -200,9 +206,12 @@ test("syncMegaBlogAction checks blog.sync before the database or the network and
   expect(await runs()).toEqual([]);
 
   vi.mocked(requireRole).mockResolvedValue({ userId: "u1", role: "marketing" } as never);
+  vi.mocked(updateTag).mockClear();
   expect(await syncMegaBlogAction()).toEqual({ status: "ok", itemsCount: 6, syncedAt: expect.any(String) });
+  expect(updateTag).toHaveBeenCalledExactlyOnceWith("public-catalog");
   expect(await syncMegaBlogAction()).toEqual({ error: "rate_limited" });
   await db().update(blogSyncRuns).set({ ranAt: new Date(Date.now() - 61_000) });
   route = () => new Response("down", { status: 500 });
   expect(await syncMegaBlogAction()).toEqual({ error: "sync_failed" });
+  expect(updateTag).toHaveBeenCalledOnce();
 });

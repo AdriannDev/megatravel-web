@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import type { Role } from "../../../../../lib/auth/session";
@@ -199,9 +198,6 @@ export default function Editor({ general, role, progress, catalogs, content, chi
     <header className="grid gap-2 wrap-anywhere">
       <p className="font-semibold">{formatMtpe(mtpeCode)}</p><h1 tabIndex={-1} className="text-xl font-semibold">{title}</h1>
       <p>{states[state]} · {progress.ready}/9 bloques listos{!canEdit && " · Solo lectura"}</p>
-      <Link className={`${control} inline-flex items-center justify-self-start`} href={`/admin/programas/${id}/vista-previa`}>
-        Vista previa
-      </Link>
       {canEdit && <fieldset disabled={pending} className="grid gap-2 md:flex md:flex-wrap">
         <button form="editor-general" className={control} disabled={review || !dirty.length}>{state === "publicado" ? "Guardar cambios" : "Guardar borrador"}</button>
         {state !== "publicado" && <button form="editor-general" name="group" value="publish" disabled={review}

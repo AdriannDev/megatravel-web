@@ -170,6 +170,19 @@ export async function getMegaBlogPosts() {
   }));
 }
 
+/**
+ * Spec 005 §11.3 (R12): `getMegaBlogPosts` for `/`, cached ≤ 60 s under the public tag. `next/cache` (also behind
+ * `../content/cache`) is loaded here, not at the top: the `sync:blog` cron imports this module with plain Node, which
+ * cannot resolve the bare `next/cache` specifier.
+ */
+export async function getPublicMegaBlogPosts() {
+  "use cache";
+  const [{ cacheLife, cacheTag }, { PUBLIC_CATALOG_TAG }] = await Promise.all([import("next/cache"), import("../content/cache")]);
+  cacheTag(PUBLIC_CATALOG_TAG);
+  cacheLife({ stale: 30, revalidate: 60, expire: 60 });
+  return getMegaBlogPosts();
+}
+
 /** CMS (010): last run of any status and time of the last successful one. */
 export async function getMegaBlogStatus() {
   const [lastRun, lastOk] = await Promise.all([latestRun(getDb()), latestRun(getDb(), true)]);

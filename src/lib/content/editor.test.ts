@@ -7,7 +7,7 @@ import {
   countries, departures, itineraryDays, programCountries, programListItems, programRates, programs, settings, zones,
 } from "../../db/schema";
 import { completeness, type CompletenessInput } from "./completeness";
-import { getProgramForEditor, listPrograms, previewProgram, searchPrograms } from "./editor";
+import { getProgramForEditor, listPrograms, searchPrograms } from "./editor";
 
 const base = process.env.TEST_DATABASE_URL;
 if (!base) throw new Error("TEST_DATABASE_URL is required for database tests");
@@ -102,20 +102,6 @@ beforeEach(async () => {
     { ...departure, programId: peru, date: "2027-04-01", priceDouble: "2300", state: "publicado" },
     { ...departure, programId: peru, date: "2027-05-01", priceDouble: "1000", state: "retirado" },
   ]);
-});
-
-describe("previewProgram (R11)", () => {
-  test("a draft program shows its draft departures as the web would, without the retired ones", async () => {
-    const preview = await previewProgram(peru);
-    expect(preview).toMatchObject({ code: 10038, title: "Perú Mágico", zone: "Sudamérica", countries: ["Perú"], fromPrice: 2300 });
-    expect(preview?.departures.map((row) => [row.date, row.priceDouble])).toEqual([["2027-03-01", 2500], ["2027-04-01", 2300]]);
-    expect(preview?.includes).toEqual(["Vuelos"]);
-  });
-
-  test("an unknown or malformed id gives null", async () => {
-    expect(await previewProgram("00000000-0000-4000-8000-000000000000")).toBeNull();
-    expect(await previewProgram("10038")).toBeNull();
-  });
 });
 
 describe("getProgramForEditor", () => {
