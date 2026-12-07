@@ -42,10 +42,17 @@ test.each([
   expect(result!.sha256).toMatch(/^[0-9a-f]{64}$/);
 });
 
-test("R2: banners are cropped 16:9 to 1200 × 675, even from a portrait image", async () => {
-  const result = await optimizeImage(await photo(800, 1200).png().toBuffer(), "banners");
+test.each([
+  ["wide 21:9", 2520, 1080, 1600, 686],
+  ["16:9", 3200, 1800, 1600, 900],
+  ["square", 2000, 2000, 1600, 1600],
+  ["portrait", 800, 1200, 800, 1200],
+  ["small 900:640", 900, 640, 900, 640],
+])("013 D2(a): %s banner keeps its ratio up to 1600 px, without crop", async (_, width, height, outWidth, outHeight) => {
+  const result = await optimizeImage(await photo(width, height).png().toBuffer(), "banners");
 
-  expect(result).toMatchObject({ width: 1200, height: 675 });
+  expect(result).toMatchObject({ width: outWidth, height: outHeight });
+  expect(await sharp(result!.data).metadata()).toMatchObject({ format: "webp", width: outWidth, height: outHeight });
 });
 
 test("R2: small images are not enlarged and keep transparency", async () => {

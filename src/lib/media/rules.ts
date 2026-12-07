@@ -19,14 +19,14 @@ export function isMediaFolder(value: string): value is MediaFolder {
   return (MEDIA_FOLDERS as readonly string[]).includes(value);
 }
 
-/** Image output per folder: `banners` is cropped to 16:9, the rest keep their ratio up to `maxWidth`. */
+/** Image output per folder: every image keeps its ratio up to `maxWidth`; `banners` is not cropped (spec 013 D2(a)). */
 export const FOLDER_PROFILES: Record<MediaFolder, { maxWidth: number; crop: { width: number; height: number } | null }> = {
   programas: { maxWidth: 1600, crop: null },
   tours_opcionales: { maxWidth: 900, crop: null },
   experiencias_pasajeros: { maxWidth: 900, crop: null },
   aerolineas: { maxWidth: 400, crop: null },
   paises_banderas: { maxWidth: 400, crop: null },
-  banners: { maxWidth: 1200, crop: { width: 1200, height: 675 } },
+  banners: { maxWidth: 1600, crop: null },
 };
 
 export type BannerSlot = "hero" | "rompetrafico" | "inicio_grilla" | "popup";

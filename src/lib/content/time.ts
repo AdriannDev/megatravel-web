@@ -18,6 +18,34 @@ export function todayIn(timezone: string, now: Date = new Date()): string {
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
+/** Offset (ms) of `timezone` from UTC at `instant`, positive east of Greenwich. */
+function offsetIn(timezone: string, instant: number): number {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: timezone,
+    hourCycle: "h23",
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+    hour: "numeric",
+    minute: "numeric",
+    second: "numeric",
+  }).formatToParts(instant);
+  const part = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find((p) => p.type === type)?.value);
+  const wall = Date.UTC(part("year"), part("month") - 1, part("day"), part("hour"), part("minute"), part("second"));
+  return wall - Math.floor(instant / 1000) * 1000;
+}
+
+/**
+ * The instant at 23:59:59.999 of the ISO calendar date `isoDate` in `timezone` (spec 013: `ends_on`
+ * countdowns), independent of the process TZ. Re-checks the offset once to land on DST changes.
+ */
+export function endOfDayIn(isoDate: string, timezone: string): Date {
+  const [year, month, day] = isoDate.split("-").map(Number);
+  const wall = Date.UTC(year, month - 1, day, 23, 59, 59, 999);
+  const guess = wall - offsetIn(timezone, wall);
+  return new Date(wall - offsetIn(timezone, guess));
+}
+
 /** Hours elapsed from `since` to `now` (negative if `since` is in the future). */
 export function hoursSince(since: Date, now: Date = new Date()): number {
   return (now.getTime() - since.getTime()) / MS_PER_HOUR;
