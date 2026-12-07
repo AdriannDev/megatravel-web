@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, date, index, integer, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, date, index, integer, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { users } from "../schema.ts";
 import { audit, programs } from "./catalog.ts";
 
@@ -16,9 +16,14 @@ export const mediaKind = pgEnum("media_kind", ["image", "video"]);
 export const mediaSource = pgEnum("media_source", ["r2", "external"]);
 export const programMediaSlot = pgEnum("program_media_slot", ["hero", "card", "gallery", "visual", "itinerary", "passenger"]);
 export const bannerSlot = pgEnum("banner_slot", ["hero", "rompetrafico", "inicio_grilla", "popup"]);
+// Spec 013 R1: popup variants.
+export const popupFormat = pgEnum("popup_format", ["texto", "solo_imagen", "carrusel"]);
+export const popupKind = pgEnum("popup_kind", ["promocion", "noticia"]);
+export const popupFrequency = pgEnum("popup_frequency", ["sesion", "diaria"]);
 export const syncStatus = pgEnum("sync_status", ["ok", "error"]);
 
-const mediaAssetId = () => uuid("media_asset_id").notNull().references(() => mediaAssets.id, { onDelete: "restrict" });
+const optionalMediaAssetId = (name = "media_asset_id") => uuid(name).references(() => mediaAssets.id, { onDelete: "restrict" });
+const mediaAssetId = () => optionalMediaAssetId().notNull();
 
 // R2 objects carry their key; external videos (YouTube/Vimeo) only their URL. R2 images also carry the width and SHA-256
 // that optimizeImage returns (T5); R2 videos are only checked by HeadObject and their first 64 bytes, so neither applies.
@@ -97,10 +102,20 @@ export const banners = pgTable(
     slot: bannerSlot("slot").notNull(),
     title: text("title").notNull(),
     subtitle: text("subtitle"),
-    mediaAssetId: mediaAssetId(),
+    // Spec 013 R1: null only for a popup that is not solo_imagen (banners_media_required).
+    mediaAssetId: optionalMediaAssetId(),
+    mobileMediaAssetId: optionalMediaAssetId("mobile_media_asset_id"),
     linkUrl: text("link_url"),
-    // Only used by inicio_grilla.
+    eyebrow: text("eyebrow"),
+    buttonLabel: text("button_label"),
+    // Only used by inicio_grilla. Migration 0007 sets countdown_enabled on the rows that already had countdown_ends_at.
+    countdownEnabled: boolean("countdown_enabled").notNull().default(false),
     countdownEndsAt: timestamptz("countdown_ends_at"),
+    // Only used by popup.
+    popupFormat: popupFormat("popup_format"),
+    popupKind: popupKind("popup_kind"),
+    popupFrequency: popupFrequency("popup_frequency"),
+    popupDelaySeconds: integer("popup_delay_seconds"),
     startsOn: date("starts_on"),
     endsOn: date("ends_on"),
     position: integer("position").notNull().default(1),
@@ -112,7 +127,34 @@ export const banners = pgTable(
   (table) => [
     check("banners_range_ordered", sql`${table.startsOn} IS NULL OR ${table.endsOn} IS NULL OR ${table.startsOn} <= ${table.endsOn}`),
     check("banners_position_positive", sql`${table.position} >= 1`),
+    check(
+      "banners_media_required",
+      sql`(${table.slot} <> 'popup' AND ${table.mediaAssetId} IS NOT NULL) OR (${table.slot} = 'popup' AND (${table.popupFormat} <> 'solo_imagen' OR ${table.mediaAssetId} IS NOT NULL))`,
+    ),
+    check("banners_popup_delay_range", sql`${table.popupDelaySeconds} IS NULL OR ${table.popupDelaySeconds} BETWEEN 0 AND 60`),
     index("banners_slot_state_position_idx").on(table.slot, table.state, table.position),
+  ],
+);
+
+// Spec 013 R1: the 3 slides of a carrusel popup, replaced as a whole with their banner.
+export const bannerSlides = pgTable(
+  "banner_slides",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    bannerId: uuid("banner_id").notNull().references(() => banners.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    mediaAssetId: mediaAssetId(),
+    eyebrow: text("eyebrow"),
+    title: text("title"),
+    message: text("message"),
+    linkUrl: text("link_url"),
+    buttonLabel: text("button_label"),
+    ...audit(),
+  },
+  (table) => [
+    check("banner_slides_position_range", sql`${table.position} BETWEEN 1 AND 3`),
+    uniqueIndex("banner_slides_banner_id_position_idx").on(table.bannerId, table.position),
+    index("banner_slides_media_asset_id_idx").on(table.mediaAssetId),
   ],
 );
 

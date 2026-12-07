@@ -15,7 +15,7 @@ import { safeLinkUrl } from "./validate";
 const CONFLICT: ContentError = { error: "conflict" };
 const STATES: readonly ContentState[] = ["borrador", "publicado", "retirado"];
 
-export type BannerInput = Pick<typeof banners.$inferInsert, "slot" | "title" | "subtitle" | "mediaAssetId" | "linkUrl" | "countdownEndsAt" | "startsOn" | "endsOn" | "position">;
+export type BannerInput = Pick<typeof banners.$inferInsert, "slot" | "title" | "subtitle" | "mediaAssetId" | "linkUrl" | "countdownEndsAt" | "startsOn" | "endsOn" | "position"> & { mediaAssetId: string };
 export type ReorderItem = { id: string; version: number; position: number };
 
 export const isBannerSlot = (value: unknown): value is BannerSlot => (bannerSlot.enumValues as readonly unknown[]).includes(value);

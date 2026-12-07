@@ -56,11 +56,20 @@ export const programs = pgTable(
     embedUrl: text("embed_url"),
     // Spec 009 §6 (migration 0003).
     cruiseLineId: uuid("cruise_line_id").references(() => cruiseLines.id, { onDelete: "restrict" }),
+    // Spec 013 R1 (migration 0007): "Nuevo" badge, current while enabled and today <= new_badge_ends_on when set.
+    newBadgeEnabled: boolean("new_badge_enabled").notNull().default(false),
+    newBadgeLabel: text("new_badge_label"),
+    newBadgeEndsOn: date("new_badge_ends_on"),
+    // 1 is the highest "Destacados" priority.
+    featuredPriority: integer("featured_priority"),
     // ADR-005: optimistic concurrency.
     version: integer("version").notNull().default(1),
     ...audit(),
   },
-  (table) => [check("programs_retirement_lead_days_non_negative", sql`${table.retirementLeadDays} >= 0`)],
+  (table) => [
+    check("programs_retirement_lead_days_non_negative", sql`${table.retirementLeadDays} >= 0`),
+    check("programs_featured_priority_positive", sql`${table.featuredPriority} IS NULL OR ${table.featuredPriority} >= 1`),
+  ],
 );
 
 // Return date is derived (departure date + days - 1, spec 002 R17); it is never stored.

@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { char, check, date, index, pgTable, primaryKey, text, uuid, varchar, type AnyPgColumn, type PgColumnBuilderBase, type PgTableExtraConfigValue } from "drizzle-orm/pg-core";
+import { char, check, date, index, integer, pgEnum, pgTable, primaryKey, text, uuid, varchar, type AnyPgColumn, type PgColumnBuilderBase, type PgTableExtraConfigValue } from "drizzle-orm/pg-core";
 import { audit, programs } from "./catalog.ts";
 
 const hexColor = (column: AnyPgColumn) => sql`${column} ~ '^#[0-9A-Fa-f]{6}$'`;
@@ -63,6 +63,9 @@ export const programCountries = bridge("program_countries", "country_id", () => 
 export const programCategories = bridge("program_categories", "category_id", () => categories.id);
 export const programAirlines = bridge("program_airlines", "airline_id", () => airlines.id);
 
+// Spec 013 R1: how a promotion is drawn; never inferred from its label.
+export const promotionStyle = pgEnum("promotion_style", ["estandar", "flash_sale", "cinta"]);
+
 // R14: shown only while today, in the agency time zone, is within starts_on..ends_on (isPromotionActive).
 export const promotions = pgTable(
   "promotions",
@@ -72,6 +75,9 @@ export const promotions = pgTable(
     color: text("color").notNull(),
     startsOn: date("starts_on").notNull(),
     endsOn: date("ends_on").notNull(),
+    style: promotionStyle("style").notNull().default("estandar"),
+    // ADR-005: optimistic concurrency (spec 013 R1).
+    version: integer("version").notNull().default(1),
     ...audit(),
   },
   (table) => [
