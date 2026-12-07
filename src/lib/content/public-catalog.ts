@@ -4,15 +4,15 @@ import type { ProgramCardImage } from "../../components/programs/program-card";
 import { getDb } from "../../db/client";
 import {
   programs, zones, settings, departures, promotions, countries, programCountries, categories, programCategories, airlines,
-  programAirlines, programRates, supplements, itineraryDays, programListItems, programHotels, optionalTours,
+  cruiseLines, programAirlines, programRates, supplements, itineraryDays, programListItems, programHotels, optionalTours,
 } from "../../db/schema";
 import { getProgramCardImages } from "../media/program-media";
 import { PUBLIC_CATALOG_TAG } from "./cache";
 import { type ProgramJson, type ProgramRows, serializeProgram } from "./export";
 import { parseMtpe } from "./mtpe";
 import {
-  CATALOG_DURATIONS, CATALOG_PAGE_SIZE, type CatalogFacetOptions, type CatalogPageResult, type CatalogQuery, type CatalogSort,
-  isCatalogValue, parseCatalogParams, type RawCatalogParams,
+  CATALOG_DURATIONS, CATALOG_PAGE_SIZE, type CatalogDurationRange, type CatalogFacetOptions, type CatalogPageResult,
+  type CatalogQuery, type CatalogSort, isCatalogValue, NEW_PROMOTION, parseCatalogParams, type RawCatalogParams,
 } from "./public-catalog-params";
 import { hoursSince } from "./time";
 
@@ -47,14 +47,17 @@ const PROGRAM_COLUMNS = {
   retirementLeadDays: programs.retirementLeadDays, cities: programs.cities, isCruise: programs.isCruise,
   flightLabel: programs.flightLabel, airRoute: programs.airRoute, meganetUrl: programs.meganetUrl, cafeUrl: programs.cafeUrl,
   featuredLabel: programs.featuredLabel, notesKeepInMind: programs.notesKeepInMind,
-  notesConditions: programs.notesConditions, embedUrl: programs.embedUrl,
+  notesConditions: programs.notesConditions, embedUrl: programs.embedUrl, newBadgeEnabled: programs.newBadgeEnabled,
+  newBadgeLabel: programs.newBadgeLabel, newBadgeEndsOn: programs.newBadgeEndsOn, featuredPriority: programs.featuredPriority,
 };
 const DEPARTURE_COLUMNS = {
   programId: departures.programId, date: departures.date, quota: departures.quota, quotaVisible: departures.quotaVisible,
   lastSeats: departures.lastSeats, lastSeatsThreshold: departures.lastSeatsThreshold, priceDouble: departures.priceDouble,
   pricePrevious: departures.pricePrevious, state: departures.state,
 };
-const PROMOTION_COLUMNS = { label: promotions.label, color: promotions.color, startsOn: promotions.startsOn, endsOn: promotions.endsOn };
+const PROMOTION_COLUMNS = {
+  label: promotions.label, color: promotions.color, style: promotions.style, startsOn: promotions.startsOn, endsOn: promotions.endsOn,
+};
 
 const byProgram = <T extends { programId: string }>(rows: T[]) => {
   const groups = new Map<string, T[]>();
@@ -76,8 +79,8 @@ export async function loadPublishedCatalogSnapshot(): Promise<CatalogEntry[]> {
   cacheTag(PUBLIC_CATALOG_TAG);
   cacheLife({ stale: 30, revalidate: 60, expire: 60 });
   const db = getDb();
-  const published = await db.select({ program: PROGRAM_COLUMNS, zone: zones.name }).from(programs)
-    .leftJoin(zones, eq(programs.zoneId, zones.id)).where(eq(programs.state, "publicado")).orderBy(asc(programs.mtpeCode));
+  const published = await db.select({ program: PROGRAM_COLUMNS, zone: zones.name, cruiseLine: cruiseLines.name }).from(programs)
+    .leftJoin(zones, eq(programs.zoneId, zones.id)).leftJoin(cruiseLines, eq(programs.cruiseLineId, cruiseLines.id)).where(eq(programs.state, "publicado")).orderBy(asc(programs.mtpeCode));
   if (published.length === 0) return [];
   const ids = published.map(({ program }) => program.id);
   const linked = (table: typeof categories, bridge: typeof programCountries) =>
@@ -122,8 +125,8 @@ export async function loadPublishedCatalogSnapshot(): Promise<CatalogEntry[]> {
   const clock = { timezone: config.timezone, now: now() };
   return published
     // ProgramRows types whole rows; serializeProgram reads only the columns selected above.
-    .map(({ program, zone }) => ({ id: program.id, rows: {
-      program, zone,
+    .map(({ program, zone, cruiseLine }) => ({ id: program.id, rows: {
+      program, zone, cruiseLine,
       countries: countryOf(program.id),
       categories: categoryOf(program.id),
       airlines: airlineOf(program.id),
@@ -144,42 +147,77 @@ export async function loadPublishedCatalogSnapshot(): Promise<CatalogEntry[]> {
 const matchesTerms = (terms: string[]) => (entry: CatalogEntry) =>
   terms.every((term) => parseMtpe(term) === entry.program.code || entry.text.includes(term));
 
-/** R11: the seven filters, combined with AND. Promotions in ProgramJson are already only the ones active today. */
+const inDuration = (program: ProgramJson, range: CatalogDurationRange) => {
+  const [min, max] = CATALOG_DURATIONS[range];
+  return program.days >= min && program.days <= max;
+};
+
+/** An empty group does not filter; otherwise one of its values must match (OR). */
+const anyOf = <T>(selected: readonly T[], matches: (value: T) => boolean) => selected.length === 0 || selected.some(matches);
+
+/**
+ * 013 R4: the groups combine with AND and the values of a group with OR. Promotions and departures in ProgramJson are
+ * already only the ones available today; `desde`/`hasta` need one available departure inside the inclusive range.
+ */
 function matchesFilters(program: ProgramJson, query: CatalogQuery): boolean {
-  const { pais, zona, mes, duracion, categoria, promocion, crucero } = query;
-  if (pais !== null && !program.countries.includes(pais)) return false;
-  if (zona !== null && program.zone !== zona) return false;
-  if (mes !== null && !program.departures.some((departure) => departure.date.startsWith(`${mes}-`))) return false;
-  if (duracion !== null) {
-    const [min, max] = CATALOG_DURATIONS[duracion];
-    if (program.days < min || program.days > max) return false;
-  }
-  if (categoria !== null && !program.categories.includes(categoria)) return false;
-  if (promocion !== null && !program.departures.some((departure) =>
-    departure.promotion !== null && (promocion === "activas" || departure.promotion.label === promocion))) return false;
-  return !crucero || program.isCruise;
+  const { desde, hasta } = query;
+  const { departures } = program;
+  return (desde === null && hasta === null || departures.some((departure) =>
+    (desde === null || departure.date >= desde) && (hasta === null || departure.date <= hasta)))
+    && anyOf(query.pais, (value) => program.countries.includes(value))
+    && anyOf(query.zona, (value) => program.zone === value)
+    && anyOf(query.mes, (month) => departures.some((departure) => departure.date.startsWith(`${month}-`)))
+    && anyOf(query.duracion, (range) => inDuration(program, range))
+    && anyOf(query.categoria, (value) => program.categories.includes(value))
+    && anyOf(query.promocion, (value) => (value === NEW_PROMOTION ? program.newBadge !== null : departures.some((departure) =>
+      departure.promotion !== null && (value === "activas" || departure.promotion.label === value))))
+    && anyOf(query.categoria_hotel, (value) => program.hotels.some((hotel) => hotel.category === value))
+    && anyOf(query.aerolinea, (value) => program.airlines.includes(value))
+    && anyOf(query.naviera, (value) => program.cruiseLine === value)
+    && anyOf(query.destino, (value) => program.cities.includes(value))
+    && (!query.crucero || program.isCruise);
 }
 
-const PRICE_LAST = Number.POSITIVE_INFINITY;
-const SORT_KEYS: Record<CatalogSort, (program: ProgramJson) => string | number> = {
-  proxima: (program) => program.departures[0].date,
-  precio_asc: (program) => program.fromPrice ?? PRICE_LAST,
-  precio_desc: (program) => -(program.fromPrice ?? -PRICE_LAST),
-  duracion_asc: (program) => program.days,
+const LAST = Number.POSITIVE_INFINITY;
+/** Compared in order; the MTPE code breaks the remaining ties. */
+const SORT_KEYS: Record<CatalogSort, (program: ProgramJson) => (string | number)[]> = {
+  destacados: (program) => [program.featuredPriority ?? LAST, program.departures[0].date],
+  proxima: (program) => [program.departures[0].date],
+  precio_asc: (program) => [program.fromPrice ?? LAST],
+  precio_desc: (program) => [-(program.fromPrice ?? -LAST)],
+  duracion_asc: (program) => [program.days],
+};
+const compareKeys = (a: (string | number)[], b: (string | number)[]) => {
+  for (let index = 0; index < a.length; index++) {
+    if (a[index] !== b[index]) return a[index] < b[index] ? -1 : 1;
+  }
+  return 0;
 };
 
 const sorted = (values: string[]) => [...new Set(values.filter(isCatalogValue))].sort((a, b) => a.localeCompare(b, "es"));
 
-/** R11: options derived only from the eligible catalog, so no option leads to a dead end. */
+/** 013 R4: the nine groups, derived only from the eligible catalog, so no option leads to a dead end. */
 function facetsOf(programs: ProgramJson[]): CatalogFacetOptions {
   const departuresOf = programs.flatMap((program) => program.departures);
+  const zoneCounts = new Map<string, number>();
+  for (const { zone } of programs) if (zone !== null) zoneCounts.set(zone, (zoneCounts.get(zone) ?? 0) + 1);
+  const styles = new Map<string, CatalogFacetOptions["promotions"][number]["style"]>();
+  for (const { promotion } of departuresOf) if (promotion && !styles.has(promotion.label)) styles.set(promotion.label, promotion.style);
   return {
     countries: sorted(programs.flatMap((program) => program.countries)),
-    zones: sorted(programs.flatMap((program) => (program.zone === null ? [] : [program.zone]))),
+    zones: sorted([...zoneCounts.keys()]).map((name) => ({ name, count: zoneCounts.get(name) ?? 0 })),
+    hotelCategories: sorted(programs.flatMap((program) => program.hotels.map((hotel) => hotel.category))),
+    airlines: sorted(programs.flatMap((program) => program.airlines)),
+    promotions: [
+      ...(programs.some((program) => program.newBadge !== null)
+        ? [{ value: NEW_PROMOTION, label: "Nuevo producto", style: "nuevo" as const }] : []),
+      ...sorted([...styles.keys()]).map((label) => ({ value: label, label, style: styles.get(label) ?? "estandar" })),
+    ],
     months: [...new Set(departuresOf.map((departure) => departure.date.slice(0, 7)))].sort(),
-    categories: sorted(programs.flatMap((program) => program.categories)),
-    promotions: sorted(departuresOf.flatMap((departure) => (departure.promotion ? [departure.promotion.label] : []))),
-    hasCruises: programs.some((program) => program.isCruise),
+    durations: (Object.keys(CATALOG_DURATIONS) as CatalogDurationRange[])
+      .filter((range) => programs.some((program) => inDuration(program, range))),
+    cruiseLines: sorted(programs.flatMap((program) => (program.cruiseLine === null ? [] : [program.cruiseLine]))),
+    destinations: sorted(programs.flatMap((program) => program.cities)),
   };
 }
 
@@ -190,7 +228,7 @@ export function filterCatalogSnapshot(snapshot: CatalogEntry[], query: CatalogQu
   const matches = snapshot.filter(matchesTerms(terms))
     .filter((entry) => matchesFilters(entry.program, query))
     .map((entry) => ({ entry, key: key(entry.program) }))
-    .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : a.entry.program.code - b.entry.program.code))
+    .sort((a, b) => compareKeys(a.key, b.key) || a.entry.program.code - b.entry.program.code)
     .map((match) => match.entry);
   const total = matches.length;
   const totalPages = Math.ceil(total / CATALOG_PAGE_SIZE);

@@ -9,7 +9,7 @@ import { hoursSince, todayIn } from "./time";
 
 // Server-only. Spec 002 R15: public JSON of a published program, plain text only, available departures only.
 
-type PromotionStyle = (typeof promotions.$inferSelect)["style"];
+export type PromotionStyle = (typeof promotions.$inferSelect)["style"];
 
 /** Dates are ISO "YYYY-MM-DD"; amounts are numbers; empty lists are []. */
 export type ProgramJson = {

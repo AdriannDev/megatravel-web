@@ -182,7 +182,7 @@ test("normalizes malformed parameters before rendering their values and escapes 
   });
 
   expect(html).toContain(`value="${query.replace("<svg>", "&lt;svg&gt;")}"`);
-  expect(html).toContain('value="proxima" selected=""');
+  expect(html).toContain('value="destacados" selected=""');
   for (const invalid of ["<svg>", "recortado", "segundo valor", "2027-13", "0-99", "desconocido", "p".repeat(81)]) {
     expect(html).not.toContain(invalid);
   }
