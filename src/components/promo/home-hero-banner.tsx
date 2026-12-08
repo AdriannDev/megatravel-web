@@ -1,28 +1,33 @@
-import Image from "next/image";
-import React, { type ReactNode } from "react";
-import { safeHttpsUrl } from "../../lib/content/format";
-import { PromoCarousel, PromoVideo, type PromoBanner } from "./promo-popup";
+"use client";
 
-export function PromoCard({ banner, sizes, preload, embedsAllowed, children }: {
+import React, { useState, type ReactNode } from "react";
+import { PromoArtwork, PromoCarousel, promoHref, PromoVideo, type PromoBanner } from "./promo-popup";
+
+export function PromoCard({ banner, sizes, preload, embedsAllowed, children, overlay, aspect = "aspect-video", onError }: {
   banner: PromoBanner; sizes: string; preload?: boolean; embedsAllowed?: boolean; children?: ReactNode;
+  overlay?: boolean; aspect?: string; onError?: () => void;
 }) {
   const { media, title, subtitle, linkUrl } = banner;
-  const href = linkUrl && /^\/(?![/\\])[^\s\\]*$/.test(linkUrl) ? linkUrl : safeHttpsUrl(linkUrl);
+  if (!media) return null;
+  const href = promoHref(linkUrl);
+  const label = banner.buttonLabel || (overlay ? "Ver programa" : "Ver promoción");
+  const overArtwork = overlay && media.kind === "image";
   return (
-    <article className="min-w-0 rounded-lg border border-web-border bg-web-surface font-sans text-base text-web-ink wrap-anywhere">
+    <article className="grid min-w-0 overflow-hidden rounded-[var(--radius-home-lg)] bg-home-surface text-home-ink shadow-[var(--shadow-home-banner)] wrap-anywhere">
       {media.kind === "video" ? <PromoVideo media={media} title={title} embedsAllowed={embedsAllowed} /> : (
-        <div className="relative aspect-video overflow-hidden rounded-t-lg bg-web-surface">
-          <Image src={media.url} alt={media.alt} fill sizes={sizes} preload={preload} className="object-cover" />
+        <div className={`relative ${aspect} ${overArtwork ? "col-start-1 row-start-1" : ""}`}>
+          <PromoArtwork media={media} mobileMedia={banner.mobileMedia} sizes={sizes} preload={preload} onError={onError} />
         </div>
       )}
-      <div className="grid gap-2 p-4">
-        <h2 className="text-xl font-semibold">{title}</h2>
+      <div className={`grid content-end gap-2 p-4 ${overArtwork ? "z-10 col-start-1 row-start-1 bg-gradient-to-t from-home-backdrop via-home-backdrop/90 to-home-backdrop/40 text-white" : ""}`}>
+        {banner.eyebrow && <p className="text-sm font-semibold">{banner.eyebrow}</p>}
+        <h2 className="text-xl font-bold">{title}</h2>
         {subtitle && <p>{subtitle}</p>}
         {children}
         {href && (
-          <a href={href} aria-label={`Ver promoción: ${title}`}
-            className="inline-flex min-h-11 min-w-11 items-center justify-self-start rounded-lg px-2 text-web-brand underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-web-focus">
-            Ver promoción
+          <a href={href} aria-label={`${label}: ${title}`}
+            className="inline-flex min-h-11 min-w-11 items-center justify-self-start rounded-[var(--radius-home-md)] bg-home-blue px-3 font-semibold text-white hover:bg-home-blue-hover focus-visible:outline-2 focus-visible:outline-offset-2">
+            {label}
           </a>
         )}
       </div>
@@ -30,11 +35,15 @@ export function PromoCard({ banner, sizes, preload, embedsAllowed, children }: {
   );
 }
 
-export function HomeHeroBanner({ banners, embedsAllowed }: { banners: readonly PromoBanner[]; embedsAllowed?: boolean }) {
-  const slides = banners.map((banner, index) => (
+export function HomeHeroBanner({ banners, embedsAllowed, controls = true }: {
+  banners: readonly PromoBanner[]; embedsAllowed?: boolean; controls?: boolean;
+}) {
+  const [failed, setFailed] = useState<readonly string[]>([]);
+  const visible = banners.filter((banner) => banner.media && !failed.includes(banner.id));
+  const slides = visible.map((banner) => (
     <PromoCard key={banner.id} banner={banner} sizes="(min-width: 1280px) 1248px, calc(100vw - 2rem)"
-      preload={index === 0 && banner.media.kind === "image"} embedsAllowed={embedsAllowed} />
+      preload={controls && banner === banners[0] && banner.media?.kind === "image"} embedsAllowed={embedsAllowed}
+      onError={() => setFailed((previous) => [...previous, banner.id])} />
   ));
-  if (slides.length < 2) return slides[0] ?? null;
-  return <PromoCarousel titles={banners.map(({ title }) => title)} slides={slides} />;
+  return <PromoCarousel titles={visible.map(({ title }) => title)} slides={slides} interval={6000} controls={controls} />;
 }

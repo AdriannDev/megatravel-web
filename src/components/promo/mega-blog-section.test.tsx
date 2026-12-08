@@ -17,6 +17,9 @@ test("renders up to six recent articles in the received order with accessible li
   const markup = renderToStaticMarkup(<MegaBlogSection posts={posts} />);
 
   expect(markup).toContain(">Mega Blog</h2>");
+  expect(markup).toContain(">Ideas que inspiran mejores viajes</p>");
+  expect(markup).toContain('aria-label="Artículo anterior"');
+  expect(markup).toContain('aria-label="Artículo siguiente"');
   expect([...markup.matchAll(/<h3[^>]*>([^<]+)<\/h3>/g)].map(([, title]) => title))
     .toEqual(posts.slice(0, 6).map(({ title }) => title));
   expect(markup).toContain("Guía de viaje");
@@ -25,8 +28,8 @@ test("renders up to six recent articles in the received order with accessible li
   expect(markup).toMatch(/<img alt="Destino 0"[^>]*data-nimg="fill"/);
   expect(markup).toContain(`/_next/image?url=${encodeURIComponent(thumbnail)}`);
   expect(markup).not.toContain("Sin imagen");
-  expect(markup).toContain(`href="${posts[0].articleUrl}" rel="noopener noreferrer" aria-label="Abrir artículo original: Destino 0"`);
-  expect(markup).toContain(">Abrir artículo original</a>");
+  expect(markup).toContain(`href="${posts[0].articleUrl}" rel="noopener noreferrer" aria-label="Leer artículo: Destino 0"`);
+  expect(markup).toContain(">Leer artículo</a>");
   expect(markup).not.toContain('target="_blank"');
 });
 
