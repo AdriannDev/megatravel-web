@@ -53,8 +53,13 @@ export function PromoArtwork({ media, mobileMedia, sizes, preload, onError, cont
   </>;
 }
 
-export function PromoCarousel({ slides, titles, interval, controls = true }: {
-  slides: ReactNode[]; titles: string[]; interval: number; controls?: boolean;
+const overlayButton = "pointer-events-auto absolute grid size-8 place-items-center rounded-full bg-[#051d2e38] p-1.5 text-white backdrop-blur-[2px] hover:bg-[#051d2e80] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white";
+function OverlayIcon({ d, size = 21 }: { d: string; size?: number }) {
+  return <svg aria-hidden="true" viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>;
+}
+
+export function PromoCarousel({ slides, titles, interval, controls = true, overlay = false }: {
+  slides: ReactNode[]; titles: string[]; interval: number; controls?: boolean; overlay?: boolean;
 }) {
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -80,6 +85,25 @@ export function PromoCarousel({ slides, titles, interval, controls = true }: {
   }
 
   if (slides.length < 2) return slides[0] ?? null;
+  const status = <p className="sr-only" aria-live={paused ? "polite" : "off"}>{`Promoción ${current + 1} de ${slides.length}: ${titles[current]}`}</p>;
+  if (overlay) return (
+    <div ref={carousel} className="group relative">
+      {slides[current]}
+      {controls && <div className="pointer-events-none absolute inset-0 opacity-[0.22] transition-opacity duration-200 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-[0.48]">
+        <button type="button" aria-label="Banner anterior" className={`${overlayButton} left-2 top-1/2 -translate-y-1/2 min-[761px]:left-3`} onClick={() => move(-1)}>
+          <OverlayIcon d="m15 18-6-6 6-6" />
+        </button>
+        <button type="button" aria-label="Banner siguiente" className={`${overlayButton} right-2 top-1/2 -translate-y-1/2 min-[761px]:right-3`} onClick={() => move(1)}>
+          <OverlayIcon d="m9 18 6-6-6-6" />
+        </button>
+        <button type="button" aria-label={paused ? "Reanudar carrusel" : "Pausar carrusel"} aria-pressed={paused}
+          className={`${overlayButton} bottom-2 right-2`} onClick={() => setPaused(!paused)}>
+          {paused ? <OverlayIcon d="M6 3l14 9-14 9z" size={17} /> : <OverlayIcon d="M14 4h4v16h-4zM6 4h4v16H6z" size={17} />}
+        </button>
+      </div>}
+      {status}
+    </div>
+  );
   return (
     <div ref={carousel} className="grid gap-2">
       {slides[current]}

@@ -184,12 +184,18 @@ export function CatalogFilters({ query, facets, total, catalogTotal, page, total
   return (
     <>
       <form key={query.q} action="/" method="get" role="search" onSubmit={(event) => submit(event, resultsId)}
-        className="my-5 grid min-w-0 gap-2 rounded-home-lg border border-home-border-strong bg-home-surface p-3 shadow-home-search min-[761px]:grid-cols-[minmax(0,1fr)_auto]">
+        className="mt-[30px] mb-[27px] flex min-w-0 items-center gap-[15px] rounded-[10px] border border-home-border-strong bg-home-surface py-[9px] pr-2.5 pl-6 shadow-[0_5px_20px_#063b8008] focus-within:border-home-navy focus-within:shadow-[0_0_0_2px_#063b8018] max-[760px]:flex-wrap max-[760px]:pl-4">
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2"
+          strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-[#8293a8]"><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></svg>
         <label className="sr-only" htmlFor={searchId}>{search.label}</label>
-        <input id={searchId} className={control} type="search" name="q" defaultValue={query.q}
-          maxLength={120} placeholder={search.placeholder} />
+        <input id={searchId} type="search" name="q" defaultValue={query.q} maxLength={120} placeholder={search.placeholder}
+          className="h-[39px] min-w-0 flex-1 border-0 bg-transparent text-[12px] text-home-ink outline-none placeholder:text-[#8290a1]" />
         {hidden(buildCatalogHref(query, { q: "" }))}
-        <button className={button}>{search.submit}</button>
+        <button className={`inline-flex min-h-[42px] items-center justify-center gap-[9px] rounded-[7px] bg-home-blue px-[27px] py-2.5 text-[11px] leading-[1.4] font-semibold whitespace-nowrap text-white hover:bg-home-blue-hover ${focus} max-[760px]:w-full`}>
+          {search.submit}
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2"
+            strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14m-7-7 7 7-7 7" /></svg>
+        </button>
       </form>
       <section id="catalogo" aria-labelledby="catalog-title" className="relative isolate grid min-w-0 scroll-mt-10 gap-4 py-6 before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:border-t before:border-home-border-subtle before:bg-home-bg before:[clip-path:inset(0_-100vmax)] before:shadow-[0_0_0_100vmax_var(--color-home-bg)]">
         <div className="flex items-end justify-between gap-4">

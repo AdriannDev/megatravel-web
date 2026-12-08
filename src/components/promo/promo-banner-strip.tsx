@@ -9,7 +9,7 @@ export function PromoBannerStrip({ banners, timezone = "America/Lima", embedsAll
 }) {
   const visible = banners.filter((banner) => banner.media).slice(0, 2);
   if (!visible.length) return null;
-  if (visible[0].slot === "rompetrafico") return <HomeHeroBanner banners={visible} embedsAllowed={embedsAllowed} controls={false} />;
+  if (visible[0].slot === "rompetrafico") return <HomeHeroBanner banners={visible} embedsAllowed={embedsAllowed} controls={false} label="Promoción entre resultados" />;
 
   const paired = visible.length === 2;
   const sizes = paired ? "(min-width: 1280px) 616px, (min-width: 768px) 50vw, calc(100vw - 2rem)"

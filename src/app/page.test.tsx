@@ -126,9 +126,9 @@ test.each([2, 7])("mounts the home in order with the break banner among %i cards
 
   const html = await render();
 
-  const sections = ["Programas con Bloqueos de", "Respuesta rápida y viajes organizados", "Viajes destacados", "Buscar viajes",
+  const sections = ["Programas con Bloqueos de", "Respuesta rápida y viajes organizados", "Vista de Cusco", "Buscar viajes",
     "Tu próximo destino de venta", "Todos los programas", "Afina tu búsqueda", "Oferta en el catálogo", "Ordenar por",
-    `Crucero por Perú ${Math.min(size, 6)}`, "Escapadas de temporada", ...(size === 7 ? ["Crucero por Perú 7"] : []),
+    `Crucero por Perú ${Math.min(size, 6)}`, 'aria-label="Promoción entre resultados"', ...(size === 7 ? ["Crucero por Perú 7"] : []),
     "Tarifas sujetas", '>Mega Blog</h2>', "ESTAMOS CERCA DE TU AGENCIA", "<footer", "Promoción de bienvenida"];
   const positions = sections.map((section) => html.indexOf(section));
   expect(positions[0]).toBeGreaterThanOrEqual(0);
@@ -173,10 +173,10 @@ test.each(["unavailable", "empty", "filtered"])("omits both result promotions wh
 
   const html = await render(state === "filtered" ? { pais: "Japón" } : {});
 
-  for (const title of ["Viajes destacados", "Guía de Cusco", "Promoción de bienvenida"]) {
+  for (const title of ["Vista de Cusco", "Guía de Cusco", "Promoción de bienvenida"]) {
     expect(html).toContain(title);
   }
-  expect(html).not.toMatch(/Oferta en el catálogo|Escapadas de temporada/);
+  expect(html).not.toMatch(/Oferta en el catálogo|Promoción entre resultados/);
 });
 
 test("normalizes malformed parameters before rendering their values and escapes search text", async () => {
