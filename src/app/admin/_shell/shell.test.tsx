@@ -62,8 +62,16 @@ test.each([0, 7, 1234])("R18 renders the retirement count %i next to Inicio", as
   expect(getCookie).toHaveBeenCalledWith(SESSION_COOKIE);
   expect(retiringSoonCount).toHaveBeenCalledOnce();
   expect(menu).toMatch(new RegExp(`aria-current="page"[^>]*>Inicio</a>.*?aria-hidden="true">${count}</span>.*?${count} salidas próximas a retirarse`));
-  expect(menu).toMatch(/Inicio.*Programas.*Catálogos.*Automatizaciones.*Cerrar sesión/);
+  expect(menu).toMatch(/Inicio.*Programas.*Catálogos.*Promociones.*Banners y popups.*Automatizaciones.*Cerrar sesión/);
 });
+
+test.each([["/admin/promociones", "Promociones"], ["/admin/banners", "Banners y popups"]])(
+  "R6 marks the current CMS section %s", async (pathname, label) => {
+    vi.mocked(usePathname).mockReturnValue(pathname);
+    vi.mocked(retiringSoonCount).mockResolvedValue(0);
+    expect(await renderLayout(label)).toMatch(new RegExp(`aria-current="page"[^>]*href="${pathname}"[^>]*>${label}</a>`));
+  },
+);
 
 test("R20 exposes disclosure controls, the current section and the skip destination", async () => {
   vi.mocked(retiringSoonCount).mockResolvedValue(7);
