@@ -13,7 +13,7 @@ Punto de control para retomar el trabajo. Se actualiza **solo al cerrar una spec
 | 003 · Web: listado, buscador y filtros | Hecha en `develop` | `1a58d56` (Parte 2, ola 3) | — |
 | 004 · Web: detalle del programa | Hecha en `develop` | `585458c` (Parte 2, ola 3) | — |
 | 005 · Medios y promoción | Hecha en `develop`, con el montaje del §11 | `a6ca657` | Migración 0006 en `production`; comprobar la respuesta `412` de R2 en el cliente; cerrar los ajustes P2 |
-| 013 · Home | En curso | `342fe57` (ola 1) | Ola 2: T3a, T3b y T4 |
+| 013 · Home | Hecha en `develop` | `6892d81` (ola 4) · QA T11 APROBADO CON NOTAS | 2 P3 de QA en backlog (QA-01 top del panel de filtros, QA-02 margen catálogo vacío–Mega Blog) |
 
 ## Producción
 
@@ -22,4 +22,4 @@ Punto de control para retomar el trabajo. Se actualiza **solo al cerrar una spec
 
 ## Siguiente paso
 
-Terminar la ola 2 de la spec 013 e integrarla sin gate según `docs/ops/orca-windows.md`. Al cerrar la 013, actualizar esta tabla en el mismo commit de integración.
+Redactar las specs pendientes del roadmap (006, 007, 008, 010 y 011) y obtener la aprobación del Board antes de construirlas. La publicación en `production` sigue siendo decisión del Board.
