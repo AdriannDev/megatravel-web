@@ -80,6 +80,7 @@ async function CatalogPage({ searchParams }: HomePageProps) {
             query={query}
             facets={catalog.facets}
             total={catalog.total}
+            catalogTotal={catalog.catalogTotal}
             page={catalog.page}
             totalPages={catalog.totalPages}
           >

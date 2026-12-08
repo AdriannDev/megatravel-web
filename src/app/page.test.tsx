@@ -99,7 +99,7 @@ test("renders a shared filtered URL with the public footer and all three card ac
   expect(html).toContain("Programas de viaje</h1>");
   expect(html).toMatch(/<form[^>]*action="\/"[^>]*method="get"/);
   expect(html).toMatch(/name="q"[^>]*value="crucero Peru"/);
-  expect(html).toContain('value="Perú" selected=""');
+  expect(html).toMatch(/name="pais"[^>]*checked=""[^>]*value="Perú"/);
   expect(html).toMatch(/role="status"[^>]*>25 programas/);
   expect(html).toContain("md:grid-cols-2 xl:grid-cols-4");
   expect(html.match(/<article\b/g)).toHaveLength(12);
@@ -110,8 +110,8 @@ test("renders a shared filtered URL with the public footer and all three card ac
   expect(html).toContain('href="mailto:ventas@example.com"');
   expect(html).toContain("Aviso de Megatravel");
   expect(html).toContain('aria-current="page">Página 2 de 3');
-  expect(html).toContain(`href="${filteredHref}">Anterior`);
-  expect(html).toContain(`href="${filteredHref}&pagina=3">Siguiente`);
+  expect(html).toContain(`href="${filteredHref}">Página anterior`);
+  expect(html).toContain(`href="${filteredHref}&pagina=3">Página siguiente`);
   expect(html).not.toMatch(/Mega Blog|<dialog|rel="preload"/);
 });
 
@@ -127,7 +127,8 @@ test("mounts every promotion and the blog in order and preloads only the hero im
 
   expect([...html.matchAll(/<h[1-3][^>]*>([^<]+)<\/h[1-3]>|<form\b/g)].map(([, title]) => title ?? "form"))
     .toEqual([
-      "Programas de viaje", "Viajes destacados", "form", "Resultados", "Oferta en el catálogo",
+      "Programas de viaje", "Viajes destacados", "form", "Tu próximo destino de venta", "form", "Afina tu búsqueda",
+      "form", "Oferta en el catálogo",
       "Crucero por Perú 1", "Crucero por Perú 2", "Escapadas de temporada", "Mega Blog", "Guía de Cusco",
       "Promoción de bienvenida",
     ]);
@@ -200,10 +201,10 @@ test.each([
 
   expect(html.match(/<article\b/g)).toHaveLength(cards);
   expect(html).toContain(`aria-current="page">Página ${page} de 3`);
-  if (previous) expect(html).toContain(`href="${previous}">Anterior`);
-  else expect(html).not.toContain(">Anterior</a>");
-  if (next) expect(html).toContain(`href="${next}">Siguiente`);
-  else expect(html).not.toContain(">Siguiente</a>");
+  if (previous) expect(html).toContain(`href="${previous}">Página anterior`);
+  else expect(html).not.toContain(">Página anterior</a>");
+  if (next) expect(html).toContain(`href="${next}">Página siguiente`);
+  else expect(html).not.toContain(">Página siguiente</a>");
 });
 
 test("omits pagination when the results fit on one page", async () => {
@@ -226,8 +227,8 @@ test("shows the empty catalog message and a link to consult it again", async () 
 test("keeps active filters and offers a single clear action when no programs match", async () => {
   const html = await render({ pais: "Japón", q: "Tokio" });
 
-  expect(html).toContain('aria-label="Quitar País: Japón"');
-  expect(html).toContain('aria-label="Quitar Búsqueda: Tokio"');
+  expect(html).toContain('aria-label="Quitar filtro: País: Japón"');
+  expect(html).toContain('aria-label="Quitar búsqueda: Búsqueda: Tokio"');
   expect(html).toMatch(/role="status"[^>]*>0 programas/);
   expect(html).toContain("No encontramos programas con estos filtros");
   expect(html.match(/href="\/">Limpiar filtros/g)).toHaveLength(1);
