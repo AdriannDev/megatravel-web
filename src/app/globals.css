@@ -90,4 +90,52 @@
   --shadow-home-banner: 0 3px 12px #051d2e12;
   --shadow-home-modal: 0 20px 100px #00133050;
   --shadow-home-whatsapp: 0 8px 24px #25d36659, 0 2px 8px #051d2e1f;
+
+  /* Catálogo de la home (sección 3 del prototipo): encabezado, filtros, barra y tarjetas. */
+  --color-home-catalog-line: #eaf0f5;
+  --color-home-eyebrow: #6f8198;
+  --color-home-catalog-muted: #64748b;
+  --color-home-counter-border: #dfe7f0;
+  --color-home-counter-ink: #63748c;
+  --color-home-tab-border: #dce5ef;
+  --color-home-tab-ink: #687b91;
+  --color-home-panel-border: #e2e8f0;
+  --color-home-filter-clear: #69809b;
+  --color-home-filter-label: #6c7d92;
+  --color-home-filter-input: #dce4ed;
+  --color-home-filter-value: #3c536d;
+  --color-home-filter-help: #8190a3;
+  --color-home-filter-marker: #99a9bc;
+  --color-home-filter-count: #edf3fb;
+  --color-home-filter-option: #60728a;
+  --color-home-checkbox: #ccd7e5;
+  --color-home-option-count: #8c9bb0;
+  --color-home-toolbar-ink: #63748b;
+  --color-home-toolbar-hint: #91a0b2;
+  --color-home-sort-label: #7c8da2;
+  --color-home-sort-ink: #3d5571;
+  --color-home-toggle-ink: #526981;
+  --color-home-toggle-hover: #f2f5f9;
+  --color-home-chip-border: #cfdced;
+  --color-home-region: #7a8ba0;
+  --color-home-code: #8391a5;
+  --color-home-route: #6c7c91;
+  --color-home-route-list: #5d7189;
+  --color-home-route-icon: #7d8ea3;
+  --color-home-divider: #eef1f5;
+  --color-home-price-from: #7f8ea2;
+  --color-home-condition: #8090a5;
+  --color-home-condition-list: #718399;
+  --color-home-media: #e8eef5;
+  --color-home-last-seats-copy: #795842;
+
+  --shadow-home-flash-hover: 0 12px 30px #ff74208c, 0 4px 12px #ff74205c;
+  --shadow-home-grid-banner: 0 4px 16px #051d2e17;
+
+  --animate-home-ribbon-shine: home-ribbon-shine 3.2s ease-in-out infinite;
+  @keyframes home-ribbon-shine {
+    0%, 10% { translate: -140%; }
+    40%, 60% { translate: 140%; }
+    90%, 100% { translate: -140%; }
+  }
 }

@@ -1,5 +1,5 @@
 import React from "react";
-import { HomeHeroBanner, PromoCard } from "./home-hero-banner";
+import { ArtworkBanner, HomeHeroBanner, PromoCard } from "./home-hero-banner";
 import { PromoCountdown, type PromoBanner } from "./promo-popup";
 
 type StripBanner = PromoBanner & { slot: string; countdownEndsAt: Date | null; countdownEnabled?: boolean };
@@ -12,16 +12,20 @@ export function PromoBannerStrip({ banners, timezone = "America/Lima", embedsAll
   if (visible[0].slot === "rompetrafico") return <HomeHeroBanner banners={visible} embedsAllowed={embedsAllowed} controls={false} label="Promoción entre resultados" />;
 
   const paired = visible.length === 2;
-  const sizes = paired ? "(min-width: 1280px) 616px, (min-width: 768px) 50vw, calc(100vw - 2rem)"
-    : "(min-width: 1280px) 1248px, calc(100vw - 2rem)";
+  const sizes = paired ? "(min-width: 1400px) 616px, (min-width: 761px) 50vw, calc(100vw - 36px)"
+    : "(min-width: 1400px) 1022px, calc(100vw - 36px)";
   return (
-    <div className="@container">
-      <div className={paired ? "grid gap-4 @min-[861px]:grid-cols-[minmax(0,900fr)_minmax(0,640fr)]" : undefined}>
+    <div className="@container mb-7 max-[760px]:mb-6">
+      <div className={paired ? "grid gap-[18px] @min-[861px]:grid-cols-[minmax(0,900fr)_minmax(0,640fr)]" : undefined}>
       {visible.map((banner, index) => {
         const end = banner.slot === "inicio_grilla" ? banner.countdownEndsAt?.getTime() : undefined;
+        const aspect = paired ? (index === 0 ? "aspect-[900/640]" : "aspect-square") : undefined;
+        // 013 R7: eyebrow, subtitle, button or countdown go over the artwork; a plain artwork keeps the reference look.
+        if (end === undefined && !banner.eyebrow && !banner.subtitle && !banner.buttonLabel && banner.media?.kind === "image") {
+          return <ArtworkBanner key={banner.id} banner={{ ...banner, media: banner.media }} sizes={sizes} aspect={aspect} />;
+        }
         return (
-          <PromoCard key={banner.id} banner={banner} sizes={sizes} embedsAllowed={embedsAllowed} overlay
-            aspect={paired ? (index === 0 ? "aspect-[900/640]" : "aspect-square") : undefined}>
+          <PromoCard key={banner.id} banner={banner} sizes={sizes} embedsAllowed={embedsAllowed} overlay aspect={aspect}>
             {end !== undefined && (
               <>
                 <time className="sr-only" dateTime={new Date(end).toISOString()}>

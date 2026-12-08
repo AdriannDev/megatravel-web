@@ -101,13 +101,13 @@ test("renders a shared filtered URL with the public footer and all three card ac
   expect(html).toMatch(/<form[^>]*action="\/"[^>]*method="get"/);
   expect(html).toMatch(/name="q"[^>]*value="crucero Peru"/);
   expect(html).toMatch(/name="pais"[^>]*checked=""[^>]*value="Perú"/);
-  expect(html).toMatch(/role="status"[^>]*>25 programas/);
-  expect(html).toContain("min-[481px]:grid-cols-2 xl:grid-cols-3");
+  expect(html).toMatch(/role="status"[^>]*><strong[^>]*>25<\/strong> programas/);
+  expect(html).toMatch(/min-\[481px\]:grid-cols-2.*min-\[1101px\]:grid-cols-3/);
   expect(html.match(/<article\b/g)).toHaveLength(12);
   expect(html).toContain("Sin imagen");
   expect(html).toContain('href="https://reservas.example/viaje"');
   expect(html).toContain('href="/programas/10013#salidas">Ver salidas');
-  expect(html).toMatch(/<a\b(?=[^>]*href="https:\/\/cafe\.example\/viaje")[^>]*>Ver descriptivo/);
+  expect(html).toMatch(/<a\b(?=[^>]*href="https:\/\/cafe\.example\/viaje")[^>]*><svg[^>]*>.*?<\/svg>Ver descriptivo/);
   expect(html).toContain('href="mailto:ventas@example.com"');
   expect(html).toContain("Aviso de Megatravel");
   expect(html).toContain('aria-current="page">Página 2 de 3');
@@ -230,7 +230,7 @@ test("keeps active filters and offers a recovery action when no programs match",
 
   expect(html).toContain('aria-label="Quitar filtro: País: Japón"');
   expect(html).toContain('aria-label="Quitar búsqueda: Búsqueda: Tokio"');
-  expect(html).toMatch(/role="status"[^>]*>0 programas/);
+  expect(html).toMatch(/role="status"[^>]*><strong[^>]*>0<\/strong> programas/);
   expect(html).toContain("No encontramos programas con estos filtros");
   expect(html).toContain('href="/">Limpiar filtros y explorar');
   expect(html).not.toMatch(/<article\b|Páginas de resultados/);
@@ -255,4 +255,37 @@ test("renders the catalog when agency configuration cannot be loaded", async () 
   expect(html.match(/<article\b/g)).toHaveLength(12);
   expect(html).toContain("<footer");
   expect(html).not.toMatch(/Volver a intentar|Agency configuration read failed/);
+});
+
+test.each([
+  { variable: undefined, state: "empty" },
+  { variable: "1", state: "real" },
+  { variable: "0", state: "unavailable" },
+])("never shows the demo catalog with HOME_DEMO_CATALOG=$variable and a $state catalog", async ({ variable, state }) => {
+  if (variable !== undefined) vi.stubEnv("HOME_DEMO_CATALOG", variable);
+  if (state === "empty") useSnapshot([]);
+  if (state === "unavailable") vi.mocked(listPublishedCatalog).mockRejectedValue(new Error("Database unavailable"));
+  const html = await render();
+  vi.unstubAllEnvs();
+
+  expect(html).not.toMatch(/DEMO|\/demo\/|de muestra/);
+});
+
+test.each(["empty", "unavailable"])("fills a %s catalog with the demo when HOME_DEMO_CATALOG=1", async (state) => {
+  vi.stubEnv("HOME_DEMO_CATALOG", "1");
+  if (state === "empty") useSnapshot([]);
+  else vi.mocked(listPublishedCatalog).mockRejectedValue(new Error("Database unavailable"));
+  const html = await render();
+  vi.unstubAllEnvs();
+
+  expect(html.match(/<article\b(?=[^>]*font-home)[^>]*rounded-\(--radius-home-card\)/g)).toHaveLength(9);
+  expect(html).toContain("MTPE DEMO-01");
+  expect(html).toMatch(/<img[^>]*src="\/demo\/card-estambul\.svg"/);
+  for (const tab of ["Todos los programas", "Crucero Mega", "Semana Santa", "Fiestas Patrias", "Flash Sale", "Nuevo producto"]) {
+    expect(html).toContain(`>${tab}</a>`);
+  }
+  expect(html).toContain("Banner rectangular de muestra");
+  expect(html).toContain("Banner cuadrado de muestra");
+  expect(html).not.toMatch(/href="\/programas\/|target="_blank"[^>]*>(?:<span>)?Reservar/);
+  expect(html).toContain('href="#catalogo">Ver salidas');
 });
