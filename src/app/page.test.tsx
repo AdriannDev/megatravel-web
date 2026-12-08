@@ -44,6 +44,9 @@ const heroBanner = {
   id: "hero", slot: "hero", title: "Viajes destacados", subtitle: null, linkUrl: null, countdownEndsAt: null,
   startsOn: null, endsOn: null, position: 1, state: "publicado", updatedAt: new Date("2026-12-01T12:00:00Z"),
   media: { kind: "image", url: "https://media.example/hero.webp", alt: "Vista de Cusco", width: 1200, height: 675 },
+  // Spec 013 R2 fields (api.md §5).
+  eyebrow: null, buttonLabel: null, countdownEnabled: false, version: 1, mobileMedia: null, popupFormat: null, popupKind: null,
+  popupFrequency: null, popupDelaySeconds: null, slides: [] as never[],
 } as const;
 const activeBanners = {
   hero: [heroBanner],

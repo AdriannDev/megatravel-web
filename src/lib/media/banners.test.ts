@@ -1,11 +1,12 @@
 import { readFileSync } from "node:fs";
-import { beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { beforeAll, beforeEach, expect, expectTypeOf, test, vi } from "vitest";
 import { sql } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
 import * as s from "../../db/schema";
 import { getDb } from "../../db/client";
 import { registerTestSchema } from "../../db/test-schema";
-import { createBanner, getActiveBanners, getPublicActiveBanners, parseBannerInput, parseReorderItems, reorderBanners, setBannerState, updateBanner } from "./banners";
+import { createBanner, getActiveBanners, getPublicActiveBanners, listBannerMediaOptions, listBannersForAdmin, parseBannerInput, parseReorderItems, reorderBanners, setBannerState,
+  updateBanner, type PublicActiveBanners } from "./banners";
 
 vi.mock("next/cache", () => ({ cacheTag: vi.fn(), cacheLife: vi.fn() }));
 
@@ -51,6 +52,16 @@ test.each([
   ["unknown field", { state: "publicado" }],
   ["blank title", { title: "  " }],
   ["position 0", { position: 0 }],
+  ["popup settings outside popup", { popupFrequency: "diaria" }],
+  ["eyebrow outside inicio_grilla and popup texto", { eyebrow: "Oferta" }],
+  ["popupDelaySeconds 61", { slot: "popup", popupDelaySeconds: 61 }],
+  ["countdown enabled without an end", { slot: "inicio_grilla", countdownEnabled: true }],
+  ["countdown in a popup noticia", { slot: "popup", popupKind: "noticia", countdownEnabled: true, endsOn: "2026-12-10" }],
+  ["popupKind outside texto", { slot: "popup", popupFormat: "solo_imagen", popupKind: "noticia" }],
+  ["slides outside carrusel", { slot: "popup", slides: [{ mediaAssetId: crypto.randomUUID() }] }],
+  ["carrusel with its own media", { slot: "popup", popupFormat: "carrusel", slides: Array(3).fill({ mediaAssetId: crypto.randomUUID() }) }],
+  ["carrusel with 2 slides", { slot: "popup", popupFormat: "carrusel", mediaAssetId: null, slides: Array(2).fill({ mediaAssetId: crypto.randomUUID() }) }],
+  ["solo_imagen without media", { slot: "popup", popupFormat: "solo_imagen", mediaAssetId: null }],
 ])("R5: rejects %s", (_, extra) => {
   expect(parseBannerInput({ slot: "hero", title: "Verano", mediaAssetId: asset.wide, ...extra })).toBeNull();
 });
@@ -63,9 +74,17 @@ test("R5: accepts safe links and the countdown of inicio_grilla", () => {
   expect(parseReorderItems([{ id: asset.wide, version: 1, position: 1 }, { id: asset.wide, version: 1, position: 2 }])).toBeNull();
 });
 
-test("R5: creates in borrador with a 16:9 image or a video; other images are validation", async () => {
+test("013 R2: popup defaults, and an omitted countdownEnabled follows countdownEndsAt (005)", () => {
+  expect(input({ slot: "popup" })).toMatchObject({ popupFormat: "texto", popupKind: "promocion", popupFrequency: "sesion", popupDelaySeconds: 2, slides: [] });
+  expect(input({ slot: "inicio_grilla", countdownEndsAt: "2026-12-10T05:00:00Z" }).countdownEnabled).toBe(true);
+  expect(input({ slot: "inicio_grilla" }).countdownEnabled).toBe(false);
+  expect(input({ slot: "popup", mediaAssetId: null, eyebrow: " Hoy ", popupDelaySeconds: 0 })).toMatchObject({ mediaAssetId: null, eyebrow: "Hoy" });
+});
+
+test("R5 and 013 D2(a): creates in borrador with any image or a video; an unknown asset is validation", async () => {
   expect(await create({ title: "Video", mediaAssetId: asset.video })).toMatchObject({ version: 1 });
-  expect(await createBanner(input({ mediaAssetId: asset.square }), actor)).toEqual({ error: "validation" });
+  expect(await create({ mediaAssetId: asset.square })).toMatchObject({ version: 1 });
+  expect(await createBanner(input({ mediaAssetId: crypto.randomUUID() }), actor)).toEqual({ error: "validation" });
   const { id } = await create();
   const [row] = await db().select().from(s.banners).where(sql`${s.banners.id} = ${id}`);
   expect(row).toMatchObject({ title: "Verano", state: "borrador", version: 1, createdBy: actor });
@@ -155,5 +174,117 @@ test("R12: the public wrapper is cached ≤ 60 s under the public tag and reads 
   expect(cacheTag).toHaveBeenCalledWith("public-catalog");
   expect(cacheLife).toHaveBeenCalledWith({ stale: 30, revalidate: 60, expire: 60 });
   expect(getPublicActiveBanners).toHaveLength(0);
-  expect(readFileSync(new URL("./banners.ts", import.meta.url), "utf8")).toMatch(/getPublicActiveBanners\(\) \{\s+"use cache";/);
+  expect(readFileSync(new URL("./banners.ts", import.meta.url), "utf8")).toMatch(/getPublicActiveBanners\(\): Promise<PublicActiveBanners> \{\s+"use cache";/);
+});
+
+test("013 api.md §5: the public banner type carries no asset UUIDs", () => {
+  type Banners = Awaited<ReturnType<typeof getPublicActiveBanners>>;
+  type Banner = Banners[keyof Banners][number];
+  expectTypeOf<Banners>().toEqualTypeOf<PublicActiveBanners>();
+  expectTypeOf<Extract<keyof Banner, "mediaAssetId" | "mobileMediaAssetId">>().toEqualTypeOf<never>();
+  expectTypeOf<Extract<keyof Banner["slides"][number], "mediaAssetId">>().toEqualTypeOf<never>();
+  expectTypeOf<Banner>().toHaveProperty("state");
+  expectTypeOf<Banner>().toHaveProperty("version");
+});
+
+const carrusel = (extra: Record<string, unknown> = {}) => ({ slot: "popup", popupFormat: "carrusel", mediaAssetId: null,
+  slides: [asset.wide, asset.square, asset.wide].map((mediaAssetId, i) => ({ mediaAssetId, title: `Slide ${i + 1}` })), ...extra });
+const slideCount = () => db().$count(s.bannerSlides);
+
+test("013 R2: video is validation in solo_imagen, mobile art and slides, and nothing is written", async () => {
+  const video = (slides: unknown[]) => slides.map((slide, i) => (i === 2 ? { mediaAssetId: asset.video } : slide));
+  for (const extra of [{ slot: "popup", popupFormat: "solo_imagen", mediaAssetId: asset.video }, { mobileMediaAssetId: asset.video },
+    carrusel({ slides: video(carrusel().slides) })]) expect(await createBanner(input(extra), actor)).toEqual({ error: "validation" });
+  expect([await db().$count(s.banners), await slideCount()]).toEqual([0, 0]);
+});
+
+test("013 R2: the carrusel and its 3 slides are saved, replaced and dropped with the banner version", async () => {
+  const { id } = await create(carrusel());
+  expect(await db().select({ position: s.bannerSlides.position, title: s.bannerSlides.title }).from(s.bannerSlides).orderBy(s.bannerSlides.position))
+    .toEqual([1, 2, 3].map((position) => ({ position, title: `Slide ${position}` })));
+  expect(await updateBanner(id, 1, input(carrusel({ slides: carrusel().slides.reverse() })), actor)).toEqual({ id, version: 2 });
+  expect(await slideCount()).toBe(3);
+  expect(await updateBanner(id, 2, input({ slot: "popup", popupFormat: "solo_imagen" }), actor)).toEqual({ id, version: 3 });
+  expect(await slideCount()).toBe(0);
+});
+
+test("013 R2: a failure while writing the slides rolls back the banner and every slide", async () => {
+  const { id } = await create(carrusel());
+  await db().execute(sql`create function fail_third_slide() returns trigger language plpgsql as
+    $$ begin if new.position = 3 then raise exception 'slide 3'; end if; return new; end $$`);
+  await db().execute(sql`create trigger fail_third_slide before insert on banner_slides for each row execute function fail_third_slide()`);
+  try {
+    await expect(updateBanner(id, 1, input(carrusel({ title: "Nuevo" })), actor)).rejects.toThrow();
+    await expect(createBanner(input(carrusel({ title: "Otro" })), actor)).rejects.toThrow();
+  } finally {
+    await db().execute(sql`drop trigger fail_third_slide on banner_slides; drop function fail_third_slide()`);
+  }
+  expect(await db().select({ title: s.banners.title, version: s.banners.version }).from(s.banners)).toEqual([{ title: "Verano", version: 1 }]);
+  expect(await slideCount()).toBe(3);
+});
+
+test("013 R2: public popups, mobile art and countdown to the end of endsOn in settings.timezone; admin list has every banner", async () => {
+  await published(carrusel({ title: "Carrusel", position: 1 }));
+  await published({ slot: "inicio_grilla", title: "Grilla", mobileMediaAssetId: asset.square, eyebrow: "Hoy", buttonLabel: "Ver",
+    countdownEnabled: true, endsOn: "2026-12-10" });
+  const draft = await create({ slot: "popup", popupFormat: "texto", mediaAssetId: null, title: "Texto", position: 2 });
+  const active = await getActiveBanners(new Date("2026-12-06T15:00:00Z"));
+  expect(active.popup[0]).toMatchObject({ title: "Carrusel", media: null, popupFormat: "carrusel", countdownEnabled: false, countdownEndsAt: null });
+  expect(active.popup[0].slides.map(({ position, media }) => [position, media.url])).toEqual([
+    [1, "https://media.test/develop/banners/wide.webp"], [2, "https://media.test/develop/banners/square.webp"], [3, "https://media.test/develop/banners/wide.webp"]]);
+  expect(active.inicio_grilla[0]).toMatchObject({ eyebrow: "Hoy", buttonLabel: "Ver", countdownEnabled: true,
+    countdownEndsAt: new Date("2026-12-11T04:59:59.999Z"), mobileMedia: { kind: "image", url: "https://media.test/develop/banners/square.webp" } });
+  await db().delete(s.bannerSlides).where(sql`${s.bannerSlides.position} = 3`);
+  expect((await getActiveBanners(new Date("2026-12-06T15:00:00Z"))).popup).toEqual([]);
+  const admin = await listBannersForAdmin();
+  expect(admin.map(({ slot, title, state, version }) => [slot, title, state, version])).toEqual([
+    ["inicio_grilla", "Grilla", "publicado", 2], ["popup", "Carrusel", "publicado", 2], ["popup", "Texto", "borrador", 1]]);
+  expect(admin.find(({ id }) => id === draft.id)).toMatchObject({ media: null, mobileMedia: null, slides: [] });
+});
+
+test("ADR-005: the admin read pairs each version with its own slides, so saving it cannot overwrite a concurrent edit", async () => {
+  const at = (n: number) => input(carrusel({ title: `v${n}`, slides: carrusel().slides.map((slide) => ({ ...slide, title: `v${n}` })) }));
+  const { id } = (await createBanner(at(1), actor)) as { id: string };
+  const consistent = async () => {
+    const [banner] = await listBannersForAdmin();
+    return banner.slides.every(({ title }) => title === `v${banner.version}`) && banner.title === `v${banner.version}`;
+  };
+  // Concurrent saves and admin reads: every read is one snapshot (banner version and slides of that same version).
+  for (let version = 1; version <= 20; version++) {
+    const [saved, ...reads] = await Promise.all([updateBanner(id, version, at(version + 1), actor), ...Array.from({ length: 5 }, consistent)]);
+    expect(saved).toEqual({ id, version: version + 1 });
+    expect(reads).toEqual(Array(5).fill(true));
+  }
+  // Two editors open version 21; the second save is a conflict and leaves the first editor's banner and slides untouched.
+  const [opened] = await listBannersForAdmin();
+  expect(await updateBanner(id, opened.version, at(100), actor)).toEqual({ id, version: 22 });
+  expect(await updateBanner(id, opened.version, input(carrusel({ title: "Pisado" })), actor)).toEqual({ error: "conflict" });
+  const [after] = await listBannersForAdmin();
+  expect([after.version, after.title, ...after.slides.map(({ title }) => title)]).toEqual([22, "v100", "v100", "v100", "v100"]);
+});
+
+test("013 api.md §5: the admin read carries every asset UUID, so two videos with the same URL are kept apart", async () => {
+  const [{ id: twin }] = await db().insert(s.mediaAssets).values({ folder: "banners", kind: "video", source: "external",
+    externalUrl: "https://youtu.be/x", mimeType: "video/mp4", bytes: 0, title: "v2" }).returning();
+  const { id } = await create({ mediaAssetId: twin, mobileMediaAssetId: asset.square });
+  const popup = await create(carrusel({ slides: [asset.square, asset.wide, asset.square].map((mediaAssetId) => ({ mediaAssetId })) }));
+  const admin = await listBannersForAdmin();
+  const hero = admin.find((banner) => banner.id === id)!;
+  expect(hero).toMatchObject({ mediaAssetId: twin, mobileMediaAssetId: asset.square, media: { kind: "video", url: "https://youtu.be/x" } });
+  expect(admin.find((banner) => banner.id === popup.id)!.slides.map(({ mediaAssetId }) => mediaAssetId)).toEqual([asset.square, asset.wide, asset.square]);
+  // Saving what the editor read keeps the twin, not the first asset with that URL.
+  const { mediaAssetId, mobileMediaAssetId } = hero;
+  expect(await updateBanner(id, hero.version, input({ title: "Editado", mediaAssetId, mobileMediaAssetId }), actor)).toEqual({ id, version: 2 });
+  const [row] = await db().select({ media: s.banners.mediaAssetId }).from(s.banners).where(sql`${s.banners.id} = ${id}`);
+  expect(row.media).toBe(twin);
+  await setBannerState(id, 2, "publicado", actor);
+  expect((await getActiveBanners()).hero[0]).not.toHaveProperty("mediaAssetId");
+});
+
+test("013 api.md §5: media options for /admin/banners carry the public URL, kind, folder, alt and size", async () => {
+  expect(await listBannerMediaOptions()).toEqual([
+    { id: asset.square, title: "square", folder: "banners", kind: "image", url: "https://media.test/develop/banners/square.webp", alt: "Alt square", width: 800, height: 800 },
+    { id: asset.video, title: "v", folder: "banners", kind: "video", url: "https://youtu.be/x", alt: "", width: null, height: null },
+    { id: asset.wide, title: "wide", folder: "banners", kind: "image", url: "https://media.test/develop/banners/wide.webp", alt: "Alt wide", width: 1200, height: 675 },
+  ]);
 });

@@ -1,12 +1,16 @@
 import { updateTag } from "next/cache";
 import { beforeEach, expect, test, vi } from "vitest";
+import { createBannerAction } from "../../app/admin/banners/actions";
 import { upsertCatalogItemAction } from "../../app/admin/catalogos/actions";
+import { saveProgramMediaAction } from "../../app/admin/medios/actions";
 import { syncMegaBlogAction } from "../../app/admin/mega-blog/actions";
 import { setProgramState } from "../../app/admin/programas/actions";
 import { assignPromotion } from "../../app/admin/promociones/actions";
 import { retireDeparturesAction } from "../../app/admin/salidas/actions";
 import { ForbiddenError, requireRole } from "../auth/dal";
+import * as banners from "../media/banners";
 import { syncMegaBlog } from "../media/blog";
+import * as programMedia from "../media/program-media";
 import * as batch from "./batch";
 import { PUBLIC_CATALOG_TAG, invalidatePublicCatalog, programTag } from "./cache";
 import * as catalogs from "./catalogs";
@@ -19,6 +23,8 @@ vi.mock(import("./programs"), async (original) => ({ ...(await original()), setP
 vi.mock(import("./batch"), async (original) => ({ ...(await original()), retireDepartures: vi.fn() }));
 vi.mock(import("./promotions"), async (original) => ({ ...(await original()), assignPromotion: vi.fn() }));
 vi.mock(import("./catalogs"), async (original) => ({ ...(await original()), upsertCatalogItem: vi.fn() }));
+vi.mock(import("../media/banners"), async (original) => ({ ...(await original()), createBanner: vi.fn() }));
+vi.mock(import("../media/program-media"), async (original) => ({ ...(await original()), saveProgramMedia: vi.fn() }));
 vi.mock(import("../media/blog"), async (original) => ({ ...(await original()), syncMegaBlog: vi.fn() }));
 
 const ID = "00000000-0000-4000-8000-000000000001";
@@ -59,11 +65,13 @@ test("invalidatePublicCatalog propagates the missing-context error inside a Next
   }
 });
 
-// One write per CMS action zone: `write` mocks the content function, `run(valid)` calls the action.
+// One write per CMS action zone (013 R5: the 6 zones, mega-blog below): `write` mocks the content function, `run(valid)` calls the action.
 const zones = [
   { zone: "programas", write: vi.mocked(programs.setProgramState), run: (ok: boolean) => setProgramState(ID, "publicado", ok ? "Listo" : " ") },
   { zone: "salidas", write: vi.mocked(batch.retireDepartures), run: (ok: boolean) => retireDeparturesAction(ok ? TARGETS : [], "Agotada") },
   { zone: "promociones", write: vi.mocked(promotions.assignPromotion), run: (ok: boolean) => assignPromotion(ok ? TARGETS : [], null) },
+  { zone: "banners", write: vi.mocked(banners.createBanner), run: (ok: boolean) => createBannerAction({ slot: "hero", title: "B", mediaAssetId: ok ? ID : null }) },
+  { zone: "medios", write: vi.mocked(programMedia.saveProgramMedia), run: (ok: boolean) => saveProgramMediaAction({ programId: ID, version: 1, items: ok ? [] : null }) },
   { zone: "catalogos", write: vi.mocked(catalogs.upsertCatalogItem), run: (ok: boolean) => upsertCatalogItemAction(ok ? "zone" : "nope", null, { name: "Asia" }) },
 ] as const;
 
