@@ -13,6 +13,7 @@ import { getPublicMegaBlogPosts } from "../lib/media/blog";
 import HomePage from "./page";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("next/server", () => ({ connection: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("../lib/content/public-catalog", async (importOriginal) => ({
   ...await importOriginal<typeof import("../lib/content/public-catalog")>(),
   listPublishedCatalog: vi.fn(),
@@ -25,7 +26,7 @@ const snapshot = Array.from({ length: 25 }, (_, index) => indexProgram({
   code: 10001 + index, title: `Crucero por Perú ${index + 1}`, days: 10, nights: 9,
   zone: "Sudamérica", countries: ["Perú"], categories: ["Turismo"], cities: ["Lima"], airlines: [],
   isCruise: true, flightLabel: null, airRoute: null, featuredLabel: null,
-  meganetUrl: "https://reservas.example/viaje", cafeUrl: null, embedUrl: null, fromPrice: 800,
+  meganetUrl: "https://reservas.example/viaje", cafeUrl: index ? "https://cafe.example/viaje" : null, embedUrl: null, fromPrice: 800,
   cruiseLine: null, newBadge: null, featuredPriority: null,
   departures: [{
     date: "2027-03-02", returnDate: "2027-03-11", priceDouble: 800, pricePrevious: null,
@@ -54,7 +55,7 @@ const activeBanners = {
   inicio_grilla: [{ ...heroBanner, id: "inicio", slot: "inicio_grilla" as const, title: "Oferta en el catálogo",
     countdownEndsAt: new Date("2027-01-01T05:00:00Z") }],
   rompetrafico: [{ ...heroBanner, id: "franja", slot: "rompetrafico" as const, title: "Escapadas de temporada" }],
-  popup: [{ ...heroBanner, id: "popup", slot: "popup" as const, title: "Promoción de bienvenida" }],
+  popup: [{ ...heroBanner, id: "popup", slot: "popup" as const, title: "Promoción de bienvenida", popupFormat: "texto" as const, media: null }],
 };
 const posts = [{
   guid: "cusco", title: "Guía de Cusco", summary: "Recorre el Valle Sagrado", category: "Destinos", publishedAt: null,
@@ -85,8 +86,8 @@ test("shows the public shell and hides card silhouettes from assistive technolog
   const searchParams = new Promise<RawCatalogParams>(() => {});
   const html = renderToString(<HomePage searchParams={searchParams} />);
 
-  expect(html).toContain("Programas de viaje</h1>");
-  expect(html).toMatch(/role="status"[^>]*>Buscando programas…/);
+  expect(html).toContain("Programas con Bloqueos de");
+  expect(html).toMatch(/role="status"[^>]*>Cargando programas de Megatravel…/);
   expect(html).toMatch(/aria-hidden="true"[^>]*>.*aspect-square/);
   expect(listPublishedCatalog).not.toHaveBeenCalled();
 });
@@ -96,27 +97,27 @@ test("renders a shared filtered URL with the public footer and all three card ac
   const html = await render(params);
 
   expect(listPublishedCatalog).toHaveBeenCalledWith(params);
-  expect(html).toContain("Programas de viaje</h1>");
+  expect(html).toContain("Tu próximo destino de venta");
   expect(html).toMatch(/<form[^>]*action="\/"[^>]*method="get"/);
   expect(html).toMatch(/name="q"[^>]*value="crucero Peru"/);
-  expect(html).toContain('value="Perú" selected=""');
+  expect(html).toMatch(/name="pais"[^>]*checked=""[^>]*value="Perú"/);
   expect(html).toMatch(/role="status"[^>]*>25 programas/);
-  expect(html).toContain("md:grid-cols-2 xl:grid-cols-4");
+  expect(html).toContain("min-[481px]:grid-cols-2 xl:grid-cols-3");
   expect(html.match(/<article\b/g)).toHaveLength(12);
   expect(html).toContain("Sin imagen");
   expect(html).toContain('href="https://reservas.example/viaje"');
   expect(html).toContain('href="/programas/10013#salidas">Ver salidas');
-  expect(html).toContain('href="/programas/10013">Ver descriptivo');
+  expect(html).toMatch(/<a\b(?=[^>]*href="https:\/\/cafe\.example\/viaje")[^>]*>Ver descriptivo/);
   expect(html).toContain('href="mailto:ventas@example.com"');
   expect(html).toContain("Aviso de Megatravel");
   expect(html).toContain('aria-current="page">Página 2 de 3');
-  expect(html).toContain(`href="${filteredHref}">Anterior`);
-  expect(html).toContain(`href="${filteredHref}&pagina=3">Siguiente`);
+  expect(html).toContain(`href="${filteredHref}">Página anterior`);
+  expect(html).toContain(`href="${filteredHref}&pagina=3">Página siguiente`);
   expect(html).not.toMatch(/Mega Blog|<dialog|rel="preload"/);
 });
 
-test("mounts every promotion and the blog in order and preloads only the hero image", async () => {
-  useSnapshot([{ ...snapshot[0], cardImage }, snapshot[1]]);
+test.each([2, 7])("mounts the home in order with the break banner among %i cards", async (size) => {
+  useSnapshot([{ ...snapshot[0], cardImage }, ...snapshot.slice(1, size)]);
   vi.mocked(getPublicActiveBanners).mockResolvedValue(activeBanners);
   vi.mocked(getPublicMegaBlogPosts).mockResolvedValue(posts);
   vi.mocked(getAgencyConfig).mockResolvedValue({
@@ -125,17 +126,18 @@ test("mounts every promotion and the blog in order and preloads only the hero im
 
   const html = await render();
 
-  expect([...html.matchAll(/<h[1-3][^>]*>([^<]+)<\/h[1-3]>|<form\b/g)].map(([, title]) => title ?? "form"))
-    .toEqual([
-      "Programas de viaje", "Viajes destacados", "form", "Resultados", "Oferta en el catálogo",
-      "Crucero por Perú 1", "Crucero por Perú 2", "Escapadas de temporada", "Mega Blog", "Guía de Cusco",
-      "Promoción de bienvenida",
-    ]);
+  const sections = ["Programas con Bloqueos de", "Respuesta rápida y viajes organizados", "Viajes destacados", "Buscar viajes",
+    "Tu próximo destino de venta", "Todos los programas", "Afina tu búsqueda", "Oferta en el catálogo", "Ordenar por",
+    `Crucero por Perú ${Math.min(size, 6)}`, "Escapadas de temporada", ...(size === 7 ? ["Crucero por Perú 7"] : []),
+    "Tarifas sujetas", '>Mega Blog</h2>', "ESTAMOS CERCA DE TU AGENCIA", "<footer", "Promoción de bienvenida"];
+  const positions = sections.map((section) => html.indexOf(section));
+  expect(positions[0]).toBeGreaterThanOrEqual(0);
+  expect(positions).toEqual([...positions].sort((a, b) => a - b));
   expect(html).toMatch(/<dialog[^>]*>.*Cerrar promoción.*Promoción de bienvenida/);
   expect(html).toMatch(/<time[^>]*dateTime="2027-01-01T05:00:00.000Z">[^<]*\(America\/Bogota\)<\/time>/);
   expect(html.match(/<link rel="preload"[^>]*>/g)).toEqual([expect.stringContaining("hero.webp")]);
   expect(html).toMatch(/<img alt="Centro histórico de Lima"[^>]*card.webp/);
-  expect(html.match(/>Sin imagen<\/span>/g)).toHaveLength(1);
+  expect(html.match(/>Sin imagen<\/span>/g)).toHaveLength(size - 1);
 });
 
 test.each(["empty", "video"])("only preloads the first card with a %s hero", async (heroType) => {
@@ -163,7 +165,7 @@ test.each(["banners", "blog", "both"])("keeps catalog results when reading %s fa
   expect(html).not.toMatch(/Private .* trace|No pudimos cargar los programas/);
 });
 
-test.each(["unavailable", "empty", "filtered"])("omits only the grid promotion when the catalog is %s", async (state) => {
+test.each(["unavailable", "empty", "filtered"])("omits both result promotions when the catalog is %s", async (state) => {
   vi.mocked(getPublicActiveBanners).mockResolvedValue(activeBanners);
   vi.mocked(getPublicMegaBlogPosts).mockResolvedValue(posts);
   if (state === "unavailable") vi.mocked(listPublishedCatalog).mockRejectedValue(new Error("Database unavailable"));
@@ -171,10 +173,10 @@ test.each(["unavailable", "empty", "filtered"])("omits only the grid promotion w
 
   const html = await render(state === "filtered" ? { pais: "Japón" } : {});
 
-  for (const title of ["Viajes destacados", "Escapadas de temporada", "Guía de Cusco", "Promoción de bienvenida"]) {
+  for (const title of ["Viajes destacados", "Guía de Cusco", "Promoción de bienvenida"]) {
     expect(html).toContain(title);
   }
-  expect(html).not.toContain("Oferta en el catálogo");
+  expect(html).not.toMatch(/Oferta en el catálogo|Escapadas de temporada/);
 });
 
 test("normalizes malformed parameters before rendering their values and escapes search text", async () => {
@@ -200,10 +202,10 @@ test.each([
 
   expect(html.match(/<article\b/g)).toHaveLength(cards);
   expect(html).toContain(`aria-current="page">Página ${page} de 3`);
-  if (previous) expect(html).toContain(`href="${previous}">Anterior`);
-  else expect(html).not.toContain(">Anterior</a>");
-  if (next) expect(html).toContain(`href="${next}">Siguiente`);
-  else expect(html).not.toContain(">Siguiente</a>");
+  if (previous) expect(html).toContain(`href="${previous}">Página anterior`);
+  else expect(html).not.toContain(">Página anterior</a>");
+  if (next) expect(html).toContain(`href="${next}">Página siguiente`);
+  else expect(html).not.toContain(">Página siguiente</a>");
 });
 
 test("omits pagination when the results fit on one page", async () => {
@@ -223,14 +225,14 @@ test("shows the empty catalog message and a link to consult it again", async () 
   expect(html).not.toMatch(/<form\b|<article\b|Páginas de resultados/);
 });
 
-test("keeps active filters and offers a single clear action when no programs match", async () => {
+test("keeps active filters and offers a recovery action when no programs match", async () => {
   const html = await render({ pais: "Japón", q: "Tokio" });
 
-  expect(html).toContain('aria-label="Quitar País: Japón"');
-  expect(html).toContain('aria-label="Quitar Búsqueda: Tokio"');
+  expect(html).toContain('aria-label="Quitar filtro: País: Japón"');
+  expect(html).toContain('aria-label="Quitar búsqueda: Búsqueda: Tokio"');
   expect(html).toMatch(/role="status"[^>]*>0 programas/);
   expect(html).toContain("No encontramos programas con estos filtros");
-  expect(html.match(/href="\/">Limpiar filtros/g)).toHaveLength(1);
+  expect(html).toContain('href="/">Limpiar filtros y explorar');
   expect(html).not.toMatch(/<article\b|Páginas de resultados/);
 });
 
@@ -240,8 +242,8 @@ test("keeps the public shell and retries the failed query without exposing the e
   const html = await render(params);
 
   expect(html).toContain('href="mailto:ventas@example.com"');
-  expect(html).toContain("No pudimos cargar los programas");
-  expect(html).toContain(`href="${filteredHref}&pagina=2">Reintentar`);
+  expect(html).toContain("El catálogo no está disponible en este momento");
+  expect(html).toContain(`href="${filteredHref}&pagina=2">Volver a intentar`);
   expect(html).not.toMatch(/SELECT id FROM programs|<article\b/);
   expect(await render(params)).toContain("Página 2 de 3");
 });
@@ -252,5 +254,5 @@ test("renders the catalog when agency configuration cannot be loaded", async () 
 
   expect(html.match(/<article\b/g)).toHaveLength(12);
   expect(html).toContain("<footer");
-  expect(html).not.toMatch(/Contacto comercial|No pudimos cargar los programas|Agency configuration read failed/);
+  expect(html).not.toMatch(/Volver a intentar|Agency configuration read failed/);
 });
