@@ -1,9 +1,9 @@
-import React, { useEffect, useId, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, test, vi } from "vitest";
 import { HomeHeroBanner } from "./home-hero-banner";
 import { PromoBannerStrip } from "./promo-banner-strip";
-import { PromoCountdown, PromoPopup } from "./promo-popup";
+import { PromoCarousel, PromoCountdown, PromoPopup } from "./promo-popup";
 
 vi.mock("react", async (original) => {
   const react = await original<typeof import("react")>();
@@ -34,10 +34,13 @@ test("renders the first hero artwork with preload and navigation for multiple ba
   const html = renderToStaticMarkup(<HomeHeroBanner banners={[first, second]} />);
   expect(html.match(/rel="preload"/g)).toHaveLength(1);
   expect(html).toContain("Promoción 1 de 2: Promoción Cusco");
-  expect(html).toContain("Anterior");
-  expect(html).toContain("Siguiente");
+  expect(html).toContain('aria-label="Banner anterior"');
+  expect(html).toContain('aria-label="Banner siguiente"');
+  expect(html).toContain("Pausar carrusel");
   expect(html).not.toContain("paracas.webp");
-  expect(renderToStaticMarkup(<HomeHeroBanner banners={[first]} />)).not.toContain("Siguiente");
+  expect(renderToStaticMarkup(<HomeHeroBanner banners={[first]} />)).not.toContain("Banner siguiente");
+  const mobile = renderToStaticMarkup(<HomeHeroBanner banners={[{ ...first, mobileMedia: second.media }]} />);
+  expect(mobile).toMatch(/<picture><source media="\(max-width: 760px\)"[^>]*paracas/);
 });
 
 test("keeps uploaded video on demand and does not preload the following image", () => {
@@ -85,7 +88,21 @@ test("counts the final second, clamps at zero and stops scheduling ticks", () =>
   expect(vi.getTimerCount()).toBe(0);
   vi.mocked(useState).mockReturnValueOnce([0, setRemaining]);
   vi.mocked(useEffect).mockImplementationOnce(() => {});
-  expect(renderToStaticMarkup(PromoCountdown({ end }))).toBe("<p>Cuenta regresiva finalizada</p>");
+  expect(renderToStaticMarkup(PromoCountdown({ end }))).toBe("");
+});
+
+test.each([false, true])("respects reduced motion (%s) while keeping manual navigation", (matches) => {
+  vi.useFakeTimers();
+  const update = vi.fn();
+  vi.stubGlobal("window", { matchMedia: () => ({ matches, addEventListener: vi.fn(), removeEventListener: vi.fn() }) });
+  vi.mocked(useRef).mockReturnValueOnce({ current: null });
+  vi.mocked(useState).mockReturnValueOnce([0, update]).mockReturnValueOnce([false, vi.fn()]);
+  vi.mocked(useEffect).mockImplementationOnce((effect) => { effect(); });
+  const carousel = PromoCarousel({ titles: ["A", "B"], slides: ["A", "B"], interval: 6000 });
+  vi.advanceTimersByTime(6000);
+  expect(update).toHaveBeenCalledTimes(matches ? 0 : 1);
+  if (React.isValidElement<{ children: React.JSX.Element[] }>(carousel)) carousel.props.children[1].props.children[0].props.onClick();
+  expect(update.mock.lastCall?.[0](0)).toBe(1);
 });
 
 test.each(["javascript:alert(1)", "//example.com", "/\\example.com"])("drops unsafe links from all blocks: %s", (linkUrl) => {
@@ -93,20 +110,20 @@ test.each(["javascript:alert(1)", "//example.com", "/\\example.com"])("drops uns
   const html = renderToStaticMarkup(<>
     <HomeHeroBanner banners={[banner]} /><PromoBannerStrip banners={[banner]} /><PromoPopup banners={[banner]} />
   </>);
-  expect(html).not.toContain("Ver promoción");
+  expect(html).not.toContain("<a href=");
   expect(html).toContain('role="dialog"');
   expect(html).toContain("Cerrar promoción");
 });
 
-test("handles Escape and suppresses that revision when mounted again in the session", () => {
+test("delays opening, handles Escape and suppresses the same revision in the session", () => {
+  vi.useFakeTimers();
   const showModal = vi.fn();
   const session = new Map<string, string>();
   const setDismissed = vi.fn();
   vi.stubGlobal("window", { sessionStorage: { getItem: session.get.bind(session), setItem: session.set.bind(session) } });
-  vi.stubGlobal("document", { activeElement: null });
+  vi.stubGlobal("document", { visibilityState: "visible", querySelector: () => null, addEventListener: vi.fn() });
   const mount = (banner = first) => {
-    const popup = PromoPopup({ banners: [banner] })!;
-    vi.mocked(useId).mockReturnValueOnce("popup-title");
+    const popup = PromoPopup({ banners: [{ ...banner, popupDelaySeconds: 2 }] })!;
     vi.mocked(useRef).mockReturnValueOnce({ current: { showModal } }).mockReturnValueOnce({ current: { focus: vi.fn() } });
     vi.mocked(useState).mockReturnValueOnce([false, setDismissed]);
     vi.mocked(useEffect).mockImplementationOnce((effect) => { effect(); });
@@ -114,13 +131,17 @@ test("handles Escape and suppresses that revision when mounted again in the sess
   };
 
   const dialog = mount();
+  expect(showModal).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(2000);
   expect(showModal).toHaveBeenCalledTimes(1);
   const preventDefault = vi.fn();
   dialog.props.onCancel({ preventDefault });
   expect(preventDefault).toHaveBeenCalledOnce();
   expect(setDismissed).toHaveBeenCalledExactlyOnceWith(true);
   mount();
+  vi.advanceTimersByTime(2000);
   expect(showModal).toHaveBeenCalledTimes(1);
   mount({ ...first, updatedAt: new Date("2026-12-02T12:00:00Z") });
+  vi.advanceTimersByTime(2000);
   expect(showModal).toHaveBeenCalledTimes(2);
 });
