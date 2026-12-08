@@ -4,15 +4,17 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import React, { useEffect, useRef, useTransition, type FormEvent, type ReactNode } from "react";
 import { formatMonthYear } from "../../lib/content/format";
-import { buildCatalogHref, CATALOG_DURATIONS, parseCatalogParams, type CatalogDurationRange,
-  type CatalogPageResult, type CatalogQuery, type CatalogSort } from "../../lib/content/public-catalog-params";
+import { buildCatalogHref, parseCatalogParams, type CatalogDurationRange, type CatalogListKey, type CatalogPageResult,
+  type CatalogQuery, type CatalogSort, type CatalogView } from "../../lib/content/public-catalog-params";
 
 const durations: Record<CatalogDurationRange, string> = {
   "1-7": "De 1 a 7 días", "8-14": "De 8 a 14 días", "15+": "15 días o más",
 };
 const sorts: Record<CatalogSort, string> = {
-  proxima: "Próxima salida", precio_asc: "Menor precio", precio_desc: "Mayor precio", duracion_asc: "Menor duración",
+  destacados: "Destacados", proxima: "Próxima salida", precio_asc: "Menor precio", precio_desc: "Mayor precio", duracion_asc: "Menor duración",
 };
+/** Default `vista` (api.md §2): left out of the URL. */
+const defaultView: CatalogView = "tarjetas";
 const focus = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-web-focus";
 const control = `min-h-11 w-full min-w-0 rounded-lg border border-web-border bg-web-surface px-3 text-web-ink ${focus}`;
 const link = `inline-flex min-h-11 min-w-11 items-center rounded-lg px-3 text-web-brand wrap-anywhere hover:underline ${focus}`;
@@ -41,8 +43,9 @@ export function CatalogFilters({ query, facets, total, page, totalPages, childre
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
-    const entries = Array.from(new FormData(form), ([key, value]) => [key, String(value)]);
-    const href = buildCatalogHref(parseCatalogParams(Object.fromEntries(entries)));
+    const raw: Record<string, string[]> = {};
+    for (const [key, value] of new FormData(form)) (raw[key] ??= []).push(String(value));
+    const href = buildCatalogHref(parseCatalogParams(raw));
     if (href === appliedHref) form.reset();
     navigate(href, resultsId);
   }
@@ -52,25 +55,32 @@ export function CatalogFilters({ query, facets, total, page, totalPages, childre
     navigate(href, id);
   }
 
-  const fields: { key: "pais" | "zona" | "mes" | "duracion" | "categoria" | "promocion";
-    label: string; all: string; values: string[]; format?: (value: string) => string }[] = [
-    { key: "pais", label: "País", all: "Todos los países", values: facets.countries },
-    { key: "zona", label: "Zona", all: "Todas las zonas", values: facets.zones },
-    { key: "mes", label: "Mes de salida", all: "Todos los meses", values: facets.months,
-      format: (value: string) => formatMonthYear(`${value}-01`).replace(/ (\d+)$/, " de $1") },
-    { key: "duracion", label: "Duración", all: "Cualquier duración", values: Object.keys(CATALOG_DURATIONS),
-      format: (value: string) => durations[value as CatalogDurationRange] },
-    { key: "categoria", label: "Categoría", all: "Todas las categorías", values: facets.categories },
-    { key: "promocion", label: "Promoción", all: "Con o sin promoción",
-      values: facets.promotions.length ? [...new Set(["activas", ...facets.promotions])] : [],
-      format: (value: string) => value === "activas" ? "Cualquier promoción vigente" : value },
+  const month = (value: string) => formatMonthYear(`${value}-01`).replace(/ (\d+)$/, " de $1");
+  const named = (values: string[]) => values.map((value) => ({ value, label: value }));
+  // 013 R4: the nine groups; `categoria` and `crucero` (003) have no control, only a chip and a hidden field.
+  const fields: { key: Exclude<CatalogListKey, "categoria">; label: string; options: { value: string; label: string }[];
+    format?: (value: string) => string }[] = [
+    { key: "pais", label: "País", options: named(facets.countries) },
+    { key: "zona", label: "Zona", options: facets.zones.map(({ name, count }) => ({ value: name, label: `${name} (${count})` })) },
+    { key: "categoria_hotel", label: "Categoría de hotel", options: named(facets.hotelCategories) },
+    { key: "aerolinea", label: "Aerolínea", options: named(facets.airlines) },
+    { key: "promocion", label: "Promoción", options: facets.promotions.map(({ value, label }) => ({ value, label })),
+      format: (value) => (value === "activas" ? "Cualquier promoción vigente" : value === "nuevo" ? "Nuevo producto" : value) },
+    { key: "mes", label: "Mes de salida", options: facets.months.map((value) => ({ value, label: month(value) })), format: month },
+    { key: "duracion", label: "Duración", options: facets.durations.map((value) => ({ value, label: durations[value] })),
+      format: (value) => durations[value as CatalogDurationRange] },
+    { key: "naviera", label: "Naviera", options: named(facets.cruiseLines) },
+    { key: "destino", label: "Destino", options: named(facets.destinations) },
   ];
   const chips = [
     ...(query.q ? [{ key: "q", text: `Búsqueda: ${query.q}`, changes: { q: "" } }] : []),
-    ...fields.flatMap(({ key, label, format }) => {
-      const value = query[key];
-      return value ? [{ key, text: `${label}: ${format?.(value) ?? value}`, changes: { [key]: null } }] : [];
-    }),
+    ...(query.desde ? [{ key: "desde", text: `Desde: ${query.desde}`, changes: { desde: null } }] : []),
+    ...(query.hasta ? [{ key: "hasta", text: `Hasta: ${query.hasta}`, changes: { hasta: null } }] : []),
+    ...[...fields, { key: "categoria" as const, label: "Categoría", format: undefined }].flatMap(({ key, label, format }) =>
+      query[key].map((value) => ({
+        key: `${key}-${encodeURIComponent(value)}`, text: `${label}: ${format?.(value) ?? value}`,
+        changes: { [key]: query[key].filter((other) => other !== value) },
+      }))),
     ...(query.crucero ? [{ key: "crucero", text: "Solo cruceros", changes: { crucero: false } }] : []),
   ];
   const previous = page > 1 && buildCatalogHref(query, { pagina: page - 1 });
@@ -95,24 +105,25 @@ export function CatalogFilters({ query, facets, total, page, totalPages, childre
         }}>
           <summary className={`min-h-11 cursor-pointer rounded-lg border border-web-border px-3 py-2.5 md:hidden ${focus}`}>Filtros</summary>
           <div className="mt-4 grid min-w-0 gap-4 md:mt-0 md:grid-cols-2 xl:grid-cols-4">
-            {fields.map(({ key, label, all, values, format }) => {
-              const selected = query[key];
+            {(["desde", "hasta"] as const).map((key) => <label key={key} className="grid min-w-0 gap-2">
+              {key === "desde" ? "Salida desde" : "Salida hasta"}
+              <input type="date" name={key} className={control} defaultValue={query[key] ?? ""} />
+            </label>)}
+            {fields.map(({ key, label, options, format }) => {
+              const selected: string[] = query[key];
               return <label key={key} className="grid min-w-0 gap-2">
                 {label}
-                <select name={key} className={control} defaultValue={selected ?? ""}>
-                  <option value="">{all}</option>
-                  {selected && !values.includes(selected) && (
-                    <option hidden value={selected}>{format?.(selected) ?? selected}</option>
-                  )}
-                  {values.map((value) => <option key={value} value={value}>{format?.(value) ?? value}</option>)}
+                <select name={key} multiple className={control} defaultValue={selected}>
+                  {selected.filter((value) => !options.some((option) => option.value === value)).map((value) => (
+                    <option key={value} hidden value={value}>{format?.(value) ?? value}</option>
+                  ))}
+                  {options.map(({ value, label: text }) => <option key={value} value={value}>{text}</option>)}
                 </select>
               </label>;
             })}
-            <label className="flex min-h-11 items-center gap-2 self-end">
-              <input name="crucero" type="checkbox" value="1" defaultChecked={query.crucero}
-                disabled={!facets.hasCruises && !query.crucero} className={`size-5 accent-web-brand ${focus}`} />
-              Solo cruceros
-            </label>
+            {query.categoria.map((value) => <input key={value} type="hidden" name="categoria" value={value} />)}
+            {query.crucero && <input type="hidden" name="crucero" value="1" />}
+            {query.vista !== defaultView && <input type="hidden" name="vista" value={query.vista} />}
           </div>
         </details>
         <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
@@ -124,7 +135,7 @@ export function CatalogFilters({ query, facets, total, page, totalPages, childre
           <button className={`min-h-11 min-w-11 rounded-lg bg-web-brand px-4 font-semibold text-web-on-brand ${focus}`}>Buscar</button>
         </div>
       </form>
-      {(chips.length > 0 || query.orden !== "proxima") && (
+      {(chips.length > 0 || query.orden !== "destacados") && (
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {chips.map(({ key, text, changes }, index) => {
             const href = buildCatalogHref(query, changes);

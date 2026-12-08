@@ -1,17 +1,17 @@
 # Graph Report - Megatravel-Windows  (2026-12-07)
 
 ## Corpus Check
-- 255 files · ~261,699 words
+- 256 files · ~264,404 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 10 file(s) not represented in the graph (top: (none) 7, .toml 1, .example 1)
 
 ## Summary
-- 2089 nodes · 5476 edges · 121 communities (110 shown, 11 thin omitted)
-- Extraction: 88% EXTRACTED · 12% INFERRED · 0% AMBIGUOUS · INFERRED: 674 edges (avg confidence: 0.93)
+- 2110 nodes · 5534 edges · 111 communities (99 shown, 12 thin omitted)
+- Extraction: 88% EXTRACTED · 12% INFERRED · 0% AMBIGUOUS · INFERRED: 675 edges (avg confidence: 0.93)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `f7070a65`
+- Built from commit: `0e052283`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -26,7 +26,7 @@
 - Arquitectura
 - ADR-002 · Herramientas de desarrollo, CI y sensores
 - Funcionales
-- validateSessionToken
+- visualResource
 - Mapa de código
 - CLAUDE.md
 - ADR-001 · Stack del proyecto
@@ -35,7 +35,7 @@
 - compilerOptions
 - banners.ts
 - ci.yml
-- verifySession
+- catalog.ts
 - home-hero-banner.tsx
 - Estado del proyecto
 - retire-departures.test.ts
@@ -43,24 +43,24 @@
 - diseno/README.md
 - departures.ts
 - catalogs.ts
-- assets.ts
+- admin/page.test.tsx
 - delete.test.ts
 - programas/actions.ts
 - delete.ts
 - public-catalog.ts
-- public-detail.ts
+- [id]/page.tsx
 - getProgramMedia
-- public-catalog-params.ts
+- public-catalog.ts
 - programs.ts
 - Spec 002 · Modelo de contenido y API
 - ADR-005 · Concurrencia optimista en el contenido del CMS
 - blocks-7-9.test.tsx
 - Endpoint: `GET /api/programas/[codigo]`
 - shell.test.tsx
-- app/page.test.tsx
+- app/page.tsx
 - batch.ts
 - UX · Gestión de programas y salidas
-- board.ts
+- content/rules.ts
 - API · Spec 009 · CMS: gestión de programas
 - _editor/editor.tsx
 - scripts
@@ -68,13 +68,13 @@
 - ADR-004 · Proceso diario de retirada (cron en Railway)
 - UX · Card del programa
 - validate.ts
-- Server action: `createDeparturesAction(mtpeCode, dates, data, publish)`
-- admin/page.test.tsx
+- schema.ts
+- board.ts
 - package.json
 - media.ts
-- board.ts
-- guard.test.ts
-- login/page.test.tsx
+- automatizaciones/page.test.tsx
+- validateSessionToken
+- Spec 005 · Medios y promoción
 - blog-html.ts
 - storage.ts
 - block-5.tsx
@@ -82,85 +82,74 @@
 - admin-create.ts
 - promotions.test.ts
 - formatMtpe
-- write
-- safeHttpsUrl
+- format.ts
 - getPublicActiveBanners
 - blocks-4-6.test.tsx
-- plain
+- ADR-006 · Dependencias para optimización y subida de medios
 - promotions.ts
-- optimize.ts
-- [id]/page.tsx
-- next
+- app/page.test.tsx
+- serializeProgram
+- app/layout.tsx
 - [codigo]/page.tsx
-- banners.test.ts
+- Parte 2 · Catálogo público
 - dependencies
 - session.ts
-- loadPublishedCatalogSnapshot
-- programs.test.ts
+- public-detail.ts
+- departures.test.ts
 - batch.test.ts
-- visualResource
+- ProgramJson
 - retire-departures.ts
 - taxonomy.ts
 - media/rules.ts
-- _catalogos/editor.tsx
+- UX · Detalle del programa
 - Permisos
 - salidas/actions.ts
 - programas/page.test.tsx
-- catalogos.test.tsx
+- Parte 2 · Ruta pública del detalle
 - package.json
 - blog.test.ts
 - visualResource
-- CatalogEditor
-- departures.test.ts
 - getDb
-- catalogs.test.ts
-- assets.test.ts
 - Spec 009 · CMS: gestión de programas
-- sync-mega-blog.ts
-- Endpoint: `POST /api/admin/medios/imagen`
 - blog.ts
 - backup-media.sh
 - programId
-- 11.2 Diseño por pieza
 - drizzle-kit
 - Spec 013 · Rediseño de la home pública y adaptación del CMS
 - schema.test.ts
-- board.test.ts
 - block-4.tsx
 - UX · Rediseño de la home pública (`/`) y adaptación del CMS
-- ADR-003 · Sesiones y hash de contraseñas del CMS
-- react
 - overrides
 
 ## God Nodes (most connected - your core abstractions)
 1. `getDb()` - 129 edges
-2. `vitest` - 72 edges
+2. `vitest` - 73 edges
 3. `react` - 62 edges
 4. `next` - 59 edges
 5. `drizzle-orm` - 52 edges
 6. `redactDbErrors()` - 48 edges
-7. `ProgramJson` - 43 edges
+7. `ProgramJson` - 44 edges
 8. `invalidateOnSuccess()` - 42 edges
 9. `requireRole()` - 39 edges
 10. `isId()` - 38 edges
 
 ## Surprising Connections (you probably didn't know these)
+- `8. Contrato de componente (sin endpoints nuevos)` --references--> `ProgramJson`  [INFERRED]
+  docs/specs/004-web-detalle-programa/spec.md → src/lib/content/export.ts
 - `3. No debe cambiar` --references--> `ProgramJson`  [INFERRED]
   docs/specs/009-cms-gestion-programas/spec.md → src/lib/content/export.ts
-- `Permisos` --references--> `verifySession()`  [INFERRED]
-  docs/specs/003-web-listado-programas/spec.md → src/lib/auth/dal.ts
-- `Permisos` --references--> `verifySession()`  [INFERRED]
-  docs/specs/004-web-detalle-programa/spec.md → src/lib/auth/dal.ts
-- `Cómo revertir` --references--> `createVideoUploadUrl()`  [INFERRED]
-  docs/arquitectura/adr/ADR-006-dependencias-medios.md → src/lib/media/storage.ts
-- `Utilidades de cliente: `src/lib/content/paste.ts` (R15)` --references--> `saveBlockAction()`  [INFERRED]
-  docs/specs/009-cms-gestion-programas/api.md → src/app/admin/programas/actions.ts
+- `Decisión` --references--> `plain()`  [INFERRED]
+  docs/arquitectura/adr/ADR-006-dependencias-medios.md → src/lib/content/export.ts
+- `4. Fuera de alcance` --references--> `getPublishedProgramJson()`  [INFERRED]
+  docs/specs/004-web-detalle-programa/spec.md → src/lib/content/export.ts
+- `Server action: `assignPromotionAction(targets, promotionId)`` --references--> `assignPromotion()`  [INFERRED]
+  docs/specs/009-cms-gestion-programas/api.md → src/lib/content/promotions.ts
 
 ## Import Cycles
 - 2-file cycle: `src/db/schema/catalog.ts -> src/db/schema/taxonomy.ts -> src/db/schema/catalog.ts`
 - 3-file cycle: `src/db/schema.ts -> src/db/schema/taxonomy.ts -> src/db/schema/catalog.ts -> src/db/schema.ts`
 
-## Communities (121 total, 11 thin omitted)
+## Communities (111 total, 12 thin omitted)
 
 ### Community 0 - "_common.py"
 Cohesion: 0.16
@@ -168,7 +157,7 @@ Nodes (5): block(), load_config(), normalize(), ok(), read_event()
 
 ### Community 1 - "program-detail.tsx"
 Cohesion: 0.16
-Nodes (20): 5. Inventario de reutilización, 3. No debe cambiar, 5. Inventario de reutilización, 10. Tareas, Gotchas, ProgramCard(), ProgramCardImage, ProgramCardProps (+12 more)
+Nodes (19): 5. Inventario de reutilización, 3. No debe cambiar, 5. Inventario de reutilización, 10. Tareas, ProgramCard(), ProgramCardImage, ProgramCardProps, departure (+11 more)
 
 ### Community 2 - "Constitución"
 Cohesion: 0.20
@@ -202,9 +191,9 @@ Nodes (6): ADR-002 · Herramientas de desarrollo, CI y sensores, Alternativas de
 Cohesion: 0.09
 Nodes (21): 1. Navegación global y barra superior, 2. Inicio / Salidas (Operación diaria tipo Excel), 3. Programas (MTPE) y Editor de Ficha (9 Bloques), 4. Vista Previa Pública (Card del Catálogo y Página de Detalle), 5. Módulos Complementarios, 6. Índice de capturas (`capturas/`), CMS Megatravel · Guía Funcional del Prototipo para Desarrollo, Estructura del entregable (+13 more)
 
-### Community 10 - "validateSessionToken"
-Cohesion: 0.26
-Nodes (9): can(), cappedBody(), fail(), field(), POST(), as(), cookie, post() (+1 more)
+### Community 10 - "visualResource"
+Cohesion: 0.12
+Nodes (21): 10. Tareas, 1. Problema y objetivo, 2. Requisitos, 3. No debe cambiar, 4. Fuera de alcance, 5. Inventario de reutilización, 6. Diseño, 7. Complejidad justificada (+13 more)
 
 ### Community 13 - "ADR-001 · Stack del proyecto"
 Cohesion: 0.33
@@ -223,72 +212,72 @@ Cohesion: 0.10
 Nodes (19): compilerOptions, allowImportingTsExtensions, allowJs, esModuleInterop, incremental, isolatedModules, jsx, lib (+11 more)
 
 ### Community 22 - "banners.ts"
-Cohesion: 0.09
-Nodes (31): BannerInput, BannerMedia, CONFLICT, instant(), isBannerSlot(), isBannerState(), isDate(), isPosition() (+23 more)
+Cohesion: 0.06
+Nodes (66): Server Actions · `src/app/admin/banners/actions.ts`, 5. Server Actions y lecturas · Banners y Popups (`src/app/admin/banners/actions.ts`, `src/lib/media/banners.ts`, `src/lib/media/rules.ts`), Campos añadidos / actualizados en `createBannerAction` y `updateBannerAction`, Transacción atómica y rollback (`createBanner` y `updateBanner`), 8. API y contratos (esbozo; detalle en `api.md`), actor(), createBannerAction(), reorderBannersAction() (+58 more)
 
 ### Community 23 - "ci.yml"
 Cohesion: 0.07
 Nodes (29): runs-on, services, steps, POSTGRES_DB, POSTGRES_PASSWORD, POSTGRES_USER, TEST_DATABASE_URL, jobs (+21 more)
 
-### Community 24 - "verifySession"
+### Community 24 - "catalog.ts"
 Cohesion: 0.12
-Nodes (19): API · Spec 001b · Sesiones, login y logout del CMS, Cambios, DAL (solo servidor): `src/lib/auth/dal.ts`, Errores y mensajes exactos, Server Action: `login(prevState, formData)`, Server Action: `logout()`, 10. Tareas, 1. Problema y objetivo (+11 more)
+Nodes (16): contentState, itineraryDays, listItemKind, money(), optionalTours, pricedLines(), programHotels, programRates (+8 more)
 
 ### Community 25 - "home-hero-banner.tsx"
-Cohesion: 0.17
-Nodes (19): 10. Tareas, CatalogLoading(), CatalogPage(), HomePage(), HomePageProps, metadata, HomeHeroBanner(), PromoCard() (+11 more)
+Cohesion: 0.20
+Nodes (15): 10. Tareas, HomeHeroBanner(), PromoCard(), PromoBannerStrip(), StripBanner, PopupBanner, PopupDialog(), PromoBanner (+7 more)
 
 ### Community 26 - "Estado del proyecto"
 Cohesion: 0.40
 Nodes (4): Estado del proyecto, Producción, Siguiente paso, Specs
 
 ### Community 27 - "retire-departures.test.ts"
-Cohesion: 0.09
-Nodes (17): adminCreate(), { db, url }, { db, url }, departure(), fixedClock, NODE_OPTIONS, NOW, retireDepartures() (+9 more)
+Cohesion: 0.12
+Nodes (13): adminCreate(), { db, url }, { db, url }, departure(), fixedClock, NODE_OPTIONS, NOW, retireDepartures() (+5 more)
 
 ### Community 28 - "backup.sh"
 Cohesion: 0.50
 Nodes (3): BACKUP_ARCHIVE, PGCONNECT_TIMEOUT, backup.sh script
 
 ### Community 30 - "departures.ts"
-Cohesion: 0.10
-Nodes (18): BAD, CONFLICT, countOrNull(), createDeparture(), DepartureInput, Editable, isCount(), isoDate() (+10 more)
+Cohesion: 0.09
+Nodes (21): BAD, CONFLICT, countOrNull(), createDeparture(), DepartureInput, Editable, isCount(), isoDate() (+13 more)
 
 ### Community 31 - "catalogs.ts"
-Cohesion: 0.12
-Nodes (16): Lecturas de servidor (RSC), BaseItem, CatalogInput, CatalogRow, color(), COLUMNS, CONFLICT, Field (+8 more)
+Cohesion: 0.05
+Nodes (58): Lecturas de servidor (RSC), upsertCatalogItemAction(), CatalogAlert(), CatalogEditor(), close(), fail(), open(), remove() (+50 more)
 
-### Community 32 - "assets.ts"
-Cohesion: 0.16
-Nodes (29): 1. Prevención de reconfirmación: subida pendiente de un solo uso, 2. Cero conexiones ni bloqueos durante R2 y manejo de fallos/lentitud, 3. Presupuesto para implementación de Backend (sobre `675cc97`), 4. Pruebas que deben fallar hoy sobre `675cc97`, Borrado de medios y confirmación de vídeo, objectKey(), Asset, confirmVideoUpload() (+21 more)
+### Community 32 - "admin/page.test.tsx"
+Cohesion: 0.18
+Nodes (11): component(), confirmation, counts, editor(), elements(), Event, html(), page() (+3 more)
 
 ### Community 33 - "delete.test.ts"
 Cohesion: 0.18
 Nodes (9): NEW_LEAVES, PROGRAM_CASCADE, [program, departure, country, promotion], q(), ROLE_X_LEAF, sizes(), team, ADR-0005 (+1 more)
 
 ### Community 34 - "programas/actions.ts"
-Cohesion: 0.19
-Nodes (32): 10. Tareas, InlineEdit(), cancel(), close(), submit(), validate(), actor(), administrador() (+24 more)
+Cohesion: 0.14
+Nodes (39): 10. Tareas, 3. Server Actions CMS · Programas (`src/app/admin/programas/actions.ts`), Campos añadidos a `createProgram` y `updateProgram` (`parseProgramInput`), InlineEdit(), cancel(), close(), submit(), validate() (+31 more)
 
 ### Community 35 - "delete.ts"
-Cohesion: 0.14
-Nodes (23): Eliminación segura en dos pasos (`src/app/admin/programas/actions.ts`, `src/lib/content/delete.ts`, 002 R8 / RF-58), batchCascade(), batchKey(), Cascade, cascade(), confirmDelete(), confirmDeleteDepartures(), CONFLICT (+15 more)
+Cohesion: 0.09
+Nodes (33): Ejemplo, Entrada, Entrada, Errores, Errores, Respuesta correcta, Respuesta correcta, Server action: `deleteDeparturesAction(targets, confirmation)` (+25 more)
 
 ### Community 36 - "public-catalog.ts"
 Cohesion: 0.09
-Nodes (18): clock(), now(), ProgramSearchResult, conn(), NOW, DEPARTURE_COLUMNS, CATALOG_PAGE_SIZE, PROGRAM_COLUMNS (+10 more)
+Nodes (21): GET(), get(), clock(), fold(), now(), ProgramSearchResult, searchPrograms(), NOW (+13 more)
 
-### Community 37 - "public-detail.ts"
-Cohesion: 0.17
-Nodes (20): 2. Requisitos, 3. No debe cambiar, Prerrequisitos y decisiones abiertas para el Board, 2. Catálogo y cards relacionadas (`getProgramCardImages`), programTag(), email(), getAgencyConfig(), getProgramDetailRecord() (+12 more)
+### Community 37 - "[id]/page.tsx"
+Cohesion: 0.24
+Nodes (11): QuickAdd(), date, Departures(), formatDate(), price, states, EditorPage(), ProgramEditor() (+3 more)
 
 ### Community 38 - "getProgramMedia"
-Cohesion: 0.19
-Nodes (14): Roadmap, Ruta corta, Specs, 11.1 Problema y alcance, 11.4 Requisitos y criterios UX del anexo, 11.5 Tareas, presupuesto M y orden de ejecución, 11.6 Riesgos y gotchas, 11. Anexo · Montaje en la web pública y retirada de la vista previa del CMS (+6 more)
+Cohesion: 0.14
+Nodes (19): Roadmap, Ruta corta, Specs, 11.1 Problema y alcance, 11.2 Diseño por pieza, 11.4 Requisitos y criterios UX del anexo, 11.5 Tareas, presupuesto M y orden de ejecución, 11.6 Riesgos y gotchas (+11 more)
 
-### Community 39 - "public-catalog-params.ts"
-Cohesion: 0.13
-Nodes (28): 2. Requisitos, Tests, 2. Contrato de URL y cargador de catálogo (`src/lib/content/public-catalog*.ts`), Parámetros de URL en `/` (`parseCatalogParams` / `buildCatalogHref`), Tipo `CatalogFacetOptions`, `CatalogPageResult` y `ProgramCardProps`, Inventario en el orden exacto del diseño, CatalogFilters(), follow() (+20 more)
+### Community 39 - "public-catalog.ts"
+Cohesion: 0.09
+Nodes (36): Parámetros de URL en `/` (`parseCatalogParams` / `buildCatalogHref`), Tipo `CatalogFacetOptions`, `CatalogPageResult` y `ProgramCardProps`, durations, sorts, parseMtpe(), anyOf(), compareKeys(), DEPARTURE_COLUMNS (+28 more)
 
 ### Community 40 - "programs.ts"
 Cohesion: 0.07
@@ -307,32 +296,32 @@ Cohesion: 0.18
 Nodes (11): priceAmount(), Block7(), Block8(), Block9(), Control, edit(), elements(), general (+3 more)
 
 ### Community 44 - "Endpoint: `GET /api/programas/[codigo]`"
-Cohesion: 0.29
-Nodes (6): API · Spec 002 · Programa publicado, Cambios, Ejemplo, Endpoint: `GET /api/programas/[codigo]`, Entrada, Errores
+Cohesion: 0.25
+Nodes (7): API · Spec 002 · Programa publicado, Cambios, Ejemplo, Endpoint: `GET /api/programas/[codigo]`, Entrada, Errores, Respuesta correcta (`200`)
 
 ### Community 45 - "shell.test.tsx"
-Cohesion: 0.32
-Nodes (9): AdminLayout(), SessionShell(), CmsShell(), focusContent(), navigation, RetirementBadge(), getCookie, renderLayout() (+1 more)
+Cohesion: 0.16
+Nodes (16): nextConfig, r2PublicBaseUrl, next, AdminLayout(), metadata, SessionShell(), ProgramSearch(), Results (+8 more)
 
-### Community 46 - "app/page.test.tsx"
-Cohesion: 0.09
-Nodes (25): 4. Fuera de alcance y dependencias, 6. Diseño, 8. Contrato HTTP / URL (sin endpoint JSON nuevo), Contrato de datos y parámetros de URL, Mapa de código, Módulos, Permisos, Prerrequisitos y decisiones abiertas para el Board (+17 more)
+### Community 46 - "app/page.tsx"
+Cohesion: 0.08
+Nodes (39): 1. Problema y objetivo, 2. Requisitos, 4. Fuera de alcance y dependencias, 6. Diseño, 7. Complejidad justificada, 8. Contrato HTTP / URL (sin endpoint JSON nuevo), 9. UX, Contrato de datos y parámetros de URL (+31 more)
 
 ### Community 47 - "batch.ts"
 Cohesion: 0.18
-Nodes (17): quotaHistory, bump(), CONFLICT, createDeparturesByCode(), lock(), parseQuickDepartures(), quickAdd(), retireDepartures() (+9 more)
+Nodes (17): Errores, bump(), CONFLICT, createDepartures(), createDeparturesByCode(), lock(), parseQuickDepartures(), QUICK_ADD_REASON (+9 more)
 
 ### Community 48 - "UX · Gestión de programas y salidas"
 Cohesion: 0.14
 Nodes (13): 1. Objetivo y flujo, 2. Componentes y tokens, 3. Responsive, 4. Estados y casos extremos, 5. Interacciones y validaciones, 6. Microcopy exacto, 7. Criterios de aceptación UX, Editor (08–16, T16–T18) (+5 more)
 
-### Community 49 - "board.ts"
+### Community 49 - "content/rules.ts"
 Cohesion: 0.18
-Nodes (23): Respuesta correcta (`200`), 2. Requisitos, Módulos, 10. Tareas, 1. Problema y objetivo, 3. No debe cambiar, 5. Inventario de reutilización, 7. Complejidad justificada (+15 more)
+Nodes (21): 2. Requisitos, Módulos, 2. Requisitos, load(), money(), Clock, DepartureRuleInput, isPromotionActive() (+13 more)
 
 ### Community 50 - "API · Spec 009 · CMS: gestión de programas"
-Cohesion: 0.13
-Nodes (14): API · Spec 009 · CMS: gestión de programas, Ejemplo, Entrada, Entrada, Errores, Errores, Respuesta correcta, Respuesta correcta (+6 more)
+Cohesion: 0.20
+Nodes (9): API · Spec 009 · CMS: gestión de programas, Ejemplo, Entrada, Respuesta correcta, Server action: `assignPromotionAction(targets, promotionId)`, Server action: `cloneProgramAction(id, mtpeCode)`, Server action `searchProgramsAction(query: string): Promise<ProgramSearchResult[]>`, Server action: `setDepartureStateAction(id, version, state, reason)` (+1 more)
 
 ### Community 51 - "_editor/editor.tsx"
 Cohesion: 0.10
@@ -351,20 +340,20 @@ Cohesion: 0.29
 Nodes (6): ADR-004 · Proceso diario de retirada (cron en Railway), Cómo revertir, Decisión, Fuentes (consultadas el 2026-12-01), Impacto por agente, Motivo y trade-offs
 
 ### Community 55 - "UX · Card del programa"
-Cohesion: 0.05
-Nodes (32): 1. Objetivo y flujo, 1. Objetivo y flujo, 2. Componentes y tokens, 2. Componentes y tokens, 3. Responsive, 3. Responsive, 4. Estados y casos extremos, 4. Estados y casos extremos (+24 more)
+Cohesion: 0.25
+Nodes (8): 1. Objetivo y flujo, 2. Componentes y tokens, 3. Responsive, 4. Estados y casos extremos, 5. Interacciones y validaciones, 6. Microcopy exacto, 7. Criterios de aceptación UX, UX · Card del programa
 
 ### Community 56 - "validate.ts"
-Cohesion: 0.16
-Nodes (17): ascii(), BLOCKED_V4, ebmlDocType(), ftypBrand(), GLOBAL_V6, ImageMime, ipv6Groups(), isMp4() (+9 more)
+Cohesion: 0.14
+Nodes (20): ascii(), BLOCKED_V4, ebmlDocType(), ftypBrand(), GLOBAL_V6, ImageMime, ipv6Groups(), isFolderObjectKey() (+12 more)
 
-### Community 57 - "Server action: `createDeparturesAction(mtpeCode, dates, data, publish)`"
+### Community 57 - "schema.ts"
 Cohesion: 0.18
-Nodes (11): Ejemplo, Ejemplo, Entrada, Entrada, Errores, Errores, Respuesta correcta, Respuesta correcta (+3 more)
+Nodes (6): sessions, ADR-0003, userRole, asset, db(), version()
 
-### Community 58 - "admin/page.test.tsx"
-Cohesion: 0.09
-Nodes (26): BoardControls(), BoardRetry(), BoardTabs(), labels, monthLabel, tabs, DepartureList(), metadata (+18 more)
+### Community 58 - "board.ts"
+Cohesion: 0.11
+Nodes (25): Módulos (servidor, `src/lib/content`, solo servidor salvo `paste.ts` y `completeness`), BoardControls(), BoardRetry(), BoardTabs(), labels, monthLabel, tabs, AdminPage() (+17 more)
 
 ### Community 59 - "package.json"
 Cohesion: 0.14
@@ -374,25 +363,25 @@ Nodes (14): devDependencies, knip@^6, tailwindcss@4.3.3, @tailwindcss/turbopack@
 Cohesion: 0.06
 Nodes (38): 1. Objetivo y flujo, 2. Componentes y tokens, 3. Responsive, 4. Estados y casos extremos, 5. Interacciones y validaciones, 6. Microcopy exacto, 7. Criterios de aceptación UX, Decisiones del Board aprobadas (2026-12-05, `gate_a83aaa1018d1`) (+30 more)
 
-### Community 61 - "board.ts"
-Cohesion: 0.12
-Nodes (31): AutomationHistory(), AutomationsPage(), date, headings, instant, departure, earlierQuota, earlierRetirement (+23 more)
-
-### Community 62 - "guard.test.ts"
+### Community 61 - "automatizaciones/page.test.tsx"
 Cohesion: 0.15
-Nodes (6): checkProgram(), config, NO_STORE, proxy(), fetchMock, unavailable()
+Nodes (16): AutomationHistory(), AutomationsPage(), date, headings, instant, departure, earlierQuota, earlierRetirement (+8 more)
 
-### Community 63 - "login/page.test.tsx"
-Cohesion: 0.32
-Nodes (9): login(), errorMessages, LoginForm(), instant, LoginPage(), getCookie, useLoginActionState, SESSION_COOKIE (+1 more)
+### Community 62 - "validateSessionToken"
+Cohesion: 0.07
+Nodes (30): Endpoint: `POST /api/admin/medios/imagen`, Entrada (`multipart/form-data`), Errores, Respuesta correcta (`201`), login(), errorMessages, LoginForm(), instant (+22 more)
+
+### Community 63 - "Spec 005 · Medios y promoción"
+Cohesion: 0.18
+Nodes (11): 1. Problema y objetivo, 4. Fuera de alcance, 6. Diseño, 7. Complejidad justificada, 9. UX, Datos (migración `drizzle/0005_*`, aditiva), Fuentes (consultadas el 2026-12-05), Mapa de código (+3 more)
 
 ### Community 64 - "blog-html.ts"
 Cohesion: 0.14
 Nodes (23): ADR-0006, clean(), decodeEntities(), divContent(), Draft, elementText(), extractMegaBlogPosts(), finish() (+15 more)
 
 ### Community 65 - "storage.ts"
-Cohesion: 0.17
-Nodes (18): Módulos, @aws-sdk/client-s3@3.1185.0, @aws-sdk/client-s3, assertKey(), connection(), createVideoUploadUrl(), deleteMediaObject(), httpsBase() (+10 more)
+Cohesion: 0.13
+Nodes (29): 1. Prevención de reconfirmación: subida pendiente de un solo uso, 2. Cero conexiones ni bloqueos durante R2 y manejo de fallos/lentitud, 3. Presupuesto para implementación de Backend (sobre `675cc97`), 4. Pruebas que deben fallar hoy sobre `675cc97`, Borrado de medios y confirmación de vídeo, Módulos, @aws-sdk/client-s3@3.1185.0, @aws-sdk/client-s3 (+21 more)
 
 ### Community 66 - "block-5.tsx"
 Cohesion: 0.32
@@ -403,224 +392,180 @@ Cohesion: 0.22
 Nodes (10): PasteRows, Block6(), Hotel, hotelFields, Price, priceFields, PricesData, reviewTable() (+2 more)
 
 ### Community 68 - "admin-create.ts"
-Cohesion: 0.14
-Nodes (20): 6. Diseño, AdminCreateError, causeCode(), Code, createAdmin(), LOCK_KEY, main(), authenticate() (+12 more)
+Cohesion: 0.13
+Nodes (21): 6. Diseño, AdminCreateError, causeCode(), Code, createAdmin(), LOCK_KEY, main(), authenticate() (+13 more)
 
 ### Community 69 - "promotions.test.ts"
-Cohesion: 0.12
-Nodes (12): created(), db(), FLASH, staff, whoami, conn(), lookup, people (+4 more)
+Cohesion: 0.20
+Nodes (8): listPromotions(), conn(), lookup, people, promotion(), SUMMER, trip(), trips
 
 ### Community 70 - "formatMtpe"
-Cohesion: 0.15
-Nodes (21): DuplicateDeparture(), Program, control, errors, Field, modal, reasons, secondary (+13 more)
+Cohesion: 0.13
+Nodes (22): DuplicateDeparture(), Program, control, errors, Field, modal, reasons, secondary (+14 more)
 
-### Community 71 - "write"
-Cohesion: 0.25
-Nodes (16): Server Actions · `src/app/admin/banners/actions.ts`, Campos añadidos / actualizados en `createBannerAction` y `updateBannerAction`, 8. API y contratos (esbozo; detalle en `api.md`), actor(), createBannerAction(), reorderBannersAction(), setBannerStateAction(), ACTIONS (+8 more)
-
-### Community 72 - "safeHttpsUrl"
-Cohesion: 0.12
-Nodes (26): 10. Tareas, Tests, 10. Tareas, 2. Requisitos, 5. Inventario de reutilización, ProgramActionBar(), ProgramActionBarProps, countLabel() (+18 more)
+### Community 72 - "format.ts"
+Cohesion: 0.11
+Nodes (20): countLabel(), Departure, DepartureRow(), DeparturesCalendar(), fullDate, Props, button(), ButtonProps (+12 more)
 
 ### Community 73 - "getPublicActiveBanners"
 Cohesion: 0.18
-Nodes (23): API · Spec 005 · Medios, banners y Mega Blog, Cambios, Eliminación en dos pasos · `src/lib/content/delete.ts`, Lecturas para Server Components (sin endpoint HTTP público adicional), Server Action · `src/app/admin/mega-blog/actions.ts`, 11.3 Caché (`"use cache"` y tags existentes), 1. Portada `/` (`src/app/page.tsx`), Requisitos (continúan R1–R11) (+15 more)
+Nodes (24): API · Spec 005 · Medios, banners y Mega Blog, Cambios, Eliminación en dos pasos · `src/lib/content/delete.ts`, Lecturas para Server Components (sin endpoint HTTP público adicional), Server Action · `src/app/admin/mega-blog/actions.ts`, 11.3 Caché (`"use cache"` y tags existentes), 1. Portada `/` (`src/app/page.tsx`), Requisitos (continúan R1–R11) (+16 more)
 
 ### Community 74 - "blocks-4-6.test.tsx"
 Cohesion: 0.22
 Nodes (7): reviewItinerary(), editorForm(), FormProps, hotels, itinerary, rates, refresh
 
-### Community 75 - "plain"
-Cohesion: 0.14
-Nodes (11): ADR-006 · Dependencias para optimización y subida de medios, Cómo revertir, Decisión, Fuentes (consultadas el 2026-12-05), Impacto por agente, Motivo y trade-offs, plain(), plainOrNull() (+3 more)
+### Community 75 - "ADR-006 · Dependencias para optimización y subida de medios"
+Cohesion: 0.29
+Nodes (6): ADR-006 · Dependencias para optimización y subida de medios, Cómo revertir, Decisión, Fuentes (consultadas el 2026-12-05), Impacto por agente, Motivo y trade-offs
 
 ### Community 76 - "promotions.ts"
-Cohesion: 0.18
-Nodes (10): 4. Permisos y Server Actions CMS · Promociones (`src/lib/content/permissions.ts`, `src/lib/content/promotions.ts`, `src/app/admin/promociones/actions.ts`), Contrato de `upsertPromotion(id, data, version?)` (`parsePromotionInput` + ADR-005), isDate(), CONFLICT, listPromotions(), parsePromotionInput(), PromotionInput, Target (+2 more)
+Cohesion: 0.20
+Nodes (9): ADR-0005, 4. Permisos y Server Actions CMS · Promociones (`src/lib/content/permissions.ts`, `src/lib/content/promotions.ts`, `src/app/admin/promociones/actions.ts`), Contrato de `upsertPromotion(id, data, version?)` (`parsePromotionInput` + ADR-005), isDate(), CONFLICT, parsePromotionInput(), PromotionInput, Target (+1 more)
 
-### Community 77 - "optimize.ts"
-Cohesion: 0.24
-Nodes (5): sharp@0.35.6, sharp, OptimizedImage, optimizeImage(), MediaFolder
+### Community 77 - "app/page.test.tsx"
+Cohesion: 0.25
+Nodes (8): activeBanners, cardImage, filters, heroBanner, posts, render(), snapshot, indexProgram()
 
-### Community 78 - "[id]/page.tsx"
-Cohesion: 0.22
-Nodes (12): EditorPage(), ProgramEditor(), Props, programListItems, listPromotions(), Completeness, completeness(), CompletenessInput (+4 more)
-
-### Community 79 - "next"
-Cohesion: 0.16
-Nodes (6): nextConfig, r2PublicBaseUrl, next, inter, metadata, register()
+### Community 78 - "serializeProgram"
+Cohesion: 0.11
+Nodes (23): 10. Tareas, 5. Inventario de reutilización, Contrato de datos, 2. Requisitos, 5. Inventario de reutilización, programListItems, Completeness, completeness() (+15 more)
 
 ### Community 80 - "[codigo]/page.tsx"
-Cohesion: 0.12
-Nodes (22): react, react-dom, vitest, DetailFocus(), heading(), mount(), ProgramError(), ProgramNotFound() (+14 more)
+Cohesion: 0.11
+Nodes (25): 5. Inventario de reutilización, react, react-dom, vitest, DetailFocus(), heading(), mount(), ProgramError() (+17 more)
 
-### Community 81 - "banners.test.ts"
-Cohesion: 0.15
-Nodes (18): Transacción atómica y rollback (`createBanner` y `updateBanner`), bump(), createBanner(), current(), insertSlides(), PublicActiveBanners, reorderBanners(), setBannerState() (+10 more)
+### Community 81 - "Parte 2 · Catálogo público"
+Cohesion: 0.25
+Nodes (8): 1. Objetivo y flujo, 2. Componentes y tokens, 3. Responsive, 4. Estados y casos extremos, 5. Interacciones y validaciones, 6. Microcopy exacto, 7. Criterios de aceptación UX, Parte 2 · Catálogo público
 
 ### Community 82 - "dependencies"
 Cohesion: 0.22
 Nodes (9): dependencies, @aws-sdk/s3-request-presigner@3.1185.0, drizzle-orm@0.45.4, next@16.4.6, pg@8.23.1, react@19.3.0, react-dom@19.3.0, @aws-sdk/s3-request-presigner (+1 more)
 
 ### Community 83 - "session.ts"
-Cohesion: 0.14
-Nodes (28): FORBIDDEN, allowed(), FORBIDDEN, upsertCatalogItemAction(), FORBIDDEN, assignPromotion(), FORBIDDEN, ADR-0005 (+20 more)
+Cohesion: 0.15
+Nodes (26): FORBIDDEN, allowed(), FORBIDDEN, FORBIDDEN, FORBIDDEN, ADR-0005, ForbiddenError, requireRole() (+18 more)
 
-### Community 84 - "loadPublishedCatalogSnapshot"
-Cohesion: 0.13
-Nodes (23): 10. Tareas, 1. Problema y objetivo, 4. Fuera de alcance y dependencias, 6. Diseño, 7. Complejidad justificada, 8. Contrato de ruta (sin endpoint JSON nuevo), 9. UX, Contrato de datos (+15 more)
+### Community 84 - "public-detail.ts"
+Cohesion: 0.12
+Nodes (38): 3. No debe cambiar, 10. Tareas, 1. Problema y objetivo, 2. Requisitos, 3. No debe cambiar, 4. Fuera de alcance y dependencias, 6. Diseño, 7. Complejidad justificada (+30 more)
 
-### Community 85 - "programs.test.ts"
-Cohesion: 0.22
-Nodes (6): allPrograms(), created(), db(), ids, PERU, session
+### Community 85 - "departures.test.ts"
+Cohesion: 0.12
+Nodes (12): db(), history(), MARCH, rows(), users_, validate, allPrograms(), created() (+4 more)
 
 ### Community 86 - "batch.test.ts"
-Cohesion: 0.15
-Nodes (12): QUICK_ADD_REASON, all(), COMMON, Created, pg(), Preview, quotaLog(), ROLES (+4 more)
+Cohesion: 0.16
+Nodes (11): all(), COMMON, Created, pg(), Preview, quotaLog(), ROLES, session (+3 more)
 
-### Community 87 - "visualResource"
-Cohesion: 0.07
-Nodes (36): 1. Problema y objetivo, 2. Requisitos, 3. No debe cambiar, 4. Fuera de alcance, 5. Inventario de reutilización, 6. Diseño, 7. Complejidad justificada, 8. Contrato de componente (sin endpoints nuevos) (+28 more)
+### Community 87 - "ProgramJson"
+Cohesion: 0.13
+Nodes (22): 10. Tareas, 1. Problema y objetivo, 2. Requisitos, 3. No debe cambiar, 4. Fuera de alcance, 5. Inventario de reutilización, 6. Diseño, 7. Complejidad justificada (+14 more)
 
 ### Community 88 - "retire-departures.ts"
 Cohesion: 0.15
 Nodes (12): ADR-0004, Entity, errorCode(), LOCK_KEY, main(), retire(), ADR-0005, Tx (+4 more)
 
 ### Community 89 - "taxonomy.ts"
-Cohesion: 0.07
-Nodes (39): Datos (migración `drizzle/0005_*`, aditiva), Datos (migración `drizzle/0003_*`, aditiva), audit(), contentState, itineraryDays, listItemKind, money(), optionalTours (+31 more)
+Cohesion: 0.12
+Nodes (19): Datos (migración `drizzle/0003_*`, aditiva), Modelo de datos (`drizzle/0007_home_redesign.sql`, aditiva), audit(), airlines, bridge(), categories, countries, cruiseLines (+11 more)
 
 ### Community 90 - "media/rules.ts"
-Cohesion: 0.23
-Nodes (11): BannerRuleInput, BannerSlot, byPosition(), FOLDER_PROFILES, isBannerActive(), isCountdownActive(), isMediaFolder(), MEDIA_FOLDERS (+3 more)
+Cohesion: 0.13
+Nodes (13): sharp@0.35.6, sharp, OptimizedImage, BannerRuleInput, BannerSlot, byPosition(), FOLDER_PROFILES, isCountdownActive() (+5 more)
 
-### Community 91 - "_catalogos/editor.tsx"
-Cohesion: 0.17
-Nodes (12): CatalogError, CatalogFields(), errors, Item, Operation, RemovalResult, removeCatalogItem(), previewDelete() (+4 more)
+### Community 91 - "UX · Detalle del programa"
+Cohesion: 0.25
+Nodes (8): 1. Objetivo y flujo, 2. Componentes y tokens, 3. Responsive, 4. Estados y casos extremos, 5. Interacciones y validaciones, 6. Microcopy exacto, 7. Criterios de aceptación UX, UX · Detalle del programa
 
 ### Community 92 - "Permisos"
-Cohesion: 0.14
-Nodes (22): Server Actions · `src/app/admin/medios/actions.ts`, 1. Problema y objetivo, 2. Requisitos, 6. Diseño, 7. Complejidad justificada, 8. API (esbozo; detalle en `api.md`), 9. UX, Almacenamiento R2, optimización y seguridad (+14 more)
+Cohesion: 0.38
+Nodes (12): Server Actions · `src/app/admin/medios/actions.ts`, 8. API (esbozo; detalle en `api.md`), Almacenamiento R2, optimización y seguridad, Permisos, allowed(), can(), confirmVideoUploadAction(), createExternalVideoAction() (+4 more)
 
 ### Community 93 - "salidas/actions.ts"
-Cohesion: 0.24
-Nodes (21): Cambios, 8. API (esbozo · Server Actions, nada público nuevo), BatchDialog(), reload(), submit(), admitted(), allowed(), assignPromotionAction() (+13 more)
+Cohesion: 0.27
+Nodes (19): Cambios, 8. API (esbozo · Server Actions, nada público nuevo), BatchDialog(), reload(), submit(), admitted(), allowed(), assignPromotionAction() (+11 more)
 
 ### Community 94 - "programas/page.test.tsx"
-Cohesion: 0.08
-Nodes (39): 2. Requisitos, QuickAdd(), submit(), searchProgramsAction(), date, Departures(), formatDate(), price (+31 more)
+Cohesion: 0.05
+Nodes (46): ADR-003 · Sesiones y hash de contraseñas del CMS, Cómo revertir, Decisión, Fuentes (consultadas el 2026-11-28), Impacto por agente, Motivo y trade-offs, API · Spec 001b · Sesiones, login y logout del CMS, Cambios (+38 more)
 
-### Community 95 - "catalogos.test.tsx"
-Cohesion: 0.26
-Nodes (10): CatalogAlert(), saveCatalog(), country, html(), page(), CatalogPage(), CatalogRows(), catalogs (+2 more)
+### Community 95 - "Parte 2 · Ruta pública del detalle"
+Cohesion: 0.25
+Nodes (8): 1. Objetivo y flujo, 2. Componentes y tokens, 3. Responsive, 4. Estados y casos extremos, 5. Interacciones y validaciones, 6. Microcopy exacto, 7. Criterios de aceptación UX, Parte 2 · Ruta pública del detalle
 
 ### Community 96 - "package.json"
 Cohesion: 0.20
 Nodes (9): jscpd@^5, @types/react-dom@^19, engines, node, name, private, version, jscpd (+1 more)
 
 ### Community 97 - "blog.test.ts"
-Cohesion: 0.19
-Nodes (8): auto, db(), fetchMock, fixture, requestMock, Route, rows(), runs()
+Cohesion: 0.08
+Nodes (15): { db, url }, dir, fixture, htmlFile, NODE_OPTIONS, preload, register(), auto (+7 more)
 
 ### Community 98 - "visualResource"
-Cohesion: 0.27
-Nodes (12): DetailPhoto(), DetailSections(), DetailTable(), SectionProps, photo, VisualResource(), VisualResourceProps, EmbedProvider (+4 more)
-
-### Community 99 - "CatalogEditor"
-Cohesion: 0.44
-Nodes (10): CatalogEditor(), close(), fail(), open(), remove(), requestPreview(), submit(), CatalogEntries() (+2 more)
-
-### Community 100 - "departures.test.ts"
-Cohesion: 0.28
-Nodes (6): db(), history(), MARCH, rows(), users_, validate
+Cohesion: 0.12
+Nodes (25): detailLink, DetailPhoto(), DetailSections(), DetailTable(), SectionProps, photo, VisualResource(), VisualResourceProps (+17 more)
 
 ### Community 101 - "getDb"
-Cohesion: 0.10
-Nodes (22): drizzle-orm, attempt(), failedAttempts(), form(), jar, LOGIN_FAILED, revokeAllSessionsAsAdmin(), sessionCount() (+14 more)
-
-### Community 102 - "catalogs.test.ts"
-Cohesion: 0.25
-Nodes (7): CatalogKind, db(), lookup, NEW, sizes(), staff, TABLES
-
-### Community 103 - "assets.test.ts"
-Cohesion: 0.25
-Nodes (6): confirmVideo(), count(), MP4_OK, S3, video(), whoami
+Cohesion: 0.07
+Nodes (35): drizzle-orm, errorCode(), attempt(), failedAttempts(), form(), jar, LOGIN_FAILED, revokeAllSessionsAsAdmin() (+27 more)
 
 ### Community 104 - "Spec 009 · CMS: gestión de programas"
-Cohesion: 0.14
-Nodes (13): 1. Problema y objetivo, 3. No debe cambiar, 4. Fuera de alcance, 5. Inventario de reutilización, 6. Diseño, 7. Complejidad justificada, 9. UX, Fuentes (consultadas el 2026-12-02) (+5 more)
-
-### Community 106 - "Endpoint: `POST /api/admin/medios/imagen`"
-Cohesion: 0.50
-Nodes (4): Endpoint: `POST /api/admin/medios/imagen`, Entrada (`multipart/form-data`), Errores, Respuesta correcta (`201`)
+Cohesion: 0.15
+Nodes (12): 1. Problema y objetivo, 3. No debe cambiar, 4. Fuera de alcance, 6. Diseño, 7. Complejidad justificada, 9. UX, Fuentes (consultadas el 2026-12-02), Mapa de código (+4 more)
 
 ### Community 107 - "blog.ts"
-Cohesion: 0.16
-Nodes (20): download(), getMegaBlogStatus(), latestRun(), LOCK_KEY, mediaEnv(), pinnedGet(), publicAddress(), readLimited() (+12 more)
+Cohesion: 0.19
+Nodes (19): download(), getMegaBlogStatus(), latestRun(), LOCK_KEY, mediaEnv(), pinnedGet(), publicAddress(), readLimited() (+11 more)
 
 ### Community 108 - "backup-media.sh"
 Cohesion: 0.62
 Nodes (6): bucket_url(), fail(), LC_ALL, list_source_keys(), request(), backup-media.sh script
 
 ### Community 109 - "programId"
-Cohesion: 0.29
-Nodes (8): Ejemplo, Entrada, Errores, Respuesta correcta, Server action: `saveBlockAction(programId, version, block, rows)`, programId(), day(), departure()
-
-### Community 110 - "11.2 Diseño por pieza"
-Cohesion: 0.50
-Nodes (4): 11.2 Diseño por pieza, 3. Detalle `/programas/[codigo]` (`getProgramMedia`), 4. Retirada en código de la vista previa del CMS (después del montaje), PublishedProgramDetail
+Cohesion: 0.17
+Nodes (13): Ejemplo, Ejemplo, Entrada, Entrada, Errores, Errores, Respuesta correcta, Respuesta correcta (+5 more)
 
 ### Community 119 - "Spec 013 · Rediseño de la home pública y adaptación del CMS"
-Cohesion: 0.17
-Nodes (12): 1. Problema y objetivo, 3. No debe cambiar, 4. Fuera de alcance, 6. Diseño, 7. Complejidad y excepciones justificadas, 9. UX, Decisiones cerradas del Board (2026-12-07), Fuentes (consultadas el 2026-12-07) (+4 more)
+Cohesion: 0.20
+Nodes (10): 1. Problema y objetivo, 4. Fuera de alcance, 6. Diseño, 7. Complejidad y excepciones justificadas, 9. UX, Decisiones cerradas del Board (2026-12-07), Fuentes (consultadas el 2026-12-07), Mapeo de tokens en `src/app/globals.css` (+2 more)
 
 ### Community 120 - "schema.test.ts"
-Cohesion: 0.08
-Nodes (17): { db, url }, dir, fixture, htmlFile, NODE_OPTIONS, preload, AUDIT_COLUMNS, CATALOG_COLUMNS (+9 more)
-
-### Community 121 - "board.test.ts"
-Cohesion: 0.18
-Nodes (7): TABS, conn(), EXPECTED, FIXTURE, ids, NOW, program
+Cohesion: 0.07
+Nodes (13): AUDIT_COLUMNS, CATALOG_COLUMNS, ColumnRow, EXTERNAL_VIDEO, insertUser(), INVALID_PHC_HASHES, ownSchema(), PROMOTION (+5 more)
 
 ### Community 124 - "block-4.tsx"
 Cohesion: 0.15
 Nodes (18): Block4(), groups, IncludesData, ListKind, Mode, modes, Preview(), ResourceEditor() (+10 more)
 
 ### Community 126 - "UX · Rediseño de la home pública (`/`) y adaptación del CMS"
-Cohesion: 0.25
-Nodes (8): 1. Objetivo, flujo e inventario por sección, 2. Componentes y tokens, 3. Responsive, 4. Estados y casos extremos, 6. Microcopy exacto, 7. Criterios de aceptación UX, Pantallas CMS incluidas en la 013 (D3(b)), UX · Rediseño de la home pública (`/`) y adaptación del CMS
-
-### Community 137 - "ADR-003 · Sesiones y hash de contraseñas del CMS"
-Cohesion: 0.29
-Nodes (6): ADR-003 · Sesiones y hash de contraseñas del CMS, Cómo revertir, Decisión, Fuentes (consultadas el 2026-11-28), Impacto por agente, Motivo y trade-offs
-
-### Community 144 - "react"
 Cohesion: 0.22
-Nodes (8): button(), ButtonProps, Departure, excluded, february, january, Props, props
+Nodes (9): 1. Objetivo, flujo e inventario por sección, 2. Componentes y tokens, 3. Responsive, 4. Estados y casos extremos, 5. Interacciones y validaciones, 6. Microcopy exacto, 7. Criterios de aceptación UX, Pantallas CMS incluidas en la 013 (D3(b)) (+1 more)
 
 ### Community 152 - "overrides"
 Cohesion: 0.67
 Nodes (3): esbuild, overrides, @esbuild-kit/core-utils
 
 ## Knowledge Gaps
-- **23 isolated node(s):** `ADR-0005`, `ADR-0005`, `ADR-0005`, `LC_ALL`, `ADR-0005` (+18 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 886 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **11 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **23 isolated node(s):** `ADR-0005`, `LC_ALL`, `ADR-0005`, `ADR-0005`, `ADR-0003` (+18 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 904 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **12 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `getDb()` connect `getDb` to `blocks.ts`, `banners.ts`, `departures.ts`, `catalogs.ts`, `assets.ts`, `delete.test.ts`, `delete.ts`, `public-catalog.ts`, `public-detail.ts`, `getProgramMedia`, `programs.ts`, `batch.ts`, `board.ts`, `admin/page.test.tsx`, `media.ts`, `board.ts`, `login/page.test.tsx`, `admin-create.ts`, `promotions.test.ts`, `getPublicActiveBanners`, `promotions.ts`, `[id]/page.tsx`, `banners.test.ts`, `session.ts`, `loadPublishedCatalogSnapshot`, `programs.test.ts`, `batch.test.ts`, `visualResource`, `retire-departures.ts`, `taxonomy.ts`, `salidas/actions.ts`, `programas/page.test.tsx`, `catalogos.test.tsx`, `blog.test.ts`, `departures.test.ts`, `catalogs.test.ts`, `assets.test.ts`, `sync-mega-blog.ts`, `blog.ts`, `schema.test.ts`, `board.test.ts`?**
-  _High betweenness centrality (0.123) - this node is a cross-community bridge._
-- **What connects `ADR-0005`, `ADR-0005`, `ADR-0005` to the rest of the system?**
+- **Why does `getDb()` connect `getDb` to `blocks.ts`, `banners.ts`, `departures.ts`, `catalogs.ts`, `delete.test.ts`, `delete.ts`, `public-catalog.ts`, `[id]/page.tsx`, `getProgramMedia`, `public-catalog.ts`, `programs.ts`, `batch.ts`, `content/rules.ts`, `schema.ts`, `board.ts`, `media.ts`, `automatizaciones/page.test.tsx`, `validateSessionToken`, `storage.ts`, `admin-create.ts`, `promotions.test.ts`, `getPublicActiveBanners`, `promotions.ts`, `serializeProgram`, `session.ts`, `public-detail.ts`, `departures.test.ts`, `batch.test.ts`, `retire-departures.ts`, `salidas/actions.ts`, `blog.test.ts`, `visualResource`, `blog.ts`, `schema.test.ts`?**
+  _High betweenness centrality (0.102) - this node is a cross-community bridge._
+- **What connects `ADR-0005`, `LC_ALL`, `ADR-0005` to the rest of the system?**
   _23 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `Megatravel web` be split into smaller, more focused modules?**
   _Cohesion score 0.04878048780487805 - nodes in this community are weakly interconnected._
-- **Why does `vitest` connect `[codigo]/page.tsx` to `program-detail.tsx`, `validateSessionToken`, `react`, `blocks.ts`, `home-hero-banner.tsx`, `retire-departures.test.ts`, `delete.test.ts`, `programas/actions.ts`, `public-catalog.ts`, `public-detail.ts`, `public-catalog-params.ts`, `blocks-7-9.test.tsx`, `shell.test.tsx`, `app/page.test.tsx`, `board.ts`, `parsePublicProgramCode`, `admin/page.test.tsx`, `package.json`, `board.ts`, `guard.test.ts`, `login/page.test.tsx`, `blog-html.ts`, `storage.ts`, `block-5.tsx`, `admin-create.ts`, `promotions.test.ts`, `write`, `safeHttpsUrl`, `blocks-4-6.test.tsx`, `plain`, `optimize.ts`, `[id]/page.tsx`, `next`, `banners.test.ts`, `session.ts`, `programs.test.ts`, `batch.test.ts`, `media/rules.ts`, `programas/page.test.tsx`, `catalogos.test.tsx`, `package.json`, `blog.test.ts`, `visualResource`, `departures.test.ts`, `getDb`, `catalogs.test.ts`, `assets.test.ts`, `blog.ts`, `schema.test.ts`, `board.test.ts`?**
-  _High betweenness centrality (0.086) - this node is a cross-community bridge._
+- **Why does `vitest` connect `[codigo]/page.tsx` to `program-detail.tsx`, `blocks.ts`, `banners.ts`, `home-hero-banner.tsx`, `retire-departures.test.ts`, `catalogs.ts`, `admin/page.test.tsx`, `delete.test.ts`, `programas/actions.ts`, `public-catalog.ts`, `blocks-7-9.test.tsx`, `shell.test.tsx`, `app/page.tsx`, `content/rules.ts`, `parsePublicProgramCode`, `validate.ts`, `schema.ts`, `board.ts`, `package.json`, `automatizaciones/page.test.tsx`, `validateSessionToken`, `blog-html.ts`, `storage.ts`, `block-5.tsx`, `admin-create.ts`, `promotions.test.ts`, `format.ts`, `blocks-4-6.test.tsx`, `app/page.test.tsx`, `serializeProgram`, `session.ts`, `departures.test.ts`, `batch.test.ts`, `media/rules.ts`, `programas/page.test.tsx`, `package.json`, `blog.test.ts`, `visualResource`, `getDb`, `schema.test.ts`?**
+  _High betweenness centrality (0.092) - this node is a cross-community bridge._
 - **Should `Funcionales` be split into smaller, more focused modules?**
   _Cohesion score 0.08695652173913043 - nodes in this community are weakly interconnected._
-- **Why does `drizzle-orm` connect `getDb` to `blocks.ts`, `banners.ts`, `retire-departures.test.ts`, `departures.ts`, `catalogs.ts`, `assets.ts`, `delete.test.ts`, `delete.ts`, `public-catalog.ts`, `public-detail.ts`, `programs.ts`, `batch.ts`, `media.ts`, `board.ts`, `admin-create.ts`, `promotions.test.ts`, `promotions.ts`, `banners.test.ts`, `dependencies`, `session.ts`, `programs.test.ts`, `batch.test.ts`, `retire-departures.ts`, `taxonomy.ts`, `package.json`, `blog.test.ts`, `departures.test.ts`, `catalogs.test.ts`, `assets.test.ts`, `blog.ts`, `schema.test.ts`, `board.test.ts`?**
-  _High betweenness centrality (0.059) - this node is a cross-community bridge._
-- **Should `blocks.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.07196969696969698 - nodes in this community are weakly interconnected._
+- **Why does `next` connect `shell.test.tsx` to `program-detail.tsx`, `banners.ts`, `home-hero-banner.tsx`, `catalogs.ts`, `admin/page.test.tsx`, `programas/actions.ts`, `public-catalog.ts`, `[id]/page.tsx`, `public-catalog.ts`, `app/page.tsx`, `_editor/editor.tsx`, `parsePublicProgramCode`, `board.ts`, `automatizaciones/page.test.tsx`, `validateSessionToken`, `admin-create.ts`, `formatMtpe`, `getPublicActiveBanners`, `app/layout.tsx`, `[codigo]/page.tsx`, `dependencies`, `session.ts`, `public-detail.ts`, `programas/page.test.tsx`, `package.json`, `blog.test.ts`, `visualResource`, `getDb`, `schema.test.ts`?**
+  _High betweenness centrality (0.068) - this node is a cross-community bridge._
+- **Should `visualResource` be split into smaller, more focused modules?**
+  _Cohesion score 0.11857707509881422 - nodes in this community are weakly interconnected._

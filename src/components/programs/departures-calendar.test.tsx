@@ -10,7 +10,7 @@ type Props = ComponentProps<typeof DeparturesCalendar>;
 type Departure = Props["departures"][number];
 const january: Departure = {
   date: "2027-01-28", returnDate: "2027-02-10", priceDouble: 1499.5, pricePrevious: 1699,
-  quota: 4, lastSeats: true, promotion: { label: "Venta anticipada", color: "#384fe8" },
+  quota: 4, lastSeats: true, promotion: { label: "Venta anticipada", color: "#384fe8", style: "estandar" },
 };
 const february: Departure = {
   date: "2027-02-11", returnDate: "2027-02-24", priceDouble: 1549, pricePrevious: 1549,

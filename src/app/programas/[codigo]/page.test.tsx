@@ -33,6 +33,9 @@ const program: PublishedProgramDetail["program"] = {
   cafeUrl: null,
   embedUrl: null,
   fromPrice: 620,
+  cruiseLine: null,
+  newBadge: null,
+  featuredPriority: null,
   departures: [{
     date: "2027-06-12", returnDate: "2027-06-16", priceDouble: 620,
     pricePrevious: null, quota: 6, lastSeats: false, promotion: null,

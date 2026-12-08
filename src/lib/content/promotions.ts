@@ -2,6 +2,7 @@ import { TransactionRollbackError, and, asc, desc, eq, or, sql } from "drizzle-o
 import { getDb } from "../../db/client";
 import { departures, promotionStyle, promotions } from "../../db/schema";
 import { type ContentError, VALIDATION, isDate, isId, isVersion } from "./programs";
+import { isReservedPromotion } from "./public-catalog-params";
 
 // Server-only. Spec 002 R14 (RF-69) and spec 013 R2. Callers check permissions first. Visibility is isPromotionActive (rules.ts).
 
@@ -9,12 +10,15 @@ const CONFLICT: ContentError = { error: "conflict" };
 
 export type PromotionInput = Pick<typeof promotions.$inferInsert, "label" | "color" | "startsOn" | "endsOn" | "style">;
 
-/** label, color, startsOn and endsOn required, optional style, no others: label not blank, color `#RRGGBB`, existing
- * dates with startsOn <= endsOn (same checks as the table), style one of promotion_style (default `estandar`). */
+/**
+ * Requires label, color, startsOn and endsOn, with optional style from promotion_style (default `estandar`).
+ * Rejects extra fields, blank or reserved labels ("nuevo", "activas", 013 api.md §2), invalid colors and invalid date ranges.
+ */
 export function parsePromotionInput(raw: unknown): PromotionInput | null {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
   const { label, color, startsOn, endsOn, style = "estandar", ...rest } = raw as Record<string, unknown>;
   if (Object.keys(rest).length > 0 || typeof label !== "string" || !label.trim()) return null;
+  if (isReservedPromotion(label)) return null;
   if (typeof color !== "string" || !/^#[0-9A-Fa-f]{6}$/.test(color)) return null;
   if (!isDate(startsOn) || !isDate(endsOn) || startsOn > endsOn) return null;
   const known = promotionStyle.enumValues.find((value) => value === style);

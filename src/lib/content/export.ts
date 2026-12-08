@@ -1,13 +1,15 @@
 import { and, asc, eq } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import {
-  airlines, categories, countries, departures, itineraryDays, optionalTours, programAirlines, programCategories,
+  airlines, categories, countries, cruiseLines, departures, itineraryDays, optionalTours, programAirlines, programCategories,
   programCountries, programHotels, programListItems, programRates, programs, promotions, settings, supplements, zones,
 } from "../../db/schema";
 import { type Clock, fromPrice, isDepartureAvailable, isPromotionActive, returnDate, showsLastSeats } from "./rules";
-import { hoursSince } from "./time";
+import { hoursSince, todayIn } from "./time";
 
 // Server-only. Spec 002 R15: public JSON of a published program, plain text only, available departures only.
+
+export type PromotionStyle = (typeof promotions.$inferSelect)["style"];
 
 /** Dates are ISO "YYYY-MM-DD"; amounts are numbers; empty lists are []. */
 export type ProgramJson = {
@@ -28,6 +30,11 @@ export type ProgramJson = {
   cafeUrl: string | null;
   embedUrl: string | null;
   fromPrice: number | null;
+  cruiseLine: string | null;
+  /** Spec 013 R3: only while enabled and today (settings.timezone) <= endsOn; label defaults to "NUEVO". */
+  newBadge: { label: string; endsOn: string | null } | null;
+  /** Integer >= 1 (1 = highest in «Destacados»), or null when not featured. */
+  featuredPriority: number | null;
   departures: {
     date: string;
     returnDate: string;
@@ -37,7 +44,7 @@ export type ProgramJson = {
     quota: number | null;
     lastSeats: boolean;
     /** Only while active today (R14). */
-    promotion: { label: string; color: string } | null;
+    promotion: { label: string; color: string; style: PromotionStyle } | null;
   }[];
   rates: { label: string; amount: number }[];
   supplements: { label: string; amount: number }[];
@@ -61,7 +68,9 @@ const plainOrNull = (text: string | null) => (text === null ? null : plain(text)
 const amount = (value: string) => Number(value);
 
 type Program = typeof programs.$inferSelect;
-type Departure = typeof departures.$inferSelect & { promotion: { label: string; color: string; startsOn: string; endsOn: string } | null };
+type Departure = typeof departures.$inferSelect & {
+  promotion: { label: string; color: string; style: PromotionStyle; startsOn: string; endsOn: string } | null;
+};
 type Priced = { label: string; amount: string };
 type ListKind = (typeof programListItems.$inferSelect)["kind"];
 
@@ -69,6 +78,8 @@ type ListKind = (typeof programListItems.$inferSelect)["kind"];
 export type ProgramRows = {
   program: Program;
   zone: string | null;
+  /** Optional: loaders that do not read the cruise line serialize null. */
+  cruiseLine?: string | null;
   countries: string[];
   categories: string[];
   airlines: string[];
@@ -80,6 +91,16 @@ export type ProgramRows = {
   hotels: (typeof programHotels.$inferSelect)[];
   optionalTours: (typeof optionalTours.$inferSelect)[];
 };
+
+const NEW_BADGE_LABEL = "NUEVO";
+
+/** Spec 013 R3: the «Nuevo» badge while enabled and not past its end date (inclusive) in the agency time zone. */
+function newBadgeOf(program: Program, clock: Clock): ProgramJson["newBadge"] {
+  const endsOn = program.newBadgeEndsOn ?? null;
+  if (!program.newBadgeEnabled || (endsOn !== null && todayIn(clock.timezone, clock.now) > endsOn)) return null;
+  const label = plain(program.newBadgeLabel ?? "").trim();
+  return { label: label || NEW_BADGE_LABEL, endsOn };
+}
 
 /** Pure: filters departures with isDepartureAvailable (R3) at `clock` and maps rows to ProgramJson. */
 export function serializeProgram(rows: ProgramRows, clock: Clock): ProgramJson {
@@ -105,6 +126,9 @@ export function serializeProgram(rows: ProgramRows, clock: Clock): ProgramJson {
     cafeUrl: plainOrNull(program.cafeUrl),
     embedUrl: plainOrNull(program.embedUrl),
     fromPrice: fromPrice(available, program, clock),
+    cruiseLine: plainOrNull(rows.cruiseLine ?? null),
+    newBadge: newBadgeOf(program, clock),
+    featuredPriority: program.featuredPriority ?? null,
     departures: available.map((departure) => ({
       date: departure.date,
       returnDate: returnDate(departure.date, program.days),
@@ -114,7 +138,11 @@ export function serializeProgram(rows: ProgramRows, clock: Clock): ProgramJson {
       lastSeats: showsLastSeats(departure),
       promotion:
         departure.promotion && isPromotionActive(departure.promotion, clock)
-          ? { label: plain(departure.promotion.label), color: departure.promotion.color }
+          ? {
+            label: plain(departure.promotion.label), color: departure.promotion.color,
+            // Loaders that do not select the column fall back to the column default.
+            style: departure.promotion.style ?? "estandar",
+          }
           : null,
     })),
     rates: priced(rows.rates),
@@ -148,10 +176,13 @@ export async function getPublishedProgramJson(code: number): Promise<ProgramJson
       .where(eq(bridge.programId, id)).orderBy(asc(table.name)).then((rows) => rows.map((row) => row.name));
   const lines = (table: typeof programRates) =>
     db.select({ label: table.label, amount: table.amount }).from(table).where(eq(table.programId, id)).orderBy(asc(table.position));
-  const [[config], zone, countryNames, categoryNames, airlineNames, departureRows, rates, supplementLines, itinerary, listItems, hotels, tours] =
+  const [[config], zone, cruiseLine, countryNames, categoryNames, airlineNames, departureRows, rates, supplementLines, itinerary, listItems, hotels, tours] =
     await Promise.all([
       db.select({ timezone: settings.timezone }).from(settings),
       program.zoneId ? db.select({ name: zones.name }).from(zones).where(eq(zones.id, program.zoneId)) : Promise.resolve([]),
+      program.cruiseLineId
+        ? db.select({ name: cruiseLines.name }).from(cruiseLines).where(eq(cruiseLines.id, program.cruiseLineId))
+        : Promise.resolve([]),
       names(countries, programCountries),
       names(categories, programCategories),
       names(airlines, programAirlines),
@@ -167,7 +198,7 @@ export async function getPublishedProgramJson(code: number): Promise<ProgramJson
       db.select().from(optionalTours).where(eq(optionalTours.programId, id)).orderBy(asc(optionalTours.position)),
     ]);
   const rows: ProgramRows = {
-    program, zone: zone[0]?.name ?? null, countries: countryNames, categories: categoryNames, airlines: airlineNames,
+    program, zone: zone[0]?.name ?? null, cruiseLine: cruiseLine[0]?.name ?? null, countries: countryNames, categories: categoryNames, airlines: airlineNames,
     departures: departureRows.map(({ departure, promotion }) => ({ ...departure, promotion })),
     rates, supplements: supplementLines, itinerary, listItems, hotels, optionalTours: tours,
   };

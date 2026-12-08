@@ -38,6 +38,9 @@ const program: ProgramJson = {
   cafeUrl: null,
   embedUrl: null,
   fromPrice: 1499,
+  cruiseLine: null,
+  newBadge: null,
+  featuredPriority: null,
   departures: [departure],
   rates: [],
   supplements: [],
@@ -129,8 +132,8 @@ describe("ProgramCard", () => {
   });
 
   test("displays all applicable badges and prefers the promotion at the minimum", () => {
-    const promo = { label: "Venta relámpago", color: "#ffe4b5" };
-    const other = { label: "Otra promoción", color: "#ffffff" };
+    const promo = { label: "Venta relámpago", color: "#ffe4b5", style: "estandar" as const };
+    const other = { label: "Otra promoción", color: "#ffffff", style: "estandar" as const };
     const html = render({
       featuredLabel: "Salidas 2027",
       isCruise: true,
@@ -146,7 +149,7 @@ describe("ProgramCard", () => {
       zone: null,
       countries: [],
       cities: [],
-      departures: [departure, { ...departure, promotion: { label: "Semana Santa", color: "#ffcc00" } }],
+      departures: [departure, { ...departure, promotion: { label: "Semana Santa", color: "#ffcc00", style: "estandar" } }],
     });
 
     expect(html).toMatch(/<ul[^>]*><li[^>]*>Semana Santa<\/li><\/ul>/);

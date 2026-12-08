@@ -9,6 +9,7 @@ const minimal: ProgramJson = {
   zone: null, featuredLabel: null, flightLabel: null, airRoute: null, isCruise: false,
   countries: [], cities: [], categories: [], airlines: [],
   meganetUrl: null, cafeUrl: null, embedUrl: null, fromPrice: null, departures: [],
+  cruiseLine: null, newBadge: null, featuredPriority: null,
   includes: [], excludes: [], requirements: [], itinerary: [], hotels: [], rates: [], supplements: [],
   optionalTours: [], conditions: [], notes: { keepInMind: "", conditions: "" },
 };
