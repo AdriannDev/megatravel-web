@@ -28,6 +28,7 @@ const EXPECTED: Record<Action, Role[]> = {
   "banners.write": PROMO,
   "banners.state": PROMO,
   "blog.sync": PROMO,
+  "promotions.write": PROMO,
 };
 const TABLE = EVERYONE.flatMap((role) => (Object.keys(PERMISSIONS) as Action[]).map((action) => [role, action] as const));
 

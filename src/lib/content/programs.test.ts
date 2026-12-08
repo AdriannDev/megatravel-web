@@ -134,6 +134,40 @@ test("updateProgram rejects bad ids, versions and data with validation", async (
   expect(await allPrograms()).toMatchObject([{ title: PERU.title, version: 1 }]);
 });
 
+test("013 R2: «Nuevo» badge and «Destacados» priority are saved on create and update, and cleared to null", async () => {
+  const badge = { newBadgeEnabled: true, newBadgeLabel: " Nuevo 2027 ", newBadgeEndsOn: "2027-02-28", featuredPriority: 1 };
+  const { id } = await created({ ...PERU, ...badge });
+  expect(await allPrograms()).toMatchObject([{ ...badge, newBadgeLabel: "Nuevo 2027" }]);
+
+  const cleared = { newBadgeEnabled: false, newBadgeLabel: "  ", newBadgeEndsOn: null, featuredPriority: null };
+  expect(await updateProgram(id, 1, cleared)).toEqual({ version: 2 });
+  expect(await allPrograms()).toMatchObject([{ ...cleared, newBadgeLabel: null }]);
+  expect(await updateProgram(id, 2, { featuredPriority: 2_147_483_647, newBadgeLabel: "x".repeat(30) })).toEqual({ version: 3 });
+});
+
+test.each(["2000-01-01", "2100-12-31", "2028-02-29", "2000-02-29"])(
+  "013 R2: «Nuevo» end date %s is inside the 2000-01-01..2100-12-31 range and is saved",
+  async (newBadgeEndsOn) => {
+    const { id } = await created({ ...PERU, newBadgeEndsOn });
+    expect(await allPrograms()).toMatchObject([{ newBadgeEndsOn }]);
+    expect(await updateProgram(id, 1, { newBadgeEndsOn })).toEqual({ version: 2 });
+  },
+);
+
+test.each([
+  { featuredPriority: 0 }, { featuredPriority: 1.5 }, { featuredPriority: 2_147_483_648 }, { featuredPriority: "1" },
+  { newBadgeEnabled: "true" }, { newBadgeEnabled: null }, { newBadgeLabel: "x".repeat(31) }, { newBadgeLabel: 5 },
+  { newBadgeEndsOn: "2027-02-30" }, { newBadgeEndsOn: "28/02/2027" }, { newBadgeEndsOn: "" },
+  { newBadgeEndsOn: "1999-12-31" }, { newBadgeEndsOn: "2101-01-01" }, { newBadgeEndsOn: "0050-01-01" },
+  { newBadgeEndsOn: "2027-13-01" }, { newBadgeEndsOn: "2027-00-10" }, { newBadgeEndsOn: "2027-04-31" },
+  { newBadgeEndsOn: "2100-02-29" }, { newBadgeEndsOn: "2027-1-01" }, { newBadgeEndsOn: "2027-01-01T00:00" },
+])("013 R2: %j is a validation error on create and update; nothing is written", async (bad) => {
+  const { id } = await created();
+  expect(await createProgram({ ...PERU, mtpeCode: 20002, ...bad })).toEqual({ error: "validation" });
+  expect(await updateProgram(id, 1, bad)).toEqual({ error: "validation" });
+  expect(await allPrograms()).toMatchObject([{ version: 1, newBadgeEnabled: false, featuredPriority: null }]);
+});
+
 test.each([undefined, "", "   "])("R6: setProgramState with reason %j is a validation error and nothing changes", async (reason) => {
   const { id } = await created();
 

@@ -1,6 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import { cruiseLines, programs, settings, stateChanges } from "../../db/schema";
+import { addDays } from "./time";
 
 // Server-only. Spec 002 R6, R9 (ADR-005) and R13. Callers check permissions first (permissions.ts).
 
@@ -13,7 +14,7 @@ type Editable = Pick<
   ProgramRow,
   | "title" | "days" | "nights" | "retirementLeadDays" | "zoneId" | "cities" | "isCruise" | "flightLabel"
   | "airRoute" | "meganetUrl" | "cafeUrl" | "featuredLabel" | "notesKeepInMind" | "notesConditions" | "embedUrl"
-  | "origin" | "cruiseLineId"
+  | "origin" | "cruiseLineId" | "newBadgeEnabled" | "newBadgeLabel" | "newBadgeEndsOn" | "featuredPriority"
 >;
 export type ProgramInput = Partial<Editable>;
 export type NewProgram = Omit<ProgramRow, "id" | "state" | "version" | "createdAt" | "updatedAt" | "createdBy" | "updatedBy">;
@@ -31,6 +32,23 @@ const nonEmpty = (value: unknown) => (typeof value === "string" && value.trim() 
 // Optional labels and URLs: null, or a string where blank means null.
 const optional = (value: unknown) =>
   value === null ? null : typeof value === "string" ? value.trim() || null : INVALID;
+
+/** A real calendar day as `YYYY-MM-DD` (2027-02-30 is not one). */
+export const isDate = (value: unknown): value is string =>
+  typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && addDays(value, 0) === value;
+
+/**
+ * Spec 013 R2: «Nuevo» end date, a real `YYYY-MM-DD` from 2000-01-01 to 2100-12-31 (Orquestador decision, T3a).
+ * Checked with integer arithmetic: `Date` maps years 0–99 to 1900–1999.
+ */
+const isBadgeEndDate = (value: unknown): value is string => {
+  const match = typeof value === "string" ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(value) : null;
+  if (!match) return false;
+  const [year, month, day] = match.slice(1).map(Number);
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  return year >= 2000 && year <= 2100 && daysInMonth !== undefined && day >= 1 && day <= daysInMonth;
+};
 
 const nullableId = (value: unknown) => (value === null || (typeof value === "string" && UUID.test(value)) ? value : INVALID);
 
@@ -53,6 +71,14 @@ const FIELDS: { [K in keyof Editable]-?: (value: unknown) => Editable[K] | typeo
   embedUrl: optional,
   origin: optional,
   cruiseLineId: nullableId,
+  // Spec 013 R2: «Nuevo» badge (label up to 30 characters) and «Destacados» priority (1 first; null is not featured).
+  newBadgeEnabled: (value) => (typeof value === "boolean" ? value : INVALID),
+  newBadgeLabel: (value) => {
+    const label = optional(value);
+    return label !== INVALID && label !== null && label.length > 30 ? INVALID : label;
+  },
+  newBadgeEndsOn: (value) => (value === null || isBadgeEndDate(value) ? value : INVALID),
+  featuredPriority: (value) => (value === null ? null : integer(1)(value)),
 };
 // R13: on create the company's MTPE code is required (Board decision, MEG-93) and the notes come from the global
 // templates; the code is not editable afterwards.
