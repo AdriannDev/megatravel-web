@@ -49,23 +49,24 @@ export const homeCopy = {
     question: "¿Tienes consultas?", action: "Escríbenos", message: "Hola, quiero contactar con un asesor de Megatravel.",
   },
   footer: {
+    socialLabel: "Redes sociales de Mega Travel Perú",
     tagline: "El mundo en tus manos. Operadora mayorista de viajes en el Perú con el respaldo internacional de Mega Travel Group desde 1999.",
     social: [
       ["facebook", "Facebook", "https://www.facebook.com/megatravelperuoficial"],
       ["instagram", "Instagram", "https://www.instagram.com/megatravelperu"],
       ["tiktok", "TikTok", "https://www.tiktok.com/@megatravelperu"],
       ["youtube", "YouTube", "https://www.youtube.com/channel/UCKhaRna0XN8vqUHjynYOSSA"],
-      ["linkedin", "LinkedIn", "https://www.linkedin.com/company/mega-travel-per%C3%BA/posts/"],
+      ["linkedin", "LinkedIn", "https://www.linkedin.com/company/mega-travel-per%C3%BA/posts/?feedView=all&viewAsMember=true"],
     ],
     groups: [
-      { title: "Mega Travel Perú", links: [
+      { title: "Mega Travel Perú", label: "Enlaces de la empresa", links: [
         ["Portal principal", `${agencyWebsite}/es/`],
         ["Quiénes somos", `${agencyWebsite}/es/landing/21393/quienes-somos`],
         ["Beneficios Mega", `${agencyWebsite}/es/landing/21360/beneficios-mega`],
         ["Café Mega Travel", cafe], ["MegaBlog", `${agencyWebsite}/es/blog`],
         ["Capacitaciones Meganet", "https://calendly.com/meganet-megatravel/capacitacion-mega-travel"],
       ] },
-      { title: "Nuestros destinos", links: [
+      { title: "Nuestros destinos", label: "Destinos destacados", links: [
         ["Europa", `${agencyWebsite}/es/5413/europa/moreideas`],
         ["Medio Oriente", `${agencyWebsite}/es/4868/oriente-medio/moreideas`],
         ["Asia", `${agencyWebsite}/es/84/asia/moreideas`],
@@ -75,8 +76,10 @@ export const homeCopy = {
       ] },
     ],
     contact: "Contacto comercial", address: "Av. Alfredo Benavides 768, Miraflores, Lima, Perú",
+    phone: ["+51 (01) 480 0033", "tel:+5114800033"], whatsapp: "+51 973 473 808",
+    email: ["reservasweb@megatravel.pe", "mailto:reservasweb@megatravel.pe"],
     website: ["www.megatravel.pe", `${agencyWebsite}/es/`],
     copyright: (year: number) => `© ${year} Megatravel Operadora del Perú S.A. Todos los derechos reservados.`,
-    legal: [["Política de privacidad", `${agencyWebsite}/privacyPolicyPage.xhtml`], ["Acceso al equipo", "/admin"]],
+    legal: [["Política de privacidad", `${agencyWebsite}/privacyPolicyPage.xhtml`], ["Acceso al equipo", "/admin/login"]],
   },
 } as const;

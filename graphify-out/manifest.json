@@ -1362,15 +1362,15 @@
     "semantic_hash": ""
   },
   "src/components/public/site-shell.test.tsx": {
-    "mtime": 1796710439.2141943,
-    "seen": 1796710461.8204248,
-    "ast_hash": "85af2c753cea51dc2226dc3a53c6c9ae",
+    "mtime": 1796710793.2451618,
+    "seen": 1796711074.4277205,
+    "ast_hash": "f315868b348bcb333e2af69503fc4506",
     "semantic_hash": ""
   },
   "src/components/public/site-shell.tsx": {
-    "mtime": 1796710439.2141943,
-    "seen": 1796710461.8204248,
-    "ast_hash": "bf3040b7b690ee322c3dc1dfcd797926",
+    "mtime": 1796710741.3678732,
+    "seen": 1796711074.4277205,
+    "ast_hash": "ca30a212cc51105250f8bc83d96cd32e",
     "semantic_hash": ""
   },
   "src/lib/content/public-detail.test.ts": {
@@ -1698,9 +1698,9 @@
     "semantic_hash": ""
   },
   "src/components/public/home-icons.tsx": {
-    "mtime": 1796710439.2141943,
-    "seen": 1796710461.8204248,
-    "ast_hash": "21289a84430a097de890988660faab67",
+    "mtime": 1796710676.0087073,
+    "seen": 1796711074.4277205,
+    "ast_hash": "257fc1a8087783f642967ddc0e4fe33f",
     "semantic_hash": ""
   },
   "src/components/public/whatsapp-contact.tsx": {
@@ -1710,9 +1710,9 @@
     "semantic_hash": ""
   },
   "src/lib/content/home-copy.ts": {
-    "mtime": 1796710439.2141943,
-    "seen": 1796710461.8204248,
-    "ast_hash": "14f1d12fa873a4e9656b8d0e8183e1c3",
+    "mtime": 1796710714.5970664,
+    "seen": 1796711074.4317806,
+    "ast_hash": "1ec03d7749bd2b8e14cc5f915fbd2290",
     "semantic_hash": ""
   },
   "src/app/admin/promociones/_promociones/editor.tsx": {
