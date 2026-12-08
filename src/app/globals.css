@@ -132,6 +132,13 @@
   --shadow-home-flash-hover: 0 12px 30px #ff74208c, 0 4px 12px #ff74205c;
   --shadow-home-grid-banner: 0 4px 16px #051d2e17;
 
+  --color-home-blog-muted: #60738a;
+  --color-home-blog-border: #dce5ef;
+  --color-home-blog-image: #eaf2f8;
+  --color-home-blog-scrollbar: #b9c9db;
+  --shadow-home-blog-card: 0 4px 18px #051d2e0d;
+  --shadow-home-blog-card-hover: 0 12px 26px #051d2e1a;
+
   --animate-home-ribbon-shine: home-ribbon-shine 3.2s ease-in-out infinite;
   @keyframes home-ribbon-shine {
     0%, 10% { translate: -140%; }

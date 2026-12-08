@@ -129,7 +129,7 @@ test.each([2, 7])("mounts the home in order with the break banner among %i cards
   const sections = ["Programas con Bloqueos de", "Respuesta rápida y viajes organizados", "Vista de Cusco", "Buscar viajes",
     "Tu próximo destino de venta", "Todos los programas", "Afina tu búsqueda", "Oferta en el catálogo", "Ordenar por",
     `Crucero por Perú ${Math.min(size, 6)}`, 'aria-label="Promoción entre resultados"', ...(size === 7 ? ["Crucero por Perú 7"] : []),
-    "Tarifas sujetas", '>Mega Blog</h2>', "ESTAMOS CERCA DE TU AGENCIA", "<footer", "Promoción de bienvenida"];
+    "Tarifas sujetas", '>Ideas que inspiran mejores viajes</h2>', "ESTAMOS CERCA DE TU AGENCIA", "<footer", "Promoción de bienvenida"];
   const positions = sections.map((section) => html.indexOf(section));
   expect(positions[0]).toBeGreaterThanOrEqual(0);
   expect(positions).toEqual([...positions].sort((a, b) => a - b));
@@ -265,10 +265,25 @@ test.each([
   if (variable !== undefined) vi.stubEnv("HOME_DEMO_CATALOG", variable);
   if (state === "empty") useSnapshot([]);
   if (state === "unavailable") vi.mocked(listPublishedCatalog).mockRejectedValue(new Error("Database unavailable"));
+  vi.mocked(getPublicMegaBlogPosts).mockResolvedValue(variable === "1" ? posts : []);
   const html = await render();
   vi.unstubAllEnvs();
 
   expect(html).not.toMatch(/DEMO|\/demo\/|de muestra/);
+});
+
+test.each(["empty", "unavailable"])("fills an %s Mega Blog with six demo articles when HOME_DEMO_CATALOG=1", async (blog) => {
+  vi.stubEnv("HOME_DEMO_CATALOG", "1");
+  if (blog === "unavailable") vi.mocked(getPublicMegaBlogPosts).mockRejectedValue(new Error("Private blog trace"));
+  const html = await render();
+  vi.unstubAllEnvs();
+
+  expect(html).toContain("Crucero por Perú 1");
+  expect(html.match(/aria-roledescription="diapositiva"/g)).toHaveLength(6);
+  expect(html).toMatch(/<img[^>]*src="\/demo\/blog-capacitacion\.svg"/);
+  expect(html.match(/<a href="#catalogo" aria-label="[^"]*de muestra[^"]*"/g)).toHaveLength(6);
+  expect(html).not.toMatch(/<article[^>]*><a href="#catalogo" target=/);
+  expect(html).not.toContain("Private blog trace");
 });
 
 test.each(["empty", "unavailable"])("fills a %s catalog with the demo when HOME_DEMO_CATALOG=1", async (state) => {

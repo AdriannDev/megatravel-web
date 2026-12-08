@@ -1,7 +1,7 @@
 import React from "react";
 
 // Lucide icons of the reference catalog (sliders-horizontal, layout-grid, list, plane, map-pin, calendar-days,
-// arrow-up-right, file-text, flame), inlined as SVG: no icon dependency (AGENTS.md rule 5).
+// arrow-up-right, file-text, flame, chevron-left, chevron-right), inlined as SVG: no icon dependency (AGENTS.md rule 5).
 const paths = {
   sliders: <path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4" />,
   grid: <><rect width="7" height="7" x="3" y="3" rx="1" /><rect width="7" height="7" x="14" y="3" rx="1" />
@@ -13,6 +13,8 @@ const paths = {
   calendar: <><path d="M8 2v4M16 2v4" /><rect width="18" height="18" x="3" y="4" rx="2" />
     <path d="M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01" /></>,
   external: <path d="M7 7h10v10M7 17 17 7" />,
+  chevronLeft: <path d="m15 18-6-6 6-6" />,
+  chevronRight: <path d="m9 18 6-6-6-6" />,
   file: <><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" /><path d="M14 2v4a2 2 0 0 0 2 2h4" />
     <path d="M10 9H8M16 13H8M16 17H8" /></>,
   flame: <path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z" />,

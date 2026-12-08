@@ -95,3 +95,18 @@ export const homeDemoBanners = {
     banner("demo-grilla-2", "inicio_grilla", "Banner cuadrado de muestra", "final-cuadrado-640x640.webp", 640, 640),
   ],
 };
+
+const post = (guid: string, image: string, title: string, category: string, publishedAt: string | null) => ({
+  guid: `demo-blog-${guid}`, title, summary: "", category, articleUrl: HOME_DEMO_HREF,
+  publishedAt: publishedAt ? new Date(`${publishedAt}T00:00:00Z`) : null, imageUrl: `/demo/blog-${image}.svg`,
+});
+
+/** Six fictitious Mega Blog articles (960x600 local art); the caller uses them only without real articles. */
+export const homeDemoBlogPosts = [
+  post("1", "capacitacion", "Capacitaciones especiales de muestra junto a operadores internacionales", "Novedades Mega", "2026-11-27"),
+  post("2", "clientes", "Artículo de muestra: cómo identificar a tus clientes para cerrar más ventas en temporada alta", "", null),
+  post("3", "ventas", "Artículo de muestra: cómo dejar de perder ventas con un seguimiento ordenado", "", null),
+  post("4", "famtrip", "Fam trip de muestra: agencias recorren Estambul y Capadocia", "Fam Trips", "2026-11-12"),
+  post("5", "cruceros", "Temporada de cruceros de muestra: rutas por el Mediterráneo y el Caribe", "Cruceros", "2026-10-30"),
+  post("6", "tendencias", "Tendencias de viaje de muestra para vender más en 2027", "", "2026-10-15"),
+];

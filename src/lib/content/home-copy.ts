@@ -28,6 +28,16 @@ export const homeCopy = {
     counter: (total: number) => `${total} programas para descubrir`,
     rateNote: "Tarifas sujetas a disponibilidad y condiciones de cada programa. Confirma el precio vigente con un asesor antes de reservar.",
   },
+  blog: {
+    eyebrow: "MEGA BLOG", title: "Ideas que inspiran mejores viajes",
+    description: "Conoce las novedades, destinos y oportunidades que Mega Travel tiene para tus pasajeros.",
+    href: `${agencyWebsite}/es/blog`, allArticles: "Ver todos los artículos", fallbackCategory: "Mega Blog",
+    previous: "Ver artículos anteriores", next: "Ver artículos siguientes",
+    track: "Artículos de Mega Blog. Usa las flechas izquierda y derecha para navegar.",
+    read: "Leer artículo", newTab: ", abre otra pestaña",
+    readAria: (title: string, newTab: boolean) => `${title}${newTab ? ", abre el artículo en otra pestaña" : ""}`,
+    status: (first: number, last: number, total: number) => `${first === last ? `Artículo ${first}` : `Artículos ${first}–${last}`} de ${total}`,
+  },
   help: {
     eyebrow: "ESTAMOS CERCA DE TU AGENCIA", title: "El siguiente gran viaje, lo planeamos juntos.",
     description: "Nuestro equipo comercial te acompaña en cada venta.", action: "Contactar al equipo",

@@ -10,7 +10,7 @@ import { PromoBannerStrip } from "../components/promo/promo-banner-strip";
 import { PromoPopup } from "../components/promo/promo-popup";
 import { HeroBenefits } from "../components/public/hero-benefits";
 import { PublicShell } from "../components/public/site-shell";
-import { HOME_DEMO_HREF, homeDemoBanners, homeDemoCatalog, isHomeDemoEnabled } from "../lib/content/home-demo";
+import { HOME_DEMO_HREF, homeDemoBanners, homeDemoBlogPosts, homeDemoCatalog, isHomeDemoEnabled } from "../lib/content/home-demo";
 import { listPublishedCatalog } from "../lib/content/public-catalog";
 import { buildCatalogHref, parseCatalogParams, type RawCatalogParams } from "../lib/content/public-catalog-params";
 import { getAgencyConfig } from "../lib/content/public-detail";
@@ -66,6 +66,7 @@ async function CatalogPage({ searchParams }: HomePageProps) {
     inicio_grilla: realBanners?.inicio_grilla.length ? realBanners.inicio_grilla : homeDemoBanners.inicio_grilla,
     rompetrafico: realBanners?.rompetrafico ?? [], popup: realBanners?.popup ?? [],
   } : realBanners;
+  const blogDemo = isHomeDemoEnabled() && !posts?.length;
   const hero = banners?.hero ?? [];
   const heroPreloadsImage = hero[0]?.media?.kind === "image";
 
@@ -120,7 +121,7 @@ async function CatalogPage({ searchParams }: HomePageProps) {
             )}
           </CatalogFilters>
         )}
-        <MegaBlogSection posts={posts ?? []} />
+        <MegaBlogSection posts={blogDemo ? homeDemoBlogPosts : posts ?? []} demo={blogDemo} />
       </PublicShell>
       <PromoPopup banners={banners?.popup ?? []} />
     </div>
