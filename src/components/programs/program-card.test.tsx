@@ -219,12 +219,12 @@ describe("ProgramCard home", () => {
 
     expect(html.match(/<article\b/g)).toHaveLength(1);
     expect(html).toMatch(/<article[^>]*font-home[^>]*>.*<h3[^>]*>Turquía, Grecia y Dubái<\/h3>/);
-    expect(html.includes("sm:grid-cols-")).toBe(view === "lista");
+    expect(html.includes("@min-[621px]:grid-cols-")).toBe(view === "lista");
     expect(html.match(/<(a|button)\b/g)).toHaveLength(3);
     expect(html.match(/target="_blank" rel="noopener noreferrer"/g)).toHaveLength(2);
-    expect(html).toMatch(/<a[^>]*bg-home-orange[^>]*href="https:\/\/reservas\.example\/10038"[^>]*>Reservar en Meganet/);
+    expect(html).toMatch(/<a[^>]*bg-home-orange[^>]*href="https:\/\/reservas\.example\/10038"[^>]*><span>Reservar en Meganet/);
     expect(html).toMatch(/<a[^>]*bg-home-blue[^>]*href="\/programas\/10038#salidas">Ver salidas<\/a>/);
-    expect(html).toMatch(/<a[^>]*text-home-blue[^>]*href="https:\/\/cafe\.example\/programas\/10038"[^>]*>Ver descriptivo/);
+    expect(html).toMatch(/<a[^>]*text-home-blue[^>]*href="https:\/\/cafe\.example\/programas\/10038"[^>]*><svg[^>]*>.*?<\/svg>Ver descriptivo/);
     expect(html.match(/<a[^>]*min-h-11 min-w-11[^>]*focus-visible:outline-2/g)).toHaveLength(3);
     expect(vi.mocked(Link).mock.calls.map(([props]) => props.href)).toEqual(["/programas/10038#salidas"]);
   });
@@ -244,11 +244,11 @@ describe("ProgramCard home", () => {
       { ...departure, date: "2027-03-05", pricePrevious: 1899 },
     ] }, home);
 
-    expect(html).toMatch(/Próx\. salida: <time dateTime="2027-01-14"[^>]*>14 ene\. 2027<\/time>/);
+    expect(html).toMatch(/Salida:<\/span><time dateTime="2027-01-14"[^>]*>14 ene\. 2027<\/time>/);
     expect(html).toMatch(/Desde.*<strong[^>]*>USD 1,499<\/strong>.*Por persona en habitación doble/);
     expect(html).not.toMatch(/USD 1,799|USD 1,899|2027-02-05/);
     if (pricePrevious === null) expect(html).not.toContain("<del");
-    else expect(html).toMatch(/Antes <\/span><del><span class="sr-only">Precio anterior: <\/span>USD 1,699<\/del>/);
+    else expect(html).toMatch(/Antes<\/span><del[^>]*><span class="sr-only">Precio anterior: <\/span>USD 1,699<\/del>/);
   });
 
   test("prioritizes and deduplicates promotions, with accessible ribbon text and the active new badge", () => {
@@ -264,13 +264,13 @@ describe("ProgramCard home", () => {
       ],
     }, home);
 
-    expect(html).toMatch(/bg-home-new-bg text-home-new-ink">NUEVO/);
+    expect(html).toMatch(/bg-home-new-bg[^"]*text-home-new-ink[^"]*"><span[^>]*>NUEVO/);
     expect(html).toMatch(/bg-home-promo-bg.*>Flash Sale<\/li>.*Cinta clara.*Cinta oscura.*Cinta intermedia/);
     expect(html.match(/Cinta clara/g)).toHaveLength(1);
     expect(html).toMatch(/background-color:#ffffff"><span class="text-home-ink">Cinta clara/);
     expect(html).toMatch(/background-color:#051d2e"><span class="text-home-surface">Cinta oscura/);
     expect(html).toMatch(/background-color:#777777"><span class="[^"]*bg-home-ink[^"]*text-home-surface">Cinta intermedia/);
-    expect(html).toMatch(/bg-home-last-seats-bg[^>]*>¡Últimas plazas!/);
+    expect(html).toMatch(/bg-home-last-seats-bg.*¡Últimas plazas!.*Disponibilidad limitada/);
     expect(html).not.toMatch(/987|bg-home-flash-highlight/);
   });
 
@@ -281,13 +281,13 @@ describe("ProgramCard home", () => {
     ] }, home);
 
     expect(html).toMatch(/<article[^>]*--color-home-flash-from[^>]*--color-home-flash-to/);
-    expect(html).toMatch(/bg-home-flash-highlight text-home-ink">Escapada/);
+    expect(html).toMatch(/bg-home-flash-highlight[^"]*text-home-ink">Escapada/);
     expect(html).toMatch(/bg-home-flash-highlight text-home-ink">14 días \/ 13 noches/);
-    expect(html).toMatch(/text-home-flash-highlight">.*<del>.*USD 1,699<\/del>/);
-    expect(html).toMatch(/bg-home-promo-bg[^>]*>Fiestas<\/li>/);
-    expect(html).toMatch(/<a[^>]*bg-home-flash-highlight text-home-ink hover:bg-home-flash-highlight-hover active:bg-home-flash-highlight-active[^>]*>Reservar en Meganet/);
+    expect(html).toMatch(/text-home-flash-highlight">.*<del[^>]*>.*USD 1,699<\/del>/);
+    expect(html).toMatch(/bg-white\/16 text-white">Fiestas<\/li>/);
+    expect(html).toMatch(/<a[^>]*bg-home-flash-highlight text-home-ink hover:bg-home-flash-highlight-hover active:bg-home-flash-highlight-active[^>]*><span>Reservar en Meganet/);
     expect(html).toMatch(/<a[^>]*bg-home-navy hover:bg-home-navy-hover active:bg-home-navy-dark[^>]*>Ver salidas/);
-    expect(html).toMatch(/<a[^>]*text-white hover:text-home-ink hover:underline[^>]*>Ver descriptivo/);
+    expect(html).toMatch(/<a[^>]*text-white \[text-shadow:none\] hover:text-home-ink[^>]*><svg[^>]*>.*?<\/svg>Ver descriptivo/);
     expect(html).not.toMatch(/Distintivo nuevo|bg-home-new-bg|USD 1,799/);
   });
 

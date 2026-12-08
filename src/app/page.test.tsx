@@ -101,13 +101,13 @@ test("renders a shared filtered URL with the public footer and all three card ac
   expect(html).toMatch(/<form[^>]*action="\/"[^>]*method="get"/);
   expect(html).toMatch(/name="q"[^>]*value="crucero Peru"/);
   expect(html).toMatch(/name="pais"[^>]*checked=""[^>]*value="Perú"/);
-  expect(html).toMatch(/role="status"[^>]*>25 programas/);
-  expect(html).toContain("min-[481px]:grid-cols-2 xl:grid-cols-3");
+  expect(html).toMatch(/role="status"[^>]*><strong[^>]*>25<\/strong> programas/);
+  expect(html).toMatch(/min-\[481px\]:grid-cols-2.*min-\[1101px\]:grid-cols-3/);
   expect(html.match(/<article\b/g)).toHaveLength(12);
   expect(html).toContain("Sin imagen");
   expect(html).toContain('href="https://reservas.example/viaje"');
   expect(html).toContain('href="/programas/10013#salidas">Ver salidas');
-  expect(html).toMatch(/<a\b(?=[^>]*href="https:\/\/cafe\.example\/viaje")[^>]*>Ver descriptivo/);
+  expect(html).toMatch(/<a\b(?=[^>]*href="https:\/\/cafe\.example\/viaje")[^>]*><svg[^>]*>.*?<\/svg>Ver descriptivo/);
   expect(html).toContain('href="mailto:ventas@example.com"');
   expect(html).toContain("Aviso de Megatravel");
   expect(html).toContain('aria-current="page">Página 2 de 3');
@@ -126,10 +126,10 @@ test.each([2, 7])("mounts the home in order with the break banner among %i cards
 
   const html = await render();
 
-  const sections = ["Programas con Bloqueos de", "Respuesta rápida y viajes organizados", "Viajes destacados", "Buscar viajes",
+  const sections = ["Programas con Bloqueos de", "Respuesta rápida y viajes organizados", "Vista de Cusco", "Buscar viajes",
     "Tu próximo destino de venta", "Todos los programas", "Afina tu búsqueda", "Oferta en el catálogo", "Ordenar por",
-    `Crucero por Perú ${Math.min(size, 6)}`, "Escapadas de temporada", ...(size === 7 ? ["Crucero por Perú 7"] : []),
-    "Tarifas sujetas", '>Mega Blog</h2>', "ESTAMOS CERCA DE TU AGENCIA", "<footer", "Promoción de bienvenida"];
+    `Crucero por Perú ${Math.min(size, 6)}`, 'aria-label="Promoción entre resultados"', ...(size === 7 ? ["Crucero por Perú 7"] : []),
+    "Tarifas sujetas", '>Ideas que inspiran mejores viajes</h2>', "ESTAMOS CERCA DE TU AGENCIA", "<footer", "Promoción de bienvenida"];
   const positions = sections.map((section) => html.indexOf(section));
   expect(positions[0]).toBeGreaterThanOrEqual(0);
   expect(positions).toEqual([...positions].sort((a, b) => a - b));
@@ -173,10 +173,10 @@ test.each(["unavailable", "empty", "filtered"])("omits both result promotions wh
 
   const html = await render(state === "filtered" ? { pais: "Japón" } : {});
 
-  for (const title of ["Viajes destacados", "Guía de Cusco", "Promoción de bienvenida"]) {
+  for (const title of ["Vista de Cusco", "Guía de Cusco", "Promoción de bienvenida"]) {
     expect(html).toContain(title);
   }
-  expect(html).not.toMatch(/Oferta en el catálogo|Escapadas de temporada/);
+  expect(html).not.toMatch(/Oferta en el catálogo|Promoción entre resultados/);
 });
 
 test("normalizes malformed parameters before rendering their values and escapes search text", async () => {
@@ -230,7 +230,7 @@ test("keeps active filters and offers a recovery action when no programs match",
 
   expect(html).toContain('aria-label="Quitar filtro: País: Japón"');
   expect(html).toContain('aria-label="Quitar búsqueda: Búsqueda: Tokio"');
-  expect(html).toMatch(/role="status"[^>]*>0 programas/);
+  expect(html).toMatch(/role="status"[^>]*><strong[^>]*>0<\/strong> programas/);
   expect(html).toContain("No encontramos programas con estos filtros");
   expect(html).toContain('href="/">Limpiar filtros y explorar');
   expect(html).not.toMatch(/<article\b|Páginas de resultados/);
@@ -255,4 +255,52 @@ test("renders the catalog when agency configuration cannot be loaded", async () 
   expect(html.match(/<article\b/g)).toHaveLength(12);
   expect(html).toContain("<footer");
   expect(html).not.toMatch(/Volver a intentar|Agency configuration read failed/);
+});
+
+test.each([
+  { variable: undefined, state: "empty" },
+  { variable: "1", state: "real" },
+  { variable: "0", state: "unavailable" },
+])("never shows the demo catalog with HOME_DEMO_CATALOG=$variable and a $state catalog", async ({ variable, state }) => {
+  if (variable !== undefined) vi.stubEnv("HOME_DEMO_CATALOG", variable);
+  if (state === "empty") useSnapshot([]);
+  if (state === "unavailable") vi.mocked(listPublishedCatalog).mockRejectedValue(new Error("Database unavailable"));
+  vi.mocked(getPublicMegaBlogPosts).mockResolvedValue(variable === "1" ? posts : []);
+  const html = await render();
+  vi.unstubAllEnvs();
+
+  expect(html).not.toMatch(/DEMO|\/demo\/|de muestra/);
+});
+
+test.each(["empty", "unavailable"])("fills an %s Mega Blog with six demo articles when HOME_DEMO_CATALOG=1", async (blog) => {
+  vi.stubEnv("HOME_DEMO_CATALOG", "1");
+  if (blog === "unavailable") vi.mocked(getPublicMegaBlogPosts).mockRejectedValue(new Error("Private blog trace"));
+  const html = await render();
+  vi.unstubAllEnvs();
+
+  expect(html).toContain("Crucero por Perú 1");
+  expect(html.match(/aria-roledescription="diapositiva"/g)).toHaveLength(6);
+  expect(html).toMatch(/<img[^>]*src="\/demo\/blog-capacitacion\.svg"/);
+  expect(html.match(/<a href="#catalogo" aria-label="[^"]*de muestra[^"]*"/g)).toHaveLength(6);
+  expect(html).not.toMatch(/<article[^>]*><a href="#catalogo" target=/);
+  expect(html).not.toContain("Private blog trace");
+});
+
+test.each(["empty", "unavailable"])("fills a %s catalog with the demo when HOME_DEMO_CATALOG=1", async (state) => {
+  vi.stubEnv("HOME_DEMO_CATALOG", "1");
+  if (state === "empty") useSnapshot([]);
+  else vi.mocked(listPublishedCatalog).mockRejectedValue(new Error("Database unavailable"));
+  const html = await render();
+  vi.unstubAllEnvs();
+
+  expect(html.match(/<article\b(?=[^>]*font-home)[^>]*rounded-\(--radius-home-card\)/g)).toHaveLength(9);
+  expect(html).toContain("MTPE DEMO-01");
+  expect(html).toMatch(/<img[^>]*src="\/demo\/card-estambul\.svg"/);
+  for (const tab of ["Todos los programas", "Crucero Mega", "Semana Santa", "Fiestas Patrias", "Flash Sale", "Nuevo producto"]) {
+    expect(html).toContain(`>${tab}</a>`);
+  }
+  expect(html).toContain("Banner rectangular de muestra");
+  expect(html).toContain("Banner cuadrado de muestra");
+  expect(html).not.toMatch(/href="\/programas\/|target="_blank"[^>]*>(?:<span>)?Reservar/);
+  expect(html).toContain('href="#catalogo">Ver salidas');
 });

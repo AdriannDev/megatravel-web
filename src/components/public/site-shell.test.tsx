@@ -29,16 +29,19 @@ test("omits invalid channels independently", () => {
   expect(html).not.toMatch(/mailto:|wa\.me|Correo|WhatsApp/);
 });
 
-test("renders the home landmarks, inline brand and editorial benefits in order", () => {
+test("renders the home landmarks, official logo and hero benefits in order", () => {
   const html = renderToStaticMarkup(<PublicShell variant="home"><HeroBenefits /><section id="catalogo">Catálogo</section></PublicShell>);
   expect(html).toMatch(/font-home.*href="#catalogo"[^>]*>Ir al catálogo.*Exclusivo para agencias.*<header\b.*Catálogo de bloqueos.*Café Megatravel.*<main\b.*id="home-title".*Programas con Bloqueos de.*Mega Travel.*id="catalogo".*ESTAMOS CERCA DE TU AGENCIA.*<\/main><footer\b/);
   expect(html.match(/<main\b/g)).toHaveLength(1);
   expect(html.match(/<h1\b/g)).toHaveLength(1);
-  expect(html.match(/<svg role="img" aria-label="Mega Travel"/g)).toHaveLength(2);
-  expect(html).not.toMatch(/<(?:img|image|use)\b/);
+  expect(html).toMatch(/<header\b.*<img\b[^>]*alt="Mega Travel"[^>]*megatravel-logo\.png.*<\/header>/);
+  expect(html).toMatch(/href="https:\/\/cafe\.megatravel\.pe\/" target="_blank" rel="noopener noreferrer"[^>]*>Café Megatravel.*<span class="sr-only">, abre otra pestaña<\/span><\/a>/);
+  expect(html).toMatch(/Programas con Bloqueos de<br\/><span[^>]*>Mega Travel<\/span>/);
   expect(html.match(/<li[^>]*snap-start/g)).toHaveLength(5);
-  expect(html).toMatch(/Desliza para ver más.*aria-controls="home-benefits".*>Pausar<\/button>/);
-  expect(html).toMatch(/<footer\b.*Mega Travel Perú.*Nuestros destinos.*Contacto comercial.*Miraflores.*Política de privacidad.*href="\/admin"/);
+  expect(html.match(/class="benefit-icon-accent /g)).toHaveLength(4);
+  expect(html.match(/stroke-width="1\.5"/g)).toHaveLength(5);
+  expect(html).toMatch(/Desliza para ver más.*aria-controls="home-benefits" aria-label="Pausar movimiento de beneficios".*<\/svg>Pausar<\/button>/);
+  expect(html).toMatch(/<footer\b.*Mega Travel Perú.*Nuestros destinos.*Contacto comercial.*Miraflores.*Política de privacidad.*href="\/admin\/login"/);
 });
 
 test("uses the configured WhatsApp in all four home placements and preserves the other channels", () => {
@@ -46,13 +49,29 @@ test("uses the configured WhatsApp in all four home placements and preserves the
     email: "ventas+web@example.com", phone: "+51 (1) 555-0123", whatsapp: "+51 999 888 777",
   }} legalNotice="Condiciones particulares"><p>Portada</p></PublicShell>);
   expect(html.match(/href="https:\/\/wa\.me\/51999888777\?text=/g)).toHaveLength(4);
-  expect(html).toMatch(/Equipo comercial.*Contactar al equipo.*<footer\b.*mailto:ventas%2Bweb@example.com.*tel:\+5115550123.*Condiciones particulares.*<\/footer>.*¿Tienes consultas\?.*Escríbenos/);
+  expect(html).toMatch(/Equipo comercial.*Contactar al equipo.*<footer\b.*tel:\+5115550123.*mailto:ventas%2Bweb@example.com.*Condiciones particulares.*<\/footer>.*¿Tienes consultas\?.*Escríbenos/);
   expect(html.match(/focus-visible:bg-home-orange/g)).toHaveLength(5);
 });
 
 test.each([null, "  ", "123", "https://example.com/123"])("keeps the institutional footer when home WhatsApp is unavailable (%s)", whatsapp => {
   const html = renderToStaticMarkup(<PublicShell variant="home" contact={whatsapp === null ? null : { whatsapp }}><p>Portada</p></PublicShell>);
-  expect(html).not.toMatch(/wa\.me|Equipo comercial|Contactar al equipo|¿Tienes consultas\?|mailto:|tel:/);
+  expect(html).not.toMatch(/wa\.me|Equipo comercial|Contactar al equipo|¿Tienes consultas\?/);
   expect(html).toContain("Nuestro equipo comercial te acompaña en cada venta.");
+  expect(html).toMatch(/href="tel:\+5114800033"[^>]*>\+51 \(01\) 480 0033<\/a> · \+51 973 473 808<\/span>/);
+  expect(html).toMatch(/href="mailto:reservasweb@megatravel\.pe"[^>]*>reservasweb@megatravel\.pe<\/a>/);
   expect(html).toContain("www.megatravel.pe");
+});
+
+test("renders the prototype help block and footer with the white logo, social marks and team access", () => {
+  const html = renderToStaticMarkup(<PublicShell variant="home" contact={{ whatsapp: "+51 999 888 777" }}><p>Portada</p></PublicShell>);
+  expect(html).toMatch(/ESTAMOS CERCA DE TU AGENCIA.*El siguiente gran viaje, lo planeamos juntos\..*href="https:\/\/wa\.me\/51999888777\?text=[^"]*" target="_blank"[^>]*>Contactar al equipo <svg.*<\/main>/);
+  const footer = html.slice(html.indexOf("<footer"));
+  expect(footer).toMatch(/<img\b[^>]*alt="Mega Travel"[^>]*class="[^"]*brightness-0 invert/);
+  expect(footer).toMatch(/<ul aria-label="Redes sociales de Mega Travel Perú"/);
+  expect(footer.match(/aria-label="(Facebook|Instagram|TikTok|YouTube|LinkedIn) de Mega Travel Perú, abre otra pestaña"/g)).toHaveLength(5);
+  expect(footer.match(/<nav aria-label="(Enlaces de la empresa|Destinos destacados)"/g)).toHaveLength(2);
+  expect(footer.match(/text-home-orange/g)).toHaveLength(4);
+  expect(footer).toMatch(/\+51 \(01\) 480 0033<\/a> · <a href="https:\/\/wa\.me\/51999888777[^>]*>\+51 999 888 777/);
+  expect(footer).toMatch(/Todos los derechos reservados\.<\/p><ul\b.*Política de privacidad.*href="\/admin\/login"[^>]*>Acceso al equipo<\/a>/);
+  expect(footer).not.toContain("Preferencias de analítica");
 });

@@ -43,7 +43,7 @@ test("restores the nine groups, dates, legacy filters, view and order in the nat
   for (const [name, value] of [["categoria", "Clásico"], ["crucero", "1"], ["vista", "lista"], ["orden", "precio_asc"], ["q", "Estambul hotel"]]) {
     expect(panel).toContain(`<input type="hidden" name="${name}" value="${value}"/>`);
   }
-  expect(html).toContain(">Europa (3)</label>");
+  expect(html).toMatch(/>Europa<\/span><small[^>]*>3<\/small><\/label>/);
   expect(html).toContain("Enero de 2027");
   expect(html).not.toContain('name="pagina"');
 });
@@ -59,18 +59,20 @@ test("builds chip and page links from the same query with accessible names and c
   }
   expect(html).toContain('aria-label="Quitar fecha: Desde: 2027-01-05"');
   expect(html).toMatch(/href="\/">Limpiar filtros/);
-  expect(html).toMatch(/id="catalog-results" tabindex="-1".*role="status"[^>]*>25 programas.*<article>Viaje<\/article>.*Páginas de resultados/);
+  expect(html).toMatch(/id="catalog-results" tabindex="-1".*role="status"[^>]*><strong[^>]*>25<\/strong> programas encontrados.*<article>Viaje<\/article>.*Páginas de resultados/);
   expect(html).toContain(`href="${buildCatalogHref(query, { pagina: 1 })}">Página anterior`);
   expect(html).toContain('aria-current="page">Página 2 de 3');
   expect(html).toContain(`href="${buildCatalogHref(query, { pagina: 3 })}">Página siguiente`);
-  expect(html).toContain(`href="${buildCatalogHref(query, { vista: "tarjetas" })}"><span`);
+  const views = [...html.matchAll(/<a\b[^>]*aria-label="Ver en (tarjetas|lista)"[^>]*>/g)].map(([tag]) => tag);
+  expect(views[0]).toContain(`href="${buildCatalogHref(query, { vista: "tarjetas" })}"`);
+  expect(views[1]).toMatch(/aria-current="true"/);
 });
 
 test("omits out-of-range links and hides pagination for one page", () => {
   expect(render({}, 25, 1)).not.toContain(">Página anterior<");
   expect(render({}, 25, 3)).not.toContain(">Página siguiente<");
   expect(render({}, 12, 1)).not.toContain("Páginas de resultados");
-  expect(render({}, 1, 1)).toMatch(/role="status"[^>]*>1 programa encontrado</);
+  expect(render({}, 1, 1)).toMatch(/role="status"[^>]*><strong[^>]*>1<\/strong> programa encontrado</);
 });
 
 test("escapes unmatched values and retains them through a native form submission", () => {

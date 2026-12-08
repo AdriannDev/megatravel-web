@@ -10,6 +10,7 @@ import { PromoBannerStrip } from "../components/promo/promo-banner-strip";
 import { PromoPopup } from "../components/promo/promo-popup";
 import { HeroBenefits } from "../components/public/hero-benefits";
 import { PublicShell } from "../components/public/site-shell";
+import { HOME_DEMO_HREF, homeDemoBanners, homeDemoBlogPosts, homeDemoCatalog, isHomeDemoEnabled } from "../lib/content/home-demo";
 import { listPublishedCatalog } from "../lib/content/public-catalog";
 import { buildCatalogHref, parseCatalogParams, type RawCatalogParams } from "../lib/content/public-catalog-params";
 import { getAgencyConfig } from "../lib/content/public-detail";
@@ -20,7 +21,8 @@ export const metadata: Metadata = { title: "Programas de viaje | Megatravel" };
 
 type HomePageProps = { searchParams: Promise<RawCatalogParams> };
 
-const grid = "grid min-w-0 grid-cols-1 gap-4 min-[481px]:grid-cols-2 xl:grid-cols-3";
+// Reference `.package-grid`: 3 columns above 1100 px, 2 down to 481 px, 1 below.
+const grid = "grid min-w-0 grid-cols-1 gap-[22px] min-[481px]:grid-cols-2 min-[481px]:gap-x-3 min-[481px]:gap-y-[17px] min-[761px]:gap-[18px] min-[1101px]:grid-cols-3 min-[1101px]:gap-x-[17px] min-[1101px]:gap-y-5";
 const recoveryLink = "inline-flex min-h-11 min-w-11 items-center justify-self-start rounded-home-md bg-home-blue px-3 font-semibold text-white hover:bg-home-blue-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-home-navy";
 const stateClass = "grid gap-3 rounded-home-lg border border-dashed border-home-border-strong bg-home-surface p-5";
 
@@ -50,12 +52,21 @@ async function CatalogPage({ searchParams }: HomePageProps) {
   await connection();
   const raw = await searchParams;
   const query = parseCatalogParams(raw);
-  const [catalog, agency, banners, posts] = await Promise.all([
+  const [realCatalog, agency, realBanners, posts] = await Promise.all([
     listPublishedCatalog(raw).catch(() => null),
     getAgencyConfig().catch(() => null),
     getPublicActiveBanners().catch(() => null),
     getPublicMegaBlogPosts().catch(() => null),
   ]);
+  // Local design review only: HOME_DEMO_CATALOG=1 fills an empty or unavailable catalog with fictitious programs.
+  const demo = isHomeDemoEnabled() && !realCatalog?.catalogTotal;
+  const catalog = demo ? homeDemoCatalog(raw) : realCatalog;
+  const banners = demo ? {
+    hero: realBanners?.hero.length ? realBanners.hero : homeDemoBanners.hero,
+    inicio_grilla: realBanners?.inicio_grilla.length ? realBanners.inicio_grilla : homeDemoBanners.inicio_grilla,
+    rompetrafico: realBanners?.rompetrafico ?? [], popup: realBanners?.popup ?? [],
+  } : realBanners;
+  const blogDemo = isHomeDemoEnabled() && !posts?.length;
   const hero = banners?.hero ?? [];
   const heroPreloadsImage = hero[0]?.media?.kind === "image";
 
@@ -95,12 +106,12 @@ async function CatalogPage({ searchParams }: HomePageProps) {
                 <Link className={recoveryLink} href="/">Limpiar filtros y explorar</Link>
               </div>
             ) : (
-              <div className={query.vista === "lista" ? "grid min-w-0 gap-4" : grid}>
+              <div className={query.vista === "lista" ? "grid min-w-0 gap-3.5" : grid}>
                 {catalog.items.map((program, index) => {
-                  const detailHref = `/programas/${program.code}`;
+                  const detailHref = demo ? HOME_DEMO_HREF : `/programas/${program.code}`;
                   return <React.Fragment key={program.code}>
-                    <ProgramCard program={program} detailHref={detailHref} variant="home" view={query.vista}
-                      departuresHref={`${detailHref}#salidas`} image={catalog.cardImages?.[program.code] ?? null}
+                    <ProgramCard program={program} detailHref={detailHref} variant="home" view={query.vista} demo={demo}
+                      departuresHref={demo ? HOME_DEMO_HREF : `${detailHref}#salidas`} image={catalog.cardImages?.[program.code] ?? null}
                       preload={index === 0 && !heroPreloadsImage} />
                     {index + 1 === Math.min(6, catalog.items.length) && !!banners?.rompetrafico.length &&
                       <div className="col-span-full"><PromoBannerStrip banners={banners.rompetrafico} timezone={agency?.timezone} /></div>}
@@ -110,7 +121,7 @@ async function CatalogPage({ searchParams }: HomePageProps) {
             )}
           </CatalogFilters>
         )}
-        <MegaBlogSection posts={posts ?? []} />
+        <MegaBlogSection posts={blogDemo ? homeDemoBlogPosts : posts ?? []} demo={blogDemo} />
       </PublicShell>
       <PromoPopup banners={banners?.popup ?? []} />
     </div>
