@@ -10,6 +10,8 @@ const navigation = [
   { label: "Inicio", href: "/admin", section: "/admin" },
   { label: "Programas", href: "/admin/programas", section: "/admin/programas" },
   { label: "Catálogos", href: "/admin/catalogos/paises", section: "/admin/catalogos" },
+  { label: "Promociones", href: "/admin/promociones", section: "/admin/promociones" },
+  { label: "Banners y popups", href: "/admin/banners", section: "/admin/banners" },
   { label: "Automatizaciones", href: "/admin/automatizaciones", section: "/admin/automatizaciones" },
 ] as const;
 

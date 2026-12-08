@@ -858,15 +858,15 @@
     "semantic_hash": ""
   },
   "src/app/admin/_shell/shell.test.tsx": {
-    "mtime": 1796406085.9801726,
-    "seen": 1796696671.9475608,
-    "ast_hash": "369449f740ad1369b26e1fabcb4c39ab",
+    "mtime": 1796696703.0372832,
+    "seen": 1796696713.0602043,
+    "ast_hash": "f97dd22fa0654ec56d53ff0a6dc461f9",
     "semantic_hash": ""
   },
   "src/app/admin/_shell/shell.tsx": {
-    "mtime": 1796406085.9801726,
-    "seen": 1796696671.9475608,
-    "ast_hash": "f6bbffc701f8e67bf74ac1d559f58709",
+    "mtime": 1796696703.0372832,
+    "seen": 1796696713.0602043,
+    "ast_hash": "3707662b5f7706cbb77381b5be62af74",
     "semantic_hash": ""
   },
   "src/app/admin/_shell/top-bar.tsx": {
@@ -1713,6 +1713,24 @@
     "mtime": 1796696606.4156117,
     "seen": 1796696671.9475608,
     "ast_hash": "af4311644bc52b8a613591f97feea800",
+    "semantic_hash": ""
+  },
+  "src/app/admin/promociones/_promociones/editor.tsx": {
+    "mtime": 1796696703.0372832,
+    "seen": 1796696713.0662408,
+    "ast_hash": "ee8eb2c6935a0c9b2d9d737d1d8b406d",
+    "semantic_hash": ""
+  },
+  "src/app/admin/promociones/page.test.tsx": {
+    "mtime": 1796696703.0466409,
+    "seen": 1796696713.0682483,
+    "ast_hash": "75c77acbbe1460273651335e571f6759",
+    "semantic_hash": ""
+  },
+  "src/app/admin/promociones/page.tsx": {
+    "mtime": 1796696703.0486665,
+    "seen": 1796696713.0682483,
+    "ast_hash": "78cdd02eaaac931438d79f893fff12ce",
     "semantic_hash": ""
   },
   "package-lock.json": {
