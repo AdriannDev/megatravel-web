@@ -12,7 +12,8 @@ vi.mock("../../actions", () => ({ cloneProgramAction: vi.fn(),
 const program = { id: "peru", title: "Circuito Perú", mtpeCode: 10038, version: 7, state: "borrador" as const,
   days: 2, nights: 1, cities: ["Cusco"], zone: "Perú", zoneId: "zone", origin: null, cruiseLine: null, cruiseLineId: null,
   airRoute: null, flightLabel: null, featuredLabel: null, meganetUrl: null, cafeUrl: null, notesConditions: "" };
-const general = { ...program, countries: [{ id: "pe", name: "Perú" }], categories: [], airlines: [] };
+const badge = { newBadgeEnabled: true, newBadgeLabel: "Recién llegado", newBadgeEndsOn: "2028-02-29", featuredPriority: 4 };
+const general = { ...program, ...badge, countries: [{ id: "pe", name: "Perú" }], categories: [], airlines: [] };
 const progress = completeness({ program, countries: general.countries, departures: [], rates: [], listItems: [], itinerary: [] });
 
 test.each(["administrador", "producto", "marketing"] as const)("shows saved completeness and actions for %s", (role) => {
@@ -23,6 +24,27 @@ test.each(["administrador", "producto", "marketing"] as const)("shows saved comp
   expect(html.includes('aria-label="Eliminar Circuito Perú"')).toBe(role === "administrador");
   expect(/<(form|input|button)\b/.test(html)).toBe(role !== "marketing");
   expect(html.includes('id="editor-general" noValidate=""')).toBe(role !== "marketing");
+  expect(html).toContain("Se usa también para el enlace «Ver descriptivo» en la portada pública.");
+  if (role === "marketing") {
+    expect(html).toContain("Solo lectura");
+    expect(html).toContain("Activar distintivo Nuevo</dt><dd>Sí</dd>");
+    expect(html).toContain("Texto del distintivo</dt><dd>Recién llegado</dd>");
+    expect(html).toContain("Vigente hasta</dt><dd>2028-02-29</dd>");
+    expect(html).toContain("Prioridad en Destacados</dt><dd>4</dd>");
+  } else {
+    const checkbox = html.match(/<input[^>]*\btype="checkbox"[^>]*\bname="newBadgeEnabled"[^>]*>/)?.[0];
+    expect(checkbox).toContain('checked=""');
+    expect(html).toMatch(/<input[^>]*\btype="hidden"[^>]*\bname="newBadgeEnabled"[^>]*\bvalue="off"/);
+    expect(html).toMatch(/<input[^>]*\bmaxLength="30"[^>]*\bplaceholder="NUEVO"[^>]*\bname="newBadgeLabel"[^>]*\bvalue="Recién llegado"/);
+    expect(html).toMatch(/<input[^>]*\btype="date"[^>]*\bname="newBadgeEndsOn"[^>]*\bvalue="2028-02-29"/);
+    expect(html).toMatch(/<input[^>]*\btype="number"[^>]*\bmin="1"[^>]*\bname="featuredPriority"[^>]*\bvalue="4"/);
+    expect(html).toMatch(/<input[^>]*\baria-describedby="help-cafeUrl"[^>]*\bname="cafeUrl"/);
+  }
+});
+
+test("shows the default badge label for an enabled badge without a saved label", () => {
+  const html = renderToStaticMarkup(<General data={{ ...general, newBadgeLabel: null }} />);
+  expect(html).toContain("Texto del distintivo</dt><dd>NUEVO</dd>");
 });
 
 test("publishes after updating the pending blocks with consecutive versions and stops on conflict", async () => {
@@ -30,11 +52,16 @@ test("publishes after updating the pending blocks with consecutive versions and 
   data.set("title", "Otro título");
   data.set("days", "2");
   data.set("nights", "0");
+  data.append("newBadgeEnabled", "off");
+  data.append("newBadgeEnabled", "on");
+  data.set("newBadgeLabel", `  ${badge.newBadgeLabel}  `);
+  data.set("newBadgeEndsOn", badge.newBadgeEndsOn);
+  data.set("featuredPriority", String(badge.featuredPriority));
   data.append("countries", "pe");
   vi.mocked(updateProgram).mockResolvedValueOnce({ version: 8 });
   vi.mocked(saveBlockAction).mockResolvedValueOnce({ version: 9 }).mockResolvedValueOnce({ error: "conflict" });
   await saveEditor(program.id, 7, data, ["general", "countries"], true);
-  expect(updateProgram).toHaveBeenCalledWith(program.id, 7, { title: "Otro título", days: 2, nights: 0, cities: [] });
+  expect(updateProgram).toHaveBeenCalledWith(program.id, 7, { title: "Otro título", days: 2, nights: 0, cities: [], ...badge });
   expect(saveBlockAction).toHaveBeenCalledWith(program.id, 8, "countries", ["pe"]);
   expect(updateProgram).toHaveBeenCalledBefore(vi.mocked(saveBlockAction));
   expect(saveBlockAction).toHaveBeenCalledBefore(vi.mocked(setProgramState));
@@ -44,6 +71,35 @@ test("publishes after updating the pending blocks with consecutive versions and 
   expect(errors[result.error!]).toBe("Los datos cambiaron. Revisa la versión actual antes de guardar");
   expect(saveBlockAction).toHaveBeenCalledTimes(2);
   expect(setProgramState).toHaveBeenCalledOnce();
+});
+
+test("clears optional fields and preserves the current version when the general update conflicts", async () => {
+  const data = new FormData();
+  for (const [key, value] of Object.entries({ title: program.title, days: "2", nights: "1",
+    newBadgeEnabled: "off", newBadgeLabel: " ", newBadgeEndsOn: "", featuredPriority: "" })) data.set(key, value);
+  vi.mocked(updateProgram).mockClear().mockResolvedValueOnce({ error: "conflict" });
+  expect(await saveEditor(program.id, program.version, data, ["general"], false))
+    .toMatchObject({ version: program.version, saved: [], error: "conflict" });
+  expect(updateProgram).toHaveBeenCalledExactlyOnceWith(program.id, program.version, {
+    title: program.title, days: 2, nights: 1, cities: [], newBadgeEnabled: false,
+    newBadgeLabel: null, newBadgeEndsOn: null, featuredPriority: null,
+  });
+});
+
+test("validates the badge and featured priority before saving", async () => {
+  const data = new FormData();
+  for (const [key, value] of Object.entries({ title: program.title, days: "2", nights: "1",
+    newBadgeLabel: "A".repeat(31), newBadgeEndsOn: "2100-02-29", featuredPriority: "1.5" })) data.set(key, value);
+  vi.mocked(updateProgram).mockClear();
+  const result = await saveEditor(program.id, program.version, data, ["general"], false);
+  expect(result).toMatchObject({ error: "validation", fieldErrors: {
+    newBadgeLabel: "Usa como máximo 30 caracteres", newBadgeEndsOn: "Introduce una fecha válida entre 2000 y 2100",
+    featuredPriority: "Introduce un número entero entre 1 y 2147483647",
+  } });
+  expect(validateGeneralField("newBadgeEndsOn", "2101-01-01")).toBeDefined();
+  expect(validateGeneralField("featuredPriority", "2147483648")).toBeDefined();
+  expect(validateGeneralField("newBadgeEndsOn", "", true)).toBe("Introduce un valor válido");
+  expect(updateProgram).not.toHaveBeenCalled();
 });
 
 test("refreshes the server data each time the recovery panel opens", () => {

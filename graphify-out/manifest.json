@@ -1044,27 +1044,27 @@
     "semantic_hash": ""
   },
   "src/app/admin/programas/[id]/_editor/editor.test.tsx": {
-    "mtime": 1796656675.1473043,
-    "seen": 1796696671.9475608,
-    "ast_hash": "6e18d7b6edf2cac4014e398dcc9ddc89",
+    "mtime": 1796696691.708335,
+    "seen": 1796696700.1011171,
+    "ast_hash": "dd0daaddad0d4b61e6bdc78f4e5d70ab",
     "semantic_hash": ""
   },
   "src/app/admin/programas/[id]/_editor/editor.tsx": {
-    "mtime": 1796656675.1493032,
-    "seen": 1796696671.9475608,
-    "ast_hash": "aa2af18f8162680584795b23069ce26a",
+    "mtime": 1796696691.7238028,
+    "seen": 1796696700.1011171,
+    "ast_hash": "15d4e0e56bc4af29ab87b34bd65ad560",
     "semantic_hash": ""
   },
   "src/app/admin/programas/[id]/_editor/general.tsx": {
-    "mtime": 1796427704.8321793,
-    "seen": 1796696671.9475608,
-    "ast_hash": "ed9d5a3c325ddc6118082d8eda297949",
+    "mtime": 1796696691.7238028,
+    "seen": 1796696700.1011171,
+    "ast_hash": "a2008a96cd93a0e16c40c02dec2dafdc",
     "semantic_hash": ""
   },
   "src/app/admin/programas/[id]/page.tsx": {
-    "mtime": 1796478760.9646833,
-    "seen": 1796696671.9475608,
-    "ast_hash": "54e2d68e0bfd3c9af4e35c5f70067e51",
+    "mtime": 1796696691.7299054,
+    "seen": 1796696700.1011171,
+    "ast_hash": "be70643df8da57cc17b43ace2c276233",
     "semantic_hash": ""
   },
   "src/app/admin/automatizaciones/page.test.tsx": {

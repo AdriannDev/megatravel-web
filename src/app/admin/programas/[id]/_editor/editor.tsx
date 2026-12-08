@@ -56,15 +56,19 @@ export function refreshCurrentData(open: boolean, refresh: () => void) {
   if (!open) refresh();
 }
 
-export async function saveEditor(id: string, version: number, data: FormData, dirty: Group[], publish: boolean, drafts: Drafts = {}) {
+export async function saveEditor(id: string, version: number, data: FormData, dirty: Group[], publish: boolean, drafts: Drafts = {}, badInputs: string[] = []) {
   const saved: Group[] = [];
   if (dirty.includes("general")) {
-    const fieldErrors = validateGeneral(data);
+    const fieldErrors = validateGeneral(data, badInputs);
     if (Object.keys(fieldErrors).length) return { version, saved, error: "validation" as const, fieldErrors };
   }
   const fields = Array.from(data).filter(([key]) => key !== "cities" && !groups.some((block) => block === key));
-  const general = Object.fromEntries(fields.map(([key, value]) =>
-    [key, key === "days" || key === "nights" ? Number(value) : String(value).trim() || null]));
+  const general = Object.fromEntries(fields.map(([key, value]) => {
+    if (key === "newBadgeEnabled") return [key, data.getAll(key).includes("on")];
+    const text = String(value).trim();
+    const numeric = key === "days" || key === "nights" || key === "featuredPriority";
+    return [key, numeric && text ? Number(text) : text || null];
+  }));
   let active: DraftGroup | undefined;
   try {
     for (const group of groups.filter((group) => dirty.includes(group))) {
@@ -147,12 +151,19 @@ export default function Editor({ general, role, progress, catalogs, content, chi
     return () => scope.abort();
   }, [dirty.length, canEdit]);
   const submit = (target?: Group | "publish") => {
-    if (!form.current || saving.current || review || !canEdit) return;
-    const data = new FormData(form.current);
+    const formElement = form.current;
+    if (!formElement || saving.current || review || !canEdit) return;
+    const data = new FormData(formElement);
+    const badInputs: string[] = [];
+    for (const [name, value] of data) {
+      if (value !== "") continue;
+      const field = formElement.elements.namedItem(name);
+      if (field instanceof HTMLInputElement && field.validity.badInput) badInputs.push(name);
+    }
     const publish = target === "publish";
     saving.current = true;
     start(async () => {
-      const result = await saveEditor(id, version.current, data, dirty.filter((group) => !target || publish || group === target), publish, drafts.current);
+      const result = await saveEditor(id, version.current, data, dirty.filter((group) => !target || publish || group === target), publish, drafts.current, badInputs);
       version.current = result.version;
       for (const group of result.saved) if (Object.hasOwn(drafts.current, group)) delete drafts.current[group as DraftGroup];
       setDirty((previous) => previous.filter((group) => !result.saved.includes(group)));
@@ -230,8 +241,9 @@ export default function Editor({ general, role, progress, catalogs, content, chi
         <p>{progress.blocks[position] ? "Listo" : "Incompleto"}</p>
         {position === 0 && (canEdit ? <form id="editor-general" ref={form} key={reset} noValidate onBlur={(event) => {
           const field = event.target;
-          if (field instanceof HTMLInputElement && field.required) {
-            setFieldErrors((previous) => ({ ...previous, [field.name]: validateGeneralField(field.name, field.value) }));
+          if (field instanceof HTMLInputElement) {
+            const error = validateGeneralField(field.name, field.value, field.validity.badInput);
+            if (error || fieldErrors[field.name]) setFieldErrors((previous) => ({ ...previous, [field.name]: error }));
           }
         }} onChange={(event) => {
           const name = (event.target as Element).getAttribute("name");

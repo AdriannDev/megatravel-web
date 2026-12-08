@@ -35,9 +35,10 @@ async function ProgramEditor({ params }: Props) {
   if (!sources) return failure;
   const [rows, promotions, catalogs, hotelCategories, tourCatalog] = sources;
   const { title, mtpeCode, state, version, days, nights, cities, zoneId, origin, cruiseLineId,
-    airRoute, flightLabel, featuredLabel, meganetUrl, cafeUrl } = program;
+    airRoute, flightLabel, featuredLabel, meganetUrl, cafeUrl, newBadgeEnabled, newBadgeLabel, newBadgeEndsOn, featuredPriority } = program;
   const general = { id: program.id, title, mtpeCode, state, version, days, nights, cities, zoneId, origin, cruiseLineId,
-    airRoute, flightLabel, featuredLabel, meganetUrl, cafeUrl, zone, cruiseLine, countries, categories, airlines };
+    airRoute, flightLabel, featuredLabel, meganetUrl, cafeUrl, newBadgeEnabled, newBadgeLabel, newBadgeEndsOn, featuredPriority,
+    zone, cruiseLine, countries, categories, airlines };
   const content = {
     includes: { items: data.listItems.map(({ kind, body }) => ({ kind, body })), embedUrl: program.embedUrl },
     itinerary: data.itinerary.map(({ day, title, body }) => ({ day, title, body })),
