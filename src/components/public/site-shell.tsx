@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import React, { type ReactNode } from "react";
 import { whatsappQuoteUrl } from "../../lib/content/format";
@@ -34,21 +35,36 @@ export function PublicShell({ children, contact, legalNotice, variant = "default
     return (
       <div className="flex min-h-screen min-w-0 flex-col bg-home-surface font-home text-home-ink wrap-anywhere">
         <a href="#catalogo" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-home-md focus:bg-home-surface focus:p-3 focus:text-home-navy focus:outline-2">{homeCopy.skip}</a>
-        <div className="sticky top-0 z-30 bg-home-blue text-white">
-          <div className={`${homeWidth} flex h-7 items-center justify-center gap-4 text-xs font-semibold min-[761px]:h-[31px] min-[761px]:justify-between`}>
-            <span className="hidden min-[761px]:inline">{homeCopy.utility[0]}</span>
+        <div className="bg-home-blue text-white">
+          <div className={`${homeWidth} flex h-7 items-center justify-center gap-4 text-[8px] tracking-[0.035em] min-[761px]:h-[31px] min-[761px]:justify-between min-[761px]:text-[10px]`}>
+            <span className="hidden items-center gap-2 min-[761px]:flex">
+              <HomeIcon name="plane" className="size-3 shrink-0" strokeWidth={2} />
+              {homeCopy.utility[0]}
+            </span>
             <span>{homeCopy.utility[1]}</span>
           </div>
         </div>
         <header className="border-b border-home-border-subtle bg-home-surface text-home-navy">
-          <div className={`${homeWidth} flex h-[75px] items-center justify-between gap-3 min-[761px]:h-[88px]`}>
-            <Link href="/" className={homeLink}><Brand className="h-auto w-[124px] min-[761px]:w-[168px]" /></Link>
-            <nav aria-label="Navegación principal" className="hidden h-full items-center gap-4 text-sm font-semibold min-[761px]:flex min-[1101px]:gap-8">
-              <a href="#catalogo" aria-current="page" className={`${homeLink} relative h-full after:absolute after:inset-x-0 after:bottom-0 after:h-[3px] after:bg-home-accent hover:underline`}>{homeCopy.nav.catalog}</a>
-              <a href={homeCopy.cafe} className={`${homeLink} hover:underline`}>{homeCopy.nav.cafe}</a>
+          <div className={`${homeWidth} flex h-[75px] items-center justify-between gap-[15px] min-[761px]:h-[88px] min-[1101px]:gap-7`}>
+            <Link href="/" className={`${homeLink} shrink-0 min-[761px]:w-[210px]`}>
+              <Image src="/megatravel-logo.png" alt="Mega Travel" width={1600} height={536}
+                sizes="(max-width: 760px) 141px, 126px" className="h-[47px] w-auto min-[761px]:h-[42px]" />
+            </Link>
+            <nav aria-label="Navegación principal" className="hidden h-full items-center gap-[18px] text-[11px] font-[550] min-[761px]:flex min-[1101px]:gap-[30px] min-[1101px]:text-xs">
+              <a href="#catalogo" aria-current="page" className={`${homeLink} relative h-full font-[650] after:absolute after:inset-x-0 after:bottom-0 after:h-[3px] after:rounded-[3px] after:bg-home-accent`}>{homeCopy.nav.catalog}</a>
+              <a href={homeCopy.cafe} target="_blank" rel="noopener noreferrer"
+                className={`${homeLink} h-full gap-[5px] text-home-nav-muted hover:text-home-navy`}>
+                {homeCopy.nav.cafe}
+                <HomeIcon name="arrowUpRight" className="size-[13px] shrink-0" strokeWidth={2} />
+                <span className="sr-only">{homeCopy.newTab}</span>
+              </a>
             </nav>
-            {whatsappHref && <a href={whatsappHref} target="_blank" rel="noopener noreferrer" className={teamLink}>
-              {homeCopy.nav.team}
+            {whatsappHref && <a href={whatsappHref} target="_blank" rel="noopener noreferrer"
+              className={`${homeLink} justify-center gap-2 rounded-home-md border border-home-border p-2 text-[9px] font-semibold hover:bg-home-contact-hover min-[361px]:p-2.5 min-[361px]:text-[10px] min-[761px]:min-h-0 min-[761px]:text-[11px] min-[1101px]:px-[15px] min-[1101px]:py-[11px]`}>
+              <HomeIcon name="headphones" className="size-[17px] shrink-0" strokeWidth={2} />
+              <span>{homeCopy.nav.team}</span>
+              <HomeIcon name="arrowUpRight" className="hidden size-3.5 shrink-0 min-[761px]:block" strokeWidth={2} />
+              <span className="sr-only">{homeCopy.newTab}</span>
             </a>}
           </div>
         </header>

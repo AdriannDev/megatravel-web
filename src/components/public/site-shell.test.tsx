@@ -29,15 +29,18 @@ test("omits invalid channels independently", () => {
   expect(html).not.toMatch(/mailto:|wa\.me|Correo|WhatsApp/);
 });
 
-test("renders the home landmarks, inline brand and editorial benefits in order", () => {
+test("renders the home landmarks, official logo and hero benefits in order", () => {
   const html = renderToStaticMarkup(<PublicShell variant="home"><HeroBenefits /><section id="catalogo">Catálogo</section></PublicShell>);
   expect(html).toMatch(/font-home.*href="#catalogo"[^>]*>Ir al catálogo.*Exclusivo para agencias.*<header\b.*Catálogo de bloqueos.*Café Megatravel.*<main\b.*id="home-title".*Programas con Bloqueos de.*Mega Travel.*id="catalogo".*ESTAMOS CERCA DE TU AGENCIA.*<\/main><footer\b/);
   expect(html.match(/<main\b/g)).toHaveLength(1);
   expect(html.match(/<h1\b/g)).toHaveLength(1);
-  expect(html.match(/<svg role="img" aria-label="Mega Travel"/g)).toHaveLength(2);
-  expect(html).not.toMatch(/<(?:img|image|use)\b/);
+  expect(html).toMatch(/<header\b.*<img\b[^>]*alt="Mega Travel"[^>]*megatravel-logo\.png.*<\/header>/);
+  expect(html).toMatch(/href="https:\/\/cafe\.megatravel\.pe\/" target="_blank" rel="noopener noreferrer"[^>]*>Café Megatravel.*<span class="sr-only">, abre otra pestaña<\/span><\/a>/);
+  expect(html).toMatch(/Programas con Bloqueos de<br\/><span[^>]*>Mega Travel<\/span>/);
   expect(html.match(/<li[^>]*snap-start/g)).toHaveLength(5);
-  expect(html).toMatch(/Desliza para ver más.*aria-controls="home-benefits".*>Pausar<\/button>/);
+  expect(html.match(/class="benefit-icon-accent /g)).toHaveLength(4);
+  expect(html.match(/stroke-width="1\.5"/g)).toHaveLength(5);
+  expect(html).toMatch(/Desliza para ver más.*aria-controls="home-benefits" aria-label="Pausar movimiento de beneficios".*<\/svg>Pausar<\/button>/);
   expect(html).toMatch(/<footer\b.*Mega Travel Perú.*Nuestros destinos.*Contacto comercial.*Miraflores.*Política de privacidad.*href="\/admin"/);
 });
 
