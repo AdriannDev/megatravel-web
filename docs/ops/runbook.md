@@ -1,6 +1,6 @@
 # Runbook
 
-Lo mantiene DevOps. Solo pasos verificados.
+Solo pasos verificados.
 
 ## Entornos
 | Entorno | URL | Cómo se despliega | Quién lo aprueba |
