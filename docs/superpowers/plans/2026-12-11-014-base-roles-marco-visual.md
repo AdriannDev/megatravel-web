@@ -19,7 +19,7 @@
 - Role labels in Spanish: `administrador` → «Administrador», `producto` → «Producto», `marketing` → «Marketing», `ventas` → «Ventas», `reservas` → «Reservas».
 - Conventional Commits in English, imperative, no AI attribution, no `Co-Authored-By`. Do not push.
 - Do not weaken CI: no skipped tests, no lowered thresholds, no new `ignore`.
-- Fast checks: `npm run lint && npm run typecheck && npm run dup && npm run knip`. DB tests: `bash scripts/with-test-db.sh npx vitest run <path> --hookTimeout=60000` (Railway develop test-only Postgres, see `docs/ops/runbook.md`). Never print the database URL.
+- Fast checks: `npm run lint && npm run typecheck && npm run dup && npm run knip`. DB tests: `bash scripts/with-test-db.sh npx vitest run <path> --hookTimeout=60000 --testTimeout=60000` (Railway develop test-only Postgres, see `docs/ops/runbook.md`). Never print the database URL.
 
 ## Review Focus
 
@@ -63,7 +63,7 @@
 - [ ] **Step 4: Run** the permission test and `npx vitest run src/app/admin src/app/api` → PASS.
 - [ ] **Step 5: Write failing tests** for gating: in each page test add cases for `ventas` and `reservas` expecting the «Solo lectura» text and no edit/create/delete/bulk controls; in `salidas` action tests: `assignPromotionAction` with Marketing → `forbidden`, Producto and Administrador → ok; remove the tests of `promociones` `assignPromotion`.
 - [ ] **Step 6: Implement**: replace every `role !== "marketing"` / `role === "marketing"` with `can(<action>, role)` per spec R4 (`canCreate` in layout = `can("programs.write", role)`; Inicio `canEdit` = `can("departures.write", role)`); `assignPromotionAction` uses `allowed("promotions.assign")`; delete `assignPromotion` from `promociones/actions.ts`. Extend `guard.test.ts` so every exported action in `src/app/admin/**/actions.ts` must call `requireRole` or `assertCan` (accept both).
-- [ ] **Step 7: Verify** `grep -rn 'role [!=]== "marketing"' src --include=*.ts --include=*.tsx | grep -v test` → empty; `npm run lint && npm run typecheck && npm run dup && npm run knip` → exit 0; `npx vitest run src/app src/lib` → PASS through `scripts/with-test-db.sh` with `--hookTimeout=60000`.
+- [ ] **Step 7: Verify** `grep -rn 'role [!=]== "marketing"' src --include=*.ts --include=*.tsx | grep -v test` → empty; `npm run lint && npm run typecheck && npm run dup && npm run knip` → exit 0; `npx vitest run src/app src/lib` → PASS through `scripts/with-test-db.sh` with `--hookTimeout=60000 --testTimeout=60000`.
 - [ ] **Step 8: Commit** `feat(auth): gate CMS controls through a single permission matrix`
 
 ### Task 3: Prototype shell for `/admin` (worker: Claude Opus, `impeccable` skill)

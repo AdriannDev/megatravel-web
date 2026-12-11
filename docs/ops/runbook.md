@@ -49,8 +49,8 @@ Las variables `*_ENDPOINT` de R2 apuntan a la raíz HTTPS del servicio S3 de la 
 - Servicio `Postgres-iSEH` en `mega-landing` → `develop`: Postgres 18 **solo para tests**, separado de `Postgres` (la base de la app). Tiene proxy TCP público para correr los tests desde un equipo local o un worker.
 - Los tests crean y borran su propio esquema (`megatravel_test_schema_*`), así que varios procesos pueden usarla a la vez.
 - Ejecuta cualquier comando con `TEST_DATABASE_URL` apuntando a esa base mediante `scripts/with-test-db.sh` (requiere la CLI de Railway autenticada). El script arma la URL dentro del proceso hijo y no la imprime:
-  `bash scripts/with-test-db.sh npx vitest run src/app --hookTimeout=60000`
-- Por la latencia con Railway, usa `--hookTimeout=60000` en local. La CI no lo necesita: usa su propio Postgres temporal.
+  `bash scripts/with-test-db.sh npx vitest run src/app --hookTimeout=60000 --testTimeout=60000`
+- Por la latencia con Railway, usa `--hookTimeout=60000 --testTimeout=60000` en local (con el límite por defecto de 5 s, unos 8 tests de BD se agotan). La CI no lo necesita: usa su propio Postgres temporal.
 
 ## Backup diario de PostgreSQL (R14)
 
