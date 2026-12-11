@@ -64,7 +64,8 @@ Se añaden dos roles a los tres actuales (`marketing`, `producto`, `administrado
 | Eliminar programas, salidas, promociones, banners | Sí | No | No | No | No |
 | Administración (usuarios, configuración, historial) | Edita | Ve historial | No | No | No |
 | Ver Operaciones | Sí | Sí | Sí | Sí | Sí |
-| Operaciones: datos internos de la salida (tipo, cupo inicial, movimientos, estado operativo, umbral, plazos, tarifa interna) | Edita | **Edita** | Ve | Ve | Ve |
+| Operaciones: datos internos de la salida (tipo, cupo inicial, estado operativo, umbral, plazos, tarifa interna) | Edita | **Edita** | Ve | Ve | Ve |
+| Operaciones: movimientos de cupo (ampliación, devolución) | Edita | **Edita** | Ve | **Edita** | Ve |
 | Operaciones: ver reservas y pasajeros (incluidos pasaporte y nacimiento) | Sí | Sí | **No** | Sí | **Sí** |
 | Operaciones: reservas, pasajeros, notas, imágenes, acciones sobre plazos | Edita | Ve | No | **Edita** | Ve |
 
@@ -193,3 +194,7 @@ Paralelismo posible: 017 y 016 tras la 015; 008 tras la 014; 019 y 018 pueden so
 - La futura sincronización con Drive (012) escribiría como movimiento de Operaciones.
 - Eliminar sigue siendo exclusivo del Administrador.
 - Imágenes de pasajeros en almacenamiento privado con URL firmada; reservas que se anulan, no se borran; auditoría de cada cambio.
+
+## 14. Enmiendas
+
+- 2026-12-11 (specs 015 y 016): Reservas también registra movimientos de cupo; las salidas agotadas se ocultan sin retirar el programa; se elimina la revisión de cupos («Confirmar cupos»); las imágenes van por salida; una salida con reservas no se puede borrar; los pasajeros se anulan uno a uno.
