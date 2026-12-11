@@ -36,7 +36,6 @@ function UserMenu({ email, role }: { email: string; role: Role }) {
         ref={button}
         aria-expanded={open}
         aria-controls="menu-usuario"
-        aria-label={`Cuenta de ${email}`}
         className="flex min-h-11 items-center gap-3 rounded-xl px-1 hover:text-mt-blue-dark"
         onClick={() => setOpen(!open)}
       >
@@ -46,7 +45,7 @@ function UserMenu({ email, role }: { email: string; role: Role }) {
         >
           {initials(email)}
         </span>
-        <strong className="max-w-56 truncate text-xs max-lg:hidden">{email}</strong>
+        <strong className="max-w-56 truncate text-xs/normal max-lg:sr-only"><span className="sr-only">Cuenta de </span>{email}</strong>
       </button>
       {open && (
         <div
@@ -85,7 +84,7 @@ export default function AdminTopbar({
 }) {
   return (
     <header className="sticky top-0 z-30 col-start-2 row-start-1 flex min-h-16 min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-b border-mt-border bg-white px-5 py-[7px] text-[13px]/normal text-mt-ink max-sm:px-3">
-      <nav aria-label="Ruta de navegación" className="min-w-0 text-xs text-mt-muted">
+      <nav aria-label="Ruta de navegación" className="min-w-0 text-xs/normal text-mt-muted">
         <ol className="flex flex-wrap items-center gap-1.5">
           {trail.map(({ label, href }) => (
             <li key={href} className="flex items-center gap-1.5">

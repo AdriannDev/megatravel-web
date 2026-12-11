@@ -152,7 +152,7 @@ export default function Sidebar({
       <nav aria-label="Secciones del CMS" className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
         {groups.map(({ title, items }) => (
           <div key={title}>
-            <p className="mb-2 px-2.5 text-[10px] font-bold uppercase tracking-[0.12em] text-[#94a3b8] mt-folded:hidden">
+            <p className="mb-2 px-2.5 text-[10px] font-bold uppercase tracking-[0.12em] text-mt-muted mt-folded:hidden">
               {title}
             </p>
             <ul className="space-y-1">
@@ -178,7 +178,7 @@ export default function Sidebar({
         <div className="flex items-center justify-between gap-2 mt-folded:justify-center">
           <div className="min-w-0 mt-folded:hidden">
             <p className="truncate font-bold text-mt-ink">{user.email}</p>
-            <p className="text-[11px] text-[#94a3b8]">{roleLabel(user.role)}</p>
+            <p className="text-[11px] text-mt-muted">{roleLabel(user.role)}</p>
           </div>
           <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full bg-emerald-500 ring-4 ring-emerald-50 mt-folded:ring-0" />
         </div>
