@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, gte, sql } from "drizzle-orm";
 import { getDb } from "../../db/client";
-import { departures, programs, promotions, quotaHistory, settings, stateChanges, zones } from "../../db/schema";
+import { departures, programs, promotions, quotaHistory, settings, stateChanges, users, zones } from "../../db/schema";
 import { type ContentState, type QuotaReviewStatus, quotaReviewStatus, retirementDate, showsLastSeats } from "./rules";
 import { addDays, hoursSince, todayIn } from "./time";
 
@@ -114,6 +114,12 @@ export async function indicators(): Promise<Indicators> {
 /** R18: menu badge; same count as the «Próximas a retirarse» tab. */
 export async function retiringSoonCount(): Promise<number> {
   return (await load()).filter(({ tabs }) => tabs.includes("proximas")).length;
+}
+
+/** Spec 014 D3: the signed-in user's email for the menu footer and the avatar (the session only carries id and role). */
+export async function userEmail(userId: string): Promise<string | null> {
+  const [row] = await getDb().select({ email: users.email }).from(users).where(eq(users.id, userId));
+  return row?.email ?? null;
 }
 
 /** R1/R3: every promotion in the catalog (assigned or not), ordered for Inicio filters and inline selector. */

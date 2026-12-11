@@ -24,6 +24,7 @@ vi.mock("react", async (original) => {
     useRef: vi.fn(react.useRef), useState: vi.fn(react.useState), useTransition: vi.fn(react.useTransition) };
 });
 
+vi.mock("next/font/google", () => ({ DM_Sans: () => ({ variable: "" }), Manrope: () => ({ variable: "" }) }));
 vi.mock("../../lib/auth/dal", () => ({ verifySession: vi.fn() }));
 vi.mock("../../lib/content/board", () => ({
   TABS: ["publicadas", "proximas", "por_revisar", "borradores", "retiradas", "todas"],
