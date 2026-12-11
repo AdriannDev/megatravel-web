@@ -1,6 +1,6 @@
 # ADR-008 · Almacenamiento privado para adjuntos de Operaciones
 
-- Estado: **propuesto** (con la spec 016) · pendiente de aprobación del responsable
+- Estado: **aceptado** (responsable, 2026-12-11, con la spec 016)
 - Fecha: 2026-12-11 · Revisar en: spec 019 o si el volumen de adjuntos supera 5 GB
 
 ## Decisión

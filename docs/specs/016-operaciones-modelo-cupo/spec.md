@@ -1,6 +1,6 @@
 # Spec 016 · Operaciones: modelo, reglas y cupo
 
-Estado: **propuesta, pendiente de aprobación del responsable** · 2026-12-11
+Estado: **aprobada** por el responsable (2026-12-11)
 Diseño de origen: `docs/superpowers/specs/2026-12-11-prototipo-fidelidad-y-operaciones-design.md` (§4 a §7, §13).
 Referencia: `prototipos-mega-web` @ `7ab149e` — `operaciones-next/lib/operations.ts`, `lib/cms-operations.ts`, `components/{editors,departure-detail,consolidated,operations-views,operations-notices}.tsx`.
 Depende de: spec 015 (migración `0009`). ADR: **ADR-008 (almacenamiento privado de adjuntos) propuesto con esta spec**. Plan: `docs/superpowers/plans/2026-12-11-016-operaciones-modelo-cupo.md`. Sin dependencias npm nuevas.
@@ -42,8 +42,8 @@ Cambios en tablas existentes:
 | Regla | Definición |
 |---|---|
 | Vendidos | Pasajeros `activo` de reservas `activa` (1 pasajero = 1 PAX). |
-| Cupo vigente | `initial_quota + Σ quota_movements.delta`. |
-| Disponible | `max(0, vigente − vendidos)`. Se escribe en `departures.quota` en la misma transacción de cualquier cambio que lo afecte, con `version + 1`, fila en `quota_history` (`source = 'operaciones'`) e invalidación de `PUBLIC_CATALOG_TAG`. |
+| Garantizadas | `initial_quota + Σ quota_movements.delta` (cupo inicial asignado por Producto más movimientos). |
+| Disponibles | `max(0, garantizadas − vendidas)`; se muestran en cada fecha de salida. Se escribe en `departures.quota` en la misma transacción de cualquier cambio que lo afecte, con `version + 1`, fila en `quota_history` (`source = 'operaciones'`) e invalidación de `PUBLIC_CATALOG_TAG`. |
 | Validaciones de cupo | El vigente nunca queda por debajo de lo vendido (rechazo `validation`). No se añaden pasajeros activos si superan el disponible ni si la salida está `cerrada`/`anulada`. Cupo máximo 9999. |
 | Últimos cupos | Se muestra si `last_seats` (forzado) o `0 < disponible <= last_seats_threshold`. |
 | Agotada | Disponible 0 → la salida no se muestra en la web. **El cron no retira el programa** por salidas agotadas: solo cuenta salidas futuras publicadas; si Operaciones libera cupo, la salida vuelve a verse. |
@@ -90,7 +90,7 @@ Cambios en tablas existentes:
 
 - **D1 · Umbral de últimos cupos** por defecto 3 y comparación `<=` (prototipo y web actual).
 - **D2 · Acciones sobre el T/L aéreo** se guardan como un plazo más (`label = 'T/L aéreo'`), en lugar de un mapa aparte como en el prototipo.
-- **D3 · «Garantizadas»** = cupo vigente en todas las vistas (el prototipo usa a veces el inicial).
+- **D3 · Sillas garantizadas, vendidas y disponibles** (definición del responsable, 2026-12-11). **Garantizadas** = las sillas que Producto asigna primero a la salida (el cupo inicial), ajustadas por los movimientos que Producto o Reservas registren cuando la aerolínea amplía o se devuelven sillas. **Vendidas** = las que registra Operaciones (pasajeros activos). **Disponibles** = garantizadas − vendidas; es el número que se muestra en cada fecha de salida en la web y en Operaciones. En todas las vistas, «Garantizadas» usa este valor (el prototipo a veces muestra solo el inicial).
 
 ## 8. Requisito previo del responsable
 

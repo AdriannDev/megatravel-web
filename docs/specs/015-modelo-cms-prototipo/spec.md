@@ -1,6 +1,6 @@
 # Spec 015 · Modelo del CMS alineado al prototipo
 
-Estado: **propuesta, pendiente de aprobación del responsable** · 2026-12-11
+Estado: **aprobada** por el responsable (2026-12-11)
 Diseño de origen: `docs/superpowers/specs/2026-12-11-prototipo-fidelidad-y-operaciones-design.md` (§2 regla de prioridad, §9 fase 2).
 Referencia: `prototipos-mega-web` @ `7ab149e` — `cms-prototipo/src/types/cms.ts`, `cms-prototipo/src/utils/programHelpers.ts`, `cms-prototipo/src/context/CMSContext.tsx`, `cms-prototipo/src/data/mockData.ts`, `operaciones-next/components/home/{home,catalog}.ts(x)`, `operaciones-next/app/programas/[slug]/detail-model.ts`.
 Plan: `docs/superpowers/plans/2026-12-11-015-modelo-cms-prototipo.md`. Sin dependencias npm nuevas.
