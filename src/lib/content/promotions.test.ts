@@ -1,6 +1,7 @@
 import { eq, sql } from "drizzle-orm";
 import { beforeEach, expect, test, vi } from "vitest";
-import { assignPromotion, upsertPromotion } from "../../app/admin/promociones/actions";
+import { upsertPromotion } from "../../app/admin/promociones/actions";
+import { assignPromotionAction } from "../../app/admin/salidas/actions";
 import { getDb } from "../../db/client";
 import { registerTestSchema } from "../../db/test-schema";
 import { departures, programs, promotions, users } from "../../db/schema";
@@ -85,24 +86,26 @@ test("a saved range is shown on its first and last day only (isPromotionActive, 
 
 const v1 = (...ids: string[]) => ids.map((id) => ({ id, version: 1 }));
 
-test("assignPromotion sets 1 departure, or several in one action, and bumps their version", async () => {
+test("assignPromotionAction sets 1 departure, or several in one action, and bumps their version", async () => {
   const id = await promotion();
-  expect(await assignPromotion(v1(trips[0]), id)).toEqual({ departures: [{ id: trips[0], version: 2 }] });
-  expect(await assignPromotion(v1(trips[1], trips[2]), id)).toMatchObject({ departures: { length: 2 } });
-  expect((await trip()).map((row) => [row.promotionId, row.updatedBy])).toEqual(Array(3).fill([id, people.marketing]));
-  await assignPromotion(trips.map((trip) => ({ id: trip, version: 2 })), null);
+  login("producto");
+  expect(await assignPromotionAction(v1(trips[0]), id)).toEqual({ departures: [{ id: trips[0], version: 2 }] });
+  expect(await assignPromotionAction(v1(trips[1], trips[2]), id)).toMatchObject({ departures: { length: 2 } });
+  expect((await trip()).map((row) => [row.promotionId, row.updatedBy])).toEqual(Array(3).fill([id, people.producto]));
+  await assignPromotionAction(trips.map((trip) => ({ id: trip, version: 2 })), null);
   expect((await trip()).map((row) => row.promotionId)).toEqual([null, null, null]);
 });
 
-test("assignPromotion is all or nothing; a stale version (ADR-005) or missing departure is conflict; bad input is validation", async () => {
+test("assignPromotionAction is all or nothing; a stale version (ADR-005) or missing departure is conflict; bad input is validation", async () => {
   const [id, other] = [await promotion(), await promotion()];
-  expect(await assignPromotion(v1(trips[0]), id)).toMatchObject({ departures: [{ version: 2 }] });
+  login("administrador");
+  expect(await assignPromotionAction(v1(trips[0]), id)).toMatchObject({ departures: [{ version: 2 }] });
   const before = await trip();
   // A second editor still holding version 1 of trips[0] must not overwrite the first assignment.
-  expect(await assignPromotion(v1(...trips), other)).toEqual({ error: "conflict" });
-  expect(await assignPromotion(v1(trips[1], MISSING), id)).toEqual({ error: "conflict" });
-  expect(await assignPromotion(v1(trips[1]), MISSING)).toEqual({ error: "validation" });
+  expect(await assignPromotionAction(v1(...trips), other)).toEqual({ error: "conflict" });
+  expect(await assignPromotionAction(v1(trips[1], MISSING), id)).toEqual({ error: "conflict" });
+  expect(await assignPromotionAction(v1(trips[1]), MISSING)).toEqual({ error: "validation" });
   for (const bad of [[], v1("x"), v1(trips[1], trips[1]), [{ id: trips[1] }], [trips[1]]])
-    expect(await assignPromotion(bad, null)).toEqual({ error: "validation" });
+    expect(await assignPromotionAction(bad, null)).toEqual({ error: "validation" });
   expect(await trip()).toEqual(before);
 });

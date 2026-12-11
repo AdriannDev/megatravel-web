@@ -33,12 +33,13 @@ beforeEach(async () => {
 });
 const video = (key = "develop/banners/00000000-0000-4000-8000-000000000000.mp4") => ({ folder: "banners", objectKey: key, title: "V", mimeType: "video/mp4", bytes: 10 });
 
-test("R7: no session redirects and Producto in banners is forbidden, before any database or R2 call", async () => {
+test.each(["ventas", "reservas"] as const)("Spec 014 R2: %s cannot write media, and no session redirects", async (role) => {
   const [{ id }] = await getDb().insert(s.mediaAssets).values({ ...video(), kind: "video", source: "r2", folder: "banners" }).returning();
+  actAs(role);
   const calls = [actions.requestVideoUploadAction, actions.confirmVideoUploadAction, actions.createExternalVideoAction];
   for (const call of calls) expect(await call({ ...video(), externalUrl: "https://youtu.be/abc" })).toEqual({ error: "forbidden" });
   expect(await actions.updateMediaAssetAction({ id, title: "X" })).toEqual({ error: "forbidden" });
-  // A banner and a missing id look alike to Producto; the banner is untouched.
+  // A banner and a missing id give the same response to a read-only role.
   expect(await actions.updateMediaAssetAction({ id: "00000000-0000-4000-8000-0000000000ff", title: "X" })).toEqual({ error: "forbidden" });
   expect((await listMediaAssets("banners"))[0].title).toBe("V");
   actAs(null);

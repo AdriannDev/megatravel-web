@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { verifySession } from "../../../lib/auth/dal";
-import { PERMISSIONS } from "../../../lib/content/permissions";
+import { can } from "../../../lib/content/permissions";
 import { listPromotions } from "../../../lib/content/promotions";
 import PromotionEditor from "./_promociones/editor";
 
@@ -18,6 +18,6 @@ export default function PromotionsPage() {
 async function PromotionRows() {
   const { role } = await verifySession();
   const items = await listPromotions().catch(() => null);
-  const canWrite = PERMISSIONS["promotions.write"].some((allowed) => allowed === role);
+  const canWrite = can("promotions.write", role);
   return <PromotionEditor items={items} canWrite={canWrite} canDelete={role === "administrador"} />;
 }

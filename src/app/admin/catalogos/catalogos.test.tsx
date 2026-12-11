@@ -45,6 +45,8 @@ test.each([
 
 test.each([
   ["marketing", true, false, false],
+  ["ventas", true, false, false],
+  ["reservas", true, false, false],
   ["producto", false, true, false],
   ["administrador", false, true, true],
 ] as const)("renders the allowed controls for %s", async (role, readOnly, canWrite, canDelete) => {

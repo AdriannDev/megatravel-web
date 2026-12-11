@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { verifySession } from "../../../../lib/auth/dal";
 import { listCatalogItems, type CatalogKind } from "../../../../lib/content/catalogs";
-import { PERMISSIONS } from "../../../../lib/content/permissions";
+import { can } from "../../../../lib/content/permissions";
 import { CatalogEditor } from "../_catalogos/editor";
 
 const catalogs = [
@@ -25,7 +25,7 @@ export default async function CatalogPage({ params }: { params: Promise<{ tipo: 
   const catalog = catalogs.find(([slug]) => slug === tipo);
   if (!catalog) notFound();
   const [, label, kind] = catalog;
-  const canWrite = PERMISSIONS["taxonomies.write"].some((allowed) => allowed === role);
+  const canWrite = can("taxonomies.write", role);
 
   return (
     <main className="grid gap-4 bg-cms-page p-4 font-sans text-cms-ink">

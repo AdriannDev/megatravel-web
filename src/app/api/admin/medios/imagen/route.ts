@@ -1,13 +1,12 @@
 import { cookies } from "next/headers";
-import { type Role, SESSION_COOKIE, redactDbErrors, validateSessionToken } from "../../../../../lib/auth/session";
-import { type Action, PERMISSIONS } from "../../../../../lib/content/permissions";
+import { SESSION_COOKIE, redactDbErrors, validateSessionToken } from "../../../../../lib/auth/session";
+import { can } from "../../../../../lib/content/permissions";
 import { IMAGE_MAX_BYTES, uploadImage } from "../../../../../lib/media/assets";
 
 // Spec 005 R2 and R7 (api.md): session and role are checked before the body is read; nothing reaches R2 or the database otherwise.
 const MAX_BODY = IMAGE_MAX_BYTES; // the whole multipart body, envelope included
 
 const fail = (status: number, code: string) => Response.json({ error: { code, details: [] } }, { status });
-const can = (action: Action, role: Role) => (PERMISSIONS[action] as readonly Role[]).includes(role);
 const field = (form: FormData, name: string) => form.get(name) ?? undefined;
 
 /** The body up to MAX_BODY bytes, read before any parsing whatever Content-Length says; null (stream cancelled) beyond it. */

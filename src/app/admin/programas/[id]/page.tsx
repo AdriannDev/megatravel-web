@@ -5,6 +5,7 @@ import { listDepartures, listPromotions } from "../../../../lib/content/board";
 import { listCatalogItems } from "../../../../lib/content/catalogs";
 import { completeness } from "../../../../lib/content/completeness";
 import { getProgramForEditor } from "../../../../lib/content/editor";
+import { can } from "../../../../lib/content/permissions";
 import Departures from "./_editor/departures";
 import Editor from "./_editor/editor";
 
@@ -24,7 +25,7 @@ async function ProgramEditor({ params }: Props) {
   const data = await getProgramForEditor(id).catch(() => undefined);
   if (data === undefined) return failure;
   if (!data) return <><h1>No encontramos este programa</h1><Link className="min-h-11 underline" href="/admin/programas">Volver a Programas</Link></>;
-  const canEdit = role !== "marketing";
+  const canEdit = can("programs.write", role);
   const { program, zone, cruiseLine, countries, categories, airlines } = data;
   const sources = await Promise.all([
     listDepartures({ tab: "todas", q: String(program.mtpeCode) }), canEdit ? listPromotions() : [],
@@ -58,7 +59,8 @@ async function ProgramEditor({ params }: Props) {
       conditions: program.notesConditions,
     },
   };
-  return <Editor key={program.id} general={general} role={role} progress={completeness(data)} catalogs={catalogs} content={content}>
+  return <Editor key={program.id} general={general} canEdit={canEdit} canDelete={role === "administrador"}
+    progress={completeness(data)} catalogs={catalogs} content={content}>
     <Departures rows={rows.filter((row) => row.program.id === program.id)} program={program}
       canEdit={canEdit} promotions={promotions.map(({ id, label }) => [id, label])} />
   </Editor>;

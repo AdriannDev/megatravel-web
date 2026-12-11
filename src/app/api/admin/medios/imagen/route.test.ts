@@ -1,5 +1,5 @@
 import { beforeEach, expect, test, vi } from "vitest";
-import { validateSessionToken } from "../../../../../lib/auth/session";
+import { type Role, validateSessionToken } from "../../../../../lib/auth/session";
 import { uploadImage } from "../../../../../lib/media/assets";
 import { POST } from "./route";
 
@@ -12,7 +12,7 @@ const post = (folder: string, size = 4) => {
   for (const [k, v] of [["file", new File([new Uint8Array(size)], "a.png")], ["folder", folder], ["title", "Roma"]] as const) form.set(k, v);
   return POST(new Request("https://x.test/api/admin/medios/imagen", { method: "POST", body: form }));
 };
-const as = (role: "marketing" | "producto" | "administrador" | null) => vi.mocked(validateSessionToken).mockResolvedValue(role && { userId: "u", role });
+const as = (role: Role | null) => vi.mocked(validateSessionToken).mockResolvedValue(role && { userId: "u", role });
 const outcome = (response: Promise<Response>) =>
   response.then(async (res) => [res.status, ((await res.json()) as { error?: { code: string } }).error?.code ?? "ok"]);
 beforeEach(() => {
@@ -21,10 +21,12 @@ beforeEach(() => {
   vi.mocked(uploadImage).mockResolvedValue({ id: "a" } as never);
 });
 
-// R7: role × endpoint. Every refusal happens before uploadImage, the only path to R2 and the database.
+// Spec 014 R2 and D5: refusals happen before uploadImage, the only path to R2 and the database.
 test.each([
   [null, "programas", 401, "UNAUTHENTICATED"],
-  ["producto", "banners", 403, "FORBIDDEN"],
+  ["ventas", "banners", 403, "FORBIDDEN"],
+  ["reservas", "programas", 403, "FORBIDDEN"],
+  ["producto", "banners", 201, "ok"],
   ["producto", "programas", 201, "ok"],
   ["marketing", "banners", 201, "ok"],
   ["administrador", "banners", 201, "ok"],

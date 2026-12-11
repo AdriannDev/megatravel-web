@@ -1,31 +1,49 @@
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
+import { verifySession } from "../../../../../lib/auth/dal";
 import { completeness } from "../../../../../lib/content/completeness";
+import { getProgramForEditor } from "../../../../../lib/content/editor";
 import { submitProgram } from "../../_programas/new";
 import { cloneProgramAction, saveBlockAction, setProgramState, updateProgram } from "../../actions";
-import Editor, { errors, refreshCurrentData, saveEditor } from "./editor";
+import EditorPage from "../page";
+import { errors, refreshCurrentData, saveEditor } from "./editor";
 import General, { validateGeneralField } from "./general";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({}) }));
+vi.mock("../../../../../lib/auth/dal", () => ({ verifySession: vi.fn() }));
+vi.mock("../../../../../lib/content/board", () => ({ listDepartures: async () => [], listPromotions: async () => [] }));
+vi.mock("../../../../../lib/content/catalogs", () => ({ listCatalogItems: async () => [] }));
+vi.mock("../../../../../lib/content/editor", () => ({ getProgramForEditor: vi.fn() }));
 vi.mock("../../actions", () => ({ cloneProgramAction: vi.fn(),
   saveBlockAction: vi.fn(), setProgramState: vi.fn(), updateProgram: vi.fn() }));
 const program = { id: "peru", title: "Circuito Perú", mtpeCode: 10038, version: 7, state: "borrador" as const,
   days: 2, nights: 1, cities: ["Cusco"], zone: "Perú", zoneId: "zone", origin: null, cruiseLine: null, cruiseLineId: null,
-  airRoute: null, flightLabel: null, featuredLabel: null, meganetUrl: null, cafeUrl: null, notesConditions: "" };
+  airRoute: null, flightLabel: null, featuredLabel: null, meganetUrl: null, cafeUrl: null, notesConditions: "",
+  retirementLeadDays: 0, isCruise: false, notesKeepInMind: "", embedUrl: null,
+  createdAt: new Date(0), updatedAt: new Date(0), createdBy: null, updatedBy: null };
 const badge = { newBadgeEnabled: true, newBadgeLabel: "Recién llegado", newBadgeEndsOn: "2028-02-29", featuredPriority: 4 };
 const general = { ...program, ...badge, countries: [{ id: "pe", name: "Perú" }], categories: [], airlines: [] };
 const progress = completeness({ program, countries: general.countries, departures: [], rates: [], listItems: [], itinerary: [] });
 
-test.each(["administrador", "producto", "marketing"] as const)("shows saved completeness and actions for %s", (role) => {
-  const html = renderToStaticMarkup(<Editor general={general} role={role} progress={progress} catalogs={[]}><p>Sin datos</p></Editor>);
+test.each([
+  ["administrador", true], ["producto", true], ["marketing", false], ["ventas", false], ["reservas", false],
+] as const)("shows saved completeness and actions for %s", async (role, canEdit) => {
+  vi.mocked(verifySession).mockResolvedValue({ userId: "user", role });
+  vi.mocked(getProgramForEditor).mockResolvedValue({
+    program: { ...program, ...badge }, zone: general.zone, cruiseLine: general.cruiseLine, countries: general.countries,
+    categories: [], airlines: [], departures: [], rates: [], supplements: [], itinerary: [], listItems: [], hotels: [], optionalTours: [], related: [],
+  });
+  const stream = await renderToReadableStream(<EditorPage params={Promise.resolve({ id: program.id })} />);
+  await stream.allReady;
+  const html = await new Response(stream).text();
   expect(html).toContain("MTPE-10038");
-  expect(html).toContain(`${progress.ready}/9 bloques listos`);
+  expect(html).toMatch(new RegExp(`${progress.ready}(?:<!-- -->)?/9 bloques listos`));
   expect(html).not.toContain("Vista previa");
   expect(html.includes('aria-label="Eliminar Circuito Perú"')).toBe(role === "administrador");
-  expect(/<(form|input|button)\b/.test(html)).toBe(role !== "marketing");
-  expect(html.includes('id="editor-general" noValidate=""')).toBe(role !== "marketing");
+  expect(/<(form|input|button)\b/.test(html)).toBe(canEdit);
+  expect(html.includes('id="editor-general" noValidate=""')).toBe(canEdit);
   expect(html).toContain("Se usa también para el enlace «Ver descriptivo» en la portada pública.");
-  if (role === "marketing") {
+  if (!canEdit) {
     expect(html).toContain("Solo lectura");
     expect(html).toContain("Activar distintivo Nuevo</dt><dd>Sí</dd>");
     expect(html).toContain("Texto del distintivo</dt><dd>Recién llegado</dd>");

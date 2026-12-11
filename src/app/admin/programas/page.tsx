@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { verifySession } from "../../../lib/auth/dal";
 import { listPrograms, searchPrograms } from "../../../lib/content/editor";
 import { formatMtpe } from "../../../lib/content/mtpe";
+import { can } from "../../../lib/content/permissions";
 import DeleteProgram from "./_programas/delete";
 import NewProgram from "./_programas/new";
 const base = "/admin/programas";
@@ -17,6 +18,7 @@ export default function ProgramsPage(props: Props) {
 
 async function ProgramsView({ searchParams }: Props) {
   const { role } = await verifySession();
+  const canWrite = can("programs.write", role);
   const params = await searchParams;
   const query = typeof params.q === "string" ? params.q.trim() : "";
   const filter = new URLSearchParams(query ? { q: query } : {}).toString();
@@ -26,7 +28,7 @@ async function ProgramsView({ searchParams }: Props) {
     <main className="grid gap-4 p-4">
       <header className="flex flex-wrap items-center gap-4">
         <h1 id="titulo-programas" tabIndex={-1} className="text-xl font-semibold">Programas</h1>
-        {role === "marketing" ? <span className="text-sm text-cms-muted">Solo lectura</span> : (
+        {!canWrite ? <span className="text-sm text-cms-muted">Solo lectura</span> : (
           <Link id="nuevo-programa" href={`${base}?${filter ? `${filter}&` : ""}nuevo`} scroll={false}
             className={`${control} bg-cms-primary text-cms-on-primary hover:underline`}>Nuevo programa</Link>
         )}
@@ -41,14 +43,14 @@ async function ProgramsView({ searchParams }: Props) {
         {query && <Link href={base} className={`${control} underline`}>Limpiar búsqueda</Link>}
       </form>
       <Suspense fallback={<p role="status" className="min-h-24 rounded-lg bg-cms-surface p-4">Cargando</p>}>
-        <ProgramList query={query} canDelete={role === "administrador"} returnHref={returnHref} />
+        <ProgramList query={query} canWrite={canWrite} canDelete={role === "administrador"} returnHref={returnHref} />
       </Suspense>
-      {role !== "marketing" && "nuevo" in params && <NewProgram returnHref={returnHref} />}
+      {canWrite && "nuevo" in params && <NewProgram returnHref={returnHref} />}
     </main>
   );
 }
 
-async function ProgramList({ query, canDelete, returnHref }: { query: string; canDelete: boolean; returnHref: string }) {
+async function ProgramList({ query, canWrite, canDelete, returnHref }: { query: string; canWrite: boolean; canDelete: boolean; returnHref: string }) {
   const data = await Promise.all([listPrograms(), query ? searchPrograms(query) : null]).catch(() => null);
   if (!data) return <div role="status">No se pudo cargar esta sección <a href={returnHref} className={`${control} underline`}>Reintentar</a></div>;
   const [programs, matches] = data;
@@ -64,10 +66,10 @@ async function ProgramList({ query, canDelete, returnHref }: { query: string; ca
           <p>Destino: {row.zone ?? "—"} · {states[row.state]}</p>
           <p>{row.completeness.ready}/9 bloques listos</p>
           <p>Salidas activas: {row.activeDepartures} · {row.minPrice === null ? "Sin precio" : `Precio mínimo: ${price.format(row.minPrice)}`}</p>
-          <div className="flex flex-wrap items-center gap-2">
+          {canWrite && <div className="flex flex-wrap items-center gap-2">
             <Link href={`${base}/${row.id}`} aria-label={`Editar ficha de ${row.title}`} className={`${control} underline`}>Editar ficha</Link>
             {canDelete && <DeleteProgram program={row} nextId={(rows[index + 1] ?? rows[index - 1])?.id} />}
-          </div>
+          </div>}
         </li>
       ))}
     </ul>

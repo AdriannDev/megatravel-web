@@ -5,8 +5,7 @@ import { upsertCatalogItemAction } from "../../app/admin/catalogos/actions";
 import { saveProgramMediaAction } from "../../app/admin/medios/actions";
 import { syncMegaBlogAction } from "../../app/admin/mega-blog/actions";
 import { setProgramState } from "../../app/admin/programas/actions";
-import { assignPromotion } from "../../app/admin/promociones/actions";
-import { retireDeparturesAction } from "../../app/admin/salidas/actions";
+import { assignPromotionAction, retireDeparturesAction } from "../../app/admin/salidas/actions";
 import { ForbiddenError, requireRole } from "../auth/dal";
 import * as banners from "../media/banners";
 import { syncMegaBlog } from "../media/blog";
@@ -69,7 +68,7 @@ test("invalidatePublicCatalog propagates the missing-context error inside a Next
 const zones = [
   { zone: "programas", write: vi.mocked(programs.setProgramState), run: (ok: boolean) => setProgramState(ID, "publicado", ok ? "Listo" : " ") },
   { zone: "salidas", write: vi.mocked(batch.retireDepartures), run: (ok: boolean) => retireDeparturesAction(ok ? TARGETS : [], "Agotada") },
-  { zone: "promociones", write: vi.mocked(promotions.assignPromotion), run: (ok: boolean) => assignPromotion(ok ? TARGETS : [], null) },
+  { zone: "promociones", write: vi.mocked(promotions.assignPromotion), run: (ok: boolean) => assignPromotionAction(ok ? TARGETS : [], null) },
   { zone: "banners", write: vi.mocked(banners.createBanner), run: (ok: boolean) => createBannerAction({ slot: "hero", title: "B", mediaAssetId: ok ? ID : null }) },
   { zone: "medios", write: vi.mocked(programMedia.saveProgramMedia), run: (ok: boolean) => saveProgramMediaAction({ programId: ID, version: 1, items: ok ? [] : null }) },
   { zone: "catalogos", write: vi.mocked(catalogs.upsertCatalogItem), run: (ok: boolean) => upsertCatalogItemAction(ok ? "zone" : "nope", null, { name: "Asia" }) },

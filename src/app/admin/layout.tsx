@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { DM_Sans, Manrope } from "next/font/google";
 import { cookies } from "next/headers";
 import { Suspense, type ReactNode } from "react";
+import { can } from "../../lib/content/permissions";
 import CmsShell from "./_shell/shell";
 
 export const metadata = {
@@ -25,7 +26,7 @@ async function SessionShell() {
   const email = (await userEmail(session.userId)) ?? "";
   return (
     <CmsShell
-      canCreate={session.role !== "marketing"}
+      canCreate={can("programs.write", session.role)}
       retirementCount={retiringSoonCount().catch(() => null)}
       user={{ email, role: session.role }}
     />

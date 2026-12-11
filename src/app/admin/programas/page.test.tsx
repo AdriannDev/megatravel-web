@@ -37,7 +37,9 @@ beforeEach(() => {
   }]);
 });
 
-test.each(["administrador", "producto", "marketing"] as const)("renders the listing with the actions for %s", async (role) => {
+test.each([
+  ["administrador", true], ["producto", true], ["marketing", false], ["ventas", false], ["reservas", false],
+] as const)("renders the listing with the actions for %s", async (role, canEdit) => {
   vi.mocked(verifySession).mockResolvedValue({ userId: "user", role });
   const stream = await renderToReadableStream(<ProgramsPage searchParams={Promise.resolve({ nuevo: "" })} />);
   await stream.allReady;
@@ -46,9 +48,11 @@ test.each(["administrador", "producto", "marketing"] as const)("renders the list
   expect(html).toMatch(/4(?:<!-- -->)?\/9 bloques listos/);
   expect(html).toContain('href="/admin/programas/peru"');
   expect(html.includes('aria-label="Eliminar Circuito Perú"')).toBe(role === "administrador");
-  expect(html.includes('aria-labelledby="titulo-alta"')).toBe(role !== "marketing");
-  expect(/<form\b[^>]*\bnovalidate=""/i.test(html)).toBe(role !== "marketing");
-  expect(html.includes("Solo lectura")).toBe(role === "marketing");
+  expect(html.includes('id="nuevo-programa"')).toBe(canEdit);
+  expect(html.includes('aria-label="Editar ficha de Circuito Perú"')).toBe(canEdit);
+  expect(html.includes('aria-labelledby="titulo-alta"')).toBe(canEdit);
+  expect(/<form\b[^>]*\bnovalidate=""/i.test(html)).toBe(canEdit);
+  expect(html.includes("Solo lectura")).toBe(!canEdit);
 });
 
 test.each(["", "MTPE-10038", "10038"])("validates %j and submits numeric MTPE", async (code) => {
@@ -108,8 +112,10 @@ test("previews every cascade count and submits its unchanged confirmation only w
   expect(confirmDelete).toHaveBeenCalledExactlyOnceWith("program", program.id, confirmation);
 });
 
-test.each(["MTPE-10038", "10038"])("searches %s with a CMS session and links to the editor", async (query) => {
-  vi.mocked(verifySession).mockResolvedValue({ userId: "user", role: "marketing" });
+test.each([
+  ["marketing", "MTPE-10038"], ["ventas", "10038"], ["reservas", "MTPE-10038"],
+] as const)("lets %s search %s and open the program", async (role, query) => {
+  vi.mocked(verifySession).mockResolvedValue({ userId: "user", role });
   vi.mocked(searchPrograms).mockResolvedValue([program]);
   const rows = await searchProgramsAction(query);
   expect(verifySession).toHaveBeenCalledOnce();
