@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { Suspense, type ReactNode } from "react";
+import { can } from "../../lib/content/permissions";
 import CmsShell from "./_shell/shell";
 
 export const metadata = {
@@ -19,7 +20,7 @@ async function SessionShell() {
   const { retiringSoonCount } = await import("@/lib/content/board");
   return (
     <CmsShell
-      canCreate={session.role !== "marketing"}
+      canCreate={can("programs.write", session.role)}
       retirementCount={retiringSoonCount().catch(() => null)}
     />
   );

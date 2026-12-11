@@ -5,7 +5,8 @@ import { departures, programs, promotions, users } from "../../../db/schema";
 import { registerTestSchema } from "../../../db/test-schema";
 import type { Role } from "../../../lib/auth/session";
 import { confirmDelete, previewDelete } from "../programas/actions";
-import { assignPromotion, upsertPromotion } from "./actions";
+import { assignPromotionAction } from "../salidas/actions";
+import { upsertPromotion } from "./actions";
 
 registerTestSchema();
 // Spec 013 R2 (002 R8): the real requireRole guards each action; only the session lookup is replaced.
@@ -52,13 +53,6 @@ test("producto may not create or edit promotions and nothing is written", async 
   expect(await db().select().from(promotions)).toMatchObject([{ label: "Flash", version: 1 }]);
 });
 
-test.each(["producto", "marketing", "administrador"] as const)("%s assigns a promotion to a departure", async (role) => {
-  const { id } = await created();
-  as(role);
-  expect(await assignPromotion([{ id: departureId, version: 1 }], id)).toEqual({ departures: [{ id: departureId, version: 2 }] });
-  expect(await db().select({ promotionId: departures.promotionId }).from(departures)).toEqual([{ promotionId: id }]);
-});
-
 test.each(["marketing", "producto"] as const)("%s may not preview or confirm deleting a promotion", async (role) => {
   const { id } = await created();
   const preview = await previewDelete("promotion", id);
@@ -79,11 +73,11 @@ test("administrador deletes a free promotion in two steps", async () => {
 test("administrador gets conflict for a promotion in use, also when assigned or removed between preview and confirm", async () => {
   const { id } = await created();
   const assignedLater = await previewDelete("promotion", id);
-  await assignPromotion([{ id: departureId, version: 1 }], id);
+  await assignPromotionAction([{ id: departureId, version: 1 }], id);
   expect(await confirmDelete("promotion", id, assignedLater)).toEqual({ error: "conflict" });
   expect(await previewDelete("promotion", id)).toEqual({ error: "conflict" });
 
-  await assignPromotion([{ id: departureId, version: 2 }], null);
+  await assignPromotionAction([{ id: departureId, version: 2 }], null);
   const removedLater = await previewDelete("promotion", id);
   await db().delete(promotions).where(sql`${promotions.id} = ${id}`);
   expect(await confirmDelete("promotion", id, removedLater)).toEqual({ error: "conflict" });

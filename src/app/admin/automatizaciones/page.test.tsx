@@ -70,7 +70,9 @@ test("shows the selected departure's quota history and recent automatic retireme
     .toEqual([newestRetirement.changedAt.toISOString(), newestRetirement.date, earlierRetirement.changedAt.toISOString()]);
 });
 
-test.each(["administrador", "producto", "marketing"] as const)("allows %s to select a departure and view both histories", async (role) => {
+test.each([
+  ["administrador", false], ["producto", false], ["marketing", true], ["ventas", true], ["reservas", true],
+] as const)("allows %s to select a departure and view both histories", async (role, readOnly) => {
   vi.mocked(verifySession).mockResolvedValue({ userId: "user", role });
   const markup = await html();
 
@@ -80,7 +82,7 @@ test.each(["administrador", "producto", "marketing"] as const)("allows %s to sel
   expect(markup).toMatch(/<form\b(?=[^>]*action="\/admin\/automatizaciones")(?=[^>]*method="get")/);
   expect(markup).toContain("sheet-sync");
   expect(markup).toContain("MTPE-10039");
-  expect(markup.includes("Solo lectura")).toBe(role === "marketing");
+  expect(markup.includes("Solo lectura")).toBe(readOnly);
 });
 
 test("redirects unauthenticated visitors before loading either history", async () => {

@@ -1,52 +1,51 @@
-import { beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ForbiddenError } from "../auth/dal";
 import { type Role, validateSessionToken } from "../auth/session";
-import { type Action, PERMISSIONS, assertCan } from "./permissions";
+import { assertCan, can, PERMISSIONS, type Action } from "./permissions";
 
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => ({ value: "token" }) }) }));
 vi.mock(import("../auth/session"), async (importOriginal) => ({
-  ...(await importOriginal()),
-  validateSessionToken: vi.fn(),
+  ...(await importOriginal()), validateSessionToken: vi.fn(),
 }));
 
 beforeEach(() => vi.mocked(validateSessionToken).mockReset());
 
-const CATALOG: Role[] = ["producto", "administrador"];
-const PROMO: Role[] = ["marketing", "administrador"];
-const EVERYONE: Role[] = ["marketing", "producto", "administrador"];
-// Spec 002 R7: Marketing writes no catalog content. Spec 005 R7: media for everyone, banners and Mega Blog without Producto.
-const EXPECTED: Record<Action, Role[]> = {
-  "programs.write": CATALOG,
-  "programs.state": CATALOG,
-  "departures.write": CATALOG,
-  "departures.state": CATALOG,
-  "rates.write": CATALOG,
-  "quotas.write": CATALOG,
-  "taxonomies.write": CATALOG,
-  "media.write": EVERYONE,
-  "program_media.write": EVERYONE,
-  "banners.write": PROMO,
-  "banners.state": PROMO,
-  "blog.sync": PROMO,
-  "promotions.write": PROMO,
-};
-const TABLE = EVERYONE.flatMap((role) => (Object.keys(PERMISSIONS) as Action[]).map((action) => [role, action] as const));
+const roles = ["administrador", "producto", "marketing", "ventas", "reservas"] as const satisfies readonly Role[];
+const expected: readonly (readonly [Action, readonly Role[]])[] = [
+  ["programs.write", ["producto", "administrador"]],
+  ["programs.state", ["producto", "administrador"]],
+  ["departures.write", ["producto", "administrador"]],
+  ["departures.state", ["producto", "administrador"]],
+  ["rates.write", ["producto", "administrador"]],
+  ["quotas.write", ["producto", "administrador"]],
+  ["taxonomies.write", ["producto", "administrador"]],
+  ["promotions.assign", ["producto", "administrador"]],
+  ["media.write", ["marketing", "producto", "administrador"]],
+  ["program_media.write", ["marketing", "producto", "administrador"]],
+  ["banners.write", ["marketing", "producto", "administrador"]],
+  ["banners.state", ["marketing", "producto", "administrador"]],
+  ["blog.sync", ["marketing", "producto", "administrador"]],
+  ["promotions.write", ["marketing", "administrador"]],
+];
 
-test("R7 lists exactly the expected actions", () => {
-  expect(Object.keys(PERMISSIONS).sort()).toEqual(Object.keys(EXPECTED).sort());
-});
+describe("CMS permission matrix", () => {
+  it("contains exactly the specified actions", () => {
+    expect(Object.keys(PERMISSIONS).sort()).toEqual(expected.map(([action]) => action).sort());
+  });
 
-test.each(TABLE)("R7: %s → %s", async (role, action) => {
-  vi.mocked(validateSessionToken).mockResolvedValue({ userId: "user-id", role });
+  it.each(expected.flatMap(([action, allowed]) =>
+    roles.map((role) => ({ action, role, allowed: allowed.includes(role) })),
+  ))("$action for $role is $allowed", async ({ action, role, allowed }) => {
+    expect(can(action, role)).toBe(allowed);
 
-  const result = assertCan(action);
+    vi.mocked(validateSessionToken).mockResolvedValue({ userId: "user-id", role });
+    const session = assertCan(action);
+    if (allowed) await expect(session).resolves.toEqual({ userId: "user-id", role });
+    else await expect(session).rejects.toBeInstanceOf(ForbiddenError);
+  });
 
-  if (EXPECTED[action].includes(role)) await expect(result).resolves.toEqual({ userId: "user-id", role });
-  else await expect(result).rejects.toBeInstanceOf(ForbiddenError);
-});
-
-test.each(["programs.write", "media.write", "blog.sync"] as const)("without a session %s redirects to login", async (action) => {
-  vi.mocked(validateSessionToken).mockResolvedValue(null);
-
-  await expect(assertCan(action)).rejects.toMatchObject({ digest: expect.stringContaining(";/admin/login;") });
+  it.each(["programs.write", "media.write", "blog.sync"] as const)("without a session %s redirects to login", async (action) => {
+    vi.mocked(validateSessionToken).mockResolvedValue(null);
+    await expect(assertCan(action)).rejects.toMatchObject({ digest: expect.stringContaining(";/admin/login;") });
+  });
 });

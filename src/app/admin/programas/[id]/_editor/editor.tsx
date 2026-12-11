@@ -2,7 +2,6 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
-import type { Role } from "../../../../../lib/auth/session";
 import type { Block } from "../../../../../lib/content/blocks";
 import type { Completeness } from "../../../../../lib/content/completeness";
 import { formatMtpe } from "../../../../../lib/content/mtpe";
@@ -101,8 +100,8 @@ export async function saveEditor(id: string, version: number, data: FormData, di
   }
 }
 
-export default function Editor({ general, role, progress, catalogs, content, children }: {
-  general: GeneralData; role: Role; progress: Completeness; catalogs: Catalogs; content?: Content; children: ReactNode;
+export default function Editor({ general, canEdit, canDelete, progress, catalogs, content, children }: {
+  general: GeneralData; canEdit: boolean; canDelete: boolean; progress: Completeness; catalogs: Catalogs; content?: Content; children: ReactNode;
 }) {
   const { id, title, mtpeCode, state } = general;
   const router = useRouter();
@@ -121,7 +120,6 @@ export default function Editor({ general, role, progress, catalogs, content, chi
   const destination = useRef("");
   const [pending, start] = useTransition();
   const [refreshing, startRefresh] = useTransition();
-  const canEdit = role !== "marketing";
   const review = error === "conflict" || error === "connection";
   const mark = (group: Group) => setDirty((previous) => previous.includes(group) ? previous : [...previous, group]);
   useEffect(() => {
@@ -214,7 +212,7 @@ export default function Editor({ general, role, progress, catalogs, content, chi
         {state !== "publicado" && <button form="editor-general" name="group" value="publish" disabled={review}
           className={`${control} bg-cms-primary text-cms-on-primary`}>Publicar</button>}
         <NewProgram cloneId={id} returnHref="/admin/programas" />
-        {role === "administrador" && <DeleteProgram program={general} returnHref="/admin/programas" />}
+        {canDelete && <DeleteProgram program={general} returnHref="/admin/programas" />}
       </fieldset>}
       {canEdit && <p role="status">{pending ? "Guardando…" : refreshing ? "Cargando" : [dirty.length ? "Cambios sin guardar" : "", status].filter(Boolean).join(" · ")}</p>}
       {error && <p role="alert" className="text-cms-danger">{errors[error]}</p>}

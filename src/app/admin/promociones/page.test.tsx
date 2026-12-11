@@ -33,7 +33,9 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-test.each(["producto", "marketing", "administrador"] as const)("R6 shows the controls for %s", async (role) => {
+test.each([
+  ["producto", false], ["marketing", true], ["administrador", true], ["ventas", false], ["reservas", false],
+] as const)("R6 shows the controls for %s", async (role, canWrite) => {
   vi.mocked(verifySession).mockResolvedValue({ userId: "user", role });
   const stream = await renderToReadableStream(<PromotionsPage />);
   await stream.allReady;
@@ -43,10 +45,10 @@ test.each(["producto", "marketing", "administrador"] as const)("R6 shows the con
   expect(html).toContain("background-color:#243649");
   expect(html).toContain("Flash Sale");
   expect(html).toMatch(/2026-12-01.*2026-12-30/);
-  expect(html.includes("Crear promoción")).toBe(role !== "producto");
-  expect(html.includes('aria-label="Editar Verano"')).toBe(role !== "producto");
+  expect(html.includes("Crear promoción")).toBe(canWrite);
+  expect(html.includes('aria-label="Editar Verano"')).toBe(canWrite);
   expect(html.includes('aria-label="Eliminar Verano"')).toBe(role === "administrador");
-  expect(html.includes("Solo Marketing o Administrador pueden crear o editar esta sección.")).toBe(role === "producto");
+  expect(html.includes("Solo lectura")).toBe(!canWrite);
 });
 
 type Control = {

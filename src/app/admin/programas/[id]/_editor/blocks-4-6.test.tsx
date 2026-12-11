@@ -112,7 +112,7 @@ test("refreshes the editor when its first write is forbidden", async () => {
   const start = vi.fn((run: Parameters<ReturnType<typeof useTransition>[1]>[0]) => run());
   vi.mocked(useTransition).mockReturnValue([false, start]);
 
-  const tree = Editor({ general, role: "producto", catalogs: [], progress: { blocks: [], ready: 0 }, children: null });
+  const tree = Editor({ general, canEdit: true, canDelete: false, catalogs: [], progress: { blocks: [], ready: 0 }, children: null });
   const form = editorForm(tree);
   if (!form?.onSubmit || !form.ref || typeof form.ref === "function") throw new Error("Missing editor form");
   form.ref.current = {} as HTMLFormElement;
