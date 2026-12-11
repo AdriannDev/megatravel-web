@@ -1,8 +1,7 @@
 import { requireRole } from "../auth/dal";
 import type { Role, Session } from "../auth/session";
 
-// Server-only. Spec 002 R7 (RF-25 to RF-27): Marketing never writes catalog content.
-// Spec 005 R7: Producto never writes banners or syncs the Mega Blog.
+// Spec 014 R2: Ventas and Reservas have read-only access to the CMS.
 export const PERMISSIONS = {
   "programs.write": ["producto", "administrador"],
   "programs.state": ["producto", "administrador"],
@@ -11,17 +10,23 @@ export const PERMISSIONS = {
   "rates.write": ["producto", "administrador"],
   "quotas.write": ["producto", "administrador"],
   "taxonomies.write": ["producto", "administrador"],
-  // Spec 005 R7: media library and program media for every role; banners and the Mega Blog for Marketing and Administrador.
+  "promotions.assign": ["producto", "administrador"],
+  // Spec 014 D5 extends banner and Mega Blog writes to Producto.
   "media.write": ["marketing", "producto", "administrador"],
   "program_media.write": ["marketing", "producto", "administrador"],
-  "banners.write": ["marketing", "administrador"],
-  "banners.state": ["marketing", "administrador"],
-  "blog.sync": ["marketing", "administrador"],
+  "banners.write": ["marketing", "producto", "administrador"],
+  "banners.state": ["marketing", "producto", "administrador"],
+  "blog.sync": ["marketing", "producto", "administrador"],
   // Spec 013 R2 (002 R8): promotions are created and edited by Marketing and Administrador; deleting is Administrador only.
   "promotions.write": ["marketing", "administrador"],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Action = keyof typeof PERMISSIONS;
+
+export function can(action: Action, role: Role): boolean {
+  const allowed: readonly Role[] = PERMISSIONS[action];
+  return allowed.includes(role);
+}
 
 /** Session of a user allowed to do `action`; redirects to login without a session, throws ForbiddenError otherwise. */
 export function assertCan(action: Action): Promise<Session> {

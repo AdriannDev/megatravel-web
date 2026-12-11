@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { verifySession } from "../../lib/auth/dal";
 import { indicators, listDepartures, listPromotions, TABS, type BoardFilters } from "../../lib/content/board";
+import { can } from "../../lib/content/permissions";
 import { QuickAdd } from "./_inicio/alta";
 import { BoardControls, BoardRetry } from "./_inicio/controles";
 import { DepartureList } from "./_inicio/salidas";
@@ -12,12 +13,13 @@ type SearchParams = Record<string, string | string[] | undefined>;
 
 export default async function AdminPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const { role } = await verifySession();
+  const canEdit = can("departures.write", role);
 
   return (
     <main className="grid gap-4 bg-cms-page p-4 font-sans text-cms-ink">
       <header className="flex flex-wrap items-center gap-2">
         <h1 tabIndex={-1} className="text-xl font-semibold">Inicio</h1>
-        {role === "marketing" && <span className="text-sm text-cms-muted">Solo lectura</span>}
+        {!canEdit && <span className="text-sm text-cms-muted">Solo lectura</span>}
       </header>
       <Suspense fallback={
         <div role="status" className="grid gap-4">
@@ -34,7 +36,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           </div>
         </div>
       }>
-        <Board searchParams={searchParams} canEdit={role !== "marketing"} canDelete={role === "administrador"} />
+        <Board searchParams={searchParams} canEdit={canEdit} canDelete={role === "administrador"} />
       </Suspense>
       <form action={logout} className="in-[#contenido-admin]:hidden">
         <button type="submit" className="min-h-11 rounded-lg border border-cms-border bg-cms-surface px-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cms-focus">

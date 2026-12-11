@@ -75,7 +75,7 @@ export default function BannersManager({ banners, media, canWrite, canDelete }: 
   return <section className="grid gap-4">
     <h1 ref={heading} tabIndex={-1} className="text-xl font-semibold">Banners y popups</h1>
     {canWrite ? <button className={`${control} justify-self-start`} disabled={pending} onClick={() => { setError(""); setEditing(null); }}>Crear banner</button>
-      : <p>Solo Marketing o Administrador pueden crear o editar esta sección. Solo el Administrador puede eliminar.</p>}
+      : <p>Solo lectura</p>}
     {canWrite && editing !== undefined && <BannerForm key={editing ? `${editing.id}:${editing.version}` : "new"} banner={editing} options={[...uploaded.filter(({ id }) => !media.some((item) => item.id === id)), ...media]}
       pending={pending} error={error} onSave={save} onCancel={() => { setError(""); setEditing(undefined); heading.current?.focus(); }}
       onUpload={(asset) => setUploaded((list) => [...list, asset])} />}

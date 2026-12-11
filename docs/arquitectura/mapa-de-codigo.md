@@ -1,6 +1,6 @@
 # Mapa de código
 
-Dónde va cada tipo de cosa. Corto a propósito: el índice detallado es el grafo (`graphify query`). Lo mantiene el Arquitecto (en cada spec que crea una zona nueva).
+Dónde va cada tipo de cosa. Corto a propósito: el índice detallado es el grafo de codebase-memory (`search_graph`). Se actualiza en cada spec que crea una zona nueva.
 
 | Tipo de código | Carpeta | Ejemplo existente |
 |---|---|---|

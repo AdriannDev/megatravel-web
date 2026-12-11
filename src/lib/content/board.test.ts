@@ -2,8 +2,8 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeEach, expect, test, vi } from "vitest";
 import { getDb } from "../../db/client";
 import { registerTestSchema } from "../../db/test-schema";
-import { departures, programs, promotions, quotaHistory, settings, stateChanges, zones } from "../../db/schema";
-import { automationLog, indicators, listDepartures, listPromotions, retiringSoonCount, TABS, type Tab } from "./board";
+import { departures, programs, promotions, quotaHistory, settings, stateChanges, users, zones } from "../../db/schema";
+import { automationLog, indicators, listDepartures, listPromotions, retiringSoonCount, TABS, type Tab, userEmail } from "./board";
 
 registerTestSchema();
 const conn = () => getDb();
@@ -133,4 +133,13 @@ test("R1/R3: listPromotions returns every catalog promotion (assigned or not) in
     { id: early.id, label: "Verano", color: "#0099CC", startsOn: "2026-12-15", endsOn: "2027-01-10" },
     { id: promotionId, label: "Verano", color: "#FF6600", startsOn: "2027-01-01", endsOn: "2027-01-31" },
   ]);
+});
+
+test("spec 014 D3: userEmail returns the email of the session user, or null when the user does not exist", async () => {
+  await conn().execute(sql`truncate ${users} cascade`);
+  const [{ id }] = await conn().insert(users)
+    .values({ email: "ventas@megatravel.pe", passwordHash: `$argon2id$v=19$m=19456,t=2,p=1$${"B".repeat(21)}A$${"B".repeat(42)}A`, role: "ventas" }).returning({ id: users.id });
+
+  expect(await userEmail(id)).toBe("ventas@megatravel.pe");
+  expect(await userEmail("00000000-0000-4000-8000-000000000000")).toBeNull();
 });

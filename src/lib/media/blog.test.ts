@@ -184,7 +184,7 @@ test("syncMegaBlogAction checks blog.sync before the database or the network and
   expect(await syncMegaBlogAction()).toEqual({ error: "forbidden" });
   vi.mocked(requireRole).mockRejectedValueOnce(new Error("NEXT_REDIRECT"));
   await expect(syncMegaBlogAction()).rejects.toThrow("NEXT_REDIRECT");
-  expect(vi.mocked(requireRole).mock.calls[0]).toEqual(["marketing", "administrador"]);
+  expect(vi.mocked(requireRole).mock.calls[0]).toEqual(["marketing", "producto", "administrador"]);
   expect(fetchMock).not.toHaveBeenCalled();
   expect(await runs()).toEqual([]);
 

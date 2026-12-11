@@ -158,3 +158,67 @@
     90%, 100% { translate: -140%; }
   }
 }
+
+/* Marco del CMS 014 (cms-prototipo/src/theme.css). Las pantallas internas siguen con --color-cms-* hasta la spec 018.
+   src/app/admin/layout.tsx carga DM Sans y Manrope con next/font y redefine --font-admin-body y --font-heading. */
+@theme static {
+  --font-admin-body: "DM Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-heading: "Manrope", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --color-mt-blue: #0049fc;
+  --color-mt-blue-dark: #063b80;
+  --color-mt-blue-soft: #edf3fa;
+  --color-mt-blue-selected: #dce8fb;
+  --color-mt-orange: #ff7420;
+  --color-mt-orange-hover: #f46613;
+  --color-mt-orange-ink: #ab490e;
+  --color-mt-orange-soft: #fff0e3;
+  --color-mt-canvas: #f6f8fb;
+  --color-mt-ink: #152d49;
+  --color-mt-ink-strong: #051d2e;
+  --color-mt-secondary: #475569;
+  --color-mt-muted: #64748b;
+  --color-mt-border: #e0e7ef;
+  --color-mt-border-strong: #d4dfec;
+}
+
+:root {
+  --mt-sidebar-width: 252px;
+  --mt-sidebar-collapsed-width: 74px;
+}
+
+/* Solo con sesión: el marco existe cuando el layout pinta el menú (#menu-admin); /admin/login queda igual. */
+@layer base {
+  .mt-cms:has(#menu-admin) {
+    --font-sans: var(--font-admin-body);
+    font-family: var(--font-admin-body);
+    font-size: 16px;
+    line-height: 1.5;
+  }
+
+  .mt-cms:has(#menu-admin) :is(h1, h2, h3, h4, .font-heading) {
+    font-family: var(--font-heading);
+    letter-spacing: -0.025em;
+  }
+
+  .mt-cms:has(#menu-admin) :focus-visible {
+    outline: 2px solid var(--color-mt-blue);
+    outline-offset: 2px;
+  }
+}
+
+.mt-cms:has(#menu-admin) ::-webkit-scrollbar { width: 7px; height: 7px; }
+.mt-cms:has(#menu-admin) ::-webkit-scrollbar-track { background: transparent; }
+.mt-cms:has(#menu-admin) ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+.mt-cms:has(#menu-admin) ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+/* Menú plegado (UX-2): data-sidebar="collapsed", o "auto" por debajo de 640 px hasta que el cliente decide. */
+@custom-variant mt-folded {
+  &:where([data-sidebar="collapsed"], [data-sidebar="collapsed"] *) {
+    @slot;
+  }
+  @media (width < 40rem) {
+    &:where([data-sidebar="auto"], [data-sidebar="auto"] *) {
+      @slot;
+    }
+  }
+}

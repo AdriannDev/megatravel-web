@@ -35,7 +35,7 @@ const ACTIONS = [
   ["setBannerStateAction", () => setBannerStateAction({ id: ID, version: 1, state: "publicado" }), banners.setBannerState],
   ["reorderBannersAction", () => reorderBannersAction({ slot: "hero", items: [{ id: ID, version: 1, position: 2 }] }), banners.reorderBanners],
 ] as const;
-const ROLES: [Role, boolean][] = [["marketing", true], ["producto", false], ["administrador", true]];
+const ROLES: [Role, boolean][] = [["marketing", true], ["producto", true], ["administrador", true], ["ventas", false], ["reservas", false]];
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -43,7 +43,7 @@ beforeEach(() => {
 });
 
 test.each(ROLES.flatMap(([role, allowed]) => ACTIONS.map(([name, run, service]) => [role, name, allowed, run, service] as const)))(
-  "R7: %s → %s allowed=%s, checked before the service",
+  "Spec 014 R2: %s → %s allowed=%s, checked before the service",
   async (role, _name, allowed, run, service) => {
     vi.mocked(validateSessionToken).mockResolvedValue({ userId: "user-id", role });
     const result = await run();

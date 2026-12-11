@@ -24,6 +24,7 @@ vi.mock("react", async (original) => {
     useRef: vi.fn(react.useRef), useState: vi.fn(react.useState), useTransition: vi.fn(react.useTransition) };
 });
 
+vi.mock("next/font/google", () => ({ DM_Sans: () => ({ variable: "" }), Manrope: () => ({ variable: "" }) }));
 vi.mock("../../lib/auth/dal", () => ({ verifySession: vi.fn() }));
 vi.mock("../../lib/content/board", () => ({
   TABS: ["publicadas", "proximas", "por_revisar", "borradores", "retiradas", "todas"],
@@ -59,7 +60,8 @@ beforeEach(() => {
 });
 afterEach(() => { vi.resetAllMocks(); vi.unstubAllGlobals(); });
 
-test("shows Inicio in read-only mode for Marketing without a departure origin filter or column", async () => {
+test.each(["marketing", "ventas", "reservas"] as const)("shows Inicio in read-only mode for %s", async (role) => {
+  vi.mocked(verifySession).mockResolvedValue({ userId: "user", role });
   const markup = await html();
 
   expect(verifySession).toHaveBeenCalledOnce();
@@ -67,16 +69,17 @@ test("shows Inicio in read-only mode for Marketing without a departure origin fi
   expect(markup).toContain('<option value="promo">Temporada</option>');
   expect(markup).toContain("oculta en la web");
   expect(markup).toContain('href="/admin/programas/program"');
-  expect(markup).not.toMatch(/origen|type="checkbox"|aria-label="Editar |>Revisar|>Duplicar/iu);
+  expect(markup).not.toMatch(/origen|type="checkbox"|aria-label="Editar |>Revisar|>Duplicar|>Eliminar|>Añadir/iu);
   expect((await page()).props.children).toContainEqual(
     expect.objectContaining({ type: "form", props: expect.objectContaining({ action: logout }) }),
   );
 });
 
-test("enables inline controls for Producto and blocks last seats when quota is zero", async () => {
-  vi.mocked(verifySession).mockResolvedValue({ userId: "user", role: "producto" });
+test.each(["producto", "administrador"] as const)("enables inline controls for %s and blocks last seats when quota is zero", async (role) => {
+  vi.mocked(verifySession).mockResolvedValue({ userId: "user", role });
   const markup = await html();
 
+  expect(markup).not.toContain("Solo lectura");
   expect(markup).toMatch(/aria-label="Editar Precio desde, MTPE-10038,/u);
   expect(markup).toMatch(/aria-label="Editar Últimas plazas, MTPE-10038,[^"]+"[^>]*disabled/u);
   expect(markup).toContain("0 · oculta en la web");

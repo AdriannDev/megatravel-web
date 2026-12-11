@@ -90,9 +90,9 @@ export async function setDepartureStateAction(id: unknown, version: unknown, sta
   return invalidateOnSuccess(redactDbErrors("setDepartureState", () => batch.setDepartureStateVersioned(id.toLowerCase(), version, state, reason, userId)));
 }
 
-/** R3/R6/R19: sets (`promotionId` UUID) or clears (`null`) the promotion on 1+ departures; rejects Marketing. */
+/** Sets (`promotionId` UUID) or clears (`null`) the promotion on 1+ departures (spec 014 R5). */
 export async function assignPromotionAction(targets: unknown, promotionId: unknown) {
-  const userId = await allowed("departures.write");
+  const userId = await allowed("promotions.assign");
   if (!userId) return FORBIDDEN;
   const parsed = parseTargets(targets);
   if (!parsed || (promotionId !== null && !isId(promotionId))) return VALIDATION;

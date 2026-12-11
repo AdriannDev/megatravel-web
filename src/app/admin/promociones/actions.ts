@@ -8,7 +8,7 @@ import { type ContentError, VALIDATION, isId, isVersion } from "../../../lib/con
 import * as promotions from "../../../lib/content/promotions";
 
 // Errors are codes, never UI text (spec 002 §9); DB errors keep only operation + SQLSTATE (A-01).
-// Spec 013 R2 (002 R8): Marketing and Administrador write promotions; every role assigns them to departures (RF-25, RF-69).
+// Spec 013 R2 (002 R8): Marketing and Administrador create and edit promotions (RF-25, RF-69).
 const FORBIDDEN: ContentError = { error: "forbidden" };
 
 const userIdOrNull = (session: Promise<{ userId: string }>) =>
@@ -29,13 +29,4 @@ export async function upsertPromotion(id: unknown, data: unknown, version?: unkn
   }
   if (!isId(id) || !isVersion(version)) return VALIDATION;
   return invalidateOnSuccess(redactDbErrors("upsertPromotion", () => promotions.upsertPromotion(id, input, version, userId)));
-}
-
-/** R14: 1 or more `{ id, version }` departures in one action, all or nothing; `promotionId` null removes the promotion. */
-export async function assignPromotion(targets: unknown, promotionId: unknown) {
-  const userId = await userIdOrNull(requireRole("marketing", "producto", "administrador"));
-  if (!userId) return FORBIDDEN;
-  const parsed = promotions.parseTargets(targets);
-  if (!parsed || (promotionId !== null && !isId(promotionId))) return VALIDATION;
-  return invalidateOnSuccess(redactDbErrors("assignPromotion", () => promotions.assignPromotion(parsed, promotionId, userId)));
 }

@@ -154,7 +154,7 @@ export default function PromotionEditor({ items, canWrite, canDelete }: {
 
   return (
     <section aria-label="Listado de promociones" className="grid gap-4">
-      {!canWrite && <p className="text-sm text-cms-muted">Solo Marketing o Administrador pueden crear o editar esta sección. Solo el Administrador puede eliminar.</p>}
+      {!canWrite && <p className="text-sm text-cms-muted">Solo lectura</p>}
       {items && canWrite && <button type="button" className={`${control} justify-self-start bg-cms-primary text-cms-on-primary`}
         onClick={(event) => open({ kind: "save", item: null }, event.currentTarget)}>Crear promoción</button>}
       {!items ? <div className="rounded-lg bg-cms-surface p-4">

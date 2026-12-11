@@ -1,17 +1,15 @@
 "use server";
 
 import { ForbiddenError, requireRole } from "../../../lib/auth/dal";
-import { type Role, redactDbErrors } from "../../../lib/auth/session";
+import { redactDbErrors } from "../../../lib/auth/session";
 import { invalidateOnSuccess } from "../../../lib/content/cache";
-import { type Action, PERMISSIONS } from "../../../lib/content/permissions";
+import { type Action, can, PERMISSIONS } from "../../../lib/content/permissions";
 import { type ContentError, VALIDATION, isId } from "../../../lib/content/programs";
 import * as assets from "../../../lib/media/assets";
 import { saveProgramMedia } from "../../../lib/media/program-media";
 
 // Spec 005 R3, R4 and R7: session and permission before any database or R2 call; errors are codes (spec 002 §9).
 const FORBIDDEN: ContentError = { error: "forbidden" };
-
-const can = (action: Action, role: Role) => (PERMISSIONS[action] as readonly Role[]).includes(role);
 
 /** Session allowed to do `action`, or null; without a session requireRole redirects to login. */
 const allowed = (action: Action) =>

@@ -141,8 +141,8 @@ test("shows saved tours and related content without editing controls in read-onl
   expect(markup).not.toMatch(/<(button|input|select|textarea)\b/);
 });
 
-test.each(["producto", "marketing"] as const)("shows the passenger experiences notice for %s", (role) => {
-  const markup = renderToStaticMarkup(<Editor general={general} role={role} catalogs={[]} progress={{ blocks: [], ready: 0 }}
+test.each([true, false])("shows the passenger experiences notice with canEdit=%s", (canEdit) => {
+  const markup = renderToStaticMarkup(<Editor general={general} canEdit={canEdit} canDelete={false} catalogs={[]} progress={{ blocks: [], ready: 0 }}
     content={{ tours, related, includes: { items: [], embedUrl: null }, itinerary: [],
       prices: { hotels: [], rates: [], supplements: [], notes: "", categories: [] } }}>{null}</Editor>);
   const block = markup.match(/id="bloque-8"[^>]*>[^]*?<\/section>/)?.[0];

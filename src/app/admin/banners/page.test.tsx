@@ -38,15 +38,15 @@ function elements(node: ReactNode): { type: unknown; props: Record<string, unkno
   return children.flatMap((child) => [child, ...elements(child.props.children)]);
 }
 
-test("Producto solo lee y no carga el selector de medios", async () => {
-  const html = renderToStaticMarkup(await page("producto"));
+test.each(["ventas", "reservas"] as const)("%s solo lee y no carga el selector de medios", async (role) => {
+  const html = renderToStaticMarkup(await page(role));
   expect(html).toContain("Verano");
-  expect(html).toContain("Solo Marketing o Administrador");
+  expect(html).toContain("Solo lectura");
   expect(html).not.toMatch(/<button|<select|<dialog/);
   expect(listBannerMediaOptions).not.toHaveBeenCalled();
 });
 
-test.each(["marketing", "administrador"] as const)("%s crea, edita, publica y reordena con sus versiones", async (role) => {
+test.each(["marketing", "producto", "administrador"] as const)("%s crea, edita, publica y reordena con sus versiones", async (role) => {
   const props = (await page(role)).props as ComponentProps<typeof BannersManager>;
   const state: unknown[] = [];
   let cursor = 0, action: unknown;
