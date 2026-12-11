@@ -132,6 +132,18 @@ test("stores a generated argon2id hash that still verifies", async () => {
   expect(await verifyPassword(PASSWORD, passwordHash)).toBe(true);
 });
 
+test("accepts the ventas and reservas roles", async () => {
+  const inserted = await getDb()
+    .insert(users)
+    .values([
+      { email: "ventas@megatravel.test", passwordHash: PASSWORD_HASH, role: "ventas" },
+      { email: "reservas@megatravel.test", passwordHash: PASSWORD_HASH, role: "reservas" },
+    ])
+    .returning({ role: users.role });
+
+  expect(inserted.map(({ role }) => role).sort()).toEqual(["reservas", "ventas"]);
+});
+
 test.each(INVALID_PHC_HASHES)("rejects a password hash that is not a full argon2id PHC: %s", async (passwordHash) => {
   const insert = getDb()
     .insert(users)
