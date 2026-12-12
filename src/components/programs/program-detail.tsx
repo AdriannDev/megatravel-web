@@ -32,7 +32,6 @@ export type ProgramDetailMedia = {
 export type ProgramDetailProps = {
   program: ProgramJson;
   contact?: AgencyContact;
-  legalNotice?: string | null;
   shareUrl?: string | null;
   downloads?: ProgramDownloads;
   media?: ProgramDetailMedia;
@@ -49,9 +48,9 @@ const cta = `${detailLink} justify-center rounded-lg px-4 py-2`;
 export function ProgramDetail({
   program, contact, shareUrl, downloads, media, showPendingActions, ...sections
 }: ProgramDetailProps) {
-  const { code, title, days, nights, countries, cities, categories, fromPrice, meganetUrl } = program;
+  const { code, title, days, nights, countries, cities, category, fromPrice, bookingUrl } = program;
   const mtpe = formatMtpe(code);
-  const reserveUrl = safeHttpsUrl(meganetUrl);
+  const reserveUrl = safeHttpsUrl(bookingUrl);
   const quoteUrl = whatsappQuoteUrl(contact?.whatsapp, `Hola, quiero cotizar ${title} (${mtpe}).`);
   const visible = program.departures.filter(({ quota }) => quota === null || quota > 0)
     .sort((a, b) => a.date.localeCompare(b.date));
@@ -64,7 +63,7 @@ export function ProgramDetail({
   }
   const indicators = [[days, "días"], [nights, "noches"], [countries.length, "países"], [cities.length, "ciudades"]] as const;
   const flight = [program.flightLabel, program.airRoute, ...program.airlines].filter((line) => line?.trim());
-  const labels = [program.zone, ...categories, program.featuredLabel, program.isCruise && "Crucero"].filter(Boolean);
+  const labels = [program.zones[0], category, program.cruiseLine && category !== "Crucero" && "Crucero"].filter(Boolean);
   const gallery = media?.gallery?.filter(({ url }) => safeHttpsUrl(url)) ?? [];
   const heroImage = media?.heroImage && safeHttpsUrl(media.heroImage.url) ? media.heroImage : null;
 
@@ -139,7 +138,7 @@ export function ProgramDetail({
           </div>
         </div>
       </header>
-      <DeparturesCalendar code={code} title={title} departures={visible} meganetUrl={meganetUrl} whatsapp={contact?.whatsapp} />
+      <DeparturesCalendar code={code} title={title} departures={visible} bookingUrl={bookingUrl} whatsapp={contact?.whatsapp} />
       <DetailSections program={program} contact={contact} quoteUrl={quoteUrl} downloads={downloads} media={media} {...sections} />
     </article>
   );

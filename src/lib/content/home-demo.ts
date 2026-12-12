@@ -2,6 +2,7 @@ import type { ProgramJson, PromotionStyle } from "./export";
 import { type CatalogEntry, filterCatalogSnapshot, indexProgram } from "./public-catalog";
 import type { CatalogPageResult, RawCatalogParams } from "./public-catalog-params";
 import { parseCatalogParams } from "./public-catalog-params";
+import { retirementDate, returnDate } from "./rules";
 
 // Server-only. Fictitious home catalog to review the full design locally (HOME_DEMO_CATALOG=1 with an empty or unavailable
 // catalog). Codes read «MTPE DEMO-n», images live in public/demo/ and every card action stays on the page.
@@ -54,19 +55,21 @@ const seeds: Seed[] = [
 ];
 
 function program(seed: Seed): ProgramJson {
-  const returnDate = new Date(Date.parse(`${seed.date}T00:00:00Z`) + (seed.days - 1) * 86_400_000).toISOString().slice(0, 10);
   return {
-    code: seed.code, title: seed.title, days: seed.days, nights: seed.days - 1, zone: seed.zone, countries: seed.countries,
-    categories: [], airlines: [seed.airline], cities: seed.cities, isCruise: !!seed.cruiseLine, flightLabel: null, airRoute: null,
-    featuredLabel: null, meganetUrl: null, cafeUrl: null, embedUrl: null, fromPrice: seed.price, cruiseLine: seed.cruiseLine ?? null,
-    newBadge: seed.isNew ? { label: "NUEVO", endsOn: null } : null, featuredPriority: seed.code,
+    code: seed.code, title: seed.title, days: seed.days, nights: seed.days - 1, zones: [seed.zone], countries: seed.countries,
+    destination: null, origin: null, category: seed.cruiseLine ? "Crucero" : "Circuito",
+    airlines: [seed.airline], cities: seed.cities, flightLabel: null, airRoute: null,
+    bookingUrl: null, descriptionUrl: null, embedUrl: null, reel: null, fromPrice: seed.price, cruiseLine: seed.cruiseLine ?? null,
+    newBadge: seed.isNew ? { label: "NUEVO", endsOn: null } : null, cardPromotions: [],
     departures: [{
-      date: seed.date, returnDate, priceDouble: seed.price, pricePrevious: seed.previous ?? null, quota: null,
+      date: seed.date, returnDate: returnDate(seed.date, seed.days), priceDouble: seed.price, pricePrevious: seed.previous ?? null, quota: null,
+      priceCondition: "Por persona en habitación doble", priority: seeds.length + 1 - seed.code,
+      retirementDate: retirementDate({ date: seed.date, retirementLeadDays: 30 }),
       lastSeats: !!seed.lastSeats, promotion: seed.promotion ?? null,
     }],
     rates: [], supplements: [], itinerary: [], includes: [], excludes: [], requirements: [], conditions: [],
     hotels: seed.cities.map((city) => ({ country: seed.countries[0], city, hotel: "Hotel de muestra", category: seed.hotel })),
-    optionalTours: [], notes: { keepInMind: "", conditions: "" },
+    optionalTours: [], hotelNotes: [], rateNotes: [], supplementNotes: [], legalNotice: null, relatedSubtitle: null,
   };
 }
 

@@ -46,10 +46,10 @@ function DetailTable({ title, columns, rows }: { title: string; columns: string[
   </table>;
 }
 
-type SectionProps = Pick<ProgramDetailProps, "program" | "contact" | "media" | "downloads" | "legalNotice" |
+type SectionProps = Pick<ProgramDetailProps, "program" | "contact" | "media" | "downloads" |
   "passengerPhotos" | "relatedPrograms" | "embedsAllowed"> & { quoteUrl: string | null };
 
-export function DetailSections({ program, media, downloads, legalNotice, embedsAllowed, passengerPhotos, relatedPrograms, contact, quoteUrl }: SectionProps) {
+export function DetailSections({ program, media, downloads, embedsAllowed, passengerPhotos, relatedPrograms, contact, quoteUrl }: SectionProps) {
   const listGroups = [
     ["El viaje incluye", program.includes], ["El viaje no incluye", program.excludes], ["Requisitos del viaje", program.requirements],
   ] as const;
@@ -57,7 +57,8 @@ export function DetailSections({ program, media, downloads, legalNotice, embedsA
     .filter(([, items]) => items.length > 0);
   const embedUrl = safeHttpsUrl(program.embedUrl);
   const hasResource = (embedUrl && visualResource(embedUrl)) || safeHttpsUrl(media?.visualImage?.url);
-  const { hotels, rates, supplements, itinerary, optionalTours, notes } = program;
+  const { hotels, rates, supplements, itinerary, optionalTours, legalNotice } = program;
+  const keepInMind = [...program.hotelNotes, ...program.rateNotes, ...program.supplementNotes].join("\n");
   const conditions = program.conditions.filter((text) => text.trim());
   const conditionsUrl = safeHttpsUrl(downloads?.conditionsUrl);
   const email = contact?.email?.trim();
@@ -96,7 +97,7 @@ export function DetailSections({ program, media, downloads, legalNotice, embedsA
           sizes="(min-width: 1280px) 411px, calc(100vw - 2rem)" />)}
       </div> : null}
     </section>}
-    {(hotels.length > 0 || rates.length > 0 || supplements.length > 0 || notes.keepInMind.trim()) && <section className="grid gap-4">
+    {(hotels.length > 0 || rates.length > 0 || supplements.length > 0 || keepInMind.trim()) && <section className="grid gap-4">
       <h2 className={heading}>Hoteles previstos y precios por persona</h2>
       <div className="grid items-start gap-4 empty:hidden xl:has-[>table+div]:grid-cols-[3fr_2fr] print:grid-cols-1">
         <DetailTable title="Hoteles" columns={["País", "Ciudad", "Hotel", "Categoría"]}
@@ -106,8 +107,8 @@ export function DetailSections({ program, media, downloads, legalNotice, embedsA
           <DetailTable title="Suplementos" columns={["Concepto", "Importe"]} rows={supplements.map(({ label, amount }) => [label, formatUsd(amount)])} />
         </div>}
       </div>
-      {notes.keepInMind.trim() && <div className={`${panel} space-y-2 bg-web-brand/5`}>
-        <h3 className="font-semibold">Ten en cuenta</h3><p className="whitespace-pre-line">{notes.keepInMind}</p>
+      {keepInMind.trim() && <div className={`${panel} space-y-2 bg-web-brand/5`}>
+        <h3 className="font-semibold">Ten en cuenta</h3><p className="whitespace-pre-line">{keepInMind}</p>
       </div>}
     </section>}
     {optionalTours.length > 0 && <section className={block}>
@@ -130,10 +131,9 @@ export function DetailSections({ program, media, downloads, legalNotice, embedsA
       <h2 className={heading}>Programas relacionados</h2>
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3 print:[&_a.bg-web-reserve]:hidden print:[&_button]:hidden">{related.map((card, index) => <ProgramCard key={index} {...card} />)}</div>
     </section>}
-    {(conditions.length > 0 || notes.conditions.trim() || conditionsUrl || legalNotice?.trim()) && <section className={block}>
+    {(conditions.length > 0 || conditionsUrl || legalNotice?.trim()) && <section className={block}>
       <h2 className={heading}>Condiciones del programa</h2>
       {conditions.length > 0 && <ul className="list-disc space-y-2 ps-5">{conditions.map((text, index) => <li key={index}>{text}</li>)}</ul>}
-      {notes.conditions.trim() && <p className="whitespace-pre-line">{notes.conditions}</p>}
       {conditionsUrl && <a href={conditionsUrl} className={`${detailLink} text-web-brand`}>Ver términos y condiciones generales</a>}
       {legalNotice?.trim() && <p className="whitespace-pre-line text-web-muted">{legalNotice}</p>}
     </section>}

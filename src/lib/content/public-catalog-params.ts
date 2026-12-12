@@ -48,7 +48,7 @@ export type CatalogQuery = {
   /** "YYYY-MM" */
   mes: string[];
   duracion: CatalogDurationRange[];
-  /** 003 URL compatibility only: `program.categories`. */
+  /** 003 URL compatibility only: matches `program.category`. */
   categoria: string[];
   /** "nuevo", "activas" (003) or the exact label of a promotion active today. */
   promocion: string[];
@@ -57,7 +57,7 @@ export type CatalogQuery = {
   aerolinea: string[];
   naviera: string[];
   destino: string[];
-  /** 003 URL compatibility only: `program.isCruise`. */
+  /** 003 URL compatibility only: matches programs with a cruise line. */
   crucero: boolean;
   orden: CatalogSort;
   vista: CatalogView;

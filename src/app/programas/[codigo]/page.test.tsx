@@ -13,42 +13,43 @@ vi.mock("../../../lib/content/public-detail", async (importOriginal) => ({
 const program: PublishedProgramDetail["program"] = {
   code: 10038,
   title: "Escapada a Cusco",
-  zone: "Andes",
+  zones: ["Andes", "Selva"],
+  destination: "Cusco",
+  origin: null,
   days: 5,
   nights: 4,
   countries: ["Perú"],
   cities: ["Cusco"],
-  categories: [],
+  category: "Circuito",
   airlines: [],
   itinerary: [],
   hotels: [],
   rates: [],
   supplements: [],
   optionalTours: [],
-  featuredLabel: null,
   flightLabel: null,
   airRoute: null,
-  isCruise: false,
-  meganetUrl: null,
-  cafeUrl: null,
+  bookingUrl: null,
+  descriptionUrl: null,
   embedUrl: null,
+  reel: null,
   fromPrice: 620,
   cruiseLine: null,
   newBadge: null,
-  featuredPriority: null,
+  cardPromotions: [],
   departures: [{
     date: "2027-06-12", returnDate: "2027-06-16", priceDouble: 620,
-    pricePrevious: null, quota: 6, lastSeats: false, promotion: null,
+    pricePrevious: null, priceCondition: "Por persona en habitación doble", priority: null, retirementDate: "2027-05-13", quota: 6, lastSeats: false, promotion: null,
   }],
   includes: ["Traslado al hotel"],
   excludes: [],
   requirements: [],
   conditions: [],
-  notes: { keepInMind: "", conditions: "" },
+  hotelNotes: [], rateNotes: [], supplementNotes: [], legalNotice: "Aviso propio del programa", relatedSubtitle: null,
 };
 
 const minimal: PublishedProgramDetail = {
-  program: { ...program, zone: null },
+  program: { ...program, zones: [], legalNotice: null },
   agency: { contact: {}, legalNotice: null, siteUrl: null, timezone: "America/Lima" },
   shareUrl: null,
   relatedPrograms: [],
@@ -122,7 +123,9 @@ test("renders the public breadcrumb, anchor targets and configured actions", asy
   expect(markup).toContain("Cotizar ahora");
   expect(markup.match(/href="mailto:ventas@agencia\.pe"/g)).toHaveLength(2);
   expect(markup.match(/href="tel:\+5112345678"/g)).toHaveLength(2);
-  expect(markup.match(/Sujeto a disponibilidad de la agencia/g)).toHaveLength(2);
+  expect(markup.match(/Sujeto a disponibilidad de la agencia/g)).toHaveLength(1);
+  expect(markup).toContain("Aviso propio del programa");
+  expect(markup).not.toContain("Selva");
   expect(markup).toMatch(/<button(?![^>]* disabled="")[^>]*>Compartir<\/button>/);
   expect(markup).toMatch(/<button(?![^>]* disabled="")[^>]*>Copiar enlace<\/button>/);
   expect(markup).toContain('href="/programas/10039"');

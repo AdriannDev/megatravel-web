@@ -8,7 +8,7 @@ import type { PublicBanner, PublicPopupSlide } from "../../lib/media/banners";
 import { VisualResource } from "../programs/visual-resource";
 
 type Media = Pick<NonNullable<PublicBanner["media"]>, "kind" | "url" | "alt"> & { width?: number | null; height?: number | null };
-export type PromoBanner = Pick<PublicBanner, "id" | "title" | "subtitle" | "linkUrl"> &
+export type PromoBanner = Pick<PublicBanner, "id" | "title" | "alt" | "subtitle" | "linkUrl"> &
   Partial<Pick<PublicBanner, "eyebrow" | "buttonLabel">> & { media: Media | null; mobileMedia?: Media | null };
 
 const focus = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-home-blue";
@@ -175,7 +175,8 @@ function PopupDialog({ banner, storageKey, embedsAllowed }: {
   const dialog = useRef<HTMLDialogElement>(null);
   const close = useRef<HTMLButtonElement>(null);
   const [dismissed, setDismissed] = useState(false);
-  const { title, subtitle, linkUrl, media, popupFormat, popupKind, popupFrequency, popupDelaySeconds, slides = [] } = banner;
+  const { title, alt, subtitle, linkUrl, media, popupFormat, popupKind, popupFrequency, popupDelaySeconds, slides = [] } = banner;
+  const name = title ?? alt;
   const imageOnly = popupFormat === "solo_imagen";
   const carousel = popupFormat === "carrusel";
   const daily = popupFrequency === "diaria";
@@ -224,14 +225,14 @@ function PopupDialog({ banner, storageKey, embedsAllowed }: {
   const dismiss = () => setDismissed(true);
   const sizes = "(min-width: 712px) 680px, calc(100vw - 2rem)";
   const imageRatio = imageOnly && media?.width && media.height ? `${media.width} / ${media.height}` : undefined;
-  const artwork = media?.kind === "video" ? <PromoVideo media={media} title={title} embedsAllowed={embedsAllowed} /> : media && (
+  const artwork = media?.kind === "video" ? <PromoVideo media={media} title={name} embedsAllowed={embedsAllowed} /> : media && (
     <div className="relative aspect-video" style={{ aspectRatio: imageRatio }}>
       <PromoArtwork media={media} mobileMedia={banner.mobileMedia} sizes={sizes} contain={imageOnly} />
     </div>
   );
   const href = imageOnly ? promoHref(linkUrl) : null;
   return (
-    <dialog ref={dialog} role="dialog" aria-modal="true" aria-label={title}
+    <dialog ref={dialog} role="dialog" aria-modal="true" aria-label={name}
       className={`m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto rounded-[var(--radius-home-xl)] bg-home-surface text-home-ink shadow-[var(--shadow-home-modal)] wrap-anywhere backdrop:bg-home-backdrop/67 backdrop:backdrop-blur-xs ${imageOnly || carousel ? "max-w-[680px]" : media ? "max-w-[920px]" : "max-w-[520px]"}`}
       onCancel={(event) => { event.preventDefault(); dismiss(); }}
       onKeyDown={(event) => {
@@ -248,12 +249,12 @@ function PopupDialog({ banner, storageKey, embedsAllowed }: {
       <div className="sticky top-0 z-10 flex justify-end bg-home-surface p-2">
         <button ref={close} type="button" className={button} aria-label="Cerrar" title="Cerrar promoción" onClick={dismiss}>×</button>
       </div>
-      {carousel ? <PromoCarousel interval={1000} titles={slides.map((slide) => slide.title ?? title)} slides={slides.map((slide) => (
+      {carousel ? <PromoCarousel interval={1000} titles={slides.map((slide) => slide.title ?? name)} slides={slides.map((slide) => (
         <div key={slide.position}>
           <div className="relative aspect-video"><PromoArtwork media={slide.media} sizes={sizes} /></div>
           {(slide.title || slide.eyebrow || slide.message || promoHref(slide.linkUrl)) && <PopupCopy {...slide} />}
         </div>
-      ))} /> : imageOnly ? (href ? <a href={href} aria-label={banner.buttonLabel || title} className={`block ${focus}`}>{artwork}</a> : artwork) : (
+      ))} /> : imageOnly ? (href ? <a href={href} aria-label={banner.buttonLabel || name} className={`block ${focus}`}>{artwork}</a> : artwork) : (
         <div className={media ? "grid items-center min-[641px]:grid-cols-2" : undefined}>
           {artwork}
           <PopupCopy title={title} message={subtitle} linkUrl={linkUrl} buttonLabel={banner.buttonLabel ?? null}

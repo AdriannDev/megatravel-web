@@ -63,11 +63,13 @@ async function CatalogPage({ searchParams }: HomePageProps) {
   const catalog = demo ? homeDemoCatalog(raw) : realCatalog;
   const banners = demo ? {
     hero: realBanners?.hero.length ? realBanners.hero : homeDemoBanners.hero,
-    inicio_grilla: realBanners?.inicio_grilla.length ? realBanners.inicio_grilla : homeDemoBanners.inicio_grilla,
+    fin_catalogo: realBanners?.fin_catalogo.length ? realBanners.fin_catalogo : homeDemoBanners.fin_catalogo,
+    fin_catalogo_contador: realBanners?.fin_catalogo_contador.length ? realBanners.fin_catalogo_contador : homeDemoBanners.fin_catalogo_contador,
     rompetrafico: realBanners?.rompetrafico ?? [], popup: realBanners?.popup ?? [],
   } : realBanners;
   const blogDemo = isHomeDemoEnabled() && !posts?.length;
   const hero = banners?.hero ?? [];
+  const catalogBanners = banners ? [...banners.fin_catalogo, ...banners.fin_catalogo_contador] : [];
   const heroPreloadsImage = hero[0]?.media?.kind === "image";
 
   return (
@@ -95,7 +97,7 @@ async function CatalogPage({ searchParams }: HomePageProps) {
             catalogTotal={catalog.catalogTotal}
             page={catalog.page}
             totalPages={catalog.totalPages}
-            banner={<PromoBannerStrip banners={banners?.inicio_grilla ?? []} timezone={agency?.timezone} />}
+            banner={<PromoBannerStrip banners={catalogBanners} timezone={agency?.timezone} />}
             loading={silhouettes}
           >
             {catalog.total === 0 ? (
