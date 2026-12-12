@@ -1,10 +1,10 @@
 import { type SQL, asc, eq, inArray, sql } from "drizzle-orm";
 import { getDb } from "../../db/client";
-import { departures, programs, quotaHistory, stateChanges } from "../../db/schema";
+import { departures, programs, promotions, quotaHistory, stateChanges } from "../../db/schema";
 import { requiredText } from "../operations/audit";
 import { addMovement } from "../operations/quota";
 import { type NewDeparture, initializeDepartureOperations, isQuota, parseDepartureInput, publicationConflict } from "./departures";
-import { type ContentError, MANUAL_STATES, VALIDATION } from "./programs";
+import { type ContentError, MANUAL_STATES, VALIDATION, isId } from "./programs";
 import type { Target } from "./promotions";
 
 // Server-only. Spec 009 R6, R7 and R8 (RF-64, RF-65). Callers check permissions first (permissions.ts).
@@ -107,34 +107,59 @@ export async function setDepartureStateVersioned(id: string, version: number, st
   });
 }
 
-/** R8: 1 or more distinct dates plus the shared fields of parseDepartureInput("create"); any invalid date or field: null. */
-function parseQuickDepartures(dates: unknown, common: unknown): NewDeparture[] | null {
-  if (!Array.isArray(dates) || dates.length === 0 || new Set(dates).size !== dates.length) return null;
+type QuickDepartureOverrides = {
+  priceDouble?: number; pricePrevious?: number | null; quota?: number; promotionId?: string | null;
+  priceCondition?: string; priority?: number | null; retirementLeadDays?: number;
+};
+export type QuickDepartureDate = string | ({ date: string } & QuickDepartureOverrides);
+export type QuickDepartureCommon = QuickDepartureOverrides & { quotaVisible: boolean; lastSeats?: boolean };
+type QuickDeparture = NewDeparture & { promotionId?: string | null };
+
+/** Shared and per-row fields use the same departure parser after applying overrides. */
+function parseQuickDepartures(dates: unknown, common: unknown): QuickDeparture[] | null {
+  if (!Array.isArray(dates) || dates.length === 0) return null;
   if (typeof common !== "object" || common === null || Array.isArray(common) || "date" in common) return null;
-  const inputs = dates.map((date: unknown) => parseDepartureInput({ ...common, date }, "create"));
-  return inputs.every((input) => input !== null) ? inputs : null;
+  const seen = new Set<string>();
+  const inputs: QuickDeparture[] = [];
+  for (const entry of dates as unknown[]) {
+    const row = typeof entry === "string" ? { date: entry } : entry;
+    if (typeof row !== "object" || row === null || Array.isArray(row) || !Object.hasOwn(row, "date") || "quotaVisible" in row || "lastSeats" in row) return null;
+    const { promotionId, ...fields } = { ...common, ...row } as Record<string, unknown>;
+    const input = parseDepartureInput(fields, "create");
+    if (!input || seen.has(input.date) || (promotionId !== undefined && promotionId !== null && !isId(promotionId))) return null;
+    seen.add(input.date);
+    inputs.push({ ...input, promotionId: promotionId?.toLowerCase() ?? null });
+  }
+  return inputs;
 }
 
 /**
- * R8 «Añadir salida rápida» (spec 009 §6): `dates` "YYYY-MM-DD" (1+, distinct) plus `common` fields of createDeparture except `date`.
+ * R8 «Añadir salida rápida»: one or more distinct dates, each with optional overrides of the shared fields.
  * Creates all in borrador, or publicado with 1 state_changes row each (QUICK_ADD_REASON). Any invalid date or field: validation, nothing created.
  */
-export function createDepartures(programId: string, dates: unknown, common: unknown, publish: boolean, actor: string) {
-  return quickAdd(eq(programs.id, programId), dates, common, publish, actor);
+export function createDepartures(programId: string, dates: unknown, common: unknown, publish: boolean, actor: string, canAssignPromotion = false) {
+  return quickAdd(eq(programs.id, programId), dates, common, publish, actor, canAssignPromotion);
 }
 
 /** R8/R21 (enmienda 1): quick add by MTPE code; a code no program has is validation and nothing is created. */
-export function createDeparturesByCode(code: number, dates: unknown, common: unknown, publish: boolean, actor: string) {
-  return quickAdd(eq(programs.mtpeCode, code), dates, common, publish, actor);
+export function createDeparturesByCode(code: number, dates: unknown, common: unknown, publish: boolean, actor: string, canAssignPromotion = false) {
+  return quickAdd(eq(programs.mtpeCode, code), dates, common, publish, actor, canAssignPromotion);
 }
 
 /** Finds and share-locks the program (`which`) in the same transaction as the inserts (spec 009 §6). */
-async function quickAdd(which: SQL, dates: unknown, common: unknown, publish: boolean, actor: string) {
+async function quickAdd(which: SQL, dates: unknown, common: unknown, publish: boolean, actor: string, canAssignPromotion: boolean) {
   const inputs = parseQuickDepartures(dates, common);
   if (!inputs) return VALIDATION;
+  const promotionIds = [...new Set(inputs.flatMap(({ promotionId }) => promotionId ? [promotionId] : []))];
+  if (promotionIds.length > 0 && !canAssignPromotion) return { error: "forbidden" } satisfies ContentError;
   return getDb().transaction(async (tx) => {
     const [program] = await tx.select({ id: programs.id }).from(programs).where(which).for("share");
     if (!program) return VALIDATION;
+    if (promotionIds.length > 0) {
+      const linked = await tx.select({ id: promotions.id }).from(promotions).where(inArray(promotions.id, promotionIds))
+        .orderBy(promotions.id).for("key share");
+      if (linked.length !== promotionIds.length) return VALIDATION;
+    }
     const state = publish ? ("publicado" as const) : ("borrador" as const);
     const values = inputs.map((input) => ({ ...input, programId: program.id, state, createdBy: actor, updatedBy: actor }));
     const created = await tx.insert(departures).values(values).returning({ ...returned, quota: departures.quota });

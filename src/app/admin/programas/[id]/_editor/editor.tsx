@@ -101,7 +101,7 @@ export async function saveEditor(id: string, version: number, data: FormData, di
 }
 
 export default function Editor({ general, canEdit, canDelete, progress, catalogs, content, children }: {
-  general: GeneralData; canEdit: boolean; canDelete: boolean; progress: Completeness; catalogs: Catalogs; content?: Content; children: ReactNode;
+  general: GeneralData; canEdit: boolean; canDelete: boolean; progress: Pick<Completeness, "blocks" | "ready">; catalogs: Catalogs; content?: Content; children: ReactNode;
 }) {
   const { id, title, mtpeCode, state } = general;
   const router = useRouter();

@@ -7,7 +7,7 @@ import type { BoardFilters, Indicators, Tab } from "@/lib/content/board";
 
 const labels = {
   publicadas: "Publicadas", proximas: "Próximas a retirarse",
-  borradores: "Borradores", retiradas: "Retiradas", todas: "Todas",
+  borradores: "Borradores", retiradas: "Retiradas", agotadas: "Agotadas", todas: "Todas",
 } satisfies Record<Tab, string>;
 const tabs = Object.keys(labels) as Tab[];
 const focusClass = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cms-focus";

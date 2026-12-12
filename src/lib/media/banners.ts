@@ -1,4 +1,4 @@
-import { TransactionRollbackError, and, desc, eq, inArray, sql } from "drizzle-orm";
+import { type SQL, TransactionRollbackError, and, desc, eq, inArray, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { cacheLife, cacheTag } from "next/cache";
 import { getDb } from "../../db/client";
@@ -18,8 +18,8 @@ const STATES: readonly ContentState[] = ["borrador", "publicado", "retirado"];
 
 export type SlideInput = Pick<typeof bannerSlides.$inferInsert, "mediaAssetId" | "eyebrow" | "title" | "message" | "linkUrl" | "buttonLabel">;
 export type BannerInput = Pick<typeof banners.$inferInsert, "slot" | "alt" | "title" | "subtitle" | "mediaAssetId" | "mobileMediaAssetId" | "linkUrl"
-  | "eyebrow" | "buttonLabel" | "countdownEnabled" | "countdownEndsAt" | "popupFormat" | "popupKind" | "popupFrequency" | "popupDelaySeconds"
-  | "startsOn" | "endsOn" | "position"> & { slides: SlideInput[] };
+  | "eyebrow" | "buttonLabel" | "countdownEnabled" | "popupFormat" | "popupKind" | "popupFrequency" | "popupDelaySeconds"
+  | "startsOn" | "endsOn" | "position"> & { slides: SlideInput[]; countdownEndsAt?: Date | string | null };
 export type ReorderItem = { id: string; version: number; position: number };
 
 const oneOf = <T extends string>(values: readonly T[], value: unknown): value is T => (values as readonly unknown[]).includes(value);
@@ -36,12 +36,15 @@ const optionalText = (value: unknown, max: number) => {
 /** Safe link (https:// or /...); null when absent, undefined when unsafe. */
 const optionalLink = (value: unknown) => (value === null || value === undefined || value === "" ? null : safeLinkUrl(typeof value === "string" ? value : null) ?? undefined);
 const optionalId = (value: unknown) => (value === null || value === undefined ? null : isId(value) ? value.toLowerCase() : undefined);
-// ISO 8601 instant with a real date and an explicit offset, so the result never depends on the server TZ.
-const ISO_INSTANT = /^(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d{1,3})?)?(Z|[+-](0\d|1[0-3]):[0-5]\d|[+-]14:00)$/;
-const instant = (value: unknown) => {
-  const match = typeof value === "string" ? ISO_INSTANT.exec(value) : null;
-  return match && isDate(match[1]) ? new Date(match[0]) : null;
+const COUNTDOWN_TIME = /^(\d{4}-\d{2}-\d{2})T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,3})?)?(Z|[+-](?:0\d|1[0-3]):[0-5]\d|[+-]14:00)?$/;
+const parseCountdown = (value: unknown) => {
+  const match = typeof value === "string" ? COUNTDOWN_TIME.exec(value) : null;
+  if (!match || !isDate(match[1])) return undefined;
+  return match[2] ? new Date(match[0]) : match[0];
 };
+const agencyTimezone = sql`coalesce((select ${settings.timezone} from ${settings}), 'America/Lima')`;
+const storedCountdown = (value: BannerInput["countdownEndsAt"]) =>
+  typeof value === "string" ? sql`(${value}::timestamp at time zone ${agencyTimezone})` : value;
 export const asRecord = (raw: unknown): Record<string, unknown> => (typeof raw === "object" && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {});
 
 /** 013 R2: one carrusel slide; its image is required. */
@@ -80,7 +83,7 @@ export function parseBannerInput(raw: unknown): BannerInput | null {
   const fields = {
     alt: text(alt, 160), title: optionalText(title, 160), subtitle: optionalText(subtitle, 240), mediaAssetId: optionalId(mediaAssetId),
     mobileMediaAssetId: optionalId(mobileMediaAssetId), linkUrl: optionalLink(linkUrl), eyebrow: optionalText(eyebrow, 60),
-    buttonLabel: optionalText(buttonLabel, 40), countdownEndsAt: countdownEndsAt === null ? null : instant(countdownEndsAt) ?? undefined,
+    buttonLabel: optionalText(buttonLabel, 40), countdownEndsAt: countdownEndsAt === null ? null : parseCountdown(countdownEndsAt),
     countdownEnabled: countdownEnabled ?? countdownEndsAt !== null,
   };
   if (!fields.alt || Object.values(fields).some((value) => value === undefined) || typeof fields.countdownEnabled !== "boolean") return null;
@@ -129,7 +132,7 @@ const insertSlides = async (tx: Tx, bannerId: string, slides: SlideInput[], acto
 export function createBanner({ slides, ...input }: BannerInput, actor: string) {
   return getDb().transaction(async (tx) => {
     if (!(await validAssets(tx, { ...input, slides }))) return VALIDATION;
-    const [created] = await tx.insert(banners).values({ ...input, createdBy: actor, updatedBy: actor })
+    const [created] = await tx.insert(banners).values({ ...input, countdownEndsAt: storedCountdown(input.countdownEndsAt), createdBy: actor, updatedBy: actor })
       .returning({ id: banners.id, version: banners.version });
     await insertSlides(tx, created.id, slides, actor);
     return created;
@@ -145,7 +148,8 @@ export function updateBanner(id: string, version: number, { slides, ...input }: 
     const [locked] = await tx.select({ id: banners.id }).from(banners).where(current(id, version)).for("update");
     if (!locked) return CONFLICT;
     if (!(await validAssets(tx, { ...input, slides }))) return VALIDATION;
-    const [updated] = await tx.update(banners).set({ ...input, ...bump(actor) }).where(eq(banners.id, id))
+    const [updated] = await tx.update(banners).set({ ...input, countdownEndsAt: storedCountdown(input.countdownEndsAt), ...bump(actor) })
+      .where(eq(banners.id, id))
       .returning({ id: banners.id, version: banners.version });
     // The slides are replaced as a whole, so leaving carrusel drops them.
     await tx.delete(bannerSlides).where(eq(bannerSlides.bannerId, id));
@@ -206,12 +210,12 @@ function resolveMedia(media: MediaRow | null): BannerMedia | null {
  * UUIDs the editor sends back (two assets may share a URL). Both reads share one snapshot, so the slides always belong to the
  * returned version and saving that version cannot overwrite a concurrent edit (ADR-005).
  */
-function readBanners(published: boolean) {
+function readBanners<T extends typeof banners.countdownEndsAt | SQL<string | null>>(published: boolean, countdownEndsAt: T) {
   const where = published ? eq(banners.state, "publicado") : undefined;
   return getDb().transaction(async (tx) => {
     const rows = await tx.select({
       id: banners.id, slot: banners.slot, alt: banners.alt, title: banners.title, subtitle: banners.subtitle, eyebrow: banners.eyebrow, buttonLabel: banners.buttonLabel,
-      linkUrl: banners.linkUrl, countdownEnabled: banners.countdownEnabled, countdownEndsAt: banners.countdownEndsAt, startsOn: banners.startsOn,
+      linkUrl: banners.linkUrl, countdownEnabled: banners.countdownEnabled, countdownEndsAt, startsOn: banners.startsOn,
       endsOn: banners.endsOn, position: banners.position, state: banners.state, version: banners.version, updatedAt: banners.updatedAt,
       popupFormat: banners.popupFormat, popupKind: banners.popupKind, popupFrequency: banners.popupFrequency, popupDelaySeconds: banners.popupDelaySeconds,
       mediaAssetId: banners.mediaAssetId, mobileMediaAssetId: banners.mobileMediaAssetId, media: mediaColumns(mediaAssets), mobile: mediaColumns(mobileAssets),
@@ -235,7 +239,8 @@ function readBanners(published: boolean) {
 }
 
 /** 013 api.md §5: every banner for /admin/banners, by slot and position, with its version. */
-export const listBannersForAdmin = () => readBanners(false);
+export const listBannersForAdmin = () => readBanners(false, sql<string | null>`to_char(${banners.countdownEndsAt}
+  at time zone ${agencyTimezone}, 'YYYY-MM-DD"T"HH24:MI:SS.MS')`);
 
 /** 013 api.md §5: the media to pick in /admin/banners (callers check the session), with its public URL; unresolvable ones left out. */
 export async function listBannerMediaOptions() {
@@ -253,7 +258,7 @@ export async function listBannerMediaOptions() {
  * countdownEndsAt or the end of endsOn in settings.timezone.
  */
 export async function getActiveBanners(now: Date = new Date()) {
-  const [[config], rows] = await Promise.all([getDb().select({ timezone: settings.timezone }).from(settings), readBanners(true)]);
+  const [[config], rows] = await Promise.all([getDb().select({ timezone: settings.timezone }).from(settings), readBanners(true, banners.countdownEndsAt)]);
   const timezone = config?.timezone ?? "America/Lima";
   const usable = rows.flatMap(({ countdownEnabled, countdownEndsAt, ...banner }) => {
     if (banner.popupFormat === "carrusel" ? banner.slides.length !== 3 : !banner.media && banner.popupFormat !== "texto") return [];

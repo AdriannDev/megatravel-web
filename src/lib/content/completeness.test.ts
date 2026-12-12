@@ -1,22 +1,36 @@
 import { expect, test } from "vitest";
 import { completeness, type CompletenessInput } from "./completeness";
 
-// Spec 005 R4: blocks 3 and 8 follow `media`; without it the 009 result is unchanged.
 const full: CompletenessInput = {
-  program: { title: "Roma clásica", days: 6, nights: 5, cities: ["Roma"], useGlobalConditions: false },
-  zones: ["eu"], rates: [{}], itinerary: [{}], listItems: [{ kind: "incluye" }, { kind: "condicion" }], departures: [{ state: "publicado" }], countries: [{}],
+  program: { mtpeCode: 10001, title: "Roma clásica", days: 6, cities: ["Roma"], useGlobalConditions: false },
+  countries: [{}], departures: [{ state: "publicado" }],
+  listItems: ["incluye", "incluye", "incluye", "no_incluye", "no_incluye", "condicion"].map((kind) => ({ kind })) as CompletenessInput["listItems"],
+  itinerary: [{}, {}, {}], hotels: [{}], rates: [{}], supplements: [], optionalTours: [], sharedTours: [{}],
 };
 
-test("without media, blocks 3 and 8 stay false as in 009", () => {
-  expect(completeness(full)).toEqual({ blocks: [true, true, false, true, true, true, true, false, true], ready: 7 });
+test("018 B4: the seven implemented sections can reach complete, for 78%", () => {
+  expect(completeness(full)).toEqual({
+    sections: { general: "complete", departures: "complete", "media-resources": "empty", includes: "complete",
+      itinerary: "complete", tables: "complete", optionals: "complete", passengers: "empty", "related-conditions": "complete" },
+    blocks: [true, true, false, true, true, true, true, false, true], ready: 7, percentage: 78,
+  });
 });
 
-test.each([
-  [{ hasPrimaryOrGallery: true, hasPassengerPhotos: true }, [true, true], 9],
-  [{ hasPrimaryOrGallery: true, hasPassengerPhotos: false }, [true, false], 8],
-  [{ hasPrimaryOrGallery: false, hasPassengerPhotos: true }, [false, true], 8],
-  [{ hasPrimaryOrGallery: false, hasPassengerPhotos: false }, [false, false], 7],
-])("media %o → blocks 3 and 8 %o, %i/9", (media, [block3, block8], ready) => {
-  const { blocks, ready: count } = completeness({ ...full, media });
-  expect([blocks[2], blocks[7], count]).toEqual([block3, block8, ready]);
+test("018 B4: partially populated sections follow the prototype thresholds", () => {
+  const result = completeness({
+    ...full, countries: [], departures: [{ state: "retirado" }], listItems: [{ kind: "no_incluye" }], itinerary: [{}, {}],
+    hotels: [], rates: [], supplements: [{}], optionalTours: [{}], sharedTours: [],
+  });
+  expect(result.sections).toMatchObject({ general: "partial", departures: "partial", includes: "partial", itinerary: "partial",
+    tables: "partial", optionals: "complete", "related-conditions": "partial" });
+  expect(result).toMatchObject({ ready: 1, percentage: 11 });
+});
+
+test("018 B4: an empty program can inherit global conditions and automatic related programs", () => {
+  const result = completeness({
+    program: { mtpeCode: 0, title: "", days: 0, cities: [], useGlobalConditions: true },
+    countries: [], departures: [], listItems: [], itinerary: [], hotels: [], rates: [], supplements: [], optionalTours: [], sharedTours: [],
+  });
+  expect(result.sections).toMatchObject({ general: "empty", departures: "empty", includes: "empty", itinerary: "empty",
+    tables: "empty", optionals: "empty", "related-conditions": "complete" });
 });

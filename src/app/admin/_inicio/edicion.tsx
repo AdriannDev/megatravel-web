@@ -217,7 +217,8 @@ export function InlineEdit({ row, field, label, name, children, options = [] }: 
           disabled={disabled || pending || uncertain} onClick={() => {
             setError("");
             setStatus("");
-            setEdit({ value: String(promotion ? row.promotion?.id ?? "" : row[field] ?? ""),
+            const current = lastSeats ? row.lastSeatsSource === "forced" : row[field];
+            setEdit({ value: String(promotion ? row.promotion?.id ?? "" : current ?? ""),
               version: row.version, state: row.state, reason: "", detail: "" });
           }}>
           {children}

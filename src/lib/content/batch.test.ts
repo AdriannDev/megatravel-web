@@ -6,7 +6,8 @@ import { getDb } from "../../db/client";
 import { bookings, departureOperations, departures, passengers, programs, promotions, quotaHistory, quotaMovements, stateChanges, users } from "../../db/schema";
 import { registerTestSchema } from "../../db/test-schema";
 import { type Role, SESSION_COOKIE } from "../auth/session";
-import { QUICK_ADD_REASON, createDepartures, retireDepartures, setDepartureStateVersioned } from "./batch";
+import { QUICK_ADD_REASON, type QuickDepartureCommon, type QuickDepartureDate, createDepartures, retireDepartures, setDepartureStateVersioned } from "./batch";
+import * as permissions from "./permissions";
 
 registerTestSchema();
 
@@ -18,7 +19,7 @@ vi.mock(import("../auth/session"), async (real) => ({ ...(await real()), validat
 vi.mock("next/cache", () => ({ updateTag: vi.fn() }));
 
 const HASH = `$argon2id$v=19$m=19456,t=2,p=1$${"B".repeat(21)}A$${"B".repeat(42)}A`;
-const COMMON = { quota: 0, quotaVisible: true, priceDouble: 1499 };
+const COMMON = { quota: 0, quotaVisible: true, priceDouble: 1499 } satisfies QuickDepartureCommon;
 const NOBODY = "00000000-0000-4000-8000-000000000000";
 const staff: Partial<Record<Role, string>> = {};
 let mtpe = ""; // program id
@@ -39,7 +40,7 @@ async function three() {
 
 beforeEach(async () => {
   await pg().execute(sql`truncate ${programs}, ${promotions}, ${stateChanges}, ${users} cascade`);
-  for (const role of ["marketing", "producto", "reservas", "administrador"] as const) {
+  for (const role of ["marketing", "producto", "reservas", "ventas", "administrador"] as const) {
     staff[role] = (await pg().insert(users).values({ email: `${role}@batch.test`, passwordHash: HASH, role }).returning())[0].id;
   }
   mtpe = (await pg().insert(programs).values({ mtpeCode: 10001, title: "Asia", days: 10, nights: 9 }).returning())[0].id;
@@ -148,10 +149,59 @@ test("R8: quick add published logs 1 state_changes row per departure with the fi
   ]);
 });
 
+test("018 B2: quick add combines shared fields, per-date overrides and an explicit promotion clear", async () => {
+  const dates: QuickDepartureDate[] = ["2027-08-01", {
+    date: "2027-08-02", priceDouble: 1700, pricePrevious: 1800, quota: 7, promotionId: null,
+    priceCondition: "Por persona", priority: 2, retirementLeadDays: 9,
+  }];
+  const result = await salidas.createDeparturesAction(CODE, dates, { ...COMMON, promotionId: promo.toUpperCase() }, true);
+  expect(result).toMatchObject({ departures: [{ version: 1 }, { version: 1 }] });
+  const [first, second] = await all();
+  expect(first).toMatchObject({ quota: 0, priceDouble: "1499.00", promotionId: promo, state: "publicado" });
+  expect(second).toMatchObject({ quota: 7, priceDouble: "1700.00", pricePrevious: "1800.00", promotionId: null,
+    priceCondition: "Por persona", priority: 2, retirementLeadDays: 9, state: "publicado" });
+  expect(await pg().select().from(departureOperations).where(eq(departureOperations.departureId, second.id))).toMatchObject([{ initialQuota: 7 }]);
+  expect(await quotaLog()).toMatchObject([{ newQuota: 0 }, { newQuota: 7 }]);
+  expect(await stateLog()).toHaveLength(2);
+});
+
+test.each(["producto", "administrador", "marketing", "reservas", "ventas"] as const)(
+  "018 B2: action access when %s assigns a promotion during quick add", async (role) => {
+    signIn(role);
+    const result = await salidas.createDeparturesAction(CODE, [{ date: "2027-08-01", promotionId: promo }], COMMON, false);
+    if (role === "producto" || role === "administrador") {
+      expect(result).toMatchObject({ departures: [{ version: 1 }] });
+      expect(await all()).toMatchObject([{ promotionId: promo, createdBy: staff[role] }]);
+    } else {
+      expect(result).toEqual({ error: "forbidden" });
+      expect(await all()).toEqual([]);
+    }
+  },
+);
+
+test("018 B2: departures.write alone cannot assign a promotion or create any part of the batch", async () => {
+  const can = permissions.can;
+  const check = vi.spyOn(permissions, "can").mockImplementation((action, role) => action !== "promotions.assign" && can(action, role));
+  try {
+    const result = await salidas.createDeparturesAction(CODE, ["2027-08-01", { date: "2027-08-02", promotionId: promo }], COMMON, true);
+    expect(result).toEqual({ error: "forbidden" });
+    expect(await pg().$count(departures)).toBe(0);
+    expect(await pg().$count(departureOperations)).toBe(0);
+    expect(await pg().$count(quotaHistory)).toBe(0);
+    expect(await pg().$count(stateChanges)).toBe(0);
+  } finally {
+    check.mockRestore();
+  }
+});
+
 test.each([
   ["one impossible date", ["2027-06-01", "2027-02-30"], COMMON, false],
   ["no dates", [], COMMON, false],
   ["a repeated date", ["2027-06-01", "2027-06-01"], COMMON, false],
+  ["a repeated date across both formats", ["2027-06-01", { date: "2027-06-01", quota: 1 }], COMMON, false],
+  ["an unknown promotion in one row", ["2027-06-01", { date: "2027-06-02", promotionId: NOBODY }], COMMON, true],
+  ["a malformed promotion in one row", ["2027-06-01", { date: "2027-06-02", promotionId: 42 }], COMMON, false],
+  ["a shared-only field in one row", ["2027-06-01", { date: "2027-06-02", lastSeats: true }], COMMON, false],
   ["a date inside data", ["2027-06-01"], { ...COMMON, date: "2027-06-02" }, false],
   ["missing quota", ["2027-06-01"], { quotaVisible: true, priceDouble: 1499 }, false],
   ["quota above 9999", ["2027-06-01"], { ...COMMON, quota: 10000 }, false],
@@ -160,7 +210,7 @@ test.each([
   ["publish not boolean", ["2027-06-01"], COMMON, "yes"],
 ])("R8: quick add with %s is a validation error and creates nothing", async (_case, dates, data, publish) => {
   expect(await salidas.createDeparturesAction(CODE, dates, data, publish)).toEqual({ error: "validation" });
-  if (typeof publish === "boolean") expect(await createDepartures(mtpe, dates, data, publish, staff.producto!)).toEqual({ error: "validation" });
+  if (typeof publish === "boolean") expect(await createDepartures(mtpe, dates, data, publish, staff.producto!, true)).toEqual({ error: "validation" });
   expect(await pg().$count(departures)).toBe(0);
 });
 

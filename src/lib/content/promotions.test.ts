@@ -61,9 +61,13 @@ test("upsertPromotion rejects bad fields, unknown style, and an edit without a v
 
 test("listPromotions returns every promotion with style and version, latest start first, then label", async () => {
   for (const [label, startsOn] of [["B", "2027-01-01"], ["A", "2027-01-01"], ["C", "2027-03-01"]]) await upsertPromotion(null, { ...SUMMER, label, startsOn, endsOn: "2027-03-31" });
+  const [featured] = await conn().select().from(promotions).where(eq(promotions.label, "C"));
+  await conn().update(departures).set({ promotionId: featured.id, state: "retirado" }).where(eq(departures.id, trips[0]));
+  await conn().update(departures).set({ promotionId: featured.id }).where(eq(departures.id, trips[1]));
   const rows = await listPromotions();
   expect(rows.map((row) => row.label)).toEqual(["C", "A", "B"]);
-  expect(Object.keys(rows[0]).sort()).toEqual(["color", "endsOn", "id", "label", "name", "startsOn", "style", "updatedAt", "version"]);
+  expect(Object.keys(rows[0]).sort()).toEqual(["color", "endsOn", "id", "label", "linkedDepartures", "name", "startsOn", "style", "updatedAt", "version"]);
+  expect(rows.map((row) => row.linkedDepartures)).toEqual([2, 0, 0]);
   expect(rows[0]).toMatchObject({ style: "estandar", version: 1 });
 });
 

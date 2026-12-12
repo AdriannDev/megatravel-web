@@ -1,71 +1,29 @@
 import { sql } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { getDb } from "../../db/client";
 import { registerTestSchema } from "../../db/test-schema";
 import {
-  countries, departures, itineraryDays, programCountries, programListItems, programRates, programZones, programs, settings, zones,
+  countries, departures, itineraryDays, mediaAssets, programCardPromotions, programCountries, programListItems, programMedia,
+  programRates, programZones, programs, promotions, settings, zones,
 } from "../../db/schema";
-import { completeness, type CompletenessInput } from "./completeness";
+import { completeness } from "./completeness";
 import { getProgramForEditor, listPrograms, searchPrograms } from "./editor";
 
 registerTestSchema();
 const conn = () => getDb();
 const NOW = new Date("2027-01-10T15:00:00Z");
 
-// A program with every block that can be ready; each R9 case breaks one block.
-const full = (): CompletenessInput => ({
-  program: { title: "Perú Mágico", days: 8, nights: 7, cities: ["Cusco"], useGlobalConditions: false },
-  countries: [{ id: "pe" }],
-  zones: ["z"],
-  departures: [{ state: "borrador" }],
-  listItems: [{ kind: "incluye" }, { kind: "condicion" }],
-  itinerary: [{ day: 1 }],
-  rates: [{ label: "Niño" }],
-});
-
-describe("completeness (R9)", () => {
-  test("a complete program has 7/9: blocks 3 and 8 are never ready (P3)", () => {
-    expect(completeness(full())).toEqual({ blocks: [true, true, false, true, true, true, true, false, true], ready: 7 });
-  });
-
-  const broken: [number, (input: CompletenessInput) => void][] = [
-    [1, (input) => { input.program.cities = []; }],
-    [1, (input) => { input.program.title = "  "; }],
-    [1, (input) => { input.zones = []; }],
-    [1, (input) => { input.countries = []; }],
-    [2, (input) => { input.departures = [{ state: "retirado" }]; }],
-    [4, (input) => { input.listItems = [{ kind: "no_incluye" }, { kind: "condicion" }]; }],
-    [5, (input) => { input.itinerary = []; }],
-    [6, (input) => { input.rates = []; }],
-    [9, (input) => { input.listItems = [{ kind: "incluye" }]; }],
-  ];
-  test.each(broken)("block %i is not ready when its data is missing", (block, breakIt) => {
-    const input = full();
-    breakIt(input);
-    const result = completeness(input);
-    expect(result.blocks[block - 1]).toBe(false);
-    expect(result.ready).toBe(6);
-  });
-
-  test("block 7 is ready without optional tours; blocks 3 and 8 stay off for an empty program", () => {
-    const empty = completeness({
-      program: { title: "", days: 0, nights: 0, cities: [], useGlobalConditions: false },
-      countries: [], zones: [], departures: [], listItems: [], itinerary: [], rates: [],
-    });
-    expect(empty).toEqual({ blocks: [false, false, false, false, false, false, true, false, false], ready: 1 });
-  });
-});
-
+beforeAll(() => { vi.stubEnv("R2_PUBLIC_BASE_URL", "https://media.test"); });
 afterEach(() => vi.useRealTimers());
 // Close the pool before dropping: no database is left behind per run.
 
 let peru = "";
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: NOW });
-  await conn().execute(sql`truncate ${programs}, ${zones}, ${countries} cascade`);
+  await conn().execute(sql`truncate ${programs}, ${zones}, ${countries}, ${mediaAssets}, ${promotions} cascade`);
   await conn().update(settings).set({ timezone: "America/Lima" });
   const [sudamerica, europe] = await conn().insert(zones).values([{ name: "Sudamérica" }, { name: "Europa" }]).returning();
-  const [pe] = await conn().insert(countries).values({ name: "Perú" }).returning();
+  const [pe] = await conn().insert(countries).values({ name: "Perú", iso2: "PE" }).returning();
   const rows = await conn().insert(programs).values([
     { mtpeCode: 10038, title: "Perú Mágico", days: 8, nights: 7, cities: ["Cusco", "Lima"],
       useGlobalConditions: false },
@@ -96,16 +54,34 @@ describe("getProgramForEditor", () => {
     const program = await getProgramForEditor(peru);
     expect(program?.departures.map((row) => row.state)).toEqual(["borrador", "publicado", "retirado"]);
     expect(program?.countries).toEqual([{ id: expect.any(String), name: "Perú" }]);
-    expect(program && completeness(program).ready).toBe(7);
+    expect(program && completeness(program).ready).toBe(3);
   });
 });
 
 describe("listPrograms (R9)", () => {
+  test("018 B3: program cards get duration, country codes, card media and ordered promotions", async () => {
+    const [image] = await conn().insert(mediaAssets).values({ folder: "programas", kind: "image", source: "r2",
+      objectKey: "develop/programas/peru.webp", title: "Perú", alt: "Cusco", mimeType: "image/webp", bytes: 10, width: 800,
+      height: 600, sha256: "a".repeat(64) }).returning();
+    await conn().insert(programMedia).values({ programId: peru, mediaAssetId: image.id, slot: "card", position: 0 });
+    const [early, late] = await conn().insert(promotions).values([
+      { name: "Alfa", label: "Alfa", color: "#123456" }, { name: "Verano", label: "Verano", color: "#0055FF" },
+    ]).returning();
+    await conn().insert(programCardPromotions).values([
+      { programId: peru, promotionId: early.id, position: 1 }, { programId: peru, promotionId: late.id, position: 0 },
+    ]);
+    const [withCard, withoutCard] = await listPrograms();
+    expect(withCard).toMatchObject({ days: 8, nights: 7, countries: [{ name: "Perú", iso2: "PE" }],
+      cardImage: { url: "https://media.test/develop/programas/peru.webp", alt: "Cusco" },
+      cardPromotions: [{ id: late.id, label: "Verano", color: "#0055FF" }, { id: early.id, label: "Alfa", color: "#123456" }] });
+    expect(withoutCard).toMatchObject({ cardImage: null, cardPromotions: [], countries: [] });
+  });
+
   test("gives completeness, active departures and lowest price per program", async () => {
     const list = await listPrograms();
     expect(list.map(({ mtpeCode, completeness: { ready }, activeDepartures, minPrice }) =>
       ({ mtpeCode, ready, activeDepartures, minPrice }))).toEqual([
-      { mtpeCode: 10038, ready: 7, activeDepartures: 1, minPrice: 2300 },
+      { mtpeCode: 10038, ready: 3, activeDepartures: 1, minPrice: 2300 },
       { mtpeCode: 20001, ready: 1, activeDepartures: 0, minPrice: null },
       { mtpeCode: 20002, ready: 1, activeDepartures: 0, minPrice: null },
       { mtpeCode: 110038, ready: 1, activeDepartures: 0, minPrice: null },

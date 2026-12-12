@@ -87,7 +87,7 @@ export default function BannerForm({ banner, options, pending, error, onUpload, 
     })) : [];
     onSave({ slot, alt: text("alt")!, title: text("title"), subtitle: text("subtitle"), linkUrl: text("linkUrl"),
       mediaAssetId: text("mediaAssetId"), mobileMediaAssetId: text("mobileMediaAssetId"), eyebrow: text("eyebrow"), buttonLabel: text("buttonLabel"),
-      countdownEnabled: countdown, countdownEndsAt: countdown && instant ? new Date(`${instant}Z`).toISOString() : null,
+      countdownEnabled: countdown, countdownEndsAt: countdown && instant ? instant : null,
       popupFormat: popup ? format : null, popupKind: textPopup ? kind : null,
       popupFrequency: popup ? text("popupFrequency") as BannerInput["popupFrequency"] : null,
       popupDelaySeconds: popup ? Number(data.get("popupDelaySeconds")) : null, startsOn: text("startsOn"), endsOn: text("endsOn"), slides,
@@ -137,8 +137,8 @@ export default function BannerForm({ banner, options, pending, error, onUpload, 
       {countdownSlot && <label className="flex min-h-11 items-center gap-2">
         <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />Activar cuenta regresiva
       </label>}
-      {countdown && <TextField label="Fin de la cuenta regresiva (UTC)" name="countdownEndsAt" type="datetime-local" step="0.001"
-        max="9999-12-31T23:59:59.999" required={!endsOn} defaultValue={banner?.countdownEndsAt?.toISOString().slice(0, -1) ?? ""} />}
+      {countdown && <TextField label="Fin de la cuenta regresiva (hora local)" name="countdownEndsAt" type="datetime-local" step="0.001"
+        max="9999-12-31T23:59:59.999" required={!endsOn} defaultValue={banner?.countdownEndsAt ?? ""} />}
       {carousel && [1, 2, 3].map((position) => {
         const slide = banner?.slides.find((entry) => entry.position === position);
         return <fieldset key={position} className="grid gap-2 rounded-lg border border-cms-border p-3">

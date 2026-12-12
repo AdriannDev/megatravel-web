@@ -93,7 +93,7 @@ export function QuickAdd({ program }: { program?: Program }) {
 }
 
 export function DuplicateDeparture({ row, name }: { row: BoardRow; name?: string }) {
-  const { program, priceDouble, pricePrevious, initialQuota, quotaVisible, lastSeats, retirementLeadDays, priceCondition, priority } = row;
+  const { program, priceDouble, pricePrevious, initialQuota, quotaVisible, lastSeatsSource, retirementLeadDays, priceCondition, priority } = row;
   const date = addDays(row.date, 14), router = useRouter();
   const [result, setResult] = useState<{ draft?: string; error?: string }>({});
   const [pending, start] = useTransition();
@@ -101,7 +101,8 @@ export function DuplicateDeparture({ row, name }: { row: BoardRow; name?: string
     <button type="button" aria-label={name && `Duplicar ${name}`} className={secondary} disabled={pending || Boolean(result.draft) || result.error === errors.connection}
       onClick={() => start(async () => {
         try {
-          const result = await createDeparturesAction(program.mtpeCode, [date], { priceDouble, pricePrevious, quota: initialQuota, quotaVisible, lastSeats,
+          const result = await createDeparturesAction(program.mtpeCode, [date], { priceDouble, pricePrevious, quota: initialQuota, quotaVisible,
+            lastSeats: lastSeatsSource === "forced",
             retirementLeadDays, priceCondition, priority }, false);
           if ("error" in result) setResult({ error: errors[result.error] });
           else { setResult({ draft: result.departures[0].id }); router.refresh(); }
