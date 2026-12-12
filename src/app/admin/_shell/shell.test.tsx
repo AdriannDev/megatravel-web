@@ -29,7 +29,6 @@ vi.mock("@/lib/auth/session", () => ({
 }));
 vi.mock("@/lib/content/board", () => ({ retiringSoonCount: vi.fn(), userEmail: vi.fn() }));
 vi.mock("../login/actions", () => ({ logout: vi.fn() }));
-vi.mock("../programas/actions", () => ({ searchProgramsAction: vi.fn() }));
 
 const user = { email: "ana.perez@megatravel.pe", role: "producto" as Role };
 
@@ -181,7 +180,7 @@ test.each<[Role, string]>([
 
 test("UX-3 the trail of the program editor is CMS › Programas (MTPE) › Editar programa", () => {
   vi.mocked(usePathname).mockReturnValue("/admin/programas/abc");
-  const html = renderToStaticMarkup(<CmsShell canCreate retirementCount={Promise.resolve(0)} user={user} />);
+  const html = renderToStaticMarkup(<CmsShell retirementCount={Promise.resolve(0)} user={user} />);
   const trail = html.match(/<nav aria-label="Ruta de navegación".*?<\/nav>/)?.[0] ?? "";
 
   expect(trail).toMatch(/href="\/admin"[^>]*>CMS<\/a>.*href="\/admin\/programas"[^>]*>Programas \(MTPE\)<\/a>.*aria-current="page"[^>]*>.*Editar programa/);
@@ -193,7 +192,7 @@ test.each([
   ["/admin/automatizaciones", "Automatizaciones"],
 ])("UX-3 the trail of %s is CMS › %s", (pathname, page) => {
   vi.mocked(usePathname).mockReturnValue(pathname);
-  const html = renderToStaticMarkup(<CmsShell canCreate retirementCount={Promise.resolve(0)} user={user} />);
+  const html = renderToStaticMarkup(<CmsShell retirementCount={Promise.resolve(0)} user={user} />);
   const trail = html.match(/<nav aria-label="Ruta de navegación".*?<\/nav>/)?.[0] ?? "";
 
   expect(trail.match(/<a /g)).toHaveLength(1);
@@ -215,17 +214,15 @@ test("D3 the avatar shows the email initials and opens a menu with Cerrar sesió
   expect(open).toMatch(/id="menu-usuario".*<button type="submit"[^>]*>.*Cerrar sesión/);
 });
 
-test("D1 keeps the global search and shows «Nuevo programa» only with canCreate", () => {
-  const allowed = renderToStaticMarkup(<CmsShell canCreate retirementCount={Promise.resolve(0)} user={user} />);
-  expect(allowed).toContain('role="search"');
-  expect(allowed).toMatch(/href="\/admin\/programas\?nuevo"[^>]*>.*Nuevo programa/);
-
-  const readOnly = renderToStaticMarkup(
-    <CmsShell canCreate={false} retirementCount={Promise.resolve(0)} user={{ ...user, role: "ventas" }} />,
-  );
-  expect(readOnly).toContain('role="search"');
-  expect(readOnly).not.toContain("Nuevo programa");
-});
+test.each<Role>(["administrador", "producto", "marketing", "reservas", "ventas"])(
+  "spec 018 (014 D1) the top bar keeps the trail and the avatar, without search or «Nuevo Programa» for %s", (role) => {
+    const html = renderToStaticMarkup(<CmsShell retirementCount={Promise.resolve(0)} user={{ ...user, role }} />);
+    expect(html).toContain('aria-label="Ruta de navegación"');
+    expect(html).toContain('aria-controls="menu-usuario"');
+    expect(html).not.toContain('role="search"');
+    expect(html).not.toMatch(/Nuevo programa|programas\?nuevo/i);
+  },
+);
 
 test.each([0, 7, 1234])("UX-4 the layout renders the retirement count %i next to Salidas y cupos", async (count) => {
   vi.mocked(retiringSoonCount).mockResolvedValue(count);
@@ -281,7 +278,7 @@ test.each([undefined, { value: "invalid-token" }])("UX-4 leaves login without th
 });
 
 test("spec 018 UX2 the shell mounts the Toaster with its polite and alert live regions", () => {
-  const html = renderToStaticMarkup(<CmsShell canCreate retirementCount={Promise.resolve(0)} user={user} />);
+  const html = renderToStaticMarkup(<CmsShell retirementCount={Promise.resolve(0)} user={user} />);
   expect(html).toMatch(/<div role="status" aria-live="polite">/);
   expect(html).toMatch(/<div role="alert">/);
 });
