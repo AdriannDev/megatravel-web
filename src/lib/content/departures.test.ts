@@ -1,12 +1,11 @@
 import { eq, sql } from "drizzle-orm";
 import { beforeEach, expect, test, vi } from "vitest";
+import { setDepartureStateAction } from "../../app/admin/salidas/actions";
 import * as actions from "../../app/admin/programas/actions";
 import { getDb } from "../../db/client";
 import { registerTestSchema } from "../../db/test-schema";
-import { departureOperations, departures, programs, quotaHistory, stateChanges, users } from "../../db/schema";
+import { departureOperations, departures, programs, quotaHistory, quotaMovements, stateChanges, users } from "../../db/schema";
 import type { Role } from "../auth/session";
-import * as lib from "./departures";
-import { showsLastSeats } from "./rules";
 
 registerTestSchema();
 
@@ -28,14 +27,14 @@ const history = () => db().select().from(quotaHistory).orderBy(quotaHistory.chan
 const as = (role: Role) => validate.mockResolvedValue({ userId: users_[role]!, role });
 
 async function departure(data: object = MARCH) {
-  const result = await actions.createDeparture(programId, data);
+  const result = await actions.createDeparture(programId, { quota: 0, ...data });
   if ("error" in result) throw new Error(result.error);
   return result.id;
 }
 
 beforeEach(async () => {
   await db().execute(sql`truncate ${programs}, ${stateChanges}, ${users} cascade`);
-  for (const role of ["marketing", "producto", "administrador"] as const) {
+  for (const role of ["marketing", "producto", "reservas", "administrador"] as const) {
     const [user] = await db().insert(users).values({ email: `${role}@d.test`, passwordHash: PASSWORD_HASH, role }).returning();
     users_[role] = user.id;
   }
@@ -43,13 +42,20 @@ beforeEach(async () => {
   as("producto");
 });
 
-test("createDeparture stores a borrador with money as numeric text; an initial quota leaves 1 history row", async () => {
+test("createDeparture stores a borrador with money as numeric text; each initial quota initializes Operations and history", async () => {
   const id = await departure({ ...MARCH, quota: 20, pricePrevious: 2100 });
-  await departure({ ...MARCH, date: "2027-04-01" });
+  const zero = await departure({ ...MARCH, date: "2027-04-01" });
   expect(await db().select().from(departures).where(eq(departures.id, id))).toMatchObject([
     { programId, state: "borrador", quota: 20, priceDouble: "1899.50", pricePrevious: "2100.00", version: 1, createdBy: users_.producto },
   ]);
-  expect(await history()).toMatchObject([{ departureId: id, oldQuota: null, newQuota: 20, source: "manual", actor: users_.producto }]);
+  expect(await history()).toMatchObject([
+    { departureId: id, oldQuota: null, newQuota: 20, source: "manual", actor: users_.producto },
+    { departureId: zero, oldQuota: null, newQuota: 0, source: "manual", actor: users_.producto },
+  ]);
+  expect(await db().select().from(departureOperations).where(eq(departureOperations.departureId, zero)))
+    .toMatchObject([{ type: "bloqueo", opState: "abierta", initialQuota: 0 }]);
+  expect(await db().select().from(departureOperations).where(eq(departureOperations.departureId, id)))
+    .toMatchObject([{ type: "bloqueo", opState: "abierta", initialQuota: 20 }]);
 });
 
 test.each([
@@ -59,11 +65,14 @@ test.each([
   ["three decimals", { ...MARCH, priceDouble: 1.005 }],
   ["price as text", { ...MARCH, priceDouble: "1899" }],
   ["negative quota", { ...MARCH, quota: -1 }],
+  ["missing quota", MARCH],
+  ["null quota", { ...MARCH, quota: null }],
+  ["quota above 9999", { ...MARCH, quota: 10000 }],
   ["366 retirement lead days", { ...MARCH, retirementLeadDays: 366 }],
   ["state", { ...MARCH, state: "publicado" }],
 ])("createDeparture with %s is a validation error and writes nothing", async (_case, data) => {
   expect(await actions.createDeparture(programId, data)).toEqual({ error: "validation" });
-  expect(await actions.createDeparture("00000000-0000-4000-8000-000000000000", MARCH)).toEqual({ error: "validation" });
+  expect(await actions.createDeparture("00000000-0000-4000-8000-000000000000", { ...MARCH, quota: 0 })).toEqual({ error: "validation" });
   expect(await rows()).toEqual([]);
 });
 
@@ -99,57 +108,35 @@ test("updateDeparture rejects quota (it goes through updateQuota), empty data an
   expect(await rows()).toMatchObject([{ quota: 0, lastSeats: false, version: 1 }]);
 });
 
-test("R10: each quota change writes exactly 1 history row in its transaction; same quota or stale version writes nothing", async () => {
+test("016 R4: a CMS quota change records one movement and one history row; same quota or stale version writes nothing", async () => {
   const id = await departure();
-  expect(await actions.updateQuota(id, 1, 12)).toEqual({ version: 2 });
-  expect(await actions.updateQuota(id, 2, 12)).toEqual({ version: 2 });
-  expect(await actions.updateQuota(id, 1, 3)).toEqual({ error: "conflict" });
-  expect(await lib.updateQuota(id, 2, null, "drive", "drive-sync")).toEqual({ version: 3 });
-  expect(await actions.updateQuota(id, 3, -1)).toEqual({ error: "validation" });
-  expect(await rows()).toMatchObject([{ quota: 0, version: 3, updatedBy: null }]);
+  expect(await actions.updateQuota(id, 1, 12, "  Cupos adicionales  ")).toEqual({ version: 2 });
+  expect(await actions.updateQuota(id, 2, 12, "Sin cambios")).toEqual({ version: 2 });
+  expect(await actions.updateQuota(id, 1, 3, "Desactualizado")).toEqual({ error: "conflict" });
+  as("reservas");
+  expect(await actions.updateQuota(id, 2, 0, "Liberamos el bloqueo")).toEqual({ version: 3 });
+  expect(await actions.updateQuota(id, 3, -1, "Cupo negativo")).toEqual({ error: "validation" });
+  expect(await actions.updateQuota(id, 3, 1, " ")).toEqual({ error: "validation" });
+  expect(await rows()).toMatchObject([{ quota: 0, version: 3, updatedBy: users_.reservas }]);
+  expect(await db().select().from(quotaMovements).orderBy(quotaMovements.createdAt)).toMatchObject([
+    { kind: "ampliacion", delta: 12, reason: "Cupos adicionales", origin: "cms", createdBy: users_.producto },
+    { kind: "devuelto", delta: -12, reason: "Liberamos el bloqueo", origin: "cms", createdBy: users_.reservas },
+  ]);
   expect(await history()).toMatchObject([
-    { oldQuota: 0, newQuota: 12, source: "manual", actor: users_.producto },
-    { oldQuota: 12, newQuota: 0, source: "drive", actor: "drive-sync", createdBy: null },
+    { oldQuota: null, newQuota: 0, source: "manual", actor: users_.producto },
+    { oldQuota: 0, newQuota: 12, source: "operaciones", actor: users_.producto },
+    { oldQuota: 12, newQuota: 0, source: "operaciones", actor: users_.reservas },
   ]);
 });
 
 test("R10: if the history write fails, neither the quota nor the row stays", async () => {
   const id = await departure({ ...MARCH, quota: 10 });
   await db().execute(sql`alter table ${quotaHistory} add constraint test_fail check (new_quota <> 13)`);
-  await expect(actions.updateQuota(id, 1, 13)).rejects.toThrow();
+  await expect(actions.updateQuota(id, 1, 13, "Prueba de rollback")).rejects.toThrow();
   await db().execute(sql`alter table ${quotaHistory} drop constraint test_fail`);
   expect(await rows()).toMatchObject([{ quota: 10, version: 1 }]);
   expect(await db().$count(quotaHistory)).toBe(1);
-});
-
-test("spec 016: the retired quota review performs no writes", async () => {
-  const id = await departure({ ...MARCH, quota: 7 });
-  expect(await actions.reviewQuota(id, 1)).toEqual({ error: "validation" });
-  expect(await actions.reviewQuota(42, 1)).toEqual({ error: "validation" });
-  expect(await rows()).toMatchObject([{ quota: 7, lastSeats: false, version: 1 }]);
-  expect(await db().$count(quotaHistory)).toBe(1);
-});
-
-test("R12: manual last seats and the Operations threshold drive showsLastSeats", async () => {
-  const manual = await departure({ ...MARCH, quota: 30, lastSeats: true });
-  const threshold = await departure({ ...MARCH, quota: 8 });
-  const soldOut = await departure({ ...MARCH, quota: 0, lastSeats: true });
-  await db().insert(departureOperations).values({
-    departureId: threshold, type: "bloqueo", opState: "abierta", initialQuota: 8, lastSeatsThreshold: 5,
-  });
-  const label = async (id: string) => showsLastSeats((await db()
-    .select({ quota: departures.quota, lastSeats: departures.lastSeats, lastSeatsThreshold: departureOperations.lastSeatsThreshold })
-    .from(departures).leftJoin(departureOperations, eq(departureOperations.departureId, departures.id))
-    .where(eq(departures.id, id)))[0]);
-  expect(await label(threshold)).toBe(false);
-  expect(await actions.updateQuota(threshold, 1, 6)).toEqual({ version: 2 });
-  expect(await label(threshold)).toBe(false);
-  await db().update(departureOperations).set({ lastSeatsThreshold: 6 }).where(eq(departureOperations.departureId, threshold));
-  expect(await label(threshold)).toBe(true);
-  expect(await label(manual)).toBe(true);
-  expect(await actions.updateDeparture(manual, 1, { lastSeats: false })).toEqual({ version: 2 });
-  expect(await label(manual)).toBe(false);
-  expect(await label(soldOut)).toBe(false);
+  expect(await db().$count(quotaMovements)).toBe(0);
 });
 
 test.each([undefined, "", "  "])("R6: setDepartureState with reason %j is a validation error and nothing changes", async (reason) => {
@@ -178,14 +165,24 @@ test("R6: with a reason the change is logged as manual with its author and bumps
   expect(await actions.setDepartureState("00000000-0000-4000-8000-000000000000", "retirado", "M")).toEqual({ error: "conflict" });
 });
 
+test.each(["cerrada", "anulada"] as const)("016 R4: a %s operation blocks CMS publication and stays retired when its program is published", async (opState) => {
+  const id = await departure({ ...MARCH, quota: 5 });
+  await db().update(departures).set({ state: "retirado" }).where(eq(departures.id, id));
+  await db().update(departureOperations).set({ opState, stateReason: "Cierre" }).where(eq(departureOperations.departureId, id));
+  const conflict = { error: "conflict", message: expect.stringContaining(opState) };
+  expect(await actions.setDepartureState(id, "publicado", "Lista")).toMatchObject(conflict);
+  expect(await setDepartureStateAction(id, 1, "publicado", "Lista")).toMatchObject(conflict);
+  expect(await actions.setProgramState(programId, "publicado", "Lista")).toEqual({ version: 2 });
+  expect(await rows()).toMatchObject([{ state: "retirado", version: 1 }]);
+});
+
 test("R7: Marketing is rejected on the server and nothing is written", async () => {
   const id = await departure({ ...MARCH, quota: 5 });
   as("marketing");
 
   expect(await actions.createDeparture(programId, MARCH)).toEqual({ error: "forbidden" });
   expect(await actions.updateDeparture(id, 1, { lastSeats: true })).toEqual({ error: "forbidden" });
-  expect(await actions.updateQuota(id, 1, 1)).toEqual({ error: "forbidden" });
-  expect(await actions.reviewQuota(id, 1)).toEqual({ error: "forbidden" });
+  expect(await actions.updateQuota(id, 1, 1, "Ajuste")).toEqual({ error: "forbidden" });
   expect(await actions.setDepartureState(id, "publicado", "M")).toEqual({ error: "forbidden" });
 
   expect(await rows()).toMatchObject([{ quota: 5, lastSeats: false, state: "borrador", version: 1 }]);

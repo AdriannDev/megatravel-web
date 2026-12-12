@@ -7,7 +7,6 @@ import type { Role } from "../../../lib/auth/session";
 import * as batch from "../../../lib/content/batch";
 import { parseMtpeCode } from "../../../lib/content/clone";
 import * as remove from "../../../lib/content/delete";
-import { isQuota } from "../../../lib/content/departures";
 import { type Action, PERMISSIONS } from "../../../lib/content/permissions";
 import { type ContentError, VALIDATION, isId, isVersion } from "../../../lib/content/programs";
 import { assignPromotion, parseTargets } from "../../../lib/content/promotions";
@@ -24,19 +23,13 @@ const admitted = (...roles: Role[]) =>
   });
 const allowed = (action: Action) => admitted(...PERMISSIONS[action]);
 
-/** R6: same quota (integer >= 0 or null) for all; `lastSeats` optional boolean sets «Últimas plazas» too. */
-export async function updateQuotasAction(targets: unknown, quota: unknown, lastSeats?: unknown) {
-  const userId = await allowed("operations.write");
+/** Spec 016 R4: apply the same available quota with a reason, and optionally set «Últimas plazas». */
+export async function updateQuotasAction(targets: unknown, quota: unknown, reason: unknown, lastSeats?: unknown) {
+  const userId = await allowed("operations.movements");
   if (!userId) return FORBIDDEN;
   const parsed = parseTargets(targets);
-  if (!parsed || !isQuota(quota) || (lastSeats !== undefined && typeof lastSeats !== "boolean")) return VALIDATION;
-  return invalidateOnSuccess(redactDbErrors("updateQuotas", () => batch.updateQuotas(parsed, quota, lastSeats, userId)));
-}
-
-export async function reviewQuotasAction(targets: unknown) {
-  // The CMS controls are removed in spec 016 task 3. Migration 0010 removes the stored review.
-  void targets;
-  return await allowed("operations.write") ? VALIDATION : FORBIDDEN;
+  if (!parsed || (lastSeats !== undefined && typeof lastSeats !== "boolean")) return VALIDATION;
+  return invalidateOnSuccess(redactDbErrors("updateQuotas", () => batch.updateQuotas(parsed, quota, reason, lastSeats, userId)));
 }
 
 /** R7: `reason` is the text logged in state_changes (the chosen option, or the free text of «Otro»); blank is validation. */

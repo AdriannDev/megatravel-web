@@ -3,6 +3,7 @@
 import { ForbiddenError, requireRole, verifySession } from "../../../lib/auth/dal";
 import { redactDbErrors } from "../../../lib/auth/session";
 import { invalidateOnSuccess } from "../../../lib/content/cache";
+import { updateQuotas } from "../../../lib/content/batch";
 import * as blocks from "../../../lib/content/blocks";
 import * as clone from "../../../lib/content/clone";
 import { type Action, PERMISSIONS } from "../../../lib/content/permissions";
@@ -11,7 +12,7 @@ import * as departures from "../../../lib/content/departures";
 import { searchPrograms } from "../../../lib/content/editor";
 import * as programs from "../../../lib/content/programs";
 
-// Errors are codes, never UI text (spec 002 §9): { error: "conflict" | "forbidden" | "validation" }.
+// Errors carry a code. Spec 016 R4 adds a message for publication blocked by Operations.
 // DB errors keep only operation + SQLSTATE: Drizzle embeds catalog text and account ids in them (A-01, art. 13).
 const FORBIDDEN: programs.ContentError = { error: "forbidden" };
 
@@ -94,19 +95,14 @@ export async function updateDeparture(id: unknown, version: unknown, data: unkno
   return invalidateOnSuccess(redactDbErrors("updateDeparture", () => departures.updateDeparture(id, version, input, userId)));
 }
 
-/** R10: manual quota change; `quota` is an integer >= 0 or null (not reported). */
-export async function updateQuota(id: unknown, version: unknown, quota: unknown) {
-  const userId = await actor("operations.write");
+/** Spec 016 R4: adjust available quota and record the reason in Operations. */
+export async function updateQuota(id: unknown, version: unknown, quota: unknown, reason: unknown) {
+  const userId = await actor("operations.movements");
   if (!userId) return FORBIDDEN;
-  if (!programs.isId(id) || !programs.isVersion(version) || !departures.isQuota(quota)) return programs.VALIDATION;
-  return invalidateOnSuccess(redactDbErrors("updateQuota", () => departures.updateQuota(id, version, quota, "manual", userId)));
-}
-
-export async function reviewQuota(id: unknown, version: unknown) {
-  // The CMS controls are removed in spec 016 task 3. Migration 0010 removes the stored review.
-  void id;
-  void version;
-  return await actor("operations.write") ? programs.VALIDATION : FORBIDDEN;
+  if (!programs.isId(id) || !programs.isVersion(version)) return programs.VALIDATION;
+  const result = await invalidateOnSuccess(redactDbErrors("updateQuota", () =>
+    updateQuotas([{ id: id.toLowerCase(), version }], quota, reason, undefined, userId)));
+  return "error" in result ? result : { version: result.departures[0].version };
 }
 
 export async function setDepartureState(id: unknown, state: unknown, reason: unknown) {

@@ -1,7 +1,9 @@
 import { type SQL, asc, eq, inArray, sql } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import { departures, programs, quotaHistory, stateChanges } from "../../db/schema";
-import { type NewDeparture, parseDepartureInput } from "./departures";
+import { requiredText } from "../operations/audit";
+import { addMovement } from "../operations/quota";
+import { type NewDeparture, initializeDepartureOperations, isQuota, parseDepartureInput, publicationConflict } from "./departures";
 import { type ContentError, MANUAL_STATES, VALIDATION } from "./programs";
 import type { Target } from "./promotions";
 
@@ -13,7 +15,7 @@ const CONFLICT: ContentError = { error: "conflict" };
 export const QUICK_ADD_REASON = "Alta rápida";
 
 type Tx = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
-const selected = { id: departures.id, version: departures.version, quota: departures.quota, state: departures.state };
+const selected = { id: departures.id, version: departures.version, quota: departures.quota, state: departures.state, lastSeats: departures.lastSeats };
 const returned = { id: departures.id, version: departures.version };
 const bump = (actor: string) => ({ updatedBy: actor, version: sql`${departures.version} + 1` });
 
@@ -25,22 +27,42 @@ export async function lock(tx: Tx, targets: Target[]) {
   return rows.length === targets.length && targets.every(({ id, version }) => seen.get(id) === version) ? { ids, rows } : null;
 }
 
-/** R6: same quota (and optionally «Últimas plazas») for all; each quota that changes leaves its quota_history row, as updateQuota. */
-export function updateQuotas(targets: Target[], requestedQuota: number | null, lastSeats: boolean | undefined, actor: string) {
-  const quota = requestedQuota ?? 0;
-  return getDb().transaction(async (tx) => {
-    const locked = await lock(tx, targets);
-    if (!locked) return CONFLICT;
-    const set = { quota, ...(lastSeats === undefined ? {} : { lastSeats }), ...bump(actor) };
-    const updated = await tx.update(departures).set(set).where(inArray(departures.id, locked.ids)).returning(returned);
-    const changed = locked.rows.filter((row) => row.quota !== quota);
-    if (changed.length > 0) {
-      await tx.insert(quotaHistory).values(changed.map((row) => ({
-        departureId: row.id, oldQuota: row.quota, newQuota: quota, source: "manual" as const, actor, createdBy: actor, updatedBy: actor,
-      })));
-    }
-    return { departures: updated };
-  });
+class QuotaBatchError extends Error {
+  constructor(readonly result: ContentError) {
+    super(result.error);
+  }
+}
+
+/** Spec 016 R4: change available quota via Operations, atomically for every selected departure. */
+export async function updateQuotas(targets: Target[], quota: unknown, reason: unknown, lastSeats: boolean | undefined, actor: string) {
+  if (!isQuota(quota) || !requiredText(reason, 380)) return VALIDATION;
+  try {
+    return await getDb().transaction(async (tx) => {
+      const locked = await lock(tx, targets);
+      if (!locked) return CONFLICT;
+      const updated: { id: string; version: number }[] = [];
+      for (const row of locked.rows) {
+        const delta = quota - row.quota;
+        let version = row.version;
+        if (delta !== 0) {
+          const result = await addMovement({
+            departureId: row.id, version, delta, kind: delta > 0 ? "ampliacion" : "devuelto", reason, origin: "cms",
+          }, tx);
+          if ("error" in result) throw new QuotaBatchError(result);
+          version = result.version;
+        }
+        if (lastSeats !== undefined && lastSeats !== row.lastSeats) {
+          await tx.update(departures).set({ lastSeats, ...(delta === 0 ? bump(actor) : {}) }).where(eq(departures.id, row.id));
+          if (delta === 0) version++;
+        }
+        updated.push({ id: row.id, version });
+      }
+      return { departures: updated };
+    });
+  } catch (error) {
+    if (error instanceof QuotaBatchError) return error.result;
+    throw error;
+  }
 }
 
 /** R7: retires all with the same reason (trimmed, not blank), 1 `manual` state_changes row each. Blank reason or any already retired: validation, nothing changes. */
@@ -71,6 +93,10 @@ export async function setDepartureStateVersioned(id: string, version: number, st
     const locked = await lock(tx, [{ id: departureId, version }]);
     if (!locked) return CONFLICT;
     const [current] = locked.rows;
+    if (target === "publicado") {
+      const conflict = await publicationConflict(tx, departureId);
+      if (conflict) return conflict;
+    }
     if (current.state === target) return VALIDATION;
     const [updated] = await tx.update(departures).set({ state: target, ...bump(actor) }).where(eq(departures.id, departureId)).returning({ version: departures.version });
     await tx.insert(stateChanges).values({
@@ -110,13 +136,12 @@ async function quickAdd(which: SQL, dates: unknown, common: unknown, publish: bo
     const [program] = await tx.select({ id: programs.id }).from(programs).where(which).for("share");
     if (!program) return VALIDATION;
     const state = publish ? ("publicado" as const) : ("borrador" as const);
-    const values = inputs.map((input) => ({ ...input, quota: input.quota ?? 0, programId: program.id, state, createdBy: actor, updatedBy: actor }));
+    const values = inputs.map((input) => ({ ...input, programId: program.id, state, createdBy: actor, updatedBy: actor }));
     const created = await tx.insert(departures).values(values).returning({ ...returned, quota: departures.quota });
-    if (inputs[0].quota != null) {
-      await tx.insert(quotaHistory).values(created.map((row) => ({
-        departureId: row.id, oldQuota: null, newQuota: row.quota, source: "manual" as const, actor, createdBy: actor, updatedBy: actor,
-      })));
-    }
+    await initializeDepartureOperations(tx, created, actor);
+    await tx.insert(quotaHistory).values(created.map((row) => ({
+      departureId: row.id, oldQuota: null, newQuota: row.quota, source: "manual" as const, actor, createdBy: actor, updatedBy: actor,
+    })));
     if (publish) {
       await tx.insert(stateChanges).values(created.map((row) => ({
         entity: "departure" as const, entityId: row.id, fromState: "borrador" as const, toState: state, reason: QUICK_ADD_REASON,

@@ -1,6 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "../../db/client";
-import { departures, programs, quotaHistory, stateChanges } from "../../db/schema";
+import { departureOperations, departures, programs, quotaHistory, stateChanges } from "../../db/schema";
+import type { OperationsTx } from "../operations/audit";
 import { type ContentError, MANUAL_STATES, VALIDATION } from "./programs";
 import { MAX_RETIREMENT_LEAD_DAYS } from "./rules";
 import { addDays } from "./time";
@@ -8,22 +9,23 @@ import { addDays } from "./time";
 // Server-only. Spec 002 R6, R9 (ADR-005), R10, R11 and R12. Callers check permissions first (permissions.ts).
 
 const CONFLICT: ContentError = { error: "conflict" };
+const CLOSED_OPERATION = {
+  error: "conflict",
+  message: "La salida está cerrada o anulada. Reábrela en Operaciones antes de publicarla.",
+} as const;
 const MAX_INT = 2_147_483_647; // PostgreSQL integer, else 22003
 const MAX_MONEY = 99_999_999.99; // numeric(10, 2)
 
 type Row = typeof departures.$inferInsert;
-type Editable = Pick<Row, "date" | "retirementLeadDays" | "priceCondition" | "priority" | "quotaVisible" | "lastSeats" | "priceDouble" | "pricePrevious"> & {
-  lastSeatsThreshold?: number | null;
-};
+type Editable = Pick<Row, "date" | "retirementLeadDays" | "priceCondition" | "priority" | "quotaVisible" | "lastSeats" | "priceDouble" | "pricePrevious">;
 export type DepartureInput = Partial<Editable>;
-/** `quota` is only accepted on create; later changes go through updateQuota so they always leave history (R10). */
-export type NewDeparture = DepartureInput & Pick<Editable, "date" | "quotaVisible" | "priceDouble"> & { quota?: number | null };
+export type NewDeparture = DepartureInput & Pick<Editable, "date" | "quotaVisible" | "priceDouble"> & { quota: number };
 
 const BAD = Symbol("bad");
 type Parser = (value: unknown) => unknown;
 
 const isCount = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0 && (value as number) <= MAX_INT;
-const countOrNull: Parser = (value) => (value === null || isCount(value) ? value : BAD);
+export const isQuota = (value: unknown): value is number => isCount(value) && value <= 9999;
 const flag: Parser = (value) => (typeof value === "boolean" ? value : BAD);
 // Money arrives as a number with at most 2 decimals and is stored as numeric text.
 const price: Parser = (value) =>
@@ -41,14 +43,11 @@ const PARSERS: Record<keyof Editable | "quota", Parser> = {
   priority: (value) => value === null || (isCount(value) && value > 0) ? value : BAD,
   quotaVisible: flag,
   lastSeats: flag,
-  lastSeatsThreshold: countOrNull,
   priceDouble: price,
   pricePrevious: (value) => (value === null ? null : price(value)),
-  quota: countOrNull,
+  quota: (value) => isQuota(value) ? value : BAD,
 };
-const REQUIRED_ON_CREATE = ["date", "quotaVisible", "priceDouble"];
-
-export const isQuota = (value: unknown): value is number | null => value === null || isCount(value);
+const REQUIRED_ON_CREATE = ["date", "quotaVisible", "priceDouble", "quota"];
 
 /** Validates editor data by hand, as programs.ts does. Unknown keys, and `quota` on update, are rejected. */
 export function parseDepartureInput(raw: unknown, mode: "create"): NewDeparture | null;
@@ -66,20 +65,26 @@ export function parseDepartureInput(raw: unknown, mode: "create" | "update"): De
   return complete ? input : null;
 }
 
-/** New departure in `borrador`. An initial quota is a change from "not reported", so it is logged too (R10). */
-export function createDeparture(programId: string, input: NewDeparture, actor: string) {
+export async function initializeDepartureOperations(tx: OperationsTx, rows: { id: string; quota: number }[], actor: string) {
+  await tx.insert(departureOperations).values(rows.map(({ id, quota }) => ({
+    departureId: id, initialQuota: quota, type: "bloqueo" as const, opState: "abierta" as const, createdBy: actor, updatedBy: actor,
+  })));
+}
+
+/** New departure in `borrador`, with its initial quota and history. */
+export async function createDeparture(programId: string, input: NewDeparture, actor: string) {
+  if (!isQuota(input.quota)) return VALIDATION;
   return getDb().transaction(async (tx) => {
     const [program] = await tx.select({ id: programs.id }).from(programs).where(eq(programs.id, programId)).for("share");
     if (!program) return VALIDATION;
     const [created] = await tx
       .insert(departures)
-      .values({ ...input, quota: input.quota ?? 0, programId, createdBy: actor, updatedBy: actor })
+      .values({ ...input, programId, createdBy: actor, updatedBy: actor })
       .returning({ id: departures.id, version: departures.version, quota: departures.quota });
-    if (input.quota != null) {
-      await tx.insert(quotaHistory).values({
-        departureId: created.id, oldQuota: null, newQuota: created.quota, source: "manual", actor, createdBy: actor, updatedBy: actor,
-      });
-    }
+    await initializeDepartureOperations(tx, [created], actor);
+    await tx.insert(quotaHistory).values({
+      departureId: created.id, oldQuota: null, newQuota: created.quota, source: "manual", actor, createdBy: actor, updatedBy: actor,
+    });
     return { id: created.id, version: created.version };
   });
 }
@@ -94,33 +99,11 @@ export async function updateDeparture(id: string, version: number, input: Depart
   return updated ?? CONFLICT;
 }
 
-/**
- * R10: new quota and its history row in one transaction, with ADR-005 version check.
- * `actor` is a user id for `manual` and a process name for `drive` (then the audit columns stay null).
- * Same quota as stored: nothing is written and the current version comes back.
- */
-export function updateQuota(id: string, version: number, requestedQuota: number | null, source: "manual" | "drive", actor: string) {
-  const quota = requestedQuota ?? 0;
-  const userId = source === "manual" ? actor : null;
-  return getDb().transaction(async (tx) => {
-    const [current] = await tx
-      .select({ quota: departures.quota, version: departures.version })
-      .from(departures)
-      .where(eq(departures.id, id))
-      .for("update");
-    if (!current || current.version !== version) return CONFLICT;
-    if (current.quota === quota) return { version };
-    const [updated] = await tx
-      .update(departures)
-      .set({ quota, updatedBy: userId, version: sql`${departures.version} + 1` })
-      .where(and(eq(departures.id, id), eq(departures.version, version)))
-      .returning({ version: departures.version });
-    if (!updated) return CONFLICT;
-    await tx.insert(quotaHistory).values({
-      departureId: id, oldQuota: current.quota, newQuota: quota, source, actor, createdBy: userId, updatedBy: userId,
-    });
-    return updated;
-  });
+/** Read after locking the departure, which also serializes Operations state changes. */
+export async function publicationConflict(tx: OperationsTx, id: string) {
+  const [operation] = await tx.select({ state: departureOperations.opState }).from(departureOperations)
+    .where(eq(departureOperations.departureId, id));
+  return operation?.state === "cerrada" || operation?.state === "anulada" ? CLOSED_OPERATION : null;
 }
 
 /** R6: manual retire or republish of a departure, logged in state_changes as `manual` (same flow as setProgramState). */
@@ -132,6 +115,10 @@ export function setDepartureState(id: string, state: (typeof MANUAL_STATES)[numb
       .where(eq(departures.id, id))
       .for("update");
     if (!current) return CONFLICT;
+    if (state === "publicado") {
+      const conflict = await publicationConflict(tx, id);
+      if (conflict) return conflict;
+    }
     if (current.state === state) return VALIDATION;
     const [updated] = await tx
       .update(departures)

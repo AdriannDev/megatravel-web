@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
-import { asc } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { beforeAll, expect, test } from "vitest";
-import { departures, programs, settings, stateChanges } from "../src/db/schema";
+import { departureOperations, departures, programs, settings, stateChanges } from "../src/db/schema";
 import { registerTestSchema } from "../src/db/test-schema";
 import { addDays, todayIn } from "../src/lib/content/time";
 import { runNpmScript } from "./run-npm-script-test";
@@ -68,12 +68,16 @@ test("retires expired departures and programs without available departures, logs
   const keptPast = await departure(kept, -10, "publicado", 1, 3);
   const keptDraft = await departure(kept, -10, "borrador", 1, 3);
   const keptRetired = await departure(kept, -10, "retirado", 1, 3);
+  const keptClosed = await departure(kept, 20, "retirado", 1, 3);
+  await db.insert(departureOperations).values({
+    departureId: keptClosed, type: "bloqueo", initialQuota: 1, opState: "cerrada", stateReason: "Cierre operativo",
+  });
 
   const expired = await program("Todas vencidas", "publicado");
   const zeroLeadAtCutoff = await departure(kept, 0, "publicado");
   const expiredPast = await departure(expired, -3, "publicado");
 
-  // Quota 0 hides the departure but does not retire it; the program has no available departure.
+  // Quota 0 hides the departure in the catalog and keeps both entities published.
   const soldOut = await program("Sin cupo", "publicado");
   const soldOutDeparture = await departure(soldOut, 30, "publicado", 0);
 
@@ -88,7 +92,7 @@ test("retires expired departures and programs without available departures, logs
   const first = await retireDepartures();
 
   expect(first).toMatchObject({ code: 0, stderr: "" });
-  expect(first.stdout).toBe(`retire:departures today=${TODAY} departures=4 programs=3\n`);
+  expect(first.stdout).toBe(`retire:departures today=${TODAY} departures=4 programs=2\n`);
   const after = await snapshot();
 
   // Nothing deleted, nothing but state and version changed.
@@ -104,6 +108,9 @@ test("retires expired departures and programs without available departures, logs
   expect(stateOf(after.departures, keptPast)).toBe("retirado");
   expect(stateOf(after.departures, keptDraft)).toBe("borrador");
   expect(stateOf(after.departures, keptRetired)).toBe("retirado");
+  expect(after.departures.find(({ id }) => id === keptClosed)).toEqual(before.departures.find(({ id }) => id === keptClosed));
+  expect(await db.select().from(departureOperations).where(eq(departureOperations.departureId, keptClosed)))
+    .toMatchObject([{ opState: "cerrada", version: 1 }]);
   expect(stateOf(after.departures, zeroLeadAtCutoff)).toBe("publicado");
   expect(stateOf(after.departures, expiredPast)).toBe("retirado");
   expect(stateOf(after.departures, soldOutDeparture)).toBe("publicado");
@@ -114,7 +121,7 @@ test("retires expired departures and programs without available departures, logs
 
   expect(stateOf(after.programs, kept)).toBe("publicado");
   expect(stateOf(after.programs, expired)).toBe("retirado");
-  expect(stateOf(after.programs, soldOut)).toBe("retirado");
+  expect(stateOf(after.programs, soldOut)).toBe("publicado");
   expect(stateOf(after.programs, empty)).toBe("retirado");
   expect(stateOf(after.programs, draft)).toBe("borrador");
   expect(stateOf(after.programs, retiredProgram)).toBe("retirado");
@@ -128,7 +135,7 @@ test("retires expired departures and programs without available departures, logs
   const row = (entity: "program" | "departure", entityId: string, reason: string) => ({
     entity, entityId, fromState: "publicado", toState: "retirado", source: "automatico", actor: "retire-departures", reason,
   });
-  expect(logged).toHaveLength(7);
+  expect(logged).toHaveLength(6);
   expect(logged).toEqual(
     expect.arrayContaining([
       row("departure", keptPast, "fecha_retiro"),
@@ -136,7 +143,6 @@ test("retires expired departures and programs without available departures, logs
       row("departure", draftPast, "fecha_retiro"),
       row("departure", retiredProgramPast, "fecha_retiro"),
       row("program", expired, "sin_salidas_disponibles"),
-      row("program", soldOut, "sin_salidas_disponibles"),
       row("program", empty, "sin_salidas_disponibles"),
     ]),
   );

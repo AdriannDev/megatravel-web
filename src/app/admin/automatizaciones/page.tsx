@@ -14,6 +14,7 @@ const timestamp = new Intl.DateTimeFormat("es-PE", { dateStyle: "medium", timeSt
 const panel = "grid min-w-0 gap-4 rounded-lg border border-cms-border bg-cms-surface p-4";
 const control = "min-h-11 min-w-11 rounded-lg border border-cms-border px-2 focus-visible:outline-2 focus-visible:outline-cms-focus";
 const headings = ["Historial de cupos", "Retiradas automáticas recientes"];
+const quotaSources = { drive: "Drive", manual: "Manual", operaciones: "Operaciones" };
 
 export default async function AutomationsPage({ searchParams }: { searchParams: Promise<{ salida?: string | string[] }> }) {
   const { role } = await verifySession();
@@ -67,7 +68,7 @@ async function AutomationHistory({ selection }: { selection: string }) {
           <ol className="grid gap-2">{quotas.map((change) => <li key={change.id} className="grid gap-2 rounded-lg border border-cms-border p-4 wrap-anywhere">
             <time className="font-semibold" dateTime={change.changedAt.toISOString()}>{timestamp.format(change.changedAt)}</time>
             <dl className="grid gap-2 md:grid-cols-2">
-              <div><dt>Origen</dt><dd>{change.source === "drive" ? "Drive" : "Manual"}</dd></div>
+              <div><dt>Origen</dt><dd>{quotaSources[change.source]}</dd></div>
               <div><dt>Autor o proceso</dt><dd>{change.actor}</dd></div>
               <div><dt>Cupo anterior</dt><dd>{change.oldQuota ?? "Sin informar"}</dd></div>
               <div><dt>Cupo nuevo</dt><dd>{change.newQuota ?? "Sin informar"}</dd></div>

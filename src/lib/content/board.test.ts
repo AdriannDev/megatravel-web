@@ -28,7 +28,7 @@ const FIXTURE = {
   g: ["lima", "2027-01-12", "retirado"],
 } as const;
 const EXPECTED: Record<Tab, string> = {
-  publicadas: "abcde", proximas: "abd", por_revisar: "", borradores: "f", retiradas: "g", todas: "abcdefg",
+  publicadas: "abcde", proximas: "abd", borradores: "f", retiradas: "g", todas: "abcdefg",
 };
 const names = (rows: { id: string }[]) => rows.map((row) => Object.keys(ids).find((key) => ids[key] === row.id)).sort().join("");
 
@@ -58,15 +58,15 @@ afterAll(() => vi.useRealTimers());
 test("R1/R5: with a fixed clock, each departure falls in its tabs using the agency time zone and 7-day window", async () => {
   for (const tab of TABS) expect([tab, names(await listDepartures({ tab }))]).toEqual([tab, EXPECTED[tab]]);
   const [a] = await listDepartures({ tab: "proximas" });
-  expect(a).toMatchObject({ id: ids.a, retirementDate: "2027-01-09", quotaReview: "no_aplica", priceDouble: expect.any(Number) });
+  expect(a).toMatchObject({ id: ids.a, retirementDate: "2027-01-09", initialQuota: 10, priceDouble: expect.any(Number) });
 });
 
 test("R1: the indicators match the rows of their tabs; programs counts every program", async () => {
   const rows = async (tab: Tab) => (await listDepartures({ tab })).length;
   expect(await indicators()).toEqual({
-    programs: 2, published: await rows("publicadas"), retiringSoon: await rows("proximas"), quotaReview: await rows("por_revisar"),
+    programs: 2, published: await rows("publicadas"), retiringSoon: await rows("proximas"),
   });
-  expect(await indicators()).toEqual({ programs: 2, published: 5, retiringSoon: 3, quotaReview: 0 });
+  expect(await indicators()).toEqual({ programs: 2, published: 5, retiringSoon: 3 });
 });
 
 test("R18: the menu badge equals the «Próximas a retirarse» tab, also after the agency day changes", async () => {

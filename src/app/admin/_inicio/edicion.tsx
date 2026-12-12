@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useId, useLayoutEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import type { BoardRow } from "../../../lib/content/board";
 import { MAX_RETIREMENT_LEAD_DAYS } from "../../../lib/content/rules";
-import { reviewQuota, updateDeparture, updateQuota } from "../programas/actions";
+import { updateDeparture, updateQuota } from "../programas/actions";
 import { assignPromotionAction, setDepartureStateAction } from "../salidas/actions";
 
 export const control = "min-h-11 min-w-11 max-w-full rounded-lg border border-cms-border px-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cms-focus";
@@ -45,7 +45,7 @@ export function InlineEdit({ row, field, label, name, children, options = [] }: 
   const integer = quota || leadDays || field === "priority";
   const text = field === "priceCondition";
   const retiring = state && edit?.value === "retirado" && edit.state !== "retirado";
-  const required = field === "priceDouble" || leadDays || text;
+  const required = field === "priceDouble" || quota || leadDays || text;
   const disabled = lastSeats && row.quota === 0;
   const description = error ? feedbackId : disabled ? `${feedbackId}-help` : undefined;
 
@@ -78,42 +78,43 @@ export function InlineEdit({ row, field, label, name, children, options = [] }: 
     if (required && !value.trim()) return "Completa este campo";
     if (lastSeats || promotion || state || text || !value) return "";
     const amount = Number(value.replace(",", "."));
-    const maximum = leadDays ? MAX_RETIREMENT_LEAD_DAYS : 2_147_483_647;
+    const maximum = quota ? 9999 : leadDays ? MAX_RETIREMENT_LEAD_DAYS : 2_147_483_647;
     if (integer && (!/^\d+$/.test(value) || amount > maximum || (field === "priority" && amount < 1))) {
-      if (leadDays) return `Introduce un número entero entre 0 y ${maximum}`;
-      return field === "priority" ? "Introduce un número entero entre 1 y 2147483647"
-        : "Introduce un número entero igual o mayor que cero";
+      return `Introduce un número entero entre ${field === "priority" ? 1 : 0} y ${maximum}`;
     }
     if (!integer && (!/^\d+(?:[.,]\d{1,2})?$/.test(value) || amount > 99_999_999.99)) return errors.validation;
     return "";
   }
 
-  function submit(review = false) {
-    if (pending || submitting.current || uncertain) return;
-    if (!review && (!edit || disabled)) return;
-    const value = edit?.value ?? "";
-    if (state && value === edit?.state) return;
-    const problem = review ? "" : validate(value);
-    setError(problem);
+  function submit() {
+    if (!edit || pending || submitting.current || uncertain || disabled) return;
+    const { value, version } = edit;
+    if (state && value === edit.state) return;
+    const problem = validate(value);
     setStatus("");
     if (problem) {
-      (details.current ?? input.current)?.focus();
+      setError(problem);
+      (retiring ? details.current ?? input.current : input.current)?.focus();
       return;
     }
+    if (quota && !edit.detail.trim()) {
+      setError("Escribe el motivo del cambio de cupo");
+      details.current?.focus();
+      return;
+    }
+    setError("");
     const amount = value ? Number(value.replace(",", ".")) : null;
     const { id } = row;
-    const version = edit?.version ?? row.version;
-    const reason = retiring && edit ? (edit.reason === "Otro" ? edit.detail.trim() : edit.reason) : "Publicación desde el CMS";
+    const reason = retiring ? (edit.reason === "Otro" ? edit.detail.trim() : edit.reason) : "Publicación desde el CMS";
     submitting.current = true;
     startTransition(async () => {
       try {
-        const result = review ? await reviewQuota(id, version)
-          : quota ? await updateQuota(id, version, amount)
+        const result = quota ? await updateQuota(id, version, amount, edit.detail.trim())
           : promotion ? await assignPromotionAction([{ id, version }], value || null)
           : state ? await setDepartureStateAction(id, version, value, reason)
           : await updateDeparture(id, version, { [field]: lastSeats ? value === "true" : text ? value.trim() : amount });
         if ("error" in result) {
-          setError(errors[result.error]);
+          setError("message" in result ? result.message : errors[result.error]);
           if (result.error !== "validation") {
             close();
             router.refresh();
@@ -121,7 +122,7 @@ export function InlineEdit({ row, field, label, name, children, options = [] }: 
           return;
         }
         close();
-        setStatus(review ? "Cupo confirmado" : "Cambios guardados");
+        setStatus("Cambios guardados");
         router.refresh();
       } catch {
         setError(errors.connection);
@@ -191,6 +192,11 @@ export function InlineEdit({ row, field, label, name, children, options = [] }: 
           {...(leadDays && { type: "number", min: 0, max: MAX_RETIREMENT_LEAD_DAYS })}
           inputMode={text ? "text" : integer ? "numeric" : "decimal"} required={required} />
       )}
+      {quota && <label className="grid gap-2">Motivo del cambio de cupo
+        <input ref={details} className={`w-full ${control}`} required maxLength={380} disabled={pending}
+          aria-describedby={description} value={edit.detail}
+          onChange={(event) => { setEdit({ ...edit, detail: event.currentTarget.value }); setError(""); }} />
+      </label>}
       <button type="submit" className={`${control} ${retiring ? "bg-cms-danger text-cms-on-danger" : "bg-cms-primary text-cms-on-primary"}`}
         disabled={pending || disabled || (state && edit.value === edit.state)}>
         {retiring ? "Confirmar retirada" : state ? "Publicar" : "Guardar"}</button>
@@ -218,13 +224,6 @@ export function InlineEdit({ row, field, label, name, children, options = [] }: 
         </button>
       )}
       {disabled && <span id={`${feedbackId}-help`} className="text-cms-muted">Últimas plazas requiere un cupo mayor que cero</span>}
-      {quota && row.quotaReview === "por_revisar" && (
-        <>
-          <span className="text-cms-warning">Por revisar</span>
-          <button type="button" className={secondary} aria-label={`Revisar cupo, ${name}`}
-            disabled={isEditing || pending || uncertain} onClick={() => submit(true)}>Revisar</button>
-        </>
-      )}
       {!retiring && error && <p id={feedbackId} role="alert" className="text-cms-danger">{error}</p>}
       {uncertain && <button type="button" className={secondary} disabled={pending} onClick={() => {
         restoreFocus.current = true;

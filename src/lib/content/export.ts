@@ -6,7 +6,8 @@ import {
 } from "../../db/schema";
 import { listProgramTours } from "./blocks";
 import { plain } from "./format";
-import { type Clock, fromPrice, isDepartureAvailable, isPromotionActive, retirementDate, returnDate, showsLastSeats } from "./rules";
+import { showsLastSeats } from "../operations/rules";
+import { type Clock, fromPrice, isDepartureAvailable, isPromotionActive, retirementDate, returnDate } from "./rules";
 import { hoursSince, todayIn } from "./time";
 
 // Server-only. Spec 002 R15: public JSON of a published program, plain text only, available departures only.
@@ -48,7 +49,7 @@ export type ProgramJson = {
     /** Integer >= 1 (largest wins in «Destacados»), or null when not featured. */
     priority: number | null;
     retirementDate: string;
-    /** null when not reported or not visible (quota_visible = false). */
+    /** null when the available quota is private (quota_visible = false). */
     quota: number | null;
     lastSeats: boolean;
     /** Only while active today (R14). */
@@ -77,9 +78,8 @@ type Program = Pick<typeof programs.$inferSelect, "mtpeCode" | "title" | "days" 
   | "flightLabel" | "airRoute" | "bookingUrl" | "descriptionUrl" | "embedUrl" | "reelUrl" | "reelCaption"
   | "hotelNotes" | "rateNotes" | "supplementNotes" | "useGlobalConditions" | "legalNotice" | "relatedSubtitle"
   | "newBadgeEnabled" | "newBadgeLabel" | "newBadgeEndsOn">;
-type Departure = Pick<typeof departures.$inferSelect, "date" | "state" | "quotaVisible" | "retirementLeadDays"
+type Departure = Pick<typeof departures.$inferSelect, "date" | "state" | "quota" | "quotaVisible" | "retirementLeadDays"
   | "lastSeats" | "priceDouble" | "pricePrevious" | "priceCondition" | "priority"> & {
-  quota: number | null;
   lastSeatsThreshold: number | null;
   promotion: Promotion | null;
 };
@@ -155,7 +155,10 @@ export function serializeProgram(rows: ProgramRows, clock: Clock): ProgramJson {
       priority: departure.priority,
       retirementDate: retirementDate(departure),
       quota: departure.quotaVisible ? departure.quota : null,
-      lastSeats: showsLastSeats(departure),
+      lastSeats: showsLastSeats({
+        initialQuota: departure.quota, movements: [], bookings: [], lastSeats: departure.lastSeats,
+        lastSeatsThreshold: departure.lastSeatsThreshold ?? undefined,
+      }),
       promotion:
         departure.promotion && isPromotionActive(departure.promotion, clock)
           ? publicPromotion(departure.promotion)

@@ -5,10 +5,10 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useTransi
 import type { BoardRow } from "../../../lib/content/board";
 import { formatMtpe } from "../../../lib/content/mtpe";
 import { CascadeCounts } from "../programas/_programas/delete";
-import { assignPromotionAction, deleteDeparturesAction, previewDeleteDeparturesAction, retireDeparturesAction, reviewQuotasAction, updateQuotasAction } from "../salidas/actions";
+import { assignPromotionAction, deleteDeparturesAction, previewDeleteDeparturesAction, retireDeparturesAction, updateQuotasAction } from "../salidas/actions";
 import { control, errors, modal, reasons, secondary } from "./edicion";
 
-export const batchActions = ["Asignar cupo", "Confirmar cupos", "Aplicar promoción", "Quitar promoción", "Retirar", "Eliminar"] as const;
+export const batchActions = ["Asignar cupo", "Aplicar promoción", "Quitar promoción", "Retirar", "Eliminar"] as const;
 export type BatchAction = typeof batchActions[number];
 
 export function BatchDialog({ action, rows, currentRows, promotions, close }: {
@@ -55,12 +55,16 @@ export function BatchDialog({ action, rows, currentRows, promotions, close }: {
       return;
     }
     if (!form.reportValidity()) return;
+    if (action === "Asignar cupo" && !detail.trim()) {
+      setMessage("Escribe el motivo del cambio de cupo");
+      form.querySelector<HTMLInputElement>("[name='quotaReason']")?.focus();
+      return;
+    }
     start(async () => {
       try {
         const response = confirmation ? await deleteDeparturesAction(targets, confirmation)
           : retiring ? await retireDeparturesAction(targets, reason)
-          : action === "Asignar cupo" ? await updateQuotasAction(targets, quota, quota === 0 || !lastSeats ? undefined : lastSeats === "sí")
-          : action === "Confirmar cupos" ? await reviewQuotasAction(targets)
+          : action === "Asignar cupo" ? await updateQuotasAction(targets, quota, detail.trim(), quota === 0 || !lastSeats ? undefined : lastSeats === "sí")
           : await assignPromotionAction(targets, action === "Quitar promoción" ? null : value);
         if ("error" in response) {
           setMessage(errors[response.error]);
@@ -79,12 +83,16 @@ export function BatchDialog({ action, rows, currentRows, promotions, close }: {
       {(retiring || stale) && <ul className="grid gap-2">{rows.map((original) => {
         const row = stale ? current.get(original.id) : original;
         return <li key={original.id}>{formatMtpe(original.program.mtpeCode)} · {row?.date ?? original.date}
-          {stale && (row ? ` · Versión ${row.version} · ${row.state} · Cupo: ${row.quota ?? "Sin informar"} · Últimas plazas: ${row.quota !== 0 && row.lastSeats ? "Sí" : "No"} · Promoción: ${row.promotion?.label ?? "—"} · Precio desde: ${row.priceDouble} · Precio anterior: ${row.pricePrevious ?? "—"} · Retiro: ${row.retirementDate}`
+          {stale && (row ? ` · Versión ${row.version} · ${row.state} · Cupo: ${row.quota} · Últimas plazas: ${row.quota !== 0 && row.lastSeats ? "Sí" : "No"} · Promoción: ${row.promotion?.label ?? "—"} · Precio desde: ${row.priceDouble} · Precio anterior: ${row.pricePrevious ?? "—"} · Retiro: ${row.retirementDate}`
             : " · La salida ya no está disponible")}
         </li>;
       })}</ul>}
       {action === "Asignar cupo" && <>
-        <label className="grid gap-2">Cupo<input className={control} type="number" min="0" max="2147483647" value={value} onChange={(event) => setValue(event.target.value)} /></label>
+        <label className="grid gap-2">Cupo<input className={control} type="number" min="0" max="9999" required value={value} onChange={(event) => setValue(event.target.value)} /></label>
+        <label className="grid gap-2">Motivo del cambio de cupo
+          <input className={control} name="quotaReason" required maxLength={380} value={detail}
+            onChange={(event) => { setDetail(event.target.value); setMessage(""); }} />
+        </label>
         <label className="grid gap-2">Últimas plazas
           <select className={control} disabled={quota === 0 || busy} value={quota === 0 ? "" : lastSeats} onChange={(event) => setLastSeats(event.target.value)}>
           <option value="">Sin cambios</option><option value="sí">Sí</option><option value="no">No</option>

@@ -10,7 +10,7 @@ import { BatchDialog, batchActions, type BatchAction } from "./lote";
 
 const columns = [
   "Programa", "Destino", "Salida", "Retiro", "Precio desde", "Precio anterior",
-  "Cupo y revisión", "Últimas plazas", "Promoción", "Estado",
+  "Cupo", "Últimas plazas", "Promoción", "Estado",
 ];
 const price = new Intl.NumberFormat("es-PE", { style: "currency", currency: "USD", currencyDisplay: "code" });
 const date = new Intl.DateTimeFormat("es-PE", { dateStyle: "medium", timeZone: "UTC" });
@@ -38,7 +38,7 @@ function DepartureTable({ rows, canEdit, promotions, selection }: { rows: BoardR
           const name = `${formatMtpe(row.program.mtpeCode)}, ${date.format(new Date(`${row.date}T00:00:00Z`))}`;
           const double = <strong>{price.format(row.priceDouble)}</strong>;
           const previous = row.pricePrevious === null ? "—" : price.format(row.pricePrevious);
-          const quota = row.quota === 0 ? "0 · oculta en la web" : row.quota ?? "Sin informar";
+          const quota = row.quota === 0 ? "0 · oculta en la web" : row.quota;
           const lastSeats = row.quota !== 0 && row.lastSeats ? "Sí" : "No";
           const promotion = row.promotion?.label ?? "—";
           const state = states[row.state];
@@ -63,10 +63,7 @@ function DepartureTable({ rows, canEdit, promotions, selection }: { rows: BoardR
               </> : <>{double}<span>{row.priceCondition}</span><span>Prioridad {row.priority ?? "—"}</span></>}
             </div>,
             canEdit ? <InlineEdit row={row} name={name} field="pricePrevious" label={columns[5]}>{previous}</InlineEdit> : previous,
-            <>
-              {canEdit ? <InlineEdit row={row} name={name} field="quota" label="Cupo">{quota}</InlineEdit> : quota}
-              {!canEdit && row.quotaReview === "por_revisar" && <span className="block text-cms-warning">Por revisar</span>}
-            </>,
+            canEdit ? <InlineEdit row={row} name={name} field="quota" label={columns[6]}>{quota}</InlineEdit> : quota,
             canEdit ? <InlineEdit row={row} name={name} field="lastSeats" label={columns[7]}>{lastSeats}</InlineEdit> : lastSeats,
             canEdit ? <InlineEdit row={row} name={name} field="promotion" label={columns[8]} options={promotions}>{promotion}</InlineEdit> : promotion,
             canEdit ? <InlineEdit row={row} name={name} field="state" label={columns[9]} options={stateOptions}>{state}</InlineEdit> : state,

@@ -1,6 +1,6 @@
 // Retirement process (spec 002 R5, ADR-004). Usage: npm run retire:departures
 // In one transaction: published departures past their retirement date (whatever the program's
-// state) and published programs with no available departure become `retirado`, each change
+// state) and published programs with no published departure within its retirement date become `retirado`, each change
 // logged in state_changes as `automatico`. Only states change; no row is deleted. A second run changes nothing.
 // Exit code 0, or 1 with an error code on stderr.
 import { registerHooks } from "node:module";
@@ -25,7 +25,7 @@ registerHooks({
     }
   },
 });
-const { isDepartureAvailable, retirementDate } = await import("../src/lib/content/rules.ts");
+const { retirementDate } = await import("../src/lib/content/rules.ts");
 
 type Tx = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
 type Entity = "program" | "departure";
@@ -58,8 +58,6 @@ async function main() {
     const [setting] = await tx.select({ timezone: settings.timezone }).from(settings).where(eq(settings.id, 1));
     if (!setting) throw new Error("SETTINGS_MISSING");
     const today = todayIn(setting.timezone);
-    // `today` is already the agency date; an instant at UTC midnight of it, read in UTC, is that same date.
-    const clock = { timezone: "UTC", now: new Date(`${today}T00:00:00Z`) };
 
     const publishedPrograms = await tx
       .select({ id: programs.id })
@@ -72,25 +70,24 @@ async function main() {
         id: departures.id,
         programId: departures.programId,
         date: departures.date,
-        state: departures.state,
-        quota: departures.quota,
         retirementLeadDays: departures.retirementLeadDays,
       })
       .from(departures)
       .innerJoin(programs, eq(programs.id, departures.programId))
       .where(eq(departures.state, "publicado"))
+      .orderBy(departures.id)
       .for("update", { of: departures });
 
     // Only by date: a published departure with quota 0 stays published (it is hidden, not retired).
     const expiredIds = new Set(
       rows.filter((d) => today > retirementDate(d)).map((d) => d.id),
     );
-    const withAvailable = new Set(
+    const withFuturePublished = new Set(
       rows
-        .filter((d) => !expiredIds.has(d.id) && isDepartureAvailable(d, clock))
+        .filter((d) => !expiredIds.has(d.id))
         .map((d) => d.programId),
     );
-    const emptyPrograms = publishedPrograms.map((p) => p.id).filter((id) => !withAvailable.has(id));
+    const emptyPrograms = publishedPrograms.map((p) => p.id).filter((id) => !withFuturePublished.has(id));
 
     await retire(tx, "departure", [...expiredIds], "fecha_retiro");
     await retire(tx, "program", emptyPrograms, "sin_salidas_disponibles");

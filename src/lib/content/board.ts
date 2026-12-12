@@ -1,13 +1,13 @@
 import { and, asc, desc, eq, gte, sql } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import { departureOperations, departures, programZones, programs, promotions, quotaHistory, settings, stateChanges, users, zones } from "../../db/schema";
-import { type ContentState, type QuotaReviewStatus, retirementDate, showsLastSeats } from "./rules";
+import { type ContentState, retirementDate } from "./rules";
 import { addDays, hoursSince, todayIn } from "./time";
 
 // Server-only. Spec 009 §6 `board.ts`: reads for Inicio (R1, R5), the menu badge and the automation panel (R18, RF-48).
 // ~2,000 departures at most (not confirmed): one query, tabs and filters in memory, no server pagination.
 
-export const TABS = ["publicadas", "proximas", "por_revisar", "borradores", "retiradas", "todas"] as const;
+export const TABS = ["publicadas", "proximas", "borradores", "retiradas", "todas"] as const;
 export type Tab = (typeof TABS)[number];
 /** RF-61: "próximas a retirarse" = retirement date within this many days of today (agency time zone). */
 const RETIRING_WINDOW_DAYS = 7;
@@ -22,12 +22,10 @@ export type BoardRow = {
   priceCondition: string;
   priority: number | null;
   state: ContentState;
-  quota: number | null;
+  quota: number;
+  initialQuota: number;
   quotaVisible: boolean;
   lastSeats: boolean;
-  lastSeatsThreshold: number | null;
-  showsLastSeats: boolean;
-  quotaReview: QuotaReviewStatus;
   priceDouble: number;
   pricePrevious: number | null;
   program: { id: string; mtpeCode: number; title: string; zoneId: string | null; zone: string | null };
@@ -43,7 +41,7 @@ export type BoardFilters = {
   /** MTPE code or program title; ignores case and accents. */
   q?: string | null;
 };
-export type Indicators = { programs: number; published: number; retiringSoon: number; quotaReview: number };
+export type Indicators = { programs: number; published: number; retiringSoon: number };
 
 /** Current instant, read through time.ts (the only module that reads the clock, spec 002 §6). */
 const now = () => new Date(Math.round(hoursSince(new Date(0)) * 3_600_000));
@@ -55,7 +53,7 @@ async function load() {
   const db = getDb();
   const [[config], rows, links] = await Promise.all([
     db.select({ timezone: settings.timezone }).from(settings),
-    db.select({ departure: departures, program: programs, promotion: promotions, lastSeatsThreshold: departureOperations.lastSeatsThreshold }).from(departures)
+    db.select({ departure: departures, program: programs, promotion: promotions, initialQuota: departureOperations.initialQuota }).from(departures)
       .innerJoin(programs, eq(departures.programId, programs.id))
       .leftJoin(promotions, eq(departures.promotionId, promotions.id))
       .leftJoin(departureOperations, eq(departures.id, departureOperations.departureId))
@@ -66,14 +64,13 @@ async function load() {
   const at = now();
   const today = todayIn(config.timezone, at);
   const horizon = addDays(today, RETIRING_WINDOW_DAYS);
-  return rows.map(({ departure: d, program: p, promotion, lastSeatsThreshold }) => {
+  return rows.map(({ departure: d, program: p, promotion, initialQuota }) => {
     const ownZones = links.filter((link) => link.programId === p.id);
     const firstZone = ownZones[0];
     const row: BoardRow = {
       id: d.id, version: d.version, date: d.date, retirementDate: retirementDate(d),
       retirementLeadDays: d.retirementLeadDays, priceCondition: d.priceCondition, priority: d.priority,
-      state: d.state, quota: d.quota, quotaVisible: d.quotaVisible, lastSeats: d.lastSeats, lastSeatsThreshold,
-      showsLastSeats: showsLastSeats({ ...d, lastSeatsThreshold }), quotaReview: "no_aplica",
+      state: d.state, quota: d.quota, initialQuota: initialQuota ?? d.quota, quotaVisible: d.quotaVisible, lastSeats: d.lastSeats,
       priceDouble: Number(d.priceDouble), pricePrevious: money(d.pricePrevious),
       program: { id: p.id, mtpeCode: p.mtpeCode, title: p.title, zoneId: firstZone?.id ?? null, zone: firstZone?.name ?? null },
       promotion: promotion && { id: promotion.id, label: promotion.label, color: promotion.color },
@@ -111,11 +108,11 @@ export async function listDepartures({ tab, zoneId, promotionId, month, q, group
   return [...groups.values()].sort((a, b) => a.program.mtpeCode - b.program.mtpeCode);
 }
 
-/** R1: the 4 indicators; each departure count equals the rows of its tab without filters. */
+/** R1: each indicator's departure count equals the rows of its tab without filters. */
 export async function indicators(): Promise<Indicators> {
   const [rows, total] = await Promise.all([load(), getDb().$count(programs)]);
   const count = (tab: Tab) => rows.filter(({ tabs }) => tabs.includes(tab)).length;
-  return { programs: total, published: count("publicadas"), retiringSoon: count("proximas"), quotaReview: count("por_revisar") };
+  return { programs: total, published: count("publicadas"), retiringSoon: count("proximas") };
 }
 
 /** R18: menu badge; same count as the «Próximas a retirarse» tab. */

@@ -19,7 +19,7 @@ export default function Departures({ rows, program, canEdit, promotions }: {
       ["priceCondition", "Condición de precio", row.priceCondition],
       ["priority", "Prioridad en Destacados", row.priority ?? "—"],
       ["pricePrevious", "Precio anterior", row.pricePrevious === null ? "—" : price.format(row.pricePrevious)],
-      ["quota", "Cupo", row.quota === 0 ? "0 · oculta en la web" : row.quota ?? "Sin informar"],
+      ["quota", "Cupo", row.quota === 0 ? "0 · oculta en la web" : row.quota],
       ["lastSeats", "Últimas plazas", row.quota !== 0 && row.lastSeats ? "Sí" : "No"],
       ["promotion", "Promoción", row.promotion?.label ?? "—"],
       ["state", "Estado", states.find(([state]) => state === row.state)?.[1]],
@@ -32,7 +32,6 @@ export default function Departures({ rows, program, canEdit, promotions }: {
         {fields.map(([field, label, value]) => <div key={field} className="min-w-0"><dt>{label}</dt><dd>
           {canEdit ? <InlineEdit row={row} field={field} name={name} label={label}
             options={field === "state" ? states : promotions}>{value}</InlineEdit> : value}
-          {!canEdit && field === "quota" && row.quotaReview === "por_revisar" && <span className="block text-cms-warning">Por revisar</span>}
         </dd></div>)}
       </dl>
     </li>;
