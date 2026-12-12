@@ -1,9 +1,10 @@
-import { asc, count, eq, ne } from "drizzle-orm";
+import { asc, eq, ne } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import {
-  airlines, categories, countries, cruiseLines, departures, itineraryDays, optionalTours, programAirlines, programCategories,
+  airlines, categories, countries, cruiseLines, departures, destinations, itineraryDays, programAirlines, programCardPromotions, programZones,
   programCountries, programHotels, programListItems, programRates, programRelated, programs, promotions, settings, supplements, zones,
 } from "../../db/schema";
+import { listProgramTours } from "./blocks";
 import { type Completeness, completeness } from "./completeness";
 import { isId } from "./programs";
 import { parseMtpe } from "./mtpe";
@@ -17,27 +18,29 @@ import { hoursSince } from "./time";
 /** Current instant, read through time.ts (the only module that reads the clock, spec 002 §6). */
 const now = () => new Date(Math.round(hoursSince(new Date(0)) * 3_600_000));
 const clock = async () => {
-  const [config] = await getDb().select({ timezone: settings.timezone }).from(settings);
-  return { timezone: config.timezone, now: now() };
+  const [config] = await getDb().select({ timezone: settings.timezone, defaultConditions: settings.defaultConditions }).from(settings);
+  return { ...config, now: now() };
 };
 
 /** R9: the program with every child row (ordered as the web shows them), its taxonomies and related programs, or null. */
 export async function getProgramForEditor(id: string) {
   if (!isId(id)) return null;
   const db = getDb();
-  const [found] = await db.select({ program: programs, zone: zones.name, cruiseLine: cruiseLines.name }).from(programs)
-    .leftJoin(zones, eq(programs.zoneId, zones.id))
+  const [found] = await db.select({ program: programs, destination: destinations.name, category: categories.name, cruiseLine: cruiseLines.name })
+    .from(programs).leftJoin(destinations, eq(programs.destinationId, destinations.id))
+    .leftJoin(categories, eq(programs.categoryId, categories.id))
     .leftJoin(cruiseLines, eq(programs.cruiseLineId, cruiseLines.id))
     .where(eq(programs.id, id));
   if (!found) return null;
-  const linked = (table: typeof countries | typeof categories | typeof airlines, bridge: typeof programCountries) =>
+  const linked = (table: typeof countries | typeof airlines, bridge: typeof programCountries) =>
     db.select({ id: table.id, name: table.name }).from(bridge).innerJoin(table, eq(bridge.targetId, table.id))
       .where(eq(bridge.programId, id)).orderBy(asc(table.name));
   const priced = (table: typeof programRates) => db.select().from(table).where(eq(table.programId, id)).orderBy(asc(table.position));
-  const [countryRows, categoryRows, airlineRows, departureRows, rates, supplementRows, itinerary, listItems, hotels, tours, related] =
+  const [countryRows, zoneRows, airlineRows, departureRows, rates, supplementRows, itinerary, listItems, hotels, tours, related, cardPromotions, config] =
     await Promise.all([
       linked(countries, programCountries),
-      linked(categories, programCategories),
+      db.select({ id: zones.id, name: zones.name }).from(programZones).innerJoin(zones, eq(programZones.zoneId, zones.id))
+        .where(eq(programZones.programId, id)).orderBy(programZones.position, zones.id),
       linked(airlines, programAirlines),
       db.select({ departure: departures, promotion: promotions }).from(departures)
         .leftJoin(promotions, eq(departures.promotionId, promotions.id))
@@ -47,16 +50,21 @@ export async function getProgramForEditor(id: string) {
       db.select().from(itineraryDays).where(eq(itineraryDays.programId, id)).orderBy(asc(itineraryDays.day)),
       db.select().from(programListItems).where(eq(programListItems.programId, id)).orderBy(asc(programListItems.position)),
       db.select().from(programHotels).where(eq(programHotels.programId, id)).orderBy(asc(programHotels.position)),
-      db.select().from(optionalTours).where(eq(optionalTours.programId, id)).orderBy(asc(optionalTours.position)),
+      listProgramTours(id),
       db.select({ id: programs.id, mtpeCode: programs.mtpeCode, title: programs.title, position: programRelated.position })
         .from(programRelated).innerJoin(programs, eq(programRelated.relatedId, programs.id))
         .where(eq(programRelated.programId, id)).orderBy(asc(programRelated.position)),
+      db.select({ id: promotions.id, name: promotions.name, label: promotions.label }).from(programCardPromotions)
+        .innerJoin(promotions, eq(programCardPromotions.promotionId, promotions.id))
+        .where(eq(programCardPromotions.programId, id)).orderBy(programCardPromotions.position, promotions.id),
+      clock(),
     ]);
   return {
-    program: found.program, zone: found.zone, cruiseLine: found.cruiseLine,
-    countries: countryRows, categories: categoryRows, airlines: airlineRows,
+    program: found.program, zone: zoneRows[0]?.name ?? null, zones: zoneRows, cruiseLine: found.cruiseLine,
+    destination: found.destination, category: found.category, defaultConditions: config.defaultConditions, cardPromotions,
+    countries: countryRows, airlines: airlineRows,
     departures: departureRows.map(({ departure, promotion }) => ({ ...departure, promotion })),
-    rates, supplements: supplementRows, itinerary, listItems, hotels, optionalTours: tours, related,
+    rates, supplements: supplementRows, itinerary, listItems, hotels, optionalTours: tours.filter((tour) => !tour.shared), sharedTours: tours.filter((tour) => tour.shared), related,
   };
 }
 
@@ -78,37 +86,33 @@ export type ProgramListItem = {
 export async function listPrograms(): Promise<ProgramListItem[]> {
   const db = getDb();
   const perProgram = (table: typeof programCountries | typeof itineraryDays | typeof programRates) =>
-    db.select({ programId: table.programId, total: count() }).from(table).groupBy(table.programId);
-  const [rows, departureRows, countryCounts, includeCounts, itineraryCounts, rateCounts, at] = await Promise.all([
-    db.select({ program: programs, zone: zones.name }).from(programs).leftJoin(zones, eq(programs.zoneId, zones.id))
-      .orderBy(asc(programs.mtpeCode)),
+    db.selectDistinct({ programId: table.programId }).from(table);
+  const [rows, departureRows, countryRows, listRows, itineraryRows, rateRows, zoneRows, at] = await Promise.all([
+    db.select().from(programs).orderBy(asc(programs.mtpeCode)),
     db.select({ programId: departures.programId, date: departures.date, state: departures.state, quota: departures.quota,
-      priceDouble: departures.priceDouble }).from(departures).where(ne(departures.state, "retirado")),
+      retirementLeadDays: departures.retirementLeadDays, priceDouble: departures.priceDouble }).from(departures).where(ne(departures.state, "retirado")),
     perProgram(programCountries),
-    db.select({ programId: programListItems.programId, total: count() }).from(programListItems)
-      .where(eq(programListItems.kind, "incluye")).groupBy(programListItems.programId),
+    db.selectDistinct({ programId: programListItems.programId, kind: programListItems.kind }).from(programListItems),
     perProgram(itineraryDays),
     perProgram(programRates),
+    db.select({ programId: programZones.programId, name: zones.name }).from(programZones)
+      .innerJoin(zones, eq(programZones.zoneId, zones.id)).orderBy(programZones.position, zones.id),
     clock(),
   ]);
-  const totals = (counts: { programId: string; total: number }[]) => new Map(counts.map((row) => [row.programId, row.total]));
-  const [byCountry, byInclude, byItinerary, byRate] = [countryCounts, includeCounts, itineraryCounts, rateCounts].map(totals);
-  // completeness only reads lengths and kinds: placeholders stand in for the counted rows.
-  const placeholders = <T>(total: number | undefined, row: T) => Array<T>(total ?? 0).fill(row);
-  return rows.map(({ program, zone }) => {
+  return rows.map((program) => {
+    const owns = (row: { programId: string }) => row.programId === program.id;
+    const ownZones = zoneRows.filter(owns);
     const own = departureRows.filter((departure) => departure.programId === program.id);
-    const available = own.filter((departure) => isDepartureAvailable(departure, program, at));
+    const available = own.filter((departure) => isDepartureAvailable(departure, at));
     return {
-      id: program.id, mtpeCode: program.mtpeCode, title: program.title, state: program.state, zone, cities: program.cities,
+      id: program.id, mtpeCode: program.mtpeCode, title: program.title, state: program.state, zone: ownZones[0]?.name ?? null, cities: program.cities,
       completeness: completeness({
         program, departures: own,
-        countries: placeholders(byCountry.get(program.id), null),
-        listItems: placeholders(byInclude.get(program.id), { kind: "incluye" as const }),
-        itinerary: placeholders(byItinerary.get(program.id), null),
-        rates: placeholders(byRate.get(program.id), null),
+        countries: countryRows.filter(owns), zones: ownZones, defaultConditions: at.defaultConditions,
+        listItems: listRows.filter(owns), itinerary: itineraryRows.filter(owns), rates: rateRows.filter(owns),
       }),
       activeDepartures: available.length,
-      minPrice: fromPrice(available, program, at),
+      minPrice: fromPrice(available, at),
     };
   });
 }
@@ -117,7 +121,7 @@ export async function listPrograms(): Promise<ProgramListItem[]> {
 const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
 export type ProgramSearchResult = {
-  id: string; mtpeCode: number; title: string; zone: string | null; cities: string[]; retirementLeadDays: number;
+  id: string; mtpeCode: number; title: string; zone: string | null; cities: string[];
 };
 
 /**
@@ -128,10 +132,16 @@ export async function searchPrograms(q: string): Promise<ProgramSearchResult[]> 
   const code = parseMtpe(q);
   const query = code === null ? fold(q.trim()) : String(code);
   if (!query) return [];
-  const rows = await getDb().select({ id: programs.id, mtpeCode: programs.mtpeCode, title: programs.title, zone: zones.name,
-    cities: programs.cities, retirementLeadDays: programs.retirementLeadDays }).from(programs)
-    .leftJoin(zones, eq(programs.zoneId, zones.id)).orderBy(asc(programs.mtpeCode));
-  return rows.filter((row) =>
-    row.mtpeCode === code ||
-    [row.title, row.zone ?? "", ...row.cities].some((text) => fold(text).includes(query)));
+  const db = getDb();
+  const [rows, links] = await Promise.all([
+    db.select({ id: programs.id, mtpeCode: programs.mtpeCode, title: programs.title, cities: programs.cities })
+      .from(programs).orderBy(asc(programs.mtpeCode)),
+    db.select({ programId: programZones.programId, name: zones.name }).from(programZones)
+      .innerJoin(zones, eq(programZones.zoneId, zones.id)).orderBy(programZones.position, zones.id),
+  ]);
+  return rows.flatMap((row) => {
+    const ownZones = links.filter((link) => link.programId === row.id).map((link) => link.name);
+    const match = row.mtpeCode === code || [row.title, ...ownZones, ...row.cities].some((text) => fold(text).includes(query));
+    return match ? [{ ...row, zone: ownZones[0] ?? null }] : [];
+  });
 }

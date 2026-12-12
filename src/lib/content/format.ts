@@ -6,6 +6,14 @@ const usd = new Intl.NumberFormat("es-PE", {
 const shortDate = new Intl.DateTimeFormat("es-PE", { dateStyle: "medium", timeZone: "UTC" });
 const monthName = new Intl.DateTimeFormat("es-PE", { month: "long", timeZone: "UTC" });
 
+/** Matches HTML comments and tags, including angle brackets in quoted attribute values. */
+const TAG = /<!--[\s\S]*?(?:-->|$)|<\/?[a-z](?:"[^"]*"|'[^']*'|[^"'<>])*>/gi;
+
+/** Strips tags and replaces literal "<" with the fullwidth less-than sign (U+FF1C). */
+export function plain(text: string): string {
+  return text.replace(TAG, "").replaceAll("<", "\uFF1C");
+}
+
 export function formatUsd(amount: number): string {
   return `USD ${usd.format(amount)}`;
 }

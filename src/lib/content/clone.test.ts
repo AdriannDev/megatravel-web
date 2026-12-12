@@ -22,7 +22,7 @@ const REVIEWED_AT = new Date("2026-11-15T12:00:00.000Z");
 const staff: Partial<Record<Role, string>> = {};
 const pg = () => getDb();
 const signIn = (role: Role) => sessionOf.mockResolvedValue({ userId: staff[role]!, role });
-const ids = { source: "", relA: "", relB: "", zone: "", cruise: "", promo: "", c1: "", c2: "", cat: "", air: "" };
+const ids = { source: "", relA: "", relB: "", zone: "", zone2: "", destination: "", tour: "", cruise: "", promo: "", c1: "", c2: "", cat: "", air: "" };
 
 async function snapshot(id: string) {
   const db = pg();
@@ -37,7 +37,9 @@ async function snapshot(id: string) {
     hotels: await db.select().from(t.programHotels).where(eq(t.programHotels.programId, id)).orderBy(asc(t.programHotels.position)),
     tours: await db.select().from(t.optionalTours).where(eq(t.optionalTours.programId, id)).orderBy(asc(t.optionalTours.position)),
     countries: await db.select().from(t.programCountries).where(eq(t.programCountries.programId, id)).orderBy(asc(t.programCountries.targetId)),
-    categories: await db.select().from(t.programCategories).where(eq(t.programCategories.programId, id)).orderBy(asc(t.programCategories.targetId)),
+    zones: await db.select().from(t.programZones).where(eq(t.programZones.programId, id)).orderBy(asc(t.programZones.position)),
+    shared: await db.select().from(t.programOptionalTours).where(eq(t.programOptionalTours.programId, id)),
+    card: await db.select().from(t.programCardPromotions).where(eq(t.programCardPromotions.programId, id)),
     airlines: await db.select().from(t.programAirlines).where(eq(t.programAirlines.programId, id)).orderBy(asc(t.programAirlines.targetId)),
     related: await db.select().from(t.programRelated).where(eq(t.programRelated.programId, id)).orderBy(asc(t.programRelated.position)),
   };
@@ -45,18 +47,21 @@ async function snapshot(id: string) {
 
 beforeEach(async () => {
   const db = pg();
-  await db.execute(sql`truncate ${t.programs}, ${t.zones}, ${t.cruiseLines}, ${t.promotions}, ${t.countries}, ${t.categories}, ${t.airlines}, ${t.stateChanges}, ${t.users} cascade`);
+  await db.execute(sql`truncate ${t.programs}, ${t.zones}, ${t.destinations}, ${t.tourCatalog}, ${t.cruiseLines}, ${t.promotions}, ${t.countries}, ${t.categories}, ${t.airlines}, ${t.stateChanges}, ${t.users} cascade`);
   await db.insert(t.settings).values({
     id: 1,
-    notesKeepInMindTemplate: "Plantilla global tener en cuenta",
-    notesConditionsTemplate: "Plantilla global condiciones",
+    defaultHotelNotes: ["Plantilla global hoteles"],
+    defaultConditions: ["Plantilla global condiciones"],
   }).onConflictDoNothing();
   for (const role of ["marketing", "producto", "administrador"] as const) {
     staff[role] = (await db.insert(t.users).values({ email: `${role}@clone.test`, passwordHash: HASH, role }).returning())[0].id;
   }
   ids.zone = (await db.insert(t.zones).values({ name: "Europa" }).returning())[0].id;
+  [{ id: ids.zone2 }] = await db.insert(t.zones).values({ name: "Mediterraneo" }).returning();
+  [{ id: ids.destination }] = await db.insert(t.destinations).values({ name: "Europa del sur" }).returning();
+  [{ id: ids.tour }] = await db.insert(t.tourCatalog).values({ name: "Roma", body: "Centro", city: "Roma" }).returning();
   ids.cruise = (await db.insert(t.cruiseLines).values({ name: "MSC" }).returning())[0].id;
-  ids.promo = (await db.insert(t.promotions).values({ label: "Cyber", color: "#E11D48", startsOn: "2026-11-01", endsOn: "2026-12-31" }).returning())[0].id;
+  ids.promo = (await db.insert(t.promotions).values({ name: "Cyber", label: "Cyber", color: "#E11D48", startsOn: "2026-11-01", endsOn: "2026-12-31" }).returning())[0].id;
   [{ id: ids.c1 }, { id: ids.c2 }] = await db.insert(t.countries).values([{ name: "España" }, { name: "Francia" }]).returning();
   ids.cat = (await db.insert(t.categories).values({ name: "Circuitos" }).returning())[0].id;
   ids.air = (await db.insert(t.airlines).values({ name: "Iberia" }).returning())[0].id;
@@ -64,10 +69,10 @@ beforeEach(async () => {
   const admin = { createdBy: staff.administrador, updatedBy: staff.administrador };
   [{ id: ids.source }, { id: ids.relA }, { id: ids.relB }] = await db.insert(t.programs).values([
     {
-      mtpeCode: 10038, state: "publicado", title: "Europa Clásica", days: 12, nights: 10, retirementLeadDays: 5,
-      zoneId: ids.zone, cities: ["Madrid", "París"], isCruise: true, flightLabel: "Vuelo directo", airRoute: "LIM-MAD-LIM",
-      meganetUrl: "https://meganet.test/10038", cafeUrl: "https://cafe.test/10038", featuredLabel: "Más vendido",
-      origin: "Lima", notesKeepInMind: "Llevar pasaporte", notesConditions: "No reembolsable",
+      mtpeCode: 10038, state: "publicado", title: "Europa Clásica", days: 12, nights: 10,
+      destinationId: ids.destination, categoryId: ids.cat, cities: ["Madrid", "París"], flightLabel: "Vuelo directo", airRoute: "LIM-MAD-LIM",
+      bookingUrl: "https://meganet.test/10038", descriptionUrl: "https://cafe.test/10038", reelUrl: "https://media.test/clip", reelCaption: "Presentacion", relatedSubtitle: "Otros viajes",
+      origin: "Lima", hotelNotes: ["Llevar pasaporte"], rateNotes: ["Vigencia"], supplementNotes: ["Seguro"], useGlobalConditions: false, legalNotice: "No reembolsable",
       embedUrl: "https://youtube.com/watch?v=abc", cruiseLineId: ids.cruise, version: 4, ...admin,
     },
     { mtpeCode: 10039, title: "Italia", days: 8, nights: 7, ...admin },
@@ -76,7 +81,7 @@ beforeEach(async () => {
 
   const [depPub] = await db.insert(t.departures).values([
     {
-      programId: ids.source, date: "2027-03-10", quota: 12, quotaVisible: true, lastSeats: true, lastSeatsThreshold: 4,
+      programId: ids.source, date: "2027-03-10", retirementLeadDays: 5, priceCondition: "Por persona", priority: 7, quota: 12, quotaVisible: true, lastSeats: true, lastSeatsThreshold: 4,
       priceDouble: "1599.50", pricePrevious: "1799.00", state: "publicado", promotionId: ids.promo, quotaReviewedAt: REVIEWED_AT, version: 3, ...admin,
     },
     {
@@ -115,7 +120,9 @@ beforeEach(async () => {
     { programId: ids.source, name: "Versalles", body: "Palacio", amount: null, position: 1, ...admin },
   ]);
   await db.insert(t.programCountries).values([{ programId: ids.source, targetId: ids.c1, ...admin }, { programId: ids.source, targetId: ids.c2, ...admin }]);
-  await db.insert(t.programCategories).values({ programId: ids.source, targetId: ids.cat, ...admin });
+  await db.insert(t.programZones).values([{ programId: ids.source, zoneId: ids.zone, position: 1 }, { programId: ids.source, zoneId: ids.zone2, position: 2 }]);
+  await db.insert(t.programOptionalTours).values({ programId: ids.source, tourId: ids.tour, position: 2 });
+  await db.insert(t.programCardPromotions).values({ programId: ids.source, promotionId: ids.promo, position: 0 });
   await db.insert(t.programAirlines).values({ programId: ids.source, targetId: ids.air, ...admin });
   await db.insert(t.programRelated).values([
     { programId: ids.source, relatedId: ids.relA, position: 0, ...admin },
@@ -136,15 +143,15 @@ test("R12, R21: full clone copies all program fields, children, related and draf
   const byProd = { createdBy: staff.producto, updatedBy: staff.producto };
   expect(cloned.program).toMatchObject({
     id: res.id, mtpeCode: 20042, state: "borrador", version: 1,
-    title: "Europa Clásica", days: 12, nights: 10, retirementLeadDays: 5,
-    zoneId: ids.zone, cities: ["Madrid", "París"], isCruise: true, flightLabel: "Vuelo directo", airRoute: "LIM-MAD-LIM",
-    meganetUrl: "https://meganet.test/10038", cafeUrl: "https://cafe.test/10038", featuredLabel: "Más vendido",
-    origin: "Lima", notesKeepInMind: "Llevar pasaporte", notesConditions: "No reembolsable",
+    title: "Europa Clásica", days: 12, nights: 10,
+    destinationId: ids.destination, categoryId: ids.cat, cities: ["Madrid", "París"], flightLabel: "Vuelo directo", airRoute: "LIM-MAD-LIM",
+    bookingUrl: "https://meganet.test/10038", descriptionUrl: "https://cafe.test/10038", reelUrl: "https://media.test/clip", reelCaption: "Presentacion", relatedSubtitle: "Otros viajes",
+    origin: "Lima", hotelNotes: ["Llevar pasaporte"], rateNotes: ["Vigencia"], supplementNotes: ["Seguro"], useGlobalConditions: false, legalNotice: "No reembolsable",
     embedUrl: "https://youtube.com/watch?v=abc", cruiseLineId: ids.cruise, ...byProd,
   });
   expect(cloned.departures).toMatchObject([
     {
-      programId: res.id, date: "2027-03-10", quota: 12, quotaVisible: true, lastSeats: true, lastSeatsThreshold: 4,
+      programId: res.id, date: "2027-03-10", retirementLeadDays: 5, priceCondition: "Por persona", priority: 7, quota: 12, quotaVisible: true, lastSeats: true, lastSeatsThreshold: 4,
       priceDouble: "1599.50", pricePrevious: "1799.00", state: "borrador", promotionId: ids.promo, quotaReviewedAt: REVIEWED_AT, version: 1, ...byProd,
     },
     {
@@ -163,7 +170,10 @@ test("R12, R21: full clone copies all program fields, children, related and draf
   ]);
   expect(cloned.tours).toMatchObject([{ name: "Toledo", body: "Medio día", amount: "60.00", position: 0, ...byProd }, { name: "Versalles", body: "Palacio", amount: null, position: 1, ...byProd }]);
   expect(cloned.countries.map((c) => c.targetId)).toEqual([ids.c1, ids.c2].sort());
-  expect(cloned.categories).toMatchObject([{ targetId: ids.cat, ...byProd }]);
+  expect(cloned.zones).toMatchObject([{ zoneId: ids.zone, position: 1 }, { zoneId: ids.zone2, position: 2 }]);
+  expect(cloned.shared).toMatchObject([{ tourId: ids.tour, position: 2 }]);
+  expect(cloned.card).toEqual([]);
+  expect(before.card).toHaveLength(1);
   expect(cloned.airlines).toMatchObject([{ targetId: ids.air, ...byProd }]);
   expect(cloned.related).toMatchObject([{ relatedId: ids.relA, position: 0, ...byProd }, { relatedId: ids.relB, position: 1, ...byProd }]);
   expect(await pg().$count(t.quotaHistory)).toBe(1);
@@ -230,12 +240,12 @@ test("R12: preserves custom and blank source notes over global templates and rol
   const blank = await cloneProgramAction(ids.relB, 20081);
   if ("error" in custom || "error" in blank) throw new Error("expected clone to succeed");
   expect((await db.select().from(t.programs).where(eq(t.programs.id, custom.id)))[0]).toMatchObject({
-    notesKeepInMind: "Llevar pasaporte",
-    notesConditions: "No reembolsable",
+    hotelNotes: ["Llevar pasaporte"],
+    legalNotice: "No reembolsable",
   });
   expect((await db.select().from(t.programs).where(eq(t.programs.id, blank.id)))[0]).toMatchObject({
-    notesKeepInMind: "",
-    notesConditions: "",
+    hotelNotes: [],
+    legalNotice: null,
   });
 
   await db.execute(sql`create or replace function fail_related_clone() returns trigger language plpgsql as $$ begin raise exception 'forced related failure' using errcode = 'P0001'; end; $$`);

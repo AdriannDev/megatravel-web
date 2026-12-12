@@ -36,7 +36,7 @@ export function ProgramCard({ program, departuresHref, detailHref, image, preloa
   const lowestDeparture = departures.find(({ priceDouble }) => priceDouble === fromPrice);
   const previousPrice = lowestDeparture?.pricePrevious ?? null;
   const lastSeats = departures.some(({ lastSeats }) => lastSeats);
-  const bookingUrl = safeHttpsUrl(program.meganetUrl);
+  const bookingUrl = safeHttpsUrl(program.bookingUrl);
   const imageUrl = image && (/^\/(?![/\\])[^\s\\]*$/.test(image.url) ? image.url : safeHttpsUrl(image.url));
 
   if (variant === "home") {
@@ -45,6 +45,8 @@ export function ProgramCard({ program, departuresHref, detailHref, image, preloa
   }
 
   const promotion = lowestDeparture?.promotion ?? departures.find(({ promotion }) => promotion)?.promotion;
+  const [zone] = program.zones;
+  const isCruise = program.cruiseLine !== null;
 
   return (
     <article className="min-w-0 rounded-lg border border-web-border bg-web-surface font-sans text-base text-web-ink wrap-anywhere">
@@ -56,11 +58,6 @@ export function ProgramCard({ program, departuresHref, detailHref, image, preloa
           <span className="absolute inset-0 grid place-items-center bg-web-brand text-web-on-brand">Sin imagen</span>
         )}
         <div className="absolute inset-0 flex flex-col items-start gap-2 p-2">
-          {program.featuredLabel && (
-            <span className="rounded-lg bg-web-reserve px-2 py-1 text-sm font-semibold text-web-on-reserve">
-              {program.featuredLabel}
-            </span>
-          )}
           <span className="mt-auto self-end rounded-full border border-web-on-brand bg-web-brand px-3 py-1 text-sm font-semibold text-web-on-brand">
             {program.days} días / {program.nights} noches
           </span>
@@ -70,7 +67,7 @@ export function ProgramCard({ program, departuresHref, detailHref, image, preloa
       <div className="grid gap-4 p-4">
         <header className="grid gap-2">
           <div className="flex flex-wrap justify-between gap-x-2 text-sm font-semibold">
-            {program.zone && <span className="text-web-muted">{program.zone}</span>}
+            {zone && <span className="text-web-muted">{zone}</span>}
             <span className="text-web-brand">{formatMtpe(program.code)}</span>
           </div>
           <h3 className="text-xl font-semibold">{program.title}</h3>
@@ -86,7 +83,7 @@ export function ProgramCard({ program, departuresHref, detailHref, image, preloa
               <time dateTime={nextDate} className="font-semibold text-web-brand">{formatShortDate(nextDate)}</time>
             </p>
           )}
-          {(promotion || lastSeats || program.isCruise) && (
+          {(promotion || lastSeats || isCruise) && (
             <ul className="flex flex-wrap gap-2 text-sm">
               {promotion && (
                 <li className={`${badge} border-s-4`} style={/^#[\da-f]{6}$/i.test(promotion.color) ? { borderInlineStartColor: promotion.color } : undefined}>
@@ -94,7 +91,7 @@ export function ProgramCard({ program, departuresHref, detailHref, image, preloa
                 </li>
               )}
               {lastSeats && <li className={`${badge} text-web-warning`}>Últimas plazas</li>}
-              {program.isCruise && <li className={`${badge} text-web-brand`}>Crucero</li>}
+              {isCruise && <li className={`${badge} text-web-brand`}>Crucero</li>}
             </ul>
           )}
         </header>
@@ -209,7 +206,7 @@ function HomeProgramCard({ program, departuresHref, image, preload, view, lowest
   const { departures, fromPrice, newBadge } = program;
   const nextDate = departures[0]?.date;
   const previousPrice = lowestDeparture?.pricePrevious ?? null;
-  const descriptionUrl = demo ? departuresHref : safeHttpsUrl(program.cafeUrl);
+  const descriptionUrl = demo ? departuresHref : safeHttpsUrl(program.descriptionUrl);
   const promotions = new Map<string, Promotion>();
   for (const promotion of [lowestDeparture?.promotion, ...departures.map(({ promotion }) => promotion)]) {
     if (promotion) promotions.set(JSON.stringify([promotion.label, promotion.style, promotion.color]), promotion);
@@ -237,7 +234,7 @@ function HomeProgramCard({ program, departuresHref, image, preload, view, lowest
   );
   const meta = (
     <>
-      <span className={`text-[9px] font-[750] uppercase ${list ? "tracking-[0.08em]" : "tracking-[1.25px] max-[480px]:text-[10px] max-[480px]:tracking-[1px]"} ${muted("text-home-region")}`}>{program.zone}</span>
+      <span className={`text-[9px] font-[750] uppercase ${list ? "tracking-[0.08em]" : "tracking-[1.25px] max-[480px]:text-[10px] max-[480px]:tracking-[1px]"} ${muted("text-home-region")}`}>{program.zones[0]}</span>
       <span className={`text-[10px] whitespace-nowrap ${list ? "" : "max-[480px]:text-[11px]"} ${muted("text-home-code")}`}>{demo ? `MTPE DEMO-${String(program.code).padStart(2, "0")}` : formatMtpe(program.code)}</span>
     </>
   );

@@ -18,7 +18,7 @@ afterEach(() => {
 });
 
 const first = {
-  id: "primera", slot: "inicio_grilla", title: "Promoción Cusco", subtitle: "Salidas confirmadas",
+  id: "primera", slot: "fin_catalogo" as const, alt: "Cusco", title: "Promoción Cusco", subtitle: "Salidas confirmadas",
   linkUrl: "/programas/10038", updatedAt: new Date("2026-12-01T12:00:00Z"), countdownEndsAt: null,
   media: { kind: "image" as const, url: "/cusco.webp", alt: "Montañas de Cusco" },
 };
@@ -65,7 +65,7 @@ test("keeps the external player behind consent and preserves both destinations",
 test("shows at most two ordered pieces and only includes a deadline before the grid", () => {
   const deadline = new Date("2026-12-07T05:00:00Z");
   const html = renderToStaticMarkup(<PromoBannerStrip banners={[
-    { ...first, countdownEndsAt: deadline }, { ...second, slot: "rompetrafico", countdownEndsAt: deadline },
+    { ...first, countdownEndsAt: deadline }, { ...second, slot: "fin_catalogo_contador", countdownEndsAt: deadline },
     { ...first, id: "tercera", title: "Oculta" },
   ]} />);
   expect(html.indexOf(first.title)).toBeLessThan(html.indexOf(second.title));

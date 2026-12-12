@@ -22,10 +22,12 @@ const taxonomy = <T extends Record<string, PgColumnBuilderBase> = Record<never, 
   );
 
 export const zones = taxonomy("zones");
+export const destinations = taxonomy("destinations");
 // Spec 009 §6: iso2 and flag_key stay null until specs 005/010 fill them; flags are own copies only (RF-67).
 export const countries = taxonomy("countries", {
   iso2: char("iso2", { length: 2 }).unique(),
   flagKey: text("flag_key"),
+  cities: text("cities").array().notNull().default(sql`'{}'::text[]`),
 });
 export const categories = taxonomy("categories");
 // Spec 009 §6: logo_key is an own copy; without it the UI shows a badge with the IATA code on color (#RRGGBB like promotions).
@@ -35,6 +37,7 @@ export const airlines = taxonomy(
     iata: varchar("iata", { length: 3 }).unique(),
     color: text("color"),
     logoKey: text("logo_key"),
+    logoBg: text("logo_bg"),
   },
   (table) => [check("airlines_color_hex", hexColor(table.color))],
 );
@@ -60,7 +63,6 @@ const bridge = (name: string, column: string, target: () => AnyPgColumn) =>
   );
 
 export const programCountries = bridge("program_countries", "country_id", () => countries.id);
-export const programCategories = bridge("program_categories", "category_id", () => categories.id);
 export const programAirlines = bridge("program_airlines", "airline_id", () => airlines.id);
 
 // Spec 013 R1: how a promotion is drawn; never inferred from its label.
@@ -71,10 +73,11 @@ export const promotions = pgTable(
   "promotions",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
     label: text("label").notNull(),
     color: text("color").notNull(),
-    startsOn: date("starts_on").notNull(),
-    endsOn: date("ends_on").notNull(),
+    startsOn: date("starts_on"),
+    endsOn: date("ends_on"),
     style: promotionStyle("style").notNull().default("estandar"),
     // ADR-005: optimistic concurrency (spec 013 R1).
     version: integer("version").notNull().default(1),

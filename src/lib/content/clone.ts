@@ -19,7 +19,7 @@ const CHILD_META = ["id", "programId", "createdAt", "updatedAt", "createdBy", "u
 type ChildTable = PgTable & { programId: AnyPgColumn };
 const CLONE_PARTS: readonly ChildTable[] = [
   t.programRates, t.supplements, t.itineraryDays, t.programListItems, t.programHotels,
-  t.optionalTours, t.programCountries, t.programCategories, t.programAirlines, t.programRelated,
+  t.optionalTours, t.programCountries, t.programZones, t.programOptionalTours, t.programAirlines, t.programRelated,
 ];
 
 const isMtpeCode = (value: unknown): value is number =>

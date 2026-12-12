@@ -35,12 +35,13 @@ async function PublishedProgram({ params }: Props) {
   if (!detail) notFound();
 
   const { program, agency, shareUrl, relatedPrograms, media, passengerPhotos } = detail;
+  const [zone] = program.zones;
   return <PublicShell contact={agency.contact} legalNotice={agency.legalNotice}>
     <div className="grid items-start md:flex md:flex-wrap md:justify-between md:gap-x-4 print:hidden">
       <nav aria-label="Ruta de navegación">
         <ol className="flex flex-wrap items-baseline gap-x-2 text-sm text-web-muted">
           <li><Link href="/" className={catalogLink}>Inicio</Link></li>
-          {program.zone && <li><span aria-hidden="true" className="me-2">›</span>{program.zone}</li>}
+          {zone && <li><span aria-hidden="true" className="me-2">›</span>{zone}</li>}
           <li aria-current="page"><span aria-hidden="true" className="me-2">›</span>{program.title}</li>
         </ol>
       </nav>
@@ -48,7 +49,7 @@ async function PublishedProgram({ params }: Props) {
     </div>
     <div className="-mx-4">
       <DetailFocus code={program.code} />
-      <ProgramDetail program={program} contact={agency.contact} legalNotice={agency.legalNotice}
+      <ProgramDetail program={program} contact={agency.contact}
         shareUrl={shareUrl} relatedPrograms={relatedPrograms} media={media} passengerPhotos={passengerPhotos}
         showPendingActions={false} />
     </div>

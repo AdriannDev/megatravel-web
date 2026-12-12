@@ -19,7 +19,7 @@ vi.mock("next/headers", async () => {
 vi.mock(import("../auth/session"), async (load) => ({ ...(await load()), validateSessionToken: lookup }));
 
 const ARGON = `$argon2id$v=19$m=19456,t=2,p=1$${"C".repeat(21)}A$${"C".repeat(42)}A`;
-const SUMMER = { label: "Verano", color: "#FF6600", startsOn: "2027-01-01", endsOn: "2027-01-31" };
+const SUMMER = { name: "Campana de verano", label: "Verano", color: "#FF6600", startsOn: "2027-01-01", endsOn: "2027-01-31" };
 const MISSING = "00000000-0000-4000-8000-000000000000";
 const people: Partial<Record<Role, string>> = {};
 let trips: string[] = [];
@@ -50,7 +50,7 @@ test("upsertPromotion creates at version 1, then replaces fields and style only 
 });
 
 test("upsertPromotion rejects bad fields, unknown style, and an edit without a valid version (or a create with one); writes nothing", async () => {
-  const bad = [{ color: "#F60" }, { label: undefined }, { endsOn: "2027-02-30" }, { startsOn: "2027-02-01" }, { extra: 1 }, { style: "oferta" }, { style: null }];
+  const bad = [{ name: " " }, { color: "#F60" }, { label: undefined }, { endsOn: "2027-02-30" }, { startsOn: "2027-02-01" }, { extra: 1 }, { style: "oferta" }, { style: null }];
   for (const change of bad) expect(await upsertPromotion(null, { ...SUMMER, ...change })).toEqual({ error: "validation" });
   expect(await upsertPromotion(null, SUMMER, 1)).toEqual({ error: "validation" });
   expect(await conn().$count(promotions)).toBe(0);
@@ -63,7 +63,7 @@ test("listPromotions returns every promotion with style and version, latest star
   for (const [label, startsOn] of [["B", "2027-01-01"], ["A", "2027-01-01"], ["C", "2027-03-01"]]) await upsertPromotion(null, { ...SUMMER, label, startsOn, endsOn: "2027-03-31" });
   const rows = await listPromotions();
   expect(rows.map((row) => row.label)).toEqual(["C", "A", "B"]);
-  expect(Object.keys(rows[0]).sort()).toEqual(["color", "endsOn", "id", "label", "startsOn", "style", "updatedAt", "version"]);
+  expect(Object.keys(rows[0]).sort()).toEqual(["color", "endsOn", "id", "label", "name", "startsOn", "style", "updatedAt", "version"]);
   expect(rows[0]).toMatchObject({ style: "estandar", version: 1 });
 });
 
@@ -82,6 +82,16 @@ test("a saved range is shown on its first and last day only (isPromotionActive, 
   const at = (iso: string) => isPromotionActive(row, { timezone: "America/Lima", now: new Date(iso) });
   const edges /* Lima is UTC-5: 2027-01-01T04:59Z is still 2026-12-31 there */ = ["2027-01-01T04:59:00Z", "2027-01-01T05:00:00Z", "2027-02-01T04:59:00Z", "2027-02-01T05:00:00Z"];
   expect(edges.map(at)).toEqual([false, true, true, false]);
+});
+
+test("015 R3: a promotion saved without either date is always active", async () => {
+  const { name, label, color } = SUMMER;
+  expect(await upsertPromotion(null, { name, label, color })).toHaveProperty("id");
+  const [row] = await conn().select().from(promotions);
+  expect(row).toMatchObject({ name, label, startsOn: null, endsOn: null });
+  for (const iso of ["2000-01-01T04:59:00Z", "2100-12-31T05:00:00Z"]) {
+    expect(isPromotionActive(row, { timezone: "America/Lima", now: new Date(iso) })).toBe(true);
+  }
 });
 
 const v1 = (...ids: string[]) => ids.map((id) => ({ id, version: 1 }));

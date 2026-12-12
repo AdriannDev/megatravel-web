@@ -9,7 +9,8 @@ vi.mock("../../../lib/auth/dal", () => ({ verifySession: vi.fn() }));
 vi.mock("../../../lib/content/board", () => ({ automationLog: vi.fn(), listDepartures: vi.fn() }));
 
 const departure: BoardRow = {
-  id: "salida", version: 1, date: "2027-03-13", retirementDate: "2027-03-06", state: "publicado",
+  id: "salida", version: 1, date: "2027-03-13", retirementDate: "2027-03-06", retirementLeadDays: 7, state: "publicado",
+  priceCondition: "Por persona en habitación doble", priority: 2,
   quota: 12, quotaVisible: true, quotaReview: "vigente", lastSeats: false,
   lastSeatsThreshold: null, showsLastSeats: false, priceDouble: 1500, pricePrevious: null, promotion: null,
   program: { id: "programa", mtpeCode: 10038, title: "Circuito", zoneId: "zone", zone: "Perú" },

@@ -29,14 +29,14 @@ let [program, departure, country, promotion] = ["", "", "", ""];
 
 // A program with 2 departures (one with 2 quota changes), 1 rate and 1 country link.
 const PROGRAM_CASCADE = { programs: 1, departures: 2, quota_history: 2, program_rates: 1, supplements: 0, itinerary_days: 0,
-  program_list_items: 0, program_hotels: 0, optional_tours: 0, program_countries: 1, program_categories: 0, program_airlines: 0,
+  program_list_items: 0, program_hotels: 0, optional_tours: 0, program_countries: 1, program_zones: 0, program_optional_tours: 0, program_card_promotions: 0, program_airlines: 0,
   program_related: 0 };
 
 beforeEach(async () => {
   await q().execute(sql`truncate ${s.programs}, ${s.promotions}, ${s.countries}, ${s.zones}, ${s.cruiseLines}, ${s.origins}, ${s.tourCatalog}, ${s.banners}, ${s.mediaAssets}, ${s.users} cascade`);
   const rows = (["marketing", "producto", "administrador"] as const).map((role) => ({ email: `${role}@x.test`, passwordHash: HASHED, role }));
   for (const user of await q().insert(s.users).values(rows).returning()) team[user.role] = user.id;
-  [{ id: promotion }] = await q().insert(s.promotions).values({ label: "Hot", color: "#000000", startsOn: "2027-01-01", endsOn: "2027-01-02" }).returning();
+  [{ id: promotion }] = await q().insert(s.promotions).values({ name: "Hot", label: "Hot", color: "#000000", startsOn: "2027-01-01", endsOn: "2027-01-02" }).returning();
   [{ id: country }] = await q().insert(s.countries).values({ name: "Italia" }).returning();
   [{ id: program }] = await q().insert(s.programs).values({ mtpeCode: 10001, title: "Roma", days: 5, nights: 4 }).returning();
   const base = { programId: program, quotaVisible: true, priceDouble: "500.00" };
@@ -75,7 +75,7 @@ test("Administrador without confirmation gets only the count; a different count,
 });
 
 test("api.md §5: a forged or malformed token is a conflict before any lock, even while the row is locked", async () => {
-  const [banner] = await q().insert(s.banners).values({ slot: "popup", popupFormat: "texto", popupKind: "noticia", popupFrequency: "sesion", popupDelaySeconds: 2, title: "B" }).returning();
+  const [banner] = await q().insert(s.banners).values({ slot: "popup", alt: "Banner", popupFormat: "texto", popupKind: "noticia", popupFrequency: "sesion", popupDelaySeconds: 2, title: "B" }).returning();
   const issued = await preview("banner", banner.id);
   expect(issued.token).toMatch(/^1\.[\w-]{43}$/);
   const locked = Promise.withResolvers<void>(), release = Promise.withResolvers<void>();
@@ -208,7 +208,7 @@ test("spec 005 R7: a media asset in use is a conflict; free, only the Administra
   const key = "develop/paises_banderas/00000000-0000-4000-8000-000000000000.webp";
   const [asset] = await q().insert(s.mediaAssets).values({ folder: "paises_banderas", kind: "image", source: "r2", objectKey: key,
     mimeType: "image/webp", bytes: 1, width: 1, height: 1, sha256: "a".repeat(64), title: "Perú" }).returning();
-  const [banner] = await q().insert(s.banners).values({ slot: "hero", title: "B", mediaAssetId: asset.id }).returning();
+  const [banner] = await q().insert(s.banners).values({ slot: "hero", alt: "Banner", title: "B", mediaAssetId: asset.id }).returning();
   await q().update(s.countries).set({ flagKey: key });
   expect(await previewDelete("mediaAsset", asset.id)).toEqual({ error: "conflict" });
   await q().update(s.countries).set({ flagKey: null });
@@ -283,7 +283,7 @@ const image = (name: string) => ({ folder: "banners" as const, kind: "image" as 
 
 test("013 R2: a banner goes with its slides and keeps its media; a slide change after the preview is a conflict", async () => {
   const [wide, square] = await q().insert(s.mediaAssets).values([image("wide"), image("square")]).returning();
-  const [banner] = await q().insert(s.banners).values({ slot: "popup", popupFormat: "carrusel", title: "C" }).returning();
+  const [banner] = await q().insert(s.banners).values({ slot: "popup", alt: "Banner", popupFormat: "carrusel", title: "C" }).returning();
   await q().insert(s.bannerSlides).values([1, 2, 3].map((position) => ({ bannerId: banner.id, position, mediaAssetId: position === 2 ? square.id : wide.id })));
   const issued = await preview("banner", banner.id);
   expect(issued.counts).toEqual({ banners: 1, banner_slides: 3 });
@@ -308,9 +308,9 @@ test.each(["mobile art", "carrusel slide"] as const)("013 R2: a media asset used
   const issued = await preview("mediaAsset", free.id);
   expect(issued.counts).toEqual({ media_assets: 1 });
   if (use === "mobile art") {
-    await q().insert(s.banners).values({ slot: "hero", title: "H", mediaAssetId: other.id, mobileMediaAssetId: free.id });
+    await q().insert(s.banners).values({ slot: "hero", alt: "Banner", title: "H", mediaAssetId: other.id, mobileMediaAssetId: free.id });
   } else {
-    const [popup] = await q().insert(s.banners).values({ slot: "popup", popupFormat: "carrusel", title: "C" }).returning();
+    const [popup] = await q().insert(s.banners).values({ slot: "popup", alt: "Banner", popupFormat: "carrusel", title: "C" }).returning();
     await q().insert(s.bannerSlides).values([free.id, other.id, other.id].map((mediaAssetId, i) => ({ bannerId: popup.id, position: i + 1, mediaAssetId })));
   }
   expect(await confirmDelete("mediaAsset", free.id, issued)).toEqual({ error: "conflict" });

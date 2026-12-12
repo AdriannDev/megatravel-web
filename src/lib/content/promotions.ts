@@ -8,21 +8,23 @@ import { isReservedPromotion } from "./public-catalog-params";
 
 const CONFLICT: ContentError = { error: "conflict" };
 
-export type PromotionInput = Pick<typeof promotions.$inferInsert, "label" | "color" | "startsOn" | "endsOn" | "style">;
+export type PromotionInput = Pick<typeof promotions.$inferInsert, "name" | "label" | "color" | "startsOn" | "endsOn" | "style">;
 
 /**
- * Requires label, color, startsOn and endsOn, with optional style from promotion_style (default `estandar`).
+ * Requires name, label and color, with optional dates and style from promotion_style (default `estandar`).
  * Rejects extra fields, blank or reserved labels ("nuevo", "activas", 013 api.md §2), invalid colors and invalid date ranges.
  */
 export function parsePromotionInput(raw: unknown): PromotionInput | null {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
-  const { label, color, startsOn, endsOn, style = "estandar", ...rest } = raw as Record<string, unknown>;
-  if (Object.keys(rest).length > 0 || typeof label !== "string" || !label.trim()) return null;
+  const { name, label, color, startsOn = null, endsOn = null, style = "estandar", ...rest } = raw as Record<string, unknown>;
+  if (Object.keys(rest).length > 0 || typeof name !== "string" || !name.trim() || typeof label !== "string" || !label.trim()) return null;
   if (isReservedPromotion(label)) return null;
   if (typeof color !== "string" || !/^#[0-9A-Fa-f]{6}$/.test(color)) return null;
-  if (!isDate(startsOn) || !isDate(endsOn) || startsOn > endsOn) return null;
+  if (startsOn !== null && !isDate(startsOn)) return null;
+  if (endsOn !== null && !isDate(endsOn)) return null;
+  if (startsOn !== null && endsOn !== null && startsOn > endsOn) return null;
   const known = promotionStyle.enumValues.find((value) => value === style);
-  return known ? { label: label.trim(), color, startsOn, endsOn, style: known } : null;
+  return known ? { name: name.trim(), label: label.trim(), color, startsOn, endsOn, style: known } : null;
 }
 
 export type Target = { id: string; version: number };
@@ -51,7 +53,7 @@ export async function upsertPromotion(id: string | null, input: PromotionInput, 
 export function listPromotions() {
   return getDb()
     .select({
-      id: promotions.id, label: promotions.label, color: promotions.color, style: promotions.style, startsOn: promotions.startsOn,
+      id: promotions.id, name: promotions.name, label: promotions.label, color: promotions.color, style: promotions.style, startsOn: promotions.startsOn,
       endsOn: promotions.endsOn, version: promotions.version, updatedAt: promotions.updatedAt,
     })
     .from(promotions)

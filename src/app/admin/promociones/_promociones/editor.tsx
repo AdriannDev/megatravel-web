@@ -30,8 +30,8 @@ function PromotionFields({ item }: { item: Promotion | null }) {
   const [startsOn, setStartsOn] = useState(item?.startsOn ?? "");
   const [invalid, setInvalid] = useState<Record<string, string>>({});
   const messages: Record<string, string> = {
-    label: "Escribe una etiqueta.", color: "Introduce un color con el formato #RRGGBB.",
-    startsOn: "Elige una fecha de inicio.", endsOn: "Elige una fecha igual o posterior a la de inicio.",
+    name: "Escribe un nombre interno.", label: "Escribe una etiqueta.", color: "Introduce un color con el formato #RRGGBB.",
+    startsOn: "Elige una fecha válida.", endsOn: "Elige una fecha igual o posterior a la de inicio.",
   };
   function validate(event: FormEvent<HTMLDivElement>) {
     const input = event.target;
@@ -47,14 +47,15 @@ function PromotionFields({ item }: { item: Promotion | null }) {
   return (
     <div className="grid gap-2" onBlur={validate} onInvalid={validate} onInput={validate}>
       {([
+        { name: "name", label: "Nombre interno", defaultValue: item?.name, pattern: ".*\\S.*" },
         { name: "label", label: "Etiqueta", defaultValue: item?.label, pattern: ".*\\S.*" },
         { name: "color", label: "Color", defaultValue: item?.color, pattern: "#[0-9A-Fa-f]{6}", placeholder: "#RRGGBB" },
         { name: "startsOn", label: "Desde", type: "date", value: startsOn, onChange: (event: FormEvent<HTMLInputElement>) => setStartsOn(event.currentTarget.value) },
-        { name: "endsOn", label: "Hasta", type: "date", defaultValue: item?.endsOn, min: startsOn || undefined },
+        { name: "endsOn", label: "Hasta", type: "date", defaultValue: item?.endsOn ?? undefined, min: startsOn || undefined },
       ]).map(({ name, label, ...props }) => (
         <div key={name}>
           <label htmlFor={`promotion-${name}`}>{label}</label>
-          <input id={`promotion-${name}`} name={name} className={field} required {...props}
+          <input id={`promotion-${name}`} name={name} className={field} required={props.type !== "date"} {...props}
             aria-invalid={!!invalid[name] || undefined} aria-describedby={invalid[name] ? `promotion-error-${name}` : undefined} />
           {invalid[name] && <p id={`promotion-error-${name}`} role="alert" className="text-sm text-cms-danger">{invalid[name]}</p>}
         </div>
@@ -135,8 +136,9 @@ export default function PromotionEditor({ items, canWrite, canDelete }: {
     if (!canWrite || blockedSave) return;
     const form = new FormData(event.currentTarget);
     const data = {
+      name: String(form.get("name") ?? "").trim(),
       label: String(form.get("label") ?? "").trim(), color: form.get("color"), style: form.get("style"),
-      startsOn: form.get("startsOn"), endsOn: form.get("endsOn"),
+      startsOn: form.get("startsOn") || null, endsOn: form.get("endsOn") || null,
     };
     startTransition(async () => {
       const result = await upsertPromotion(operation.item?.id ?? null, data, operation.item?.version).catch(() => null);
@@ -164,11 +166,13 @@ export default function PromotionEditor({ items, canWrite, canDelete }: {
         <ul className="grid gap-4 md:grid-cols-2">
           {items.map((item) => <li key={item.id} className="grid min-w-0 gap-2 rounded-lg border border-cms-border bg-cms-surface p-4">
             <h2 className="font-semibold wrap-anywhere">{item.label}</h2>
+            <p className="text-sm wrap-anywhere">Nombre interno · {item.name}</p>
             <p className="inline-flex w-fit items-center gap-2 rounded-lg border border-cms-border bg-cms-page px-2 text-sm font-semibold">
               <span aria-hidden="true" className={`size-4 border border-cms-border ${swatches[item.style]}`} style={{ backgroundColor: item.color }} />
               {styles[item.style]}
             </p>
-            <p className="text-sm text-cms-muted">{item.startsOn} a {item.endsOn}</p>
+            <p className="text-sm text-cms-muted">{item.startsOn && item.endsOn ? `${item.startsOn} a ${item.endsOn}`
+              : item.startsOn ? `Desde ${item.startsOn}` : item.endsOn ? `Hasta ${item.endsOn}` : "Sin límite de vigencia"}</p>
             {(canWrite || canDelete) && <div className="flex flex-wrap gap-2">
               {canWrite && <button type="button" className={control} aria-label={`Editar ${item.label}`}
                 onClick={(event) => open({ kind: "save", item }, event.currentTarget)}>Editar</button>}

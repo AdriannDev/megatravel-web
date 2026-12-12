@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useId, useLayoutEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import type { BoardRow } from "../../../lib/content/board";
+import { MAX_RETIREMENT_LEAD_DAYS } from "../../../lib/content/rules";
 import { reviewQuota, updateDeparture, updateQuota } from "../programas/actions";
 import { assignPromotionAction, setDepartureStateAction } from "../salidas/actions";
 
@@ -16,7 +17,7 @@ export const errors = {
   connection: "No pudimos confirmar el guardado. Revisa los datos actuales antes de reintentar",
 };
 
-type Field = "priceDouble" | "pricePrevious" | "quota" | "lastSeats" | "promotion" | "state";
+type Field = "priceDouble" | "pricePrevious" | "quota" | "lastSeats" | "promotion" | "state" | "retirementLeadDays" | "priceCondition" | "priority";
 export const reasons = ["Sin stock", "Solicitud del área", "Cambio de precio", "Otro"];
 
 export function InlineEdit({ row, field, label, name, children, options = [] }: {
@@ -40,8 +41,11 @@ export function InlineEdit({ row, field, label, name, children, options = [] }: 
   const lastSeats = field === "lastSeats";
   const promotion = field === "promotion";
   const state = field === "state";
+  const leadDays = field === "retirementLeadDays";
+  const integer = quota || leadDays || field === "priority";
+  const text = field === "priceCondition";
   const retiring = state && edit?.value === "retirado" && edit.state !== "retirado";
-  const required = field === "priceDouble";
+  const required = field === "priceDouble" || leadDays || text;
   const disabled = lastSeats && row.quota === 0;
   const description = error ? feedbackId : disabled ? `${feedbackId}-help` : undefined;
 
@@ -71,13 +75,16 @@ export function InlineEdit({ row, field, label, name, children, options = [] }: 
       if (!edit?.reason) return "Completa este campo";
       return edit.reason === "Otro" && !edit.detail.trim() ? "Escribe el motivo de la retirada" : "";
     }
-    if (required && !value) return "Completa este campo";
-    if (lastSeats || promotion || state || !value) return "";
+    if (required && !value.trim()) return "Completa este campo";
+    if (lastSeats || promotion || state || text || !value) return "";
     const amount = Number(value.replace(",", "."));
-    if (quota && (!/^\d+$/.test(value) || amount > 2_147_483_647)) {
-      return "Introduce un número entero igual o mayor que cero";
+    const maximum = leadDays ? MAX_RETIREMENT_LEAD_DAYS : 2_147_483_647;
+    if (integer && (!/^\d+$/.test(value) || amount > maximum || (field === "priority" && amount < 1))) {
+      if (leadDays) return `Introduce un número entero entre 0 y ${maximum}`;
+      return field === "priority" ? "Introduce un número entero entre 1 y 2147483647"
+        : "Introduce un número entero igual o mayor que cero";
     }
-    if (!quota && (!/^\d+(?:[.,]\d{1,2})?$/.test(value) || amount > 99_999_999.99)) return errors.validation;
+    if (!integer && (!/^\d+(?:[.,]\d{1,2})?$/.test(value) || amount > 99_999_999.99)) return errors.validation;
     return "";
   }
 
@@ -104,7 +111,7 @@ export function InlineEdit({ row, field, label, name, children, options = [] }: 
           : quota ? await updateQuota(id, version, amount)
           : promotion ? await assignPromotionAction([{ id, version }], value || null)
           : state ? await setDepartureStateAction(id, version, value, reason)
-          : await updateDeparture(id, version, { [field]: lastSeats ? value === "true" : amount });
+          : await updateDeparture(id, version, { [field]: lastSeats ? value === "true" : text ? value.trim() : amount });
         if ("error" in result) {
           setError(errors[result.error]);
           if (result.error !== "validation") {
@@ -181,7 +188,8 @@ export function InlineEdit({ row, field, label, name, children, options = [] }: 
         </select>
       ) : (
         <input ref={(element) => { input.current = element; }} {...editingProps}
-          inputMode={quota ? "numeric" : "decimal"} required={required} />
+          {...(leadDays && { type: "number", min: 0, max: MAX_RETIREMENT_LEAD_DAYS })}
+          inputMode={text ? "text" : integer ? "numeric" : "decimal"} required={required} />
       )}
       <button type="submit" className={`${control} ${retiring ? "bg-cms-danger text-cms-on-danger" : "bg-cms-primary text-cms-on-primary"}`}
         disabled={pending || disabled || (state && edit.value === edit.state)}>

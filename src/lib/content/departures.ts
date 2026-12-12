@@ -2,6 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import { departures, programs, quotaHistory, stateChanges } from "../../db/schema";
 import { type ContentError, MANUAL_STATES, VALIDATION } from "./programs";
+import { MAX_RETIREMENT_LEAD_DAYS } from "./rules";
 import { addDays, hoursSince } from "./time";
 
 // Server-only. Spec 002 R6, R9 (ADR-005), R10, R11 and R12. Callers check permissions first (permissions.ts).
@@ -11,7 +12,7 @@ const MAX_INT = 2_147_483_647; // PostgreSQL integer, else 22003
 const MAX_MONEY = 99_999_999.99; // numeric(10, 2)
 
 type Row = typeof departures.$inferInsert;
-type Editable = Pick<Row, "date" | "quotaVisible" | "lastSeats" | "lastSeatsThreshold" | "priceDouble" | "pricePrevious">;
+type Editable = Pick<Row, "date" | "retirementLeadDays" | "priceCondition" | "priority" | "quotaVisible" | "lastSeats" | "lastSeatsThreshold" | "priceDouble" | "pricePrevious">;
 export type DepartureInput = Partial<Editable>;
 /** `quota` is only accepted on create; later changes go through updateQuota so they always leave history (R10). */
 export type NewDeparture = DepartureInput & Pick<Editable, "date" | "quotaVisible" | "priceDouble"> & { quota?: number | null };
@@ -33,6 +34,9 @@ const isoDate: Parser = (value) =>
 
 const PARSERS: Record<keyof Editable | "quota", Parser> = {
   date: isoDate,
+  retirementLeadDays: (value) => isCount(value) && value <= MAX_RETIREMENT_LEAD_DAYS ? value : BAD,
+  priceCondition: (value) => typeof value === "string" && value.trim() ? value.trim() : BAD,
+  priority: (value) => value === null || (isCount(value) && value > 0) ? value : BAD,
   quotaVisible: flag,
   lastSeats: flag,
   lastSeatsThreshold: countOrNull,

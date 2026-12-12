@@ -2,6 +2,7 @@ import type { ProgramJson, PromotionStyle } from "./export";
 import { type CatalogEntry, filterCatalogSnapshot, indexProgram } from "./public-catalog";
 import type { CatalogPageResult, RawCatalogParams } from "./public-catalog-params";
 import { parseCatalogParams } from "./public-catalog-params";
+import { retirementDate, returnDate } from "./rules";
 
 // Server-only. Fictitious home catalog to review the full design locally (HOME_DEMO_CATALOG=1 with an empty or unavailable
 // catalog). Codes read «MTPE DEMO-n», images live in public/demo/ and every card action stays on the page.
@@ -54,19 +55,21 @@ const seeds: Seed[] = [
 ];
 
 function program(seed: Seed): ProgramJson {
-  const returnDate = new Date(Date.parse(`${seed.date}T00:00:00Z`) + (seed.days - 1) * 86_400_000).toISOString().slice(0, 10);
   return {
-    code: seed.code, title: seed.title, days: seed.days, nights: seed.days - 1, zone: seed.zone, countries: seed.countries,
-    categories: [], airlines: [seed.airline], cities: seed.cities, isCruise: !!seed.cruiseLine, flightLabel: null, airRoute: null,
-    featuredLabel: null, meganetUrl: null, cafeUrl: null, embedUrl: null, fromPrice: seed.price, cruiseLine: seed.cruiseLine ?? null,
-    newBadge: seed.isNew ? { label: "NUEVO", endsOn: null } : null, featuredPriority: seed.code,
+    code: seed.code, title: seed.title, days: seed.days, nights: seed.days - 1, zones: [seed.zone], countries: seed.countries,
+    destination: null, origin: null, category: seed.cruiseLine ? "Crucero" : "Circuito",
+    airlines: [seed.airline], cities: seed.cities, flightLabel: null, airRoute: null,
+    bookingUrl: null, descriptionUrl: null, embedUrl: null, reel: null, fromPrice: seed.price, cruiseLine: seed.cruiseLine ?? null,
+    newBadge: seed.isNew ? { label: "NUEVO", endsOn: null } : null, cardPromotions: [],
     departures: [{
-      date: seed.date, returnDate, priceDouble: seed.price, pricePrevious: seed.previous ?? null, quota: null,
+      date: seed.date, returnDate: returnDate(seed.date, seed.days), priceDouble: seed.price, pricePrevious: seed.previous ?? null, quota: null,
+      priceCondition: "Por persona en habitación doble", priority: seeds.length + 1 - seed.code,
+      retirementDate: retirementDate({ date: seed.date, retirementLeadDays: 30 }),
       lastSeats: !!seed.lastSeats, promotion: seed.promotion ?? null,
     }],
     rates: [], supplements: [], itinerary: [], includes: [], excludes: [], requirements: [], conditions: [],
     hotels: seed.cities.map((city) => ({ country: seed.countries[0], city, hotel: "Hotel de muestra", category: seed.hotel })),
-    optionalTours: [], notes: { keepInMind: "", conditions: "" },
+    optionalTours: [], hotelNotes: [], rateNotes: [], supplementNotes: [], legalNotice: null, relatedSubtitle: null,
   };
 }
 
@@ -80,20 +83,18 @@ export function homeDemoCatalog(raw: RawCatalogParams): CatalogPageResult {
   return filterCatalogSnapshot(snapshot, parseCatalogParams(raw));
 }
 
-const banner = (id: string, slot: "hero" | "inicio_grilla", title: string, file: string, width: number, height: number) => ({
-  id, slot, title, subtitle: null, eyebrow: null, buttonLabel: null, linkUrl: null, countdownEnabled: false, countdownEndsAt: null,
+const banner = (id: string, slot: "hero" | "fin_catalogo" | "fin_catalogo_contador", title: string, file: string, width: number, height: number) => ({
+  id, slot, alt: title, title, subtitle: null, eyebrow: null, buttonLabel: null, linkUrl: null, countdownEnabled: false, countdownEndsAt: null,
   startsOn: null, endsOn: null, position: 1, state: "publicado" as const, version: 1, updatedAt: new Date(0),
   media: { kind: "image" as const, url: `/demo/${file}`, alt: title, width, height }, mobileMedia: null,
   popupFormat: null, popupKind: null, popupFrequency: null, popupDelaySeconds: null, slides: [],
 });
 
-/** Hero and the start-of-grid pair (900x640 + 640x640) of the demo. */
+/** Hero and the end-of-catalog pair (900x640 + 640x640) of the demo. */
 export const homeDemoBanners = {
   hero: [banner("demo-hero", "hero", "Banner principal de muestra", "hero-1600x300.webp", 1600, 300)],
-  inicio_grilla: [
-    banner("demo-grilla-1", "inicio_grilla", "Banner rectangular de muestra", "final-rectangular-900x640.webp", 900, 640),
-    banner("demo-grilla-2", "inicio_grilla", "Banner cuadrado de muestra", "final-cuadrado-640x640.webp", 640, 640),
-  ],
+  fin_catalogo: [banner("demo-grilla-1", "fin_catalogo", "Banner rectangular de muestra", "final-rectangular-900x640.webp", 900, 640)],
+  fin_catalogo_contador: [banner("demo-grilla-2", "fin_catalogo_contador", "Banner cuadrado de muestra", "final-cuadrado-640x640.webp", 640, 640)],
 };
 
 const post = (guid: string, image: string, title: string, category: string, publishedAt: string | null) => ({

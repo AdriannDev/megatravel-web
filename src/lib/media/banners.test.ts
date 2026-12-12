@@ -35,7 +35,7 @@ beforeEach(async () => {
   }).returning();
 });
 
-const input = (extra: Record<string, unknown> = {}) => parseBannerInput({ slot: "hero", title: " Verano ", mediaAssetId: asset.wide, ...extra })!;
+const input = (extra: Record<string, unknown> = {}) => parseBannerInput({ slot: "hero", alt: "Verano", title: " Verano ", mediaAssetId: asset.wide, ...extra })!;
 const create = async (extra: Record<string, unknown> = {}) => (await createBanner(input(extra), actor)) as { id: string; version: number };
 
 test.each([
@@ -44,18 +44,19 @@ test.each([
   ["http link", { linkUrl: "http://megatravel.pe" }],
   ["startsOn after endsOn", { startsOn: "2026-12-10", endsOn: "2026-12-09" }],
   ["impossible date", { startsOn: "2026-02-30" }],
-  ["countdown outside inicio_grilla", { countdownEndsAt: "2026-12-10T05:00:00Z" }],
-  ["countdown without offset", { slot: "inicio_grilla", countdownEndsAt: "2026-12-10T05:00:00" }],
-  ["non-ISO countdown", { slot: "inicio_grilla", countdownEndsAt: "December 10, 2026 00:00:00Z" }],
-  ["impossible countdown date", { slot: "inicio_grilla", countdownEndsAt: "2026-02-30T00:00:00Z" }],
-  ["countdown offset out of range", { slot: "inicio_grilla", countdownEndsAt: "2026-12-10T00:00:00+24:00" }],
+  ["countdown outside fin_catalogo_contador", { countdownEndsAt: "2026-12-10T05:00:00Z" }],
+  ["countdown without offset", { slot: "fin_catalogo_contador", countdownEndsAt: "2026-12-10T05:00:00" }],
+  ["non-ISO countdown", { slot: "fin_catalogo_contador", countdownEndsAt: "December 10, 2026 00:00:00Z" }],
+  ["impossible countdown date", { slot: "fin_catalogo_contador", countdownEndsAt: "2026-02-30T00:00:00Z" }],
+  ["countdown offset out of range", { slot: "fin_catalogo_contador", countdownEndsAt: "2026-12-10T00:00:00+24:00" }],
   ["unknown field", { state: "publicado" }],
-  ["blank title", { title: "  " }],
+  ["blank alt", { alt: "  " }],
+  ["countdown in ordinary end banner", { slot: "fin_catalogo", countdownEnabled: true, endsOn: "2026-12-12" }],
   ["position 0", { position: 0 }],
   ["popup settings outside popup", { popupFrequency: "diaria" }],
-  ["eyebrow outside inicio_grilla and popup texto", { eyebrow: "Oferta" }],
+  ["eyebrow outside fin_catalogo_contador and popup texto", { eyebrow: "Oferta" }],
   ["popupDelaySeconds 61", { slot: "popup", popupDelaySeconds: 61 }],
-  ["countdown enabled without an end", { slot: "inicio_grilla", countdownEnabled: true }],
+  ["countdown enabled without an end", { slot: "fin_catalogo_contador", countdownEnabled: true }],
   ["countdown in a popup noticia", { slot: "popup", popupKind: "noticia", countdownEnabled: true, endsOn: "2026-12-10" }],
   ["popupKind outside texto", { slot: "popup", popupFormat: "solo_imagen", popupKind: "noticia" }],
   ["slides outside carrusel", { slot: "popup", slides: [{ mediaAssetId: crypto.randomUUID() }] }],
@@ -63,21 +64,21 @@ test.each([
   ["carrusel with 2 slides", { slot: "popup", popupFormat: "carrusel", mediaAssetId: null, slides: Array(2).fill({ mediaAssetId: crypto.randomUUID() }) }],
   ["solo_imagen without media", { slot: "popup", popupFormat: "solo_imagen", mediaAssetId: null }],
 ])("R5: rejects %s", (_, extra) => {
-  expect(parseBannerInput({ slot: "hero", title: "Verano", mediaAssetId: asset.wide, ...extra })).toBeNull();
+  expect(parseBannerInput({ slot: "hero", alt: "Verano", title: "Verano", mediaAssetId: asset.wide, ...extra })).toBeNull();
 });
 
-test("R5: accepts safe links and the countdown of inicio_grilla", () => {
+test("R5: accepts safe links and the countdown of fin_catalogo_contador", () => {
   expect(input({ linkUrl: "/programas/roma" }).linkUrl).toBe("/programas/roma");
   expect(input({ linkUrl: "https://megatravel.pe/x" }).linkUrl).toBe("https://megatravel.pe/x");
   for (const countdownEndsAt of ["2026-12-10T00:00:00-05:00", "2026-12-10T05:00Z", "2026-12-10T10:30:00.000+05:30"])
-    expect(input({ slot: "inicio_grilla", countdownEndsAt }).countdownEndsAt).toEqual(new Date("2026-12-10T05:00:00Z"));
+    expect(input({ slot: "fin_catalogo_contador", countdownEndsAt }).countdownEndsAt).toEqual(new Date("2026-12-10T05:00:00Z"));
   expect(parseReorderItems([{ id: asset.wide, version: 1, position: 1 }, { id: asset.wide, version: 1, position: 2 }])).toBeNull();
 });
 
 test("013 R2: popup defaults, and an omitted countdownEnabled follows countdownEndsAt (005)", () => {
   expect(input({ slot: "popup" })).toMatchObject({ popupFormat: "texto", popupKind: "promocion", popupFrequency: "sesion", popupDelaySeconds: 2, slides: [] });
-  expect(input({ slot: "inicio_grilla", countdownEndsAt: "2026-12-10T05:00:00Z" }).countdownEnabled).toBe(true);
-  expect(input({ slot: "inicio_grilla" }).countdownEnabled).toBe(false);
+  expect(input({ slot: "fin_catalogo_contador", countdownEndsAt: "2026-12-10T05:00:00Z" }).countdownEnabled).toBe(true);
+  expect(input({ slot: "fin_catalogo_contador" }).countdownEnabled).toBe(false);
   expect(input({ slot: "popup", mediaAssetId: null, eyebrow: " Hoy ", popupDelaySeconds: 0 })).toMatchObject({ mediaAssetId: null, eyebrow: "Hoy" });
 });
 
@@ -141,15 +142,17 @@ test("R5: public read by slot and position, without drafts, retired or expired, 
   await setBannerState(retired, 2, "retirado", actor);
   await published({ title: "Vencido", endsOn: "2026-12-05" });
   for (const position of [3, 1, 2]) await published({ slot: "popup", title: `Popup ${position}`, position });
-  await published({ slot: "inicio_grilla", title: "Grilla", countdownEndsAt: "2026-12-10T05:00:00Z" });
+  await published({ slot: "fin_catalogo_contador", title: "Grilla", countdownEndsAt: "2026-12-10T05:00:00Z" });
   await published({ slot: "rompetrafico", title: "Rompe", linkUrl: "/x" });
+  await published({ slot: "fin_catalogo", title: null, alt: "Oferta de cierre" });
 
   const active = await getActiveBanners(new Date("2026-12-06T15:00:00Z"));
   expect(active.hero.map(({ id }) => id)).toEqual([first, second]);
   expect(active.hero[0].media).toEqual({ kind: "video", url: "https://youtu.be/x", alt: "", width: null, height: null });
   expect(active.hero[1].media.url).toBe("https://media.test/develop/banners/wide.webp");
   expect(active.popup.map(({ title }) => title)).toEqual(["Popup 1"]);
-  expect(active.inicio_grilla[0].countdownEndsAt).toEqual(new Date("2026-12-10T05:00:00Z"));
+  expect(active.fin_catalogo_contador[0].countdownEndsAt).toEqual(new Date("2026-12-10T05:00:00Z"));
+  expect(active.fin_catalogo[0]).toMatchObject({ title: null, alt: "Oferta de cierre", countdownEnabled: false });
   expect(active.rompetrafico[0]).toMatchObject({ title: "Rompe", linkUrl: "/x", countdownEndsAt: null });
 });
 
@@ -225,20 +228,20 @@ test("013 R2: a failure while writing the slides rolls back the banner and every
 
 test("013 R2: public popups, mobile art and countdown to the end of endsOn in settings.timezone; admin list has every banner", async () => {
   await published(carrusel({ title: "Carrusel", position: 1 }));
-  await published({ slot: "inicio_grilla", title: "Grilla", mobileMediaAssetId: asset.square, eyebrow: "Hoy", buttonLabel: "Ver",
+  await published({ slot: "fin_catalogo_contador", title: "Grilla", mobileMediaAssetId: asset.square, eyebrow: "Hoy", buttonLabel: "Ver",
     countdownEnabled: true, endsOn: "2026-12-10" });
   const draft = await create({ slot: "popup", popupFormat: "texto", mediaAssetId: null, title: "Texto", position: 2 });
   const active = await getActiveBanners(new Date("2026-12-06T15:00:00Z"));
   expect(active.popup[0]).toMatchObject({ title: "Carrusel", media: null, popupFormat: "carrusel", countdownEnabled: false, countdownEndsAt: null });
   expect(active.popup[0].slides.map(({ position, media }) => [position, media.url])).toEqual([
     [1, "https://media.test/develop/banners/wide.webp"], [2, "https://media.test/develop/banners/square.webp"], [3, "https://media.test/develop/banners/wide.webp"]]);
-  expect(active.inicio_grilla[0]).toMatchObject({ eyebrow: "Hoy", buttonLabel: "Ver", countdownEnabled: true,
+  expect(active.fin_catalogo_contador[0]).toMatchObject({ eyebrow: "Hoy", buttonLabel: "Ver", countdownEnabled: true,
     countdownEndsAt: new Date("2026-12-11T04:59:59.999Z"), mobileMedia: { kind: "image", url: "https://media.test/develop/banners/square.webp" } });
   await db().delete(s.bannerSlides).where(sql`${s.bannerSlides.position} = 3`);
   expect((await getActiveBanners(new Date("2026-12-06T15:00:00Z"))).popup).toEqual([]);
   const admin = await listBannersForAdmin();
   expect(admin.map(({ slot, title, state, version }) => [slot, title, state, version])).toEqual([
-    ["inicio_grilla", "Grilla", "publicado", 2], ["popup", "Carrusel", "publicado", 2], ["popup", "Texto", "borrador", 1]]);
+    ["fin_catalogo_contador", "Grilla", "publicado", 2], ["popup", "Carrusel", "publicado", 2], ["popup", "Texto", "borrador", 1]]);
   expect(admin.find(({ id }) => id === draft.id)).toMatchObject({ media: null, mobileMedia: null, slides: [] });
 });
 

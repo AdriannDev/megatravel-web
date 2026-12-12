@@ -15,6 +15,9 @@ const departure: ProgramJson["departures"][number] = {
   returnDate: "2027-01-27",
   priceDouble: 1499,
   pricePrevious: null,
+  priceCondition: "Por persona en habitación doble",
+  priority: null,
+  retirementDate: "2026-12-15",
   quota: null,
   lastSeats: false,
   promotion: null,
@@ -25,22 +28,23 @@ const program: ProgramJson = {
   title: "Turquía, Grecia y Dubái",
   days: 14,
   nights: 13,
-  zone: "Medio Oriente",
+  zones: ["Medio Oriente", "Mediterráneo"],
+  destination: null,
+  origin: null,
   countries: ["Turquía", "Grecia", "Emiratos Árabes Unidos"],
   cities: ["Estambul", "Atenas", "Dubái"],
-  categories: [],
+  category: "Circuito",
   airlines: [],
-  isCruise: false,
   flightLabel: null,
   airRoute: null,
-  featuredLabel: null,
-  meganetUrl: "https://reservas.example/10038",
-  cafeUrl: null,
+  bookingUrl: "https://reservas.example/10038",
+  descriptionUrl: null,
   embedUrl: null,
+  reel: null,
   fromPrice: 1499,
   cruiseLine: null,
   newBadge: null,
-  featuredPriority: null,
+  cardPromotions: [],
   departures: [departure],
   rates: [],
   supplements: [],
@@ -51,7 +55,7 @@ const program: ProgramJson = {
   conditions: [],
   hotels: [],
   optionalTours: [],
-  notes: { keepInMind: "", conditions: "" },
+  hotelNotes: [], rateNotes: [], supplementNotes: [], legalNotice: null, relatedSubtitle: null,
 };
 
 function render(overrides: Partial<ProgramJson> = {}, props: Partial<Omit<ProgramCardProps, "program">> = {}) {
@@ -135,25 +139,24 @@ describe("ProgramCard", () => {
     const promo = { label: "Venta relámpago", color: "#ffe4b5", style: "estandar" as const };
     const other = { label: "Otra promoción", color: "#ffffff", style: "estandar" as const };
     const html = render({
-      featuredLabel: "Salidas 2027",
-      isCruise: true,
+      cruiseLine: "MSC",
       departures: [{ ...departure, priceDouble: 1599, lastSeats: true, promotion: other }, { ...departure, promotion: promo }],
     });
 
-    expect(html).toMatch(/Salidas 2027.*border-inline-start-color:#ffe4b5.*Venta relámpago.*Últimas plazas.*Crucero/);
+    expect(html).toMatch(/border-inline-start-color:#ffe4b5.*Venta relámpago.*Últimas plazas.*Crucero/);
     expect(html).not.toContain(other.label);
   });
 
   test("falls back to the first available promotion and omits inapplicable badges and destinations", () => {
     const html = render({
-      zone: null,
+      zones: [],
       countries: [],
       cities: [],
       departures: [departure, { ...departure, promotion: { label: "Semana Santa", color: "#ffcc00", style: "estandar" } }],
     });
 
     expect(html).toMatch(/<ul[^>]*><li[^>]*>Semana Santa<\/li><\/ul>/);
-    expect(html).not.toMatch(/Salidas 2027|Últimas plazas|Crucero|Medio Oriente|Países|Ciudades/);
+    expect(html).not.toMatch(/Últimas plazas|Crucero|Medio Oriente|Países|Ciudades/);
     expect(render()).not.toContain("<ul");
   });
 
@@ -174,8 +177,8 @@ describe("ProgramCard", () => {
 
   test.each([null, "javascript:alert(1)", "http://reservas.example/10038", "https://user@reservas.example/"])(
     "keeps booking disabled when its URL is %s",
-    (meganetUrl) => {
-      const html = render({ meganetUrl });
+    (bookingUrl) => {
+      const html = render({ bookingUrl });
 
       expect(html.match(/<a\b/g)).toHaveLength(2);
       expect(html).toMatch(/<button[^>]*disabled="">Reservar<\/button>.*Reserva no disponible/);
@@ -195,7 +198,7 @@ describe("ProgramCard", () => {
 
   test("escapes editorial content as React text and retains all 51 cities", () => {
     const cities = Array.from({ length: 51 }, (_, index) => `Ciudad ${index + 1}`);
-    const html = render({ title: '<b>Grecia & "Turquía"</b>', featuredLabel: "<script>", cities });
+    const html = render({ title: '<b>Grecia & "Turquía"</b>', zones: ["<script>"], cities });
 
     expect(html).toContain("&lt;b&gt;Grecia &amp; &quot;Turquía&quot;&lt;/b&gt;");
     expect(html).toContain("&lt;script&gt;");
@@ -211,13 +214,15 @@ describe("ProgramCard", () => {
 
 describe("ProgramCard home", () => {
   const home = { variant: "home" } as const;
-  const cafeUrl = "https://cafe.example/programas/10038";
+  const descriptionUrl = "https://cafe.example/programas/10038";
 
   test.each(["tarjetas", "lista"] as const)("renders a plain title and three accessible actions in %s", (view) => {
     vi.mocked(Link).mockClear();
-    const html = render({ cafeUrl }, { ...home, view });
+    const html = render({ descriptionUrl }, { ...home, view });
 
     expect(html.match(/<article\b/g)).toHaveLength(1);
+    expect(html).toContain("Medio Oriente");
+    expect(html).not.toContain("Mediterráneo");
     expect(html).toMatch(/<article[^>]*font-home[^>]*>.*<h3[^>]*>Turquía, Grecia y Dubái<\/h3>/);
     expect(html.includes("@min-[621px]:grid-cols-")).toBe(view === "lista");
     expect(html.match(/<(a|button)\b/g)).toHaveLength(3);
@@ -230,7 +235,7 @@ describe("ProgramCard home", () => {
   });
 
   test.each([null, "http://cafe.example/10038", "https://user@cafe.example/"])("omits the descriptive action for %s", (url) => {
-    const html = render({ cafeUrl: url, meganetUrl: "http://reservas.example/10038" }, home);
+    const html = render({ descriptionUrl: url, bookingUrl: "http://reservas.example/10038" }, home);
 
     expect(html.match(/<(a|button)\b/g)).toHaveLength(2);
     expect(html).not.toContain("Ver descriptivo");
@@ -275,7 +280,7 @@ describe("ProgramCard home", () => {
   });
 
   test("applies Flash Sale from a different departure and uses the lowest departure's previous price", () => {
-    const html = render({ cafeUrl, newBadge: { label: "Distintivo nuevo", endsOn: null }, departures: [
+    const html = render({ descriptionUrl, newBadge: { label: "Distintivo nuevo", endsOn: null }, departures: [
       { ...departure, priceDouble: 1599, pricePrevious: 1799, promotion: { label: "Escapada", color: "#ffffff", style: "flash_sale" } },
       { ...departure, pricePrevious: 1699, promotion: { label: "Fiestas", color: "#ffffff", style: "estandar" } },
     ] }, home);

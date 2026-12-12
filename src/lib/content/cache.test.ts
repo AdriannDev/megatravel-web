@@ -69,7 +69,7 @@ const zones = [
   { zone: "programas", write: vi.mocked(programs.setProgramState), run: (ok: boolean) => setProgramState(ID, "publicado", ok ? "Listo" : " ") },
   { zone: "salidas", write: vi.mocked(batch.retireDepartures), run: (ok: boolean) => retireDeparturesAction(ok ? TARGETS : [], "Agotada") },
   { zone: "promociones", write: vi.mocked(promotions.assignPromotion), run: (ok: boolean) => assignPromotionAction(ok ? TARGETS : [], null) },
-  { zone: "banners", write: vi.mocked(banners.createBanner), run: (ok: boolean) => createBannerAction({ slot: "hero", title: "B", mediaAssetId: ok ? ID : null }) },
+  { zone: "banners", write: vi.mocked(banners.createBanner), run: (ok: boolean) => createBannerAction({ slot: "hero", alt: "B", mediaAssetId: ok ? ID : null }) },
   { zone: "medios", write: vi.mocked(programMedia.saveProgramMedia), run: (ok: boolean) => saveProgramMediaAction({ programId: ID, version: 1, items: ok ? [] : null }) },
   { zone: "catalogos", write: vi.mocked(catalogs.upsertCatalogItem), run: (ok: boolean) => upsertCatalogItemAction(ok ? "zone" : "nope", null, { name: "Asia" }) },
 ] as const;

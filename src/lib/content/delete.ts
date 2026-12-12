@@ -17,20 +17,21 @@ type Tx = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
 // Taxonomy terms and promotions do not cascade: while something still uses them the FK is RESTRICT, so they are a conflict.
 const LEAVES = {
   promotion: [t.promotions, t.departures, t.departures.promotionId],
-  zone: [t.zones, t.programs, t.programs.zoneId],
+  zone: [t.zones, t.programZones, t.programZones.zoneId],
   country: [t.countries, t.programCountries, t.programCountries.targetId],
-  category: [t.categories, t.programCategories, t.programCategories.targetId],
+  destination: [t.destinations, t.programs, t.programs.destinationId],
+  category: [t.categories, t.programs, t.programs.categoryId],
   airline: [t.airlines, t.programAirlines, t.programAirlines.targetId],
   hotelCategory: [t.hotelCategories, null, null],
-  // Spec 009 §6: programs.origin is free text and optional_tours are copies, so origins and tours are never in use.
+  // Spec 009 §6: programs.origin is free text.
   origin: [t.origins, null, null],
   cruiseLine: [t.cruiseLines, t.programs, t.programs.cruiseLineId],
-  tour: [t.tourCatalog, null, null],
+  tour: [t.tourCatalog, t.programOptionalTours, t.programOptionalTours.tourId],
   // Spec 005 R7: deleting a banner keeps its media assets (cascade() adds its slides).
   banner: [t.banners, null, null],
 } as const;
 const PROGRAM_PARTS = [t.departures, t.programRates, t.supplements, t.itineraryDays, t.programListItems, t.programHotels, t.optionalTours,
-  t.programCountries, t.programCategories, t.programAirlines] as const;
+  t.programCountries, t.programZones, t.programOptionalTours, t.programCardPromotions, t.programAirlines] as const;
 
 const ENTITIES = ["program", "departure", "mediaAsset", ...(Object.keys(LEAVES) as (keyof typeof LEAVES)[])] as const;
 export type Entity = (typeof ENTITIES)[number];
@@ -68,10 +69,11 @@ async function cascade(tx: Tx, entity: Entity, id: string, lock: boolean): Promi
     const key = tx.select({ key: t.mediaAssets.objectKey }).from(t.mediaAssets).where(eq(t.mediaAssets.id, id));
     for (const [table, where] of [[t.programMedia, eq(t.programMedia.mediaAssetId, id)], [t.banners, eq(t.banners.mediaAssetId, id)],
       [t.banners, eq(t.banners.mobileMediaAssetId, id)], [t.bannerSlides, eq(t.bannerSlides.mediaAssetId, id)],
-      [t.countries, inArray(t.countries.flagKey, key)], [t.airlines, inArray(t.airlines.logoKey, key)]] as const) {
+      [t.tourCatalog, eq(t.tourCatalog.mediaAssetId, id)], [t.countries, inArray(t.countries.flagKey, key)], [t.airlines, inArray(t.airlines.logoKey, key)]] as const) {
       if ((await tx.$count(table, where)) > 0) return null;
     }
   } else {
+    if (entity === "promotion" && await tx.$count(t.programCardPromotions, eq(t.programCardPromotions.promotionId, id))) return null;
     const [, users, column] = LEAVES[entity];
     if (users && column && (await tx.$count(users, eq(column, id))) > 0) return null;
   }

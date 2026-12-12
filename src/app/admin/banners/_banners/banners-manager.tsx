@@ -87,17 +87,18 @@ export default function BannersManager({ banners, media, canWrite, canDelete }: 
       return <section key={slot} className="grid gap-2 rounded-lg border border-cms-border p-4">
         <h2 className="text-lg font-semibold">{label}</h2>
         <ol className="grid gap-2">{group.map((banner, index) => <li key={banner.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-cms-border py-2">
-          <div><h3 className="font-medium">{banner.title}</h3><p>{states[banner.state]} · Orden {banner.position}</p></div>
+          <div><h3 className="font-medium">{banner.alt}</h3>{banner.title && banner.title !== banner.alt && <p>{banner.title}</p>}
+            <p>{states[banner.state]} · Orden {banner.position}</p></div>
           {canWrite && <div className="flex flex-wrap gap-2">
-            <button className={control} disabled={pending} aria-label={`Editar ${banner.title}`} onClick={() => { setError(""); setEditing(banner); }}>Editar</button>
-            <select aria-label={`Estado de ${banner.title}`} className={control} disabled={pending} value={banner.state} onChange={(event) => {
+            <button className={control} disabled={pending} aria-label={`Editar ${banner.alt}`} onClick={() => { setError(""); setEditing(banner); }}>Editar</button>
+            <select aria-label={`Estado de ${banner.alt}`} className={control} disabled={pending} value={banner.state} onChange={(event) => {
               const { id, version } = banner;
               const state = event.currentTarget.value;
               run(() => setBannerStateAction({ id, version, state }));
             }}>{Object.entries(states).map(([value, text]) => <option key={value} value={value}>{text}</option>)}</select>
-            <button className={control} disabled={pending || index === 0} aria-label={`Subir ${banner.title}`} onClick={() => move(group, index, -1)}>Subir</button>
-            <button className={control} disabled={pending || index === group.length - 1} aria-label={`Bajar ${banner.title}`} onClick={() => move(group, index, 1)}>Bajar</button>
-            {canDelete && <button className={`${control} text-cms-danger`} disabled={pending} aria-label={`Eliminar ${banner.title}`} onClick={(event) => {
+            <button className={control} disabled={pending || index === 0} aria-label={`Subir ${banner.alt}`} onClick={() => move(group, index, -1)}>Subir</button>
+            <button className={control} disabled={pending || index === group.length - 1} aria-label={`Bajar ${banner.alt}`} onClick={() => move(group, index, 1)}>Bajar</button>
+            {canDelete && <button className={`${control} text-cms-danger`} disabled={pending} aria-label={`Eliminar ${banner.alt}`} onClick={(event) => {
               event.currentTarget.focus();
               dialog.current?.showModal();
               remove(banner);
@@ -109,7 +110,7 @@ export default function BannersManager({ banners, media, canWrite, canDelete }: 
     {canDelete && <dialog ref={dialog} aria-labelledby="eliminar-banner" className="m-auto w-full max-w-md rounded-lg border border-cms-border bg-cms-surface p-4 text-cms-ink"
       onClose={() => setDeleting(undefined)} onCancel={(event) => { if (pending) event.preventDefault(); }}>
       <div className="grid gap-2">
-        <h2 id="eliminar-banner" className="text-lg font-semibold">Eliminar {deleting?.banner.title}</h2>
+        <h2 id="eliminar-banner" className="text-lg font-semibold">Eliminar {deleting?.banner.alt}</h2>
         <p>Esta eliminación es permanente</p><p>Los medios de la biblioteca se conservan.</p>
         {deleting?.confirmation && <dl>
           <div><dt>Banners</dt><dd>{deleting.confirmation.counts.banners}</dd></div>

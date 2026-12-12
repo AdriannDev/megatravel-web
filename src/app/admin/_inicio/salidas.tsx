@@ -50,8 +50,18 @@ function DepartureTable({ rows, canEdit, promotions, selection }: { rows: BoardR
             </Link>,
             row.program.zone ?? "—",
             <DateLabel key="departure" value={row.date} />,
-            <DateLabel key="retirement" value={row.retirementDate} />,
-            canEdit ? <InlineEdit row={row} name={name} field="priceDouble" label={columns[4]}>{double}</InlineEdit> : double,
+            <div key="retirement" className="grid gap-1">
+              <DateLabel value={row.retirementDate} />
+              {canEdit ? <InlineEdit row={row} name={name} field="retirementLeadDays" label="Días de anticipación para el retiro">
+                {row.retirementLeadDays} días de anticipación</InlineEdit> : <span>{row.retirementLeadDays} días de anticipación</span>}
+            </div>,
+            <div key="price" className="grid gap-1">
+              {canEdit ? <>
+                <InlineEdit row={row} name={name} field="priceDouble" label={columns[4]}>{double}</InlineEdit>
+                <InlineEdit row={row} name={name} field="priceCondition" label="Condición de precio">{row.priceCondition}</InlineEdit>
+                <InlineEdit row={row} name={name} field="priority" label="Prioridad en Destacados">Prioridad {row.priority ?? "—"}</InlineEdit>
+              </> : <>{double}<span>{row.priceCondition}</span><span>Prioridad {row.priority ?? "—"}</span></>}
+            </div>,
             canEdit ? <InlineEdit row={row} name={name} field="pricePrevious" label={columns[5]}>{previous}</InlineEdit> : previous,
             <>
               {canEdit ? <InlineEdit row={row} name={name} field="quota" label="Cupo">{quota}</InlineEdit> : quota}

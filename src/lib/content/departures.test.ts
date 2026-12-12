@@ -59,6 +59,7 @@ test.each([
   ["three decimals", { ...MARCH, priceDouble: 1.005 }],
   ["price as text", { ...MARCH, priceDouble: "1899" }],
   ["negative quota", { ...MARCH, quota: -1 }],
+  ["366 retirement lead days", { ...MARCH, retirementLeadDays: 366 }],
   ["state", { ...MARCH, state: "publicado" }],
 ])("createDeparture with %s is a validation error and writes nothing", async (_case, data) => {
   expect(await actions.createDeparture(programId, data)).toEqual({ error: "validation" });
@@ -71,6 +72,18 @@ test("R9: of two saves from the same version the first wins and the second is a 
   expect(await actions.updateDeparture(id, 1, { priceDouble: 1700, lastSeats: true })).toEqual({ version: 2 });
   expect(await actions.updateDeparture(id, 1, { priceDouble: 1500, date: "2027-03-16" })).toEqual({ error: "conflict" });
   expect(await rows()).toMatchObject([{ priceDouble: "1700.00", lastSeats: true, date: "2027-03-15", version: 2 }]);
+});
+
+test("015 R3: the new departure fields are validated and saved with the departure version", async () => {
+  const id = await departure({ ...MARCH, retirementLeadDays: 8, priceCondition: "  Por cabina  ", priority: 7 });
+  expect(await rows()).toMatchObject([{ retirementLeadDays: 8, priceCondition: "Por cabina", priority: 7, version: 1 }]);
+  for (const bad of [{ retirementLeadDays: -1 }, { retirementLeadDays: 366 }, { priceCondition: " " }, { priority: 0 }, { priority: 1.5 }]) {
+    expect(await actions.updateDeparture(id, 1, bad)).toEqual({ error: "validation" });
+  }
+  const updated = { retirementLeadDays: 0, priceCondition: "Por persona", priority: null };
+  expect(await actions.updateDeparture(id, 1, updated)).toEqual({ version: 2 });
+  expect(await actions.updateDeparture(id, 1, { priority: 10 })).toEqual({ error: "conflict" });
+  expect(await rows()).toMatchObject([{ ...updated, version: 2 }]);
 });
 
 test("updateDeparture rejects quota (it goes through updateQuota), empty data and bad versions", async () => {

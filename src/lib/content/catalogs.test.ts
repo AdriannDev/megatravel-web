@@ -21,19 +21,20 @@ vi.mock(import("../auth/session"), async (real) => ({ ...(await real()), validat
 const db = () => getDb();
 const staff: Partial<Record<Role, string>> = {};
 const as = (role: Role) => lookup.mockResolvedValue({ role, userId: staff[role]! });
-const TABLES = [s.countries, s.airlines, s.hotelCategories, s.zones, s.categories, s.origins, s.cruiseLines, s.tourCatalog];
+const TABLES = [s.countries, s.airlines, s.hotelCategories, s.zones, s.categories, s.destinations, s.origins, s.cruiseLines, s.tourCatalog];
 const sizes = () => Promise.all(TABLES.map((table) => db().$count(table)));
 
 // One valid new entry per kind.
 const NEW = {
-  country: { name: "Italia", iso2: "it" },
-  airline: { name: "Iberia", iata: "IB", color: "#D7192D" },
+  country: { name: "Italia", iso2: "it", cities: [" Roma "] },
+  airline: { name: "Iberia", iata: "IB", color: "#D7192D", logoBg: "#f8fafc" },
   hotelCategory: { name: "Primera" },
   zone: { name: "Europa" },
   category: { name: "Cultural" },
+  destination: { name: "Italia" },
   origin: { name: "CDMX" },
   cruiseLine: { name: "MSC" },
-  tour: { name: "Capri", body: "Excursión en barco", amount: "90.50" },
+  tour: { name: "Capri", body: "Excursión en barco", amount: "90.50", city: " Nápoles " },
 };
 
 beforeEach(async () => {
@@ -70,11 +71,10 @@ test("role lost between the action check and the write: forbidden, nothing store
 
 test("create stores the whitelisted fields, codes upper-case, and the actor", async () => {
   for (const [kind, data] of Object.entries(NEW)) await upsert(kind, null, data);
-  expect(await db().select({ iso2: s.countries.iso2, flagKey: s.countries.flagKey, by: s.countries.createdBy }).from(s.countries))
-    .toEqual([{ iso2: "IT", flagKey: null, by: staff.producto }]);
-  expect(await db().select({ iata: s.airlines.iata, color: s.airlines.color }).from(s.airlines)).toEqual([{ iata: "IB", color: "#D7192D" }]);
-  expect(await db().select({ body: s.tourCatalog.body, amount: s.tourCatalog.amount }).from(s.tourCatalog))
-    .toEqual([{ body: "Excursión en barco", amount: "90.50" }]);
+  expect(await db().select().from(s.countries)).toMatchObject([{ iso2: "IT", flagKey: null, cities: ["Roma"], createdBy: staff.producto }]);
+  expect(await db().select().from(s.airlines)).toMatchObject([{ iata: "IB", color: "#D7192D", logoBg: "#f8fafc" }]);
+  expect(await db().select().from(s.tourCatalog)).toMatchObject([{ body: "Excursión en barco", amount: "90.50", city: "Nápoles" }]);
+  expect(await db().select().from(s.destinations)).toMatchObject([{ name: "Italia" }]);
 });
 
 test("rename changes only the given fields; an unknown id is a conflict", async () => {
@@ -106,13 +106,17 @@ test.each([
   ["zone", null, { name: "X", iso2: "IT" }],
   ["zone", null, [{ name: "X" }]],
   ["country", null, { name: "X", iso2: "ITA" }],
+  ["country", null, { name: "X", cities: ["  "] }],
   ["country", null, { name: "X", flagKey: "https://example.com/it.svg" }],
   ["airline", null, { name: "X", iata: "I" }],
   ["airline", null, { name: "X", color: "red" }],
+  ["airline", null, { name: "X", logoBg: "red" }],
   ["airline", null, { name: "X", logoKey: "logo.png" }],
   ["tour", null, { name: "X" }],
   ["tour", null, { name: "X", body: "", amount: "-1" }],
   ["tour", null, { name: "X", body: "", amount: "1.234" }],
+  ["tour", null, { name: "X", body: "", city: "  " }],
+  ["tour", null, { name: "X", body: "", mediaAssetId: "00000000-0000-4000-8000-000000000000" }],
 ] as const)("%s %s %o is validation", async (kind, id, data) => {
   expect(await upsert(kind, id, data)).toEqual({ error: "validation" });
   expect(await sizes()).toEqual(TABLES.map(() => 0));
@@ -136,24 +140,24 @@ test("R16: listCatalogItems returns every catalog sorted by name ascending with 
   await upsert("airline", null, { name: "Aeroméxico" });
   await upsert("tour", null, { name: "Toledo", body: "Medio día", amount: 60 });
   await upsert("tour", null, { name: "Alcalá", body: "Incluido", amount: null });
-  for (const kind of ["hotelCategory", "zone", "category", "origin", "cruiseLine"] as const) {
+  for (const kind of ["hotelCategory", "zone", "category", "destination", "origin", "cruiseLine"] as const) {
     await upsert(kind, null, { name: "Zeta" });
     await upsert(kind, null, { name: "Alfa" });
   }
   as("marketing");
   expect(await listCatalogItems("country")).toEqual([
-    { id: expect.any(String), name: "Argentina", iso2: "AR", flagKey: null },
-    { id: expect.any(String), name: "Perú", iso2: "PE", flagKey: null },
+    { id: expect.any(String), name: "Argentina", iso2: "AR", flagKey: null, cities: [] },
+    { id: expect.any(String), name: "Perú", iso2: "PE", flagKey: null, cities: [] },
   ]);
   expect(await listCatalogItems("airline")).toEqual([
-    { id: expect.any(String), name: "Aeroméxico", iata: null, color: null, logoKey: null },
-    { id: expect.any(String), name: "LATAM", iata: "LA", color: "#1B0088", logoKey: null },
+    { id: expect.any(String), name: "Aeroméxico", iata: null, color: null, logoKey: null, logoBg: null },
+    { id: expect.any(String), name: "LATAM", iata: "LA", color: "#1B0088", logoKey: null, logoBg: null },
   ]);
   expect(await listCatalogItems("tour")).toEqual([
-    { id: expect.any(String), name: "Alcalá", body: "Incluido", amount: null },
-    { id: expect.any(String), name: "Toledo", body: "Medio día", amount: "60.00" },
+    { id: expect.any(String), name: "Alcalá", body: "Incluido", amount: null, city: null, mediaAssetId: null },
+    { id: expect.any(String), name: "Toledo", body: "Medio día", amount: "60.00", city: null, mediaAssetId: null },
   ]);
-  for (const kind of ["hotelCategory", "zone", "category", "origin", "cruiseLine"] satisfies CatalogKind[]) {
+  for (const kind of ["hotelCategory", "zone", "category", "destination", "origin", "cruiseLine"] satisfies CatalogKind[]) {
     expect(await listCatalogItems(kind)).toEqual([
       { id: expect.any(String), name: "Alfa" },
       { id: expect.any(String), name: "Zeta" },
@@ -178,6 +182,11 @@ test("flagKey and logoKey accept an image key of their folder or null; URLs and 
   for (const logoKey of ["https://images.kiwi.com/airlines/64/LA.png", FLAG, "develop/aerolineas/missing.webp"])
     expect(await upsert("airline", airline, { logoKey })).toEqual({ error: "validation" });
   expect(await upsert("country", null, { name: "Chile", flagKey: LOGO })).toEqual({ error: "validation" });
+  const [image] = await db().select().from(s.mediaAssets).where(eq(s.mediaAssets.objectKey, PHOTO));
+  const [video] = await db().select().from(s.mediaAssets).where(eq(s.mediaAssets.objectKey, CLIP));
+  expect(await upsert("tour", null, { ...NEW.tour, mediaAssetId: video.id })).toEqual({ error: "validation" });
+  expect(await upsert("tour", null, { ...NEW.tour, mediaAssetId: image.id })).toHaveProperty("id");
+  expect(await listCatalogItems("tour")).toMatchObject([{ mediaAssetId: image.id }]);
   expect(await db().select({ flagKey: s.countries.flagKey }).from(s.countries)).toEqual([{ flagKey: FLAG }]);
   expect(await db().select({ logoKey: s.airlines.logoKey }).from(s.airlines)).toEqual([{ logoKey: LOGO }]);
   expect(await upsert("country", country, { flagKey: null })).toEqual({ id: country });

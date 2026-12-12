@@ -3,8 +3,8 @@ import { completeness, type CompletenessInput } from "./completeness";
 
 // Spec 005 R4: blocks 3 and 8 follow `media`; without it the 009 result is unchanged.
 const full: CompletenessInput = {
-  program: { title: "Roma clásica", days: 6, nights: 5, zoneId: "eu", cities: ["Roma"], notesConditions: "Cupos limitados." },
-  rates: [{}], itinerary: [{}], listItems: [{ kind: "incluye" }], departures: [{ state: "publicado" }], countries: [{}],
+  program: { title: "Roma clásica", days: 6, nights: 5, cities: ["Roma"], useGlobalConditions: false },
+  zones: ["eu"], rates: [{}], itinerary: [{}], listItems: [{ kind: "incluye" }, { kind: "condicion" }], departures: [{ state: "publicado" }], countries: [{}],
 };
 
 test("without media, blocks 3 and 8 stay false as in 009", () => {

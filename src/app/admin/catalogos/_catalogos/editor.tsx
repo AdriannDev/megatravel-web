@@ -9,7 +9,8 @@ import { confirmDelete, previewDelete } from "../../programas/actions";
 import { upsertCatalogItemAction } from "../actions";
 
 type Item = { id: string; name: string; iso2?: string | null; iata?: string | null; color?: string | null;
-  body?: string; amount?: string | null };
+  body?: string; amount?: string | null; cities?: string[]; logoBg?: string | null; city?: string | null; mediaAssetId?: string | null };
+type ImageOption = { id: string; title: string };
 type Operation = { edit: Item | null } | { remove: Item };
 type CatalogError = { code?: ContentError["error"]; removing?: boolean; message?: string };
 type RemovalResult = { deleted: true } | { confirmation?: Confirmation | null; error?: CatalogError };
@@ -31,8 +32,8 @@ export function CatalogAlert({ code, removing, message }: CatalogError) {
   return text ? <p id="catalog-error" role="alert" className="text-cms-danger">{text}</p> : null;
 }
 
-function CatalogEntries({ items, edit, remove }: {
-  items: Item[]; edit?: (item: Item, trigger: HTMLButtonElement) => void; remove?: (item: Item, trigger: HTMLButtonElement) => void;
+function CatalogEntries({ items, images, edit, remove }: {
+  items: Item[]; images: ImageOption[]; edit?: (item: Item, trigger: HTMLButtonElement) => void; remove?: (item: Item, trigger: HTMLButtonElement) => void;
 }) {
   if (!items.length) return <p role="status">Este catálogo está vacío</p>;
   return (
@@ -48,6 +49,13 @@ function CatalogEntries({ items, edit, remove }: {
               </span>
             )}
           </div>
+          {item.cities?.length ? <p className="wrap-anywhere">Ciudades · {item.cities.join(" · ")}</p> : null}
+          {item.logoBg !== undefined && <p className="inline-flex items-center gap-2">
+            <span aria-hidden="true" className="size-4 rounded-lg border border-cms-border" style={{ backgroundColor: item.logoBg ?? "#f8fafc" }} />
+            Fondo del logo · {item.logoBg ?? "#f8fafc"}
+          </p>}
+          {item.city && <p className="wrap-anywhere">Ciudad · {item.city}</p>}
+          {item.mediaAssetId && <p className="wrap-anywhere">Imagen · {images.find(({ id }) => id === item.mediaAssetId)?.title ?? "Medio no disponible"}</p>}
           {item.body && <p className="whitespace-pre-wrap wrap-anywhere">{item.body}</p>}
           {item.amount != null && <p>Importe {item.amount}</p>}
           {(edit || remove) && <div className="flex flex-wrap gap-2">
@@ -62,10 +70,12 @@ function CatalogEntries({ items, edit, remove }: {
 
 export function saveCatalog(kind: CatalogKind, id: string | null, form: FormData) {
   const value = (name: string) => String(form.get(name) ?? "").trim();
-  const data: Record<string, string | null> = { name: value("name") };
-  if (kind === "country") data.iso2 = value("iso2") || null;
-  if (kind === "airline") Object.assign(data, { iata: value("iata") || null, color: value("color") || null });
-  if (kind === "tour") Object.assign(data, { body: value("body"), amount: value("amount") || null });
+  const data: Record<string, string | string[] | null> = { name: value("name") };
+  if (kind === "country") Object.assign(data, { iso2: value("iso2") || null,
+    cities: value("cities").split(/\r\n?|\n/).map((line) => line.trim()).filter(Boolean) });
+  if (kind === "airline") Object.assign(data, { iata: value("iata") || null, color: value("color") || null, logoBg: value("logoBg") || null });
+  if (kind === "tour") Object.assign(data, { body: value("body"), amount: value("amount") || null, city: value("city") || null,
+    mediaAssetId: value("mediaAssetId") || null });
   return upsertCatalogItemAction(kind, id, data);
 }
 
@@ -84,7 +94,7 @@ export async function removeCatalogItem(kind: CatalogKind, id: string, confirmat
   return { confirmation: latest, error: confirmation ? { code: "conflict" } : undefined };
 }
 
-function CatalogFields({ kind, item, invalid }: { kind: CatalogKind; item: Item | null; invalid: boolean }) {
+function CatalogFields({ kind, item, invalid, images }: { kind: CatalogKind; item: Item | null; invalid: boolean; images: ImageOption[] }) {
   const [missingName, setMissingName] = useState(false);
   const description = invalid ? "catalog-error" : undefined;
   return (
@@ -95,14 +105,25 @@ function CatalogFields({ kind, item, invalid }: { kind: CatalogKind; item: Item 
         onInvalid={(event) => { event.preventDefault(); setMissingName(true); event.currentTarget.focus(); }}
         onInput={(event) => { if (event.currentTarget.value.trim()) setMissingName(false); }} /></label>
       {missingName && <p id="catalog-name-error" role="alert" className="text-cms-danger">Completa este campo</p>}
-      {kind === "country" && (
+      {kind === "country" && <>
         <label>Código ISO<input className={field} name="iso2" pattern="[A-Za-z]{2}" title="Dos letras" defaultValue={item?.iso2 ?? ""} aria-describedby={description} /></label>
-      )}
+        <label>Ciudades (una por línea)<textarea className={field} name="cities" rows={4}
+          defaultValue={item?.cities?.join("\n")} aria-describedby={description} /></label>
+      </>}
       {kind === "airline" && <>
         <label>Código IATA<input className={field} name="iata" pattern="[A-Za-z0-9]{2,3}" title="De dos a tres caracteres alfanuméricos" defaultValue={item?.iata ?? ""} aria-describedby={description} /></label>
         <label>Color de respaldo<input className={field} name="color" pattern="#[A-Fa-f0-9]{6}" title="Un código hexadecimal como #123456" defaultValue={item?.color ?? ""} aria-describedby={description} /></label>
+        <label>Fondo del logo<input className={field} name="logoBg" pattern="#[A-Fa-f0-9]{6}" title="Un código hexadecimal como #f8fafc"
+          placeholder="#f8fafc" defaultValue={item?.logoBg ?? ""} aria-describedby={description} /></label>
       </>}
       {kind === "tour" && <>
+        <label>Ciudad<input className={field} name="city" defaultValue={item?.city ?? ""} aria-describedby={description} /></label>
+        <label>Imagen de la biblioteca<select className={field} name="mediaAssetId" defaultValue={item?.mediaAssetId ?? ""} aria-describedby={description}>
+          <option value="">Sin imagen</option>
+          {item?.mediaAssetId && !images.some(({ id }) => id === item.mediaAssetId) &&
+            <option value={item.mediaAssetId}>Medio no disponible</option>}
+          {images.map(({ id, title }) => <option key={id} value={id}>{title}</option>)}
+        </select></label>
         <label>Descripción<textarea className={field} name="body" defaultValue={item?.body} aria-describedby={description} /></label>
         <label>Importe<input className={field} name="amount" inputMode="decimal" pattern="\d{1,8}(\.\d{1,2})?" title="Hasta ocho dígitos y dos decimales separados por un punto" defaultValue={item?.amount ?? ""} aria-describedby={description} /></label>
       </>}
@@ -110,8 +131,8 @@ function CatalogFields({ kind, item, invalid }: { kind: CatalogKind; item: Item 
   );
 }
 
-export function CatalogEditor({ kind, label, items, canWrite, canDelete }: {
-  kind: CatalogKind; label: string; items: Item[] | null; canWrite: boolean; canDelete: boolean;
+export function CatalogEditor({ kind, label, items, canWrite, canDelete, images }: {
+  kind: CatalogKind; label: string; items: Item[] | null; canWrite: boolean; canDelete: boolean; images: ImageOption[];
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -219,7 +240,7 @@ export function CatalogEditor({ kind, label, items, canWrite, canDelete }: {
   return (
     <section aria-label={`Elementos de ${label}`} className="grid justify-items-stretch gap-4">
       {items && canWrite && <button type="button" className={`${control} justify-self-start bg-cms-primary text-cms-on-primary`} onClick={(event) => open({ edit: null }, event.currentTarget)}>Añadir</button>}
-      {items ? <CatalogEntries items={items}
+      {items ? <CatalogEntries items={items} images={images}
         edit={canWrite ? (edit, button) => open({ edit }, button) : undefined}
         remove={canDelete ? (remove, button) => open({ remove }, button) : undefined}
       /> : <div className="rounded-lg bg-cms-surface p-4">
@@ -238,7 +259,7 @@ export function CatalogEditor({ kind, label, items, canWrite, canDelete }: {
             <p>Esta eliminación es permanente</p>
             {confirmation && <p>{label} · {Object.values(confirmation.counts)[0]}</p>}
             {(previewing || pending) && !confirmation && <p role="status">Cargando</p>}
-          </div> : <CatalogFields kind={kind} item={editing} invalid={error?.code === "validation"} />}
+          </div> : <CatalogFields kind={kind} item={editing} invalid={error?.code === "validation"} images={images} />}
           {error && <CatalogAlert {...error} />}
           <div className="flex flex-wrap gap-2">
             <button type="button" data-cancel className={control} disabled={pending} onClick={() => close()}>Cancelar</button>
