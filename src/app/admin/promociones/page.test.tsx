@@ -21,7 +21,7 @@ vi.mock("../programas/actions", () => ({ previewDelete: vi.fn(), confirmDelete: 
 vi.mock("./actions", () => ({ upsertPromotion: vi.fn() }));
 
 const promotion = {
-  id: "promo", label: "Verano", style: "flash_sale", color: "#243649", startsOn: "2026-12-01",
+  id: "promo", name: "Campaña de verano", label: "Verano", style: "flash_sale", color: "#243649", startsOn: "2026-12-01",
   endsOn: "2026-12-30", version: 3, updatedAt: new Date("2026-12-06"),
 } as const;
 const confirmation = { counts: { promotions: 1 }, token: "signed-count" };
@@ -42,6 +42,7 @@ test.each([
   const html = await new Response(stream).text();
   expect(verifySession).toHaveBeenCalledBefore(vi.mocked(listPromotions));
   expect(html).toContain("Verano");
+  expect(html).toContain("Campaña de verano");
   expect(html).toContain("background-color:#243649");
   expect(html).toContain("Flash Sale");
   expect(html).toMatch(/2026-12-01.*2026-12-30/);
@@ -91,19 +92,23 @@ function runEditor(canDelete: boolean) {
 
 test.each(["marketing", "administrador"] as const)("R6 sends style on create and the loaded version on edit as %s", async (role) => {
   const editor = runEditor(role === "administrador");
-  const { label, color, startsOn, endsOn } = promotion;
-  const data = { label, color, startsOn, endsOn, style: "cinta" };
+  const { name, label, color, startsOn, endsOn } = promotion;
+  const data = { name, label, color, startsOn, endsOn, style: "cinta" };
   const form = new FormData();
   for (const [key, value] of Object.entries(data)) form.set(key, value);
   vi.stubGlobal("FormData", vi.fn(function () { return form; }));
   vi.mocked(upsertPromotion).mockResolvedValueOnce({ id: "new", version: 1 }).mockResolvedValueOnce({ id: promotion.id, version: 4 });
+  form.set("startsOn", "");
+  form.set("endsOn", "");
   editor.click("Crear promoción");
   expect(renderToStaticMarkup(editor.render())).toContain('<option value="estandar" selected="">Estándar</option>');
   await editor.submit();
+  form.set("startsOn", startsOn);
+  form.set("endsOn", endsOn);
   editor.click("Editar Verano");
   expect(renderToStaticMarkup(editor.render())).toContain('<option value="flash_sale" selected="">Flash Sale</option>');
   await editor.submit();
-  expect(vi.mocked(upsertPromotion).mock.calls).toEqual([[null, data, undefined], [promotion.id, data, 3]]);
+  expect(vi.mocked(upsertPromotion).mock.calls).toEqual([[null, { ...data, startsOn: null, endsOn: null }, undefined], [promotion.id, data, 3]]);
   vi.mocked(upsertPromotion).mockResolvedValueOnce({ error: "conflict" });
   editor.click("Editar Verano");
   await editor.submit();

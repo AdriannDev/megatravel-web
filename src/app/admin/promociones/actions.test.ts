@@ -18,7 +18,7 @@ vi.mock("next/headers", async () => {
 vi.mock(import("../../../lib/auth/session"), async (actual) => Object.assign({}, await actual(), { validateSessionToken: whoami }));
 
 const HASH = `$argon2id$v=19$m=19456,t=2,p=1$${"B".repeat(21)}A$${"B".repeat(42)}A`;
-const FLASH = { label: "Flash", color: "#FF5420", startsOn: "2027-04-01", endsOn: "2027-04-30", style: "flash_sale" };
+const FLASH = { name: "Campaña flash", label: "Flash", color: "#FF5420", startsOn: null, endsOn: "2027-04-30", style: "flash_sale" };
 const staff = new Map<Role, string>();
 let departureId = "";
 const as = (role: Role) => whoami.mockResolvedValue({ userId: staff.get(role), role });

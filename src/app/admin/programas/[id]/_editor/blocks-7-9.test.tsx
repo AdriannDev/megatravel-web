@@ -1,10 +1,12 @@
+import { general } from "./editor-fixtures";
 import { Children, isValidElement, useId, useRef, useState, useTransition, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, test, vi } from "vitest";
-import { saveBlockAction, searchProgramsAction, updateProgram } from "../../actions";
+import { saveBlockAction, searchProgramsAction } from "../../actions";
 import { BlockField } from "./block-5";
 import Block7 from "./block-7";
 import Block9 from "./block-9";
+import OrderedSelection from "./ordered-selection";
 import Editor, { saveEditor, type BlockEditing } from "./editor";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
@@ -16,13 +18,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const general = { id: "programa", title: "Circuito", mtpeCode: 10038, version: 7, state: "borrador" as const,
-  days: 2, nights: 1, cities: [], zone: null, zoneId: null, origin: null, cruiseLine: null, cruiseLineId: null,
-  airRoute: null, flightLabel: null, featuredLabel: null, meganetUrl: null, cafeUrl: null, countries: [], categories: [], airlines: [] };
-const related = { programs: [{ id: "valle", mtpeCode: 10039, title: "Valle Sagrado" }], conditions: "Sujeto a disponibilidad" };
+const related = { programs: [{ id: "valle", mtpeCode: 10039, title: "Valle Sagrado" }] };
 const tours = {
   saved: [{ name: "City tour", body: "Visita guiada", amount: null }],
-  catalog: [{ id: "museo", name: "Museo", body: "Entrada incluida", amount: "35.50" }],
+  catalog: [{ id: "museo", name: "Museo" }, { id: "mercado", name: "Mercado" }],
+  shared: [{ id: "museo", name: "Museo", city: "Cusco", body: "Entrada incluida", amount: "35.50" }],
 };
 
 type Control = {
@@ -32,6 +32,7 @@ type Control = {
   "data-editor-group"?: string;
   disabled?: boolean;
   change?: (value: string) => void;
+  changed?: (ids: string[]) => void;
   onClick?: () => void;
   onChange?: (event: { target: { value: string } }) => void;
   onSubmit?: (event: { preventDefault: () => void }) => void;
@@ -78,32 +79,31 @@ function edit(render: (editing: BlockEditing) => ReactNode) {
   return { get, save, start };
 }
 
-test("saves the full tours collection with the catalog copy and a new catalog entry", async () => {
+test("saves ordered shared tour references and keeps own tours separate", async () => {
   vi.mocked(saveBlockAction).mockResolvedValue({ version: 8 });
   const { get, save } = edit((editing) => Block7({ data: tours, editing }));
 
-  expect(get("button", "Guardar cambios").disabled).toBe(true);
-  get("select").onChange?.({ target: { value: "museo" } });
-  get("button", "Añadir tour").onClick?.();
-  get("button", "Crear tour").onClick?.();
-  get(BlockField, "Nombre").change?.("  Caminata  ");
-  get(BlockField, "Descripción").change?.("Guía local");
-  get(BlockField, "Importe (opcional)").change?.("25,50");
-  expect(get("button", "Guardar cambios").disabled).toBe(false);
-  get("button", "Guardar cambios").onClick?.();
+  expect(get("button", "Guardar cambios", "sharedTours").disabled).toBe(true);
+  get(OrderedSelection).changed?.(["mercado", "museo"]);
+  get("button", "Guardar cambios", "sharedTours").onClick?.();
   await save.mock.results[0]?.value;
 
-  expect(saveBlockAction).toHaveBeenCalledExactlyOnceWith(general.id, 7, "tours", [
-    { name: "City tour", body: "Visita guiada", amount: null },
-    { name: "Museo", body: "Entrada incluida", amount: 35.5 },
-    { name: "Caminata", body: "Guía local", amount: 25.5, addToCatalog: true },
+  get(BlockField, "Nombre", "tours").change?.("  Caminata  ");
+  get(BlockField, "Descripción", "tours").change?.("Guía local");
+  get(BlockField, "Importe (opcional)", "tours").change?.("25,50");
+  get("button", "Guardar cambios", "tours").onClick?.();
+  await save.mock.results[1]?.value;
+
+  expect(saveBlockAction).toHaveBeenNthCalledWith(1, general.id, 7, "sharedTours", ["mercado", "museo"]);
+  expect(saveBlockAction).toHaveBeenNthCalledWith(2, general.id, 7, "tours", [
+    { name: "Caminata", body: "Guía local", amount: 25.5 },
   ]);
 });
 
 test("adds a program found by MTPE and saves the reordered related collection", async () => {
   vi.mocked(saveBlockAction).mockResolvedValue({ version: 8 });
   vi.mocked(searchProgramsAction).mockResolvedValue([
-    { id: "lago", mtpeCode: 10040, title: "Lago Titicaca", zone: null, cities: [], retirementLeadDays: 7 },
+    { id: "lago", mtpeCode: 10040, title: "Lago Titicaca", zone: null, cities: [] },
   ]);
   const { get, save, start } = edit((editing) => Block9({ data: related, owner: general.id, editing }));
 
@@ -119,32 +119,21 @@ test("adds a program found by MTPE and saves the reordered related collection", 
   expect(saveBlockAction).toHaveBeenCalledExactlyOnceWith(general.id, 7, "related", ["lago", "valle"]);
 });
 
-test.each(["", "  \n  "])("saves cleared conditions as an empty string for input %j", async (input) => {
-  vi.mocked(updateProgram).mockResolvedValue({ version: 8 });
-  const { get, save } = edit((editing) => Block9({ data: related, owner: general.id, editing }));
-
-  get(BlockField, "Condiciones").change?.(input);
-  get("button", "Guardar cambios", "notesConditions").onClick?.();
-
-  expect(await save.mock.results[0]?.value).toEqual({ saved: ["notesConditions"], version: 8 });
-  expect(updateProgram).toHaveBeenCalledExactlyOnceWith(general.id, 7, { notesConditions: "" });
-});
-
 test("shows saved tours and related content without editing controls in read-only mode", () => {
   const markup = renderToStaticMarkup(<>
     <Block7 data={tours} />
     <Block9 data={related} owner={general.id} />
   </>);
 
-  for (const value of ["City tour", "Visita guiada", "MTPE-10039", "Valle Sagrado", related.conditions]) expect(markup).toContain(value);
-  expect(markup).not.toContain("Museo");
+  for (const value of ["City tour", "Visita guiada", "MTPE-10039", "Valle Sagrado", "Museo", "Entrada incluida", "Cusco"]) expect(markup).toContain(value);
+  expect(markup).not.toContain("Mercado");
   expect(markup).not.toMatch(/<(button|input|select|textarea)\b/);
 });
 
 test.each([true, false])("shows the passenger experiences notice with canEdit=%s", (canEdit) => {
-  const markup = renderToStaticMarkup(<Editor general={general} canEdit={canEdit} canDelete={false} catalogs={[]} progress={{ blocks: [], ready: 0 }}
-    content={{ tours, related, includes: { items: [], embedUrl: null }, itinerary: [],
-      prices: { hotels: [], rates: [], supplements: [], notes: "", categories: [] } }}>{null}</Editor>);
+  const markup = renderToStaticMarkup(<Editor general={general} canEdit={canEdit} canDelete={false} catalogs={{}} progress={{ blocks: [], ready: 0 }}
+    content={{ tours, related, includes: { items: [], embedUrl: null, defaultConditions: [], useGlobalConditions: false }, itinerary: [],
+      prices: { hotels: [], rates: [], supplements: [], hotelNotes: [], rateNotes: [], supplementNotes: [], categories: [] } }}>{null}</Editor>);
   const block = markup.match(/id="bloque-8"[^>]*>[^]*?<\/section>/)?.[0];
 
   expect(block).toContain("Experiencias de pasajeros");

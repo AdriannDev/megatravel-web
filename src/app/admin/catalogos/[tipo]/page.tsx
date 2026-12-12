@@ -4,18 +4,23 @@ import { Suspense } from "react";
 import { verifySession } from "../../../../lib/auth/dal";
 import { listCatalogItems, type CatalogKind } from "../../../../lib/content/catalogs";
 import { can } from "../../../../lib/content/permissions";
+import { getContentSettings } from "../../../../lib/content/settings";
+import { listBannerMediaOptions } from "../../../../lib/media/banners";
 import { CatalogEditor } from "../_catalogos/editor";
+import SettingsEditor from "../_catalogos/settings";
 
 const catalogs = [
   ["paises", "Países", "country"],
   ["aerolineas", "Aerolíneas", "airline"],
   ["categorias-de-hotel", "Categorías de hotel", "hotelCategory"],
   ["tours-opcionales", "Tours opcionales", "tour"],
-  ["destinos", "Destinos", "zone"],
+  ["destinos", "Destinos", "destination"],
+  ["zonas", "Zonas", "zone"],
   ["categorias", "Categorías", "category"],
   ["origenes", "Orígenes", "origin"],
   ["navieras", "Navieras", "cruiseLine"],
-] as const satisfies ReadonlyArray<readonly [string, string, CatalogKind]>;
+  ["configuracion", "Configuración", "settings"],
+] as const satisfies ReadonlyArray<readonly [string, string, CatalogKind | "settings"]>;
 
 export const instant = false;
 
@@ -25,7 +30,7 @@ export default async function CatalogPage({ params }: { params: Promise<{ tipo: 
   const catalog = catalogs.find(([slug]) => slug === tipo);
   if (!catalog) notFound();
   const [, label, kind] = catalog;
-  const canWrite = can("taxonomies.write", role);
+  const canWrite = can(kind === "settings" ? "settings.write" : "taxonomies.write", role);
 
   return (
     <main className="grid gap-4 bg-cms-page p-4 font-sans text-cms-ink">
@@ -40,13 +45,23 @@ export default async function CatalogPage({ params }: { params: Promise<{ tipo: 
         ))}
       </nav>
       <Suspense key={kind} fallback={<div role="status" className="rounded-lg bg-cms-surface p-4">Cargando</div>}>
-        <CatalogRows kind={kind} label={label} canWrite={canWrite} canDelete={role === "administrador"} />
+        {kind === "settings" ? <SettingsRows canWrite={canWrite} /> :
+          <CatalogRows kind={kind} label={label} canWrite={canWrite} canDelete={role === "administrador"} />}
       </Suspense>
     </main>
   );
 }
 
 async function CatalogRows(props: { kind: CatalogKind; label: string; canWrite: boolean; canDelete: boolean }) {
-  const items = await listCatalogItems(props.kind).catch(() => null);
-  return <CatalogEditor {...props} items={items} />;
+  const data = await Promise.all([listCatalogItems(props.kind), props.kind === "tour" ? listBannerMediaOptions() : []]).catch(() => null);
+  const images = data?.[1].flatMap(({ id, title, kind }) => kind === "image" ? [{ id, title }] : []) ?? [];
+  return <CatalogEditor {...props} items={data?.[0] ?? null} images={images} />;
+}
+
+async function SettingsRows({ canWrite }: { canWrite: boolean }) {
+  const data = await getContentSettings().catch(() => null);
+  if (!data) return <p role="alert">No se pudo cargar esta sección <Link href="/admin/catalogos/configuracion"
+    className="inline-flex min-h-11 items-center underline focus-visible:outline-2 focus-visible:outline-cms-focus">Reintentar</Link></p>;
+  const { contactLabel, legalNotice, defaultConditions, defaultHotelNotes, defaultRateNotes, defaultSupplementNotes } = data;
+  return <SettingsEditor canWrite={canWrite} values={{ contactLabel, legalNotice, defaultConditions, defaultHotelNotes, defaultRateNotes, defaultSupplementNotes }} />;
 }

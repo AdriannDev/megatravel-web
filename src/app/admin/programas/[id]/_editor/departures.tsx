@@ -8,13 +8,16 @@ const price = new Intl.NumberFormat("es-PE", { style: "currency", currency: "USD
 const states: [BoardRow["state"], string][] = [["borrador", "Borrador"], ["publicado", "Publicada"], ["retirado", "Retirada"]];
 const formatDate = (value: string) => date.format(new Date(`${value}T00:00:00Z`));
 export default function Departures({ rows, program, canEdit, promotions }: {
-  rows: BoardRow[]; program: { days: number; retirementLeadDays: number; mtpeCode: number }; canEdit: boolean; promotions: [string, string][];
+  rows: BoardRow[]; program: { days: number; mtpeCode: number }; canEdit: boolean; promotions: [string, string][];
 }) {
   return <>{canEdit && <QuickAdd program={program} />}
   {!rows.length ? <p>{canEdit ? "No hay salidas en esta vista" : "Sin datos"}</p> : <ul className="grid gap-4">{rows.map((row) => {
     const name = `${formatMtpe(row.program.mtpeCode)}, ${formatDate(row.date)}`;
     const fields = [
+      ["retirementLeadDays", "Días de anticipación para el retiro", row.retirementLeadDays],
       ["priceDouble", "Precio desde", price.format(row.priceDouble)],
+      ["priceCondition", "Condición de precio", row.priceCondition],
+      ["priority", "Prioridad en Destacados", row.priority ?? "—"],
       ["pricePrevious", "Precio anterior", row.pricePrevious === null ? "—" : price.format(row.pricePrevious)],
       ["quota", "Cupo", row.quota === 0 ? "0 · oculta en la web" : row.quota ?? "Sin informar"],
       ["lastSeats", "Últimas plazas", row.quota !== 0 && row.lastSeats ? "Sí" : "No"],
@@ -26,7 +29,6 @@ export default function Departures({ rows, program, canEdit, promotions }: {
       <dl className="grid gap-2 md:grid-cols-3">
         <div><dt>Regreso</dt><dd>{formatDate(returnDate(row.date, program.days))}</dd></div>
         <div><dt>Retiro</dt><dd>{formatDate(row.retirementDate)}</dd></div>
-        <div><dt>Días de anticipación</dt><dd>{program.retirementLeadDays}</dd></div>
         {fields.map(([field, label, value]) => <div key={field} className="min-w-0"><dt>{label}</dt><dd>
           {canEdit ? <InlineEdit row={row} field={field} name={name} label={label}
             options={field === "state" ? states : promotions}>{value}</InlineEdit> : value}

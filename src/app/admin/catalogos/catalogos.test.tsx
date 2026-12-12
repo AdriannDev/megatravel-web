@@ -1,6 +1,8 @@
 import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, test, vi } from "vitest";
 import { verifySession } from "../../../lib/auth/dal";
+import { listBannerMediaOptions } from "../../../lib/media/banners";
+import { getContentSettings } from "../../../lib/content/settings";
 import { listCatalogItems } from "../../../lib/content/catalogs";
 import { confirmDelete, previewDelete } from "../programas/actions";
 import { CatalogAlert, removeCatalogItem, saveCatalog } from "./_catalogos/editor";
@@ -9,13 +11,15 @@ import { upsertCatalogItemAction } from "./actions";
 
 vi.mock("../../../lib/auth/dal", () => ({ verifySession: vi.fn() }));
 vi.mock("../../../lib/content/catalogs", () => ({ listCatalogItems: vi.fn() }));
-vi.mock("./actions", () => ({ upsertCatalogItemAction: vi.fn() }));
+vi.mock("../../../lib/media/banners", () => ({ listBannerMediaOptions: vi.fn() }));
+vi.mock("../../../lib/content/settings", () => ({ getContentSettings: vi.fn() }));
+vi.mock("./actions", () => ({ upsertCatalogItemAction: vi.fn(), updateContentSettingsAction: vi.fn() }));
 vi.mock("../programas/actions", () => ({ previewDelete: vi.fn(), confirmDelete: vi.fn() }));
 vi.mock("next/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/navigation")>()), useRouter: () => ({ refresh: vi.fn() }),
 }));
 
-const country = { id: "pa", name: "Perú", iso2: "PE", flagKey: null };
+const country = { id: "pa", name: "Perú", iso2: "PE", flagKey: null, cities: ["Cusco", "Arequipa"] };
 const page = (tipo: string) => CatalogPage({ params: Promise.resolve({ tipo }) });
 const html = async (tipo: string) => new Response(await renderToReadableStream(await page(tipo))).text();
 
@@ -23,13 +27,15 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(verifySession).mockResolvedValue({ userId: "user", role: "marketing" });
   vi.mocked(listCatalogItems).mockResolvedValue([country]);
+  vi.mocked(listBannerMediaOptions).mockResolvedValue([]);
 });
 
 test.each([
-  ["paises", "country", country, ["Perú", "PE"]],
-  ["aerolineas", "airline", { id: "ae", name: "Aerolínea", iata: "L8", color: "#142536", logoKey: null }, ["L8", "background-color:#142536"]],
-  ["tours-opcionales", "tour", { id: "to", name: "Visita", body: "Recorrido", amount: "0.00" }, ["Visita", "Recorrido", "0.00"]],
-  ["destinos", "zone", { id: "de", name: "Europa" }, ["Europa"]],
+  ["paises", "country", country, ["Perú", "PE", "Cusco", "Arequipa"]],
+  ["aerolineas", "airline", { id: "ae", name: "Aerolínea", iata: "L8", color: "#142536", logoKey: null, logoBg: "#abcdef" }, ["L8", "background-color:#142536", "background-color:#abcdef"]],
+  ["tours-opcionales", "tour", { id: "to", name: "Visita", body: "Recorrido", amount: "0.00", city: "Cusco", mediaAssetId: null }, ["Visita", "Recorrido", "0.00", "Cusco"]],
+  ["destinos", "destination", { id: "de", name: "Europa" }, ["Europa"]],
+  ["zonas", "zone", { id: "zo", name: "Sudamérica" }, ["Sudamérica"]],
   ["categorias-de-hotel", "hotelCategory", { id: "ho", name: "Superior" }, ["Superior"]],
   ["categorias", "category", { id: "ca", name: "Aventura" }, ["Aventura"]],
   ["origenes", "origin", { id: "or", name: "Lima" }, ["Lima"]],
@@ -58,6 +64,23 @@ test.each([
   expect(markup.includes('aria-label="Eliminar Perú"')).toBe(canDelete);
 });
 
+test.each(["administrador", "producto", "marketing", "ventas", "reservas"] as const)(
+  "restricts global settings writes for %s", async (role) => {
+    vi.mocked(verifySession).mockResolvedValueOnce({ userId: "user", role });
+    vi.mocked(getContentSettings).mockResolvedValueOnce({
+      id: 1, timezone: "America/Lima", quotaValidityHours: 48, whatsapp: "",
+      createdAt: new Date(0), updatedAt: new Date(0), createdBy: null, updatedBy: null,
+      contactLabel: "Atención al cliente", legalNotice: "Aplican restricciones", defaultConditions: ["Consulta la vigencia"],
+      defaultHotelNotes: ["Sujeto a disponibilidad"], defaultRateNotes: ["Precio referencial"], defaultSupplementNotes: ["Aplica por persona"],
+    });
+    const markup = await html("configuracion");
+    for (const text of ["Atención al cliente", "Aplican restricciones", "Consulta la vigencia",
+      "Sujeto a disponibilidad", "Precio referencial", "Aplica por persona"]) expect(markup).toContain(text);
+    expect(markup.includes("Guardar cambios")).toBe(role === "administrador");
+    expect(markup.includes("Solo lectura")).toBe(role !== "administrador");
+  },
+);
+
 test("distinguishes invalid types, empty rows and failed reads", async () => {
   await expect(page("desconocido")).rejects.toMatchObject({ digest: expect.stringContaining("404") });
   expect(listCatalogItems).not.toHaveBeenCalled();
@@ -72,11 +95,14 @@ test("sends catalog creation and editing fields to the server action", async () 
   form.set("name", " Visita ");
   form.set("body", "Recorrido");
   form.set("amount", "0.00");
+  form.set("city", " Cusco ");
+  form.set("mediaAssetId", "media-tour");
   await saveCatalog("tour", null, form);
-  expect(upsertCatalogItemAction).toHaveBeenLastCalledWith("tour", null, { name: "Visita", body: "Recorrido", amount: "0.00" });
+  expect(upsertCatalogItemAction).toHaveBeenLastCalledWith("tour", null, { name: "Visita", body: "Recorrido", amount: "0.00", city: "Cusco", mediaAssetId: "media-tour" });
   form.set("amount", "");
+  form.set("mediaAssetId", "");
   await saveCatalog("tour", "to", form);
-  expect(upsertCatalogItemAction).toHaveBeenLastCalledWith("tour", "to", { name: "Visita", body: "Recorrido", amount: null });
+  expect(upsertCatalogItemAction).toHaveBeenLastCalledWith("tour", "to", { name: "Visita", body: "Recorrido", amount: null, city: "Cusco", mediaAssetId: null });
 });
 
 test("shows the in-use alert from a deletion preview and leaves deletion unavailable", async () => {

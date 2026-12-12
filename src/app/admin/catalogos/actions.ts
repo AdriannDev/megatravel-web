@@ -6,6 +6,7 @@ import { invalidateOnSuccess } from "../../../lib/content/cache";
 import * as catalogs from "../../../lib/content/catalogs";
 import { PERMISSIONS } from "../../../lib/content/permissions";
 import { type ContentError, VALIDATION, isId } from "../../../lib/content/programs";
+import { updateContentSettings } from "../../../lib/content/settings";
 
 // Errors are codes, never UI text (spec 002 §9). Spec 009 §6: catalogs need taxonomies.write (Marketing reads only, R19).
 // Deleting a catalog entry is previewDelete/confirmDelete in programas/actions.ts (Administrador only).
@@ -32,4 +33,15 @@ export async function upsertCatalogItemAction(kind: unknown, id: unknown, data: 
       throw error;
     }),
   ));
+}
+
+export async function updateContentSettingsAction(input: unknown) {
+  try {
+    await requireRole(...PERMISSIONS["settings.write"]);
+  } catch (error) {
+    if (error instanceof ForbiddenError) return FORBIDDEN;
+    throw error;
+  }
+  const result = await invalidateOnSuccess(redactDbErrors("updateContentSettings", () => updateContentSettings(input)));
+  return "error" in result ? result : { saved: true } as const;
 }

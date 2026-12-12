@@ -9,7 +9,9 @@ const priceFields = [["label", "Concepto"], ["amount", "Importe"]] as const;
 type Hotel = Record<(typeof hotelFields)[number][0], string>;
 type Price = Record<(typeof priceFields)[number][0], string>;
 type TableGroup = "hotels" | "rates" | "supplements";
-export type PricesData = { hotels: Hotel[]; rates: Price[]; supplements: Price[]; notes: string; categories: string[] };
+const noteFields = [["hotelNotes", "Notas de hoteles"], ["rateNotes", "Notas de tarifas"], ["supplementNotes", "Notas de suplementos"]] as const;
+export type PricesData = { hotels: Hotel[]; rates: Price[]; supplements: Price[]; categories: string[] } &
+  Record<(typeof noteFields)[number][0], string[]>;
 const amountError = "Introduce un importe entre 0 y 99 999 999,99 con un máximo de dos decimales";
 const categoryError = "Elige una categoría del catálogo";
 
@@ -97,21 +99,27 @@ function RowTable<Key extends string>({ group, title, values, fields, editing, c
 }
 
 export default function Block6({ data, editing }: { data: PricesData; editing?: BlockEditing }) {
-  const [notes, setNotes] = useState(data.notes);
   return <>
     <RowTable group="hotels" title="Hoteles" values={data.hotels} fields={hotelFields} editing={editing} categories={data.categories} />
     <RowTable group="rates" title="Tarifas" values={data.rates} fields={priceFields} editing={editing} />
     <RowTable group="supplements" title="Suplementos" values={data.supplements} fields={priceFields} editing={editing} />
-    <fieldset data-editor-group="notesKeepInMind" tabIndex={-1} className="grid min-w-0 gap-2">
-      <legend className="font-semibold">Ten en cuenta</legend>
-      {editing ? <>
-        <BlockField label="Notas" value={notes} multiline readOnly={editing.blocked} change={(value) => {
-          setNotes(value);
-          editing.stage("notesKeepInMind", { value });
-        }} />
-        <button type="button" className={control} disabled={editing.blocked || !editing.isDirty("notesKeepInMind")}
-          onClick={() => editing.save("notesKeepInMind")}>Guardar cambios</button>
-      </> : <p className="whitespace-pre-wrap wrap-anywhere">{data.notes || "Sin datos"}</p>}
-    </fieldset>
+    {noteFields.map(([field, label]) => <Notes key={field} field={field} label={label} saved={data[field]} editing={editing} />)}
   </>;
+}
+
+function Notes({ field, label, saved, editing }: {
+  field: (typeof noteFields)[number][0]; label: string; saved: string[]; editing?: BlockEditing;
+}) {
+  const [text, setText] = useState(saved.join("\n"));
+  return <fieldset data-editor-group={field} tabIndex={-1} className="grid min-w-0 gap-2">
+    <legend className="font-semibold">{label}</legend>
+    {editing ? <>
+      <BlockField label="Una entrada por línea" value={text} multiline readOnly={editing.blocked} change={(value) => {
+        setText(value);
+        editing.stage(field, { value: value.split(/\r\n?|\n/).map((line) => line.trim()).filter(Boolean) });
+      }} />
+      <button type="button" className={control} disabled={editing.blocked || !editing.isDirty(field)}
+        onClick={() => editing.save(field)}>Guardar cambios</button>
+    </> : <p className="whitespace-pre-wrap wrap-anywhere">{saved.join("\n") || "Sin datos"}</p>}
+  </fieldset>;
 }

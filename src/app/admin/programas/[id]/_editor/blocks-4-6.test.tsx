@@ -1,3 +1,4 @@
+import { general } from "./editor-fixtures";
 import { Children, isValidElement, useEffect, useRef, useState, useTransition, type ComponentPropsWithRef, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -71,13 +72,13 @@ test("shares the returned version between block and scalar saves before publishi
   vi.mocked(saveBlockAction).mockResolvedValueOnce({ version: 8 }).mockResolvedValueOnce({ version: 10 });
   vi.mocked(updateProgram).mockResolvedValueOnce({ version: 9 }).mockResolvedValueOnce({ version: 11 });
   vi.mocked(setProgramState).mockResolvedValueOnce({ version: 12 });
-  const dirty = ["itinerary", "embedUrl", "rates", "notesKeepInMind"] as const;
-  const drafts = { itinerary: { rows: itinerary }, embedUrl: { value: null }, rates: { rows: rates }, notesKeepInMind: { value: "" } };
+  const dirty = ["itinerary", "embedUrl", "rates", "hotelNotes"] as const;
+  const drafts = { itinerary: { rows: itinerary }, embedUrl: { value: null }, rates: { rows: rates }, hotelNotes: { value: [] } };
   const result = await saveEditor("programa", 7, new FormData(), [...dirty], true, drafts);
   expect(saveBlockAction).toHaveBeenNthCalledWith(1, "programa", 7, "itinerary", itinerary);
   expect(updateProgram).toHaveBeenNthCalledWith(1, "programa", 8, { embedUrl: null });
   expect(saveBlockAction).toHaveBeenNthCalledWith(2, "programa", 9, "rates", rates);
-  expect(updateProgram).toHaveBeenNthCalledWith(2, "programa", 10, { notesKeepInMind: "" });
+  expect(updateProgram).toHaveBeenNthCalledWith(2, "programa", 10, { hotelNotes: [] });
   expect(setProgramState).toHaveBeenCalledWith("programa", "publicado", "Publicación desde el CMS");
   expect(updateProgram).toHaveBeenCalledBefore(vi.mocked(setProgramState));
   expect(result).toEqual({ saved: dirty, version: 12 });
@@ -95,10 +96,6 @@ test.each(["conflict", "validation"] as const)("keeps the unsaved block and stop
 });
 
 test("refreshes the editor when its first write is forbidden", async () => {
-  const general = { id: "programa", title: "Circuito", mtpeCode: 10038, version: 7, state: "borrador" as const,
-    days: 2, nights: 1, cities: [], zone: null, zoneId: null, origin: null, cruiseLine: null, cruiseLineId: null,
-    airRoute: null, flightLabel: null, featuredLabel: null, meganetUrl: null, cafeUrl: null,
-    countries: [], categories: [], airlines: [] };
   const data = new FormData();
   data.set("title", general.title);
   data.set("days", String(general.days));
@@ -112,7 +109,7 @@ test("refreshes the editor when its first write is forbidden", async () => {
   const start = vi.fn((run: Parameters<ReturnType<typeof useTransition>[1]>[0]) => run());
   vi.mocked(useTransition).mockReturnValue([false, start]);
 
-  const tree = Editor({ general, canEdit: true, canDelete: false, catalogs: [], progress: { blocks: [], ready: 0 }, children: null });
+  const tree = Editor({ general, canEdit: true, canDelete: false, catalogs: {}, progress: { blocks: [], ready: 0 }, children: null });
   const form = editorForm(tree);
   if (!form?.onSubmit || !form.ref || typeof form.ref === "function") throw new Error("Missing editor form");
   form.ref.current = {} as HTMLFormElement;
@@ -128,7 +125,7 @@ test("shows hotel category options and rejects a pasted category outside the cat
   const dialog = vi.spyOn(itineraryComponents, "PasteDialog");
   const editing = { blocked: false, failed: undefined, stage: vi.fn(), save: vi.fn(), isDirty: () => false };
   const markup = renderToStaticMarkup(<Block6
-    data={{ hotels, rates: [], supplements: [], notes: "", categories: ["4 estrellas", "5 estrellas"] }} editing={editing} />);
+    data={{ hotels, rates: [], supplements: [], hotelNotes: [], rateNotes: [], supplementNotes: [], categories: ["4 estrellas", "5 estrellas"] }} editing={editing} />);
   expect(markup.match(/<select[^>]*>.*?<\/select>/)?.[0]).toMatch(/<option[^>]*>4 estrellas<\/option><option[^>]*>5 estrellas<\/option>/);
 
   const [paste] = dialog.mock.calls[0];
@@ -148,11 +145,13 @@ test("shows the current saved itinerary when a read-only view already has local 
 
 test("shows saved block content without write controls in read-only mode", () => {
   const markup = renderToStaticMarkup(<>
-    <Block4 data={{ items: [{ kind: "incluye", body: "Traslados" }], embedUrl: null }} />
+    <Block4 data={{ items: [{ kind: "incluye", body: "Traslados" }, { kind: "condicion", body: "Pago anticipado" }],
+      defaultConditions: ["Sujeto a disponibilidad"], useGlobalConditions: true, embedUrl: null }} />
     <Block5 itinerary={itinerary} />
     <Block6 data={{ hotels, rates: [{ label: "Habitación doble", amount: "99.50" }], supplements: [],
-      notes: "Consulta la disponibilidad", categories: ["4 estrellas"] }} />
+      hotelNotes: ["Consulta la disponibilidad"], rateNotes: ["Tarifa referencial"], supplementNotes: ["Sujeto a temporada"], categories: ["4 estrellas"] }} />
   </>);
-  for (const text of ["Traslados", "Llegada a Cusco", "Casa Andina", "99.50", "Consulta la disponibilidad"]) expect(markup).toContain(text);
+  for (const text of ["Traslados", "Pago anticipado", "Sujeto a disponibilidad", "Llegada a Cusco", "Casa Andina", "99.50",
+    "Consulta la disponibilidad", "Tarifa referencial", "Sujeto a temporada"]) expect(markup).toContain(text);
   expect(markup).not.toMatch(/<(button|input|select|textarea)\b/);
 });

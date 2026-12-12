@@ -44,7 +44,8 @@ vi.mock("next/navigation", async (importOriginal) => ({
 
 const counts = { programs: 1, published: 1, retiringSoon: 1, quotaReview: 0 };
 const row: BoardRow = {
-  id: "departure", version: 1, date: "2027-03-13", retirementDate: "2027-03-06", state: "publicado",
+  id: "departure", version: 1, date: "2027-03-13", retirementDate: "2027-03-06", retirementLeadDays: 7, state: "publicado",
+  priceCondition: "Por persona en habitación doble", priority: 2,
   quota: 0, quotaVisible: true, quotaReview: "por_revisar", lastSeats: false,
   lastSeatsThreshold: null, showsLastSeats: false, priceDouble: 1595, pricePrevious: null, promotion: null,
   program: { id: "program", mtpeCode: 10038, title: "Europa clásica", zoneId: "zone", zone: "Europa" },
@@ -241,24 +242,26 @@ test.each(["marketing", "producto", "administrador"])("restricts batch deletion 
 
 test.each(["10038", "MTPE-10038"])("quick adds by %s with the computed retirement date", async (mtpe) => {
   vi.mocked(useEffect).mockImplementation((effect) => { effect(); });
-  vi.mocked(searchProgramsAction).mockResolvedValue([{ ...row.program, cities: [], retirementLeadDays: 7 }]);
+  vi.mocked(searchProgramsAction).mockResolvedValue([{ ...row.program, cities: [] }]);
   vi.mocked(salidas.createDeparturesAction).mockResolvedValue({ departures: [{ id: "draft", version: 1 }] });
   const render = component(() => QuickAdd({}));
   fire(render(), "form", "onSubmit", submitEvent);
   expect(render().some(({ props }) => props.children === "Añade una fecha de salida")).toBe(true);
   expect(salidas.createDeparturesAction).not.toHaveBeenCalled();
   fire(render(), "input", "onChange", change(mtpe));
-  fire(render(), "input", "onChange", change(row.date), 5); await Promise.resolve();
-  expect(render().some(({ props }) => Array.isArray(props.children) && props.children.join("") === `Retiro: ${retirementDate(row.date, 7)}`)).toBe(true);
-  vi.stubGlobal("FormData", vi.fn(function () { return new Map([["priceDouble", "1595"]]); }));
+  fire(render(), "input", "onChange", change(row.date), 7); await Promise.resolve();
+  fire(render(), "input", "onChange", change("7"), 6);
+  expect(render().some(({ props }) => Array.isArray(props.children) && props.children.join("") === `Retiro: ${retirementDate({ date: row.date, retirementLeadDays: 7 })}`)).toBe(true);
+  vi.stubGlobal("FormData", vi.fn(function () { return new Map([["priceDouble", "1595"], ["retirementLeadDays", "7"],
+    ["priceCondition", "Por pasajero"], ["priority", "2"]]); }));
   fire(render(), "form", "onSubmit", submitEvent); await action;
-  expect(salidas.createDeparturesAction).toHaveBeenCalledExactlyOnceWith(10038, [row.date], expect.objectContaining({ priceDouble: 1595 }), false);
+  expect(salidas.createDeparturesAction).toHaveBeenCalledExactlyOnceWith(10038, [row.date], expect.objectContaining({ priceDouble: 1595, retirementLeadDays: 7, priceCondition: "Por pasajero", priority: 2 }), false);
 });
 
 test("duplicates a departure as a draft fourteen days later", async () => {
   vi.mocked(salidas.createDeparturesAction).mockResolvedValue({ departures: [{ id: "draft", version: 1 }] });
   const render = component(() => DuplicateDeparture({ row }));
   fire(render(), "button", "onClick"); await action;
-  expect(salidas.createDeparturesAction).toHaveBeenCalledExactlyOnceWith(10038, ["2027-03-27"], expect.objectContaining({ priceDouble: row.priceDouble }), false);
+  expect(salidas.createDeparturesAction).toHaveBeenCalledExactlyOnceWith(10038, ["2027-03-27"], expect.objectContaining({ priceDouble: row.priceDouble, retirementLeadDays: 7, priceCondition: row.priceCondition, priority: 2 }), false);
   expect(render().some(({ props }) => props.children === "Ver borrador" && props.href === "/admin/programas/program#salida-draft")).toBe(true);
 });

@@ -7,7 +7,8 @@ import type { BannerInput, listBannersForAdmin, SlideInput } from "../../../../l
 export type Banner = Awaited<ReturnType<typeof listBannersForAdmin>>[number];
 export type MediaOption = { id: string; title: string; kind: "image" | "video" };
 export type BannerFields = Omit<BannerInput, "position" | "countdownEndsAt"> & { countdownEndsAt: string | null };
-export const slots = { hero: "Hero", inicio_grilla: "Inicio de grilla", rompetrafico: "Rompetráfico", popup: "Popup" };
+export const slots = { hero: "Hero", rompetrafico: "Rompetráfico", fin_catalogo: "Fin del catálogo",
+  fin_catalogo_contador: "Fin del catálogo con contador", popup: "Popup" } satisfies Record<Banner["slot"], string>;
 export const control = "min-h-11 min-w-11 rounded-lg border border-cms-border bg-cms-surface px-2 text-cms-ink user-invalid:border-cms-danger focus-visible:outline-2 focus-visible:outline-cms-focus disabled:opacity-60";
 
 function TextField({ label, ...props }: ComponentProps<"input"> & { label: string }) {
@@ -26,7 +27,7 @@ function validateText(field: HTMLInputElement) {
   const invalidLink = value && field.name.endsWith("linkUrl") && (/[\s\u0000-\u001f\u007f]/u.test(value)
     || !(safeHttpsUrl(value) || /^\/(?![/\\])/.test(value)));
   field.setCustomValidity(invalidLink ? "Ingresa un enlace HTTPS o una ruta del sitio."
-    : field.name === "title" && !value ? "Ingresa un título." : "");
+    : field.name === "alt" && !value ? "Ingresa el texto alternativo." : "");
 }
 
 export default function BannerForm({ banner, options, pending, error, onUpload, onSave, onCancel }: {
@@ -47,8 +48,9 @@ export default function BannerForm({ banner, options, pending, error, onUpload, 
   const popup = slot === "popup";
   const textPopup = popup && format === "texto";
   const carousel = popup && format === "carrusel";
-  const editorial = textPopup || slot === "inicio_grilla";
-  const countdown = enabled && (slot === "inicio_grilla" || (textPopup && kind === "promocion"));
+  const countdownSlot = slot === "fin_catalogo_contador";
+  const editorial = textPopup || slot === "fin_catalogo" || countdownSlot;
+  const countdown = enabled && countdownSlot;
   const images = options.filter(({ kind }) => kind === "image");
   const mainOptions = popup && format === "solo_imagen" ? images : options;
 
@@ -74,7 +76,7 @@ export default function BannerForm({ banner, options, pending, error, onUpload, 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
-    form.querySelectorAll<HTMLInputElement>('input[name="title"], input[name$="linkUrl"]').forEach(validateText);
+    form.querySelectorAll<HTMLInputElement>('input[name="alt"], input[name$="linkUrl"]').forEach(validateText);
     if (pending || uploading || !form.reportValidity()) return;
     const data = new FormData(form);
     const text = (name: string) => String(data.get(name) ?? "").trim() || null;
@@ -83,9 +85,9 @@ export default function BannerForm({ banner, options, pending, error, onUpload, 
       mediaAssetId: text(`${position}.mediaAssetId`)!, eyebrow: text(`${position}.eyebrow`), title: text(`${position}.title`),
       message: text(`${position}.message`), linkUrl: text(`${position}.linkUrl`), buttonLabel: text(`${position}.buttonLabel`),
     })) : [];
-    onSave({ slot, title: text("title")!, subtitle: text("subtitle"), linkUrl: text("linkUrl"),
+    onSave({ slot, alt: text("alt")!, title: text("title"), subtitle: text("subtitle"), linkUrl: text("linkUrl"),
       mediaAssetId: text("mediaAssetId"), mobileMediaAssetId: text("mobileMediaAssetId"), eyebrow: text("eyebrow"), buttonLabel: text("buttonLabel"),
-      countdownEnabled: countdown, countdownEndsAt: instant ? new Date(`${instant}Z`).toISOString() : null,
+      countdownEnabled: countdown, countdownEndsAt: countdown && instant ? new Date(`${instant}Z`).toISOString() : null,
       popupFormat: popup ? format : null, popupKind: textPopup ? kind : null,
       popupFrequency: popup ? text("popupFrequency") as BannerInput["popupFrequency"] : null,
       popupDelaySeconds: popup ? Number(data.get("popupDelaySeconds")) : null, startsOn: text("startsOn"), endsOn: text("endsOn"), slides,
@@ -100,7 +102,8 @@ export default function BannerForm({ banner, options, pending, error, onUpload, 
       <label className="grid gap-1">Ubicación<select className={control} value={slot} onChange={(e) => setSlot(e.target.value as Banner["slot"])}>
         {Object.entries(slots).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select></label>
-        <TextField label="Título" name="title" required maxLength={160} defaultValue={banner?.title ?? undefined} />
+      <TextField label="Texto alternativo (nombre del banner)" name="alt" required maxLength={160} defaultValue={banner?.alt} />
+      <TextField label="Título (opcional)" name="title" maxLength={160} defaultValue={banner?.title ?? undefined} />
       <TextField label="Mensaje" name="subtitle" maxLength={240} defaultValue={banner?.subtitle ?? ""} />
       <TextField label="Enlace" name="linkUrl" defaultValue={banner?.linkUrl ?? ""} />
       {popup && <>
@@ -131,7 +134,7 @@ export default function BannerForm({ banner, options, pending, error, onUpload, 
       </>}
       <TextField label="Inicio de vigencia" type="date" name="startsOn" max="9999-12-31" value={startsOn} onChange={(e) => setStartsOn(e.target.value)} />
       <TextField label="Fin de vigencia" type="date" name="endsOn" min={startsOn || undefined} max="9999-12-31" value={endsOn} onChange={(e) => setEndsOn(e.target.value)} />
-      {(slot === "inicio_grilla" || (textPopup && kind === "promocion")) && <label className="flex items-center gap-2">
+      {countdownSlot && <label className="flex min-h-11 items-center gap-2">
         <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />Activar cuenta regresiva
       </label>}
       {countdown && <TextField label="Fin de la cuenta regresiva (UTC)" name="countdownEndsAt" type="datetime-local" step="0.001"

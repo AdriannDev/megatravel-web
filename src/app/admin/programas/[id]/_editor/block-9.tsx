@@ -1,16 +1,15 @@
 import { useId, useRef, useState, useTransition } from "react";
 import { formatMtpe, parseMtpe } from "../../../../../lib/content/mtpe";
 import { searchProgramsAction } from "../../actions";
-import { BlockField, blockInput, requiredText } from "./block-5";
+import { blockInput, requiredText } from "./block-5";
 import type { BlockEditing } from "./editor";
 import { control } from "./general";
 
 type Program = { id: string; mtpeCode: number; title: string };
-export type RelatedData = { programs: Program[]; conditions: string | null };
+export type RelatedData = { programs: Program[] };
 
 export default function Block9({ data, owner, editing }: { data: RelatedData; owner: string; editing?: BlockEditing }) {
   const [programs, setPrograms] = useState(data.programs);
-  const [conditions, setConditions] = useState(data.conditions ?? "");
   const [query, setQuery] = useState("");
   const [queryError, setQueryError] = useState("");
   const [result, setResult] = useState<Program | null>();
@@ -114,19 +113,6 @@ export default function Block9({ data, owner, editing }: { data: RelatedData; ow
         </form>
         <button type="button" className={`${control} md:justify-self-start`} disabled={!editing.isDirty("related")}
           onClick={() => editing.save("related")}>Guardar cambios</button>
-      </>}
-    </fieldset>
-    <fieldset data-editor-group="notesConditions" tabIndex={-1} className="grid min-w-0 gap-2">
-      {editing ? <>
-        <BlockField label="Condiciones" value={conditions} multiline readOnly={editing.blocked} change={(value) => {
-          setConditions(value);
-          editing.stage("notesConditions", { value: value.trim() });
-        }} />
-        <button type="button" className={`${control} md:justify-self-start`} disabled={editing.blocked || !editing.isDirty("notesConditions")}
-          onClick={() => editing.save("notesConditions")}>Guardar cambios</button>
-      </> : <>
-        <legend className="font-semibold">Condiciones</legend>
-        <p className="whitespace-pre-wrap wrap-anywhere">{data.conditions || "Sin datos"}</p>
       </>}
     </fieldset>
   </>;

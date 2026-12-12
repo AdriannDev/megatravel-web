@@ -20,18 +20,27 @@ vi.mock("react", async (original) => {
   return { ...react, useState: vi.fn(react.useState), useTransition: vi.fn(react.useTransition), useRef: vi.fn(() => ({ current: null })) };
 });
 
-const fields = { slot: "inicio_grilla", title: "Verano", subtitle: null, eyebrow: "Ofertas", buttonLabel: "Reserva",
+const fields = { slot: "fin_catalogo_contador", alt: "Verano", title: null, subtitle: null, eyebrow: "Ofertas", buttonLabel: "Reserva",
   countdownEnabled: true, countdownEndsAt: null, startsOn: null, endsOn: "2027-01-01", linkUrl: null, mediaAssetId: "image",
   mobileMediaAssetId: "mobile", popupDelaySeconds: null, popupFormat: null, popupFrequency: null, popupKind: null, slides: [] } satisfies BannerFields;
 const banner: Banner = { ...fields, countdownEndsAt: null, id: "banner", version: 3, state: "borrador", position: 1,
   updatedAt: new Date(0), media: null, mobileMedia: null, slides: [] };
 async function page(role: Awaited<ReturnType<typeof verifySession>>["role"]) {
   vi.mocked(verifySession).mockResolvedValue({ userId: "user", role });
-  vi.mocked(listBannersForAdmin).mockResolvedValue([banner, { ...banner, id: "second", title: "Invierno", position: 2 }]);
+  vi.mocked(listBannersForAdmin).mockResolvedValue([banner, { ...banner, id: "second", alt: "Invierno", position: 2 }]);
   vi.mocked(listBannerMediaOptions).mockResolvedValue([]);
   return BannersPage();
 }
 afterEach(() => vi.clearAllMocks());
+
+test("requires alternative text and offers each prototype catalog position", () => {
+  const html = renderToStaticMarkup(<BannerForm banner={null} options={[]} pending={false} error=""
+    onUpload={vi.fn()} onSave={vi.fn()} onCancel={vi.fn()} />);
+  expect(html).toMatch(/<input[^>]*required=""[^>]*name="alt"/);
+  for (const slot of ["rompetrafico", "fin_catalogo", "fin_catalogo_contador", "popup"]) {
+    expect(html).toContain(`value="${slot}"`);
+  }
+});
 
 function elements(node: ReactNode): { type: unknown; props: Record<string, unknown> }[] {
   const children = Children.toArray(node).filter(isValidElement<{ children?: ReactNode }>);

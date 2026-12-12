@@ -26,37 +26,47 @@ async function ProgramEditor({ params }: Props) {
   if (data === undefined) return failure;
   if (!data) return <><h1>No encontramos este programa</h1><Link className="min-h-11 underline" href="/admin/programas">Volver a Programas</Link></>;
   const canEdit = can("programs.write", role);
-  const { program, zone, cruiseLine, countries, categories, airlines } = data;
+  const canAssign = can("promotions.assign", role);
+  const { program, zones, cruiseLine, countries, destination, category, airlines, cardPromotions, defaultConditions } = data;
+  const catalogKinds = ["zone", "destination", "category", "cruiseLine", "origin", "country", "airline"] as const;
   const sources = await Promise.all([
     listDepartures({ tab: "todas", q: String(program.mtpeCode) }), canEdit ? listPromotions() : [],
-    canEdit ? Promise.all((["zone", "cruiseLine", "origin", "country", "category", "airline"] as const).map(listCatalogItems)) : [],
+    canEdit ? Promise.all(catalogKinds.map(listCatalogItems)) : [],
     canEdit ? listCatalogItems("hotelCategory") : [],
     canEdit ? listCatalogItems("tour") : [],
   ]).catch(() => null);
   if (!sources) return failure;
-  const [rows, promotions, catalogs, hotelCategories, tourCatalog] = sources;
-  const { title, mtpeCode, state, version, days, nights, cities, zoneId, origin, cruiseLineId,
-    airRoute, flightLabel, featuredLabel, meganetUrl, cafeUrl, newBadgeEnabled, newBadgeLabel, newBadgeEndsOn, featuredPriority } = program;
-  const general = { id: program.id, title, mtpeCode, state, version, days, nights, cities, zoneId, origin, cruiseLineId,
-    airRoute, flightLabel, featuredLabel, meganetUrl, cafeUrl, newBadgeEnabled, newBadgeLabel, newBadgeEndsOn, featuredPriority,
-    zone, cruiseLine, countries, categories, airlines };
+  const [rows, promotions, [zoneOptions, destinationOptions, categoryOptions, cruiseLineOptions, origins, countryOptions, airlineOptions],
+    hotelCategories, tourCatalog] = sources;
+  const eligiblePromotions = new Map(data.departures.flatMap(({ state, promotion }) =>
+    state !== "retirado" && promotion ? [[promotion.id, { id: promotion.id, name: promotion.name }] as const] : []));
+  const catalogs = { zones: zoneOptions, destination: destinationOptions, category: categoryOptions, cruiseLine: cruiseLineOptions,
+    origins, countries: countryOptions, airlines: airlineOptions,
+    cardPromotions: canAssign ? Array.from(eligiblePromotions.values()) : undefined };
+  const { title, mtpeCode, state, version, days, nights, cities, destinationId, categoryId, origin, cruiseLineId,
+    airRoute, flightLabel, bookingUrl, descriptionUrl, reelUrl, reelCaption, newBadgeEnabled, newBadgeLabel, newBadgeEndsOn,
+    useGlobalConditions, legalNotice, relatedSubtitle } = program;
+  const general = { id: program.id, title, mtpeCode, state, version, days, nights, cities, destinationId, categoryId, origin, cruiseLineId,
+    airRoute, flightLabel, bookingUrl, descriptionUrl, reelUrl, reelCaption, newBadgeEnabled, newBadgeLabel, newBadgeEndsOn,
+    useGlobalConditions, legalNotice, relatedSubtitle, zones, destination, category, cruiseLine, countries, airlines, cardPromotions };
   const content = {
-    includes: { items: data.listItems.map(({ kind, body }) => ({ kind, body })), embedUrl: program.embedUrl },
+    includes: { items: data.listItems.map(({ kind, body }) => ({ kind, body })), embedUrl: program.embedUrl,
+      defaultConditions, useGlobalConditions },
     itinerary: data.itinerary.map(({ day, title, body }) => ({ day, title, body })),
     prices: {
       hotels: data.hotels.map(({ country, city, hotel, hotelCategory }) => ({ country, city, hotel, hotelCategory })),
       rates: data.rates.map(({ label, amount }) => ({ label, amount })),
       supplements: data.supplements.map(({ label, amount }) => ({ label, amount })),
-      notes: program.notesKeepInMind,
+      hotelNotes: program.hotelNotes, rateNotes: program.rateNotes, supplementNotes: program.supplementNotes,
       categories: hotelCategories.map(({ name }) => name),
     },
     tours: {
       saved: data.optionalTours.map(({ name, body, amount }) => ({ name, body, amount })),
-      catalog: tourCatalog.map(({ id, name, body, amount }) => ({ id, name, body, amount })),
+      shared: data.sharedTours.map(({ id, name, body, amount, city }) => ({ id, name, body, amount, city })),
+      catalog: tourCatalog.map(({ id, name }) => ({ id, name })),
     },
     related: {
       programs: data.related.map(({ id, mtpeCode, title }) => ({ id, mtpeCode, title })),
-      conditions: program.notesConditions,
     },
   };
   return <Editor key={program.id} general={general} canEdit={canEdit} canDelete={role === "administrador"}

@@ -14,20 +14,20 @@ import Block6, { type PricesData } from "./block-6";
 import Block7, { type ToursData } from "./block-7";
 import Block8 from "./block-8";
 import Block9, { type RelatedData } from "./block-9";
-import General, { collections, control, validateGeneral, validateGeneralField, type Catalogs, type GeneralData, type GeneralErrors } from "./general";
+import General, { collections, control, orderedCollections, validateGeneral, validateGeneralField, type Catalogs, type GeneralData, type GeneralErrors } from "./general";
 import type { PastedDay } from "../../../../../lib/content/paste";
 const titles = ["General, ruta y vuelo", "Salidas y fechas", "Galería y recursos", "Incluye, no incluye y recurso visual",
-  "Itinerario día a día", "Hoteles, tarifas y suplementos", "Tours opcionales", "Experiencias de pasajeros", "Relacionados y condiciones"];
+  "Itinerario día a día", "Hoteles, tarifas y suplementos", "Tours opcionales", "Experiencias de pasajeros", "Relacionados"];
 const states = { borrador: "Borrador", publicado: "Publicado", retirado: "Retirado" };
 export const errors = { conflict: "Los datos cambiaron. Revisa la versión actual antes de guardar",
   forbidden: "Tu rol no permite realizar esta acción", validation: "Revisa los campos indicados antes de guardar",
   connection: "No pudimos confirmar el guardado. Revisa los datos actuales antes de reintentar" };
-type GeneralGroup = "general" | (typeof collections)[number][0];
-const groups: GeneralGroup[] = ["general", ...collections.map(([key]) => key)];
-type ProgramField = "embedUrl" | "notesKeepInMind" | "notesConditions";
+type GeneralGroup = "general" | (typeof collections | typeof orderedCollections)[number][0];
+const groups: GeneralGroup[] = ["general", ...[...orderedCollections, ...collections].map(([key]) => key)];
+type ProgramField = "embedUrl" | "hotelNotes" | "rateNotes" | "supplementNotes";
 type DraftGroup = Exclude<Block, GeneralGroup> | ProgramField;
 type Group = GeneralGroup | DraftGroup;
-type Write = { rows: unknown[] } | { value: string | null };
+type Write = { rows: unknown[] } | { value: string | string[] | null };
 type Drafts = Partial<Record<DraftGroup, Write | null>>;
 export type BlockEditing = {
   blocked: boolean;
@@ -38,8 +38,8 @@ export type BlockEditing = {
 };
 type Content = { includes: IncludesData; itinerary: PastedDay[]; prices: PricesData; tours: ToursData; related: RelatedData };
 const positions: Partial<Record<DraftGroup, number>> = {
-  lists: 3, embedUrl: 3, itinerary: 4, hotels: 5, rates: 5, supplements: 5, notesKeepInMind: 5,
-  tours: 6, related: 8, notesConditions: 8,
+  lists: 3, embedUrl: 3, itinerary: 4, hotels: 5, rates: 5, supplements: 5, hotelNotes: 5, rateNotes: 5, supplementNotes: 5,
+  tours: 6, sharedTours: 6, related: 8,
 };
 
 function ContentBlock({ content, position, owner, editing }: { content: Content; position: number; owner: string; editing?: BlockEditing }) {
@@ -63,9 +63,9 @@ export async function saveEditor(id: string, version: number, data: FormData, di
   }
   const fields = Array.from(data).filter(([key]) => key !== "cities" && !groups.some((block) => block === key));
   const general = Object.fromEntries(fields.map(([key, value]) => {
-    if (key === "newBadgeEnabled") return [key, data.getAll(key).includes("on")];
+    if (key === "newBadgeEnabled" || key === "useGlobalConditions") return [key, data.getAll(key).includes("on")];
     const text = String(value).trim();
-    const numeric = key === "days" || key === "nights" || key === "featuredPriority";
+    const numeric = key === "days" || key === "nights";
     return [key, numeric && text ? Number(text) : text || null];
   }));
   let active: DraftGroup | undefined;
@@ -245,7 +245,8 @@ export default function Editor({ general, canEdit, canDelete, progress, catalogs
           }
         }} onChange={(event) => {
           const name = (event.target as Element).getAttribute("name");
-          if (name && fieldErrors[name]) setFieldErrors((previous) => ({ ...previous, [name]: undefined }));
+          if (!name) return;
+          if (fieldErrors[name]) setFieldErrors((previous) => ({ ...previous, [name]: undefined }));
           mark(groups.find((group) => group === name) ?? "general");
         }} onSubmit={(event) => {
           event.preventDefault();
@@ -253,7 +254,7 @@ export default function Editor({ general, canEdit, canDelete, progress, catalogs
           submit((target || undefined) as Group | "publish" | undefined);
         }}>
           <fieldset disabled={pending} className="grid gap-4"><General data={general} catalogs={catalogs} blocked={review}
-            errors={fieldErrors} changed={() => mark("general")} /></fieldset>
+            errors={fieldErrors} changed={() => mark("general")} changedCollection={mark} /></fieldset>
         </form> : <General data={general} />)}
         {position === 1 && children}
         {position === 2 && <ul>{["Imagen principal", "Galería", "Recursos descargables"].map((item) =>

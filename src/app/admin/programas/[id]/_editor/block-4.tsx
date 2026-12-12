@@ -6,9 +6,10 @@ import { visualResource, type VisualResource } from "../../../../../lib/content/
 
 export { visualResource };
 
-const groups = [["incluye", "Incluye"], ["no_incluye", "No incluye"], ["requisito", "Requisitos"]] as const;
+const groups = [["incluye", "Incluye"], ["no_incluye", "No incluye"], ["requisito", "Requisitos"], ["condicion", "Condiciones propias"]] as const;
 type ListKind = (typeof groups)[number][0];
-export type IncludesData = { items: { kind: ListKind | "condicion"; body: string }[]; embedUrl: string | null };
+export type IncludesData = { items: { kind: ListKind; body: string }[]; embedUrl: string | null;
+  defaultConditions: string[]; useGlobalConditions: boolean };
 const modes = ["Red social", "Video", "Imagen", "Ocultar"] as const;
 type Mode = (typeof modes)[number];
 function Preview({ resource, url }: { resource: VisualResource; url: string }) {
@@ -76,9 +77,13 @@ export default function Block4({ data, editing }: { data: IncludesData; editing?
           setTexts(next);
           const rows = groups.flatMap(([kind]) => next[kind].split(/\r\n?|\n/).map((line) => line.trim()).filter(Boolean)
             .map((body) => ({ kind, body })));
-          editing.stage("lists", { rows: [...rows, ...data.items.filter((item) => item.kind === "condicion").map(({ kind, body }) => ({ kind, body }))] });
+          editing.stage("lists", { rows });
         }} />;
       })}
+      {data.useGlobalConditions && <div className="wrap-anywhere"><h3 className="font-semibold">Condiciones globales en uso</h3>
+        {data.defaultConditions.length ? <ul className="list-inside list-disc">{data.defaultConditions.map((body, index) =>
+          <li key={index}>{body}</li>)}</ul> : <p>Sin datos</p>}
+      </div>}
       {editing && <button type="button" className={control} disabled={editing.blocked || !editing.isDirty("lists")} onClick={() => editing.save("lists")}>Guardar cambios</button>}
     </fieldset>
     <ResourceEditor saved={data.embedUrl} editing={editing} />
