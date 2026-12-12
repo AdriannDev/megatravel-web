@@ -15,7 +15,7 @@ export const mediaFolder = pgEnum("media_folder", ["programas", "tours_opcionale
 export const mediaKind = pgEnum("media_kind", ["image", "video"]);
 export const mediaSource = pgEnum("media_source", ["r2", "external"]);
 export const programMediaSlot = pgEnum("program_media_slot", ["hero", "card", "gallery", "visual", "itinerary", "passenger"]);
-export const bannerSlot = pgEnum("banner_slot", ["hero", "rompetrafico", "inicio_grilla", "popup"]);
+export const bannerSlot = pgEnum("banner_slot", ["hero", "rompetrafico", "fin_catalogo", "fin_catalogo_contador", "popup"]);
 // Spec 013 R1: popup variants.
 export const popupFormat = pgEnum("popup_format", ["texto", "solo_imagen", "carrusel"]);
 export const popupKind = pgEnum("popup_kind", ["promocion", "noticia"]);
@@ -100,7 +100,8 @@ export const banners = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     slot: bannerSlot("slot").notNull(),
-    title: text("title").notNull(),
+    alt: text("alt").notNull(),
+    title: text("title"),
     subtitle: text("subtitle"),
     // Spec 013 R1: null only for a popup that is not solo_imagen (banners_media_required).
     mediaAssetId: optionalMediaAssetId(),
@@ -108,7 +109,7 @@ export const banners = pgTable(
     linkUrl: text("link_url"),
     eyebrow: text("eyebrow"),
     buttonLabel: text("button_label"),
-    // Only used by inicio_grilla. Migration 0007 sets countdown_enabled on the rows that already had countdown_ends_at.
+    // Only used by fin_catalogo_contador.
     countdownEnabled: boolean("countdown_enabled").notNull().default(false),
     countdownEndsAt: timestamptz("countdown_ends_at"),
     // Only used by popup.
@@ -127,6 +128,7 @@ export const banners = pgTable(
   (table) => [
     check("banners_range_ordered", sql`${table.startsOn} IS NULL OR ${table.endsOn} IS NULL OR ${table.startsOn} <= ${table.endsOn}`),
     check("banners_position_positive", sql`${table.position} >= 1`),
+    check("banners_countdown_slot", sql`${table.slot} = 'fin_catalogo_contador' OR (NOT ${table.countdownEnabled} AND ${table.countdownEndsAt} IS NULL)`),
     check(
       "banners_media_required",
       sql`(${table.slot} <> 'popup' AND ${table.mediaAssetId} IS NOT NULL) OR (${table.slot} = 'popup' AND (${table.popupFormat} <> 'solo_imagen' OR ${table.mediaAssetId} IS NOT NULL))`,

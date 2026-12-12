@@ -17,9 +17,9 @@ type Tx = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
 // Taxonomy terms and promotions do not cascade: while something still uses them the FK is RESTRICT, so they are a conflict.
 const LEAVES = {
   promotion: [t.promotions, t.departures, t.departures.promotionId],
-  zone: [t.zones, t.programs, t.programs.zoneId],
+  zone: [t.zones, t.programZones, t.programZones.zoneId],
   country: [t.countries, t.programCountries, t.programCountries.targetId],
-  category: [t.categories, t.programCategories, t.programCategories.targetId],
+  category: [t.categories, t.programs, t.programs.categoryId],
   airline: [t.airlines, t.programAirlines, t.programAirlines.targetId],
   hotelCategory: [t.hotelCategories, null, null],
   // Spec 009 §6: programs.origin is free text and optional_tours are copies, so origins and tours are never in use.
@@ -30,7 +30,7 @@ const LEAVES = {
   banner: [t.banners, null, null],
 } as const;
 const PROGRAM_PARTS = [t.departures, t.programRates, t.supplements, t.itineraryDays, t.programListItems, t.programHotels, t.optionalTours,
-  t.programCountries, t.programCategories, t.programAirlines] as const;
+  t.programCountries, t.programZones, t.programOptionalTours, t.programCardPromotions, t.programAirlines] as const;
 
 const ENTITIES = ["program", "departure", "mediaAsset", ...(Object.keys(LEAVES) as (keyof typeof LEAVES)[])] as const;
 export type Entity = (typeof ENTITIES)[number];

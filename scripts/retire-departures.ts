@@ -74,7 +74,7 @@ async function main() {
         date: departures.date,
         state: departures.state,
         quota: departures.quota,
-        retirementLeadDays: programs.retirementLeadDays,
+          retirementLeadDays: departures.retirementLeadDays,
       })
       .from(departures)
       .innerJoin(programs, eq(programs.id, departures.programId))

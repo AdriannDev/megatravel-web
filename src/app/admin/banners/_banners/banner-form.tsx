@@ -100,7 +100,7 @@ export default function BannerForm({ banner, options, pending, error, onUpload, 
       <label className="grid gap-1">Ubicación<select className={control} value={slot} onChange={(e) => setSlot(e.target.value as Banner["slot"])}>
         {Object.entries(slots).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select></label>
-      <TextField label="Título" name="title" required maxLength={160} defaultValue={banner?.title} />
+        <TextField label="Título" name="title" required maxLength={160} defaultValue={banner?.title ?? undefined} />
       <TextField label="Mensaje" name="subtitle" maxLength={240} defaultValue={banner?.subtitle ?? ""} />
       <TextField label="Enlace" name="linkUrl" defaultValue={banner?.linkUrl ?? ""} />
       {popup && <>

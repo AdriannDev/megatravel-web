@@ -64,6 +64,13 @@
       "when": 1797025075605,
       "tag": "0008_roles_ventas_reservas",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797033619472,
+      "tag": "0009_modelo_prototipo",
+      "breakpoints": true
     }
   ]
 }

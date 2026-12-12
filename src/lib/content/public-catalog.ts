@@ -46,7 +46,7 @@ const now = () => new Date(Math.round(hoursSince(new Date(0)) * 3_600_000));
 const PROGRAM_COLUMNS = {
   id: programs.id, mtpeCode: programs.mtpeCode, title: programs.title, days: programs.days, nights: programs.nights,
   retirementLeadDays: programs.retirementLeadDays, cities: programs.cities, isCruise: programs.isCruise,
-  flightLabel: programs.flightLabel, airRoute: programs.airRoute, meganetUrl: programs.meganetUrl, cafeUrl: programs.cafeUrl,
+  flightLabel: programs.flightLabel, airRoute: programs.airRoute, meganetUrl: programs.bookingUrl, cafeUrl: programs.descriptionUrl,
   featuredLabel: programs.featuredLabel, notesKeepInMind: programs.notesKeepInMind,
   notesConditions: programs.notesConditions, embedUrl: programs.embedUrl, newBadgeEnabled: programs.newBadgeEnabled,
   newBadgeLabel: programs.newBadgeLabel, newBadgeEndsOn: programs.newBadgeEndsOn, featuredPriority: programs.featuredPriority,

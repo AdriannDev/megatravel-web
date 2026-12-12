@@ -50,7 +50,7 @@ function PromotionFields({ item }: { item: Promotion | null }) {
         { name: "label", label: "Etiqueta", defaultValue: item?.label, pattern: ".*\\S.*" },
         { name: "color", label: "Color", defaultValue: item?.color, pattern: "#[0-9A-Fa-f]{6}", placeholder: "#RRGGBB" },
         { name: "startsOn", label: "Desde", type: "date", value: startsOn, onChange: (event: FormEvent<HTMLInputElement>) => setStartsOn(event.currentTarget.value) },
-        { name: "endsOn", label: "Hasta", type: "date", defaultValue: item?.endsOn, min: startsOn || undefined },
+          { name: "endsOn", label: "Hasta", type: "date", defaultValue: item?.endsOn ?? undefined, min: startsOn || undefined },
       ]).map(({ name, label, ...props }) => (
         <div key={name}>
           <label htmlFor={`promotion-${name}`}>{label}</label>

@@ -3,8 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { eq, getTableColumns, sql } from "drizzle-orm";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
-import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { getDb } from "./client";
 import { createTestSchema, registerTestSchema } from "./test-schema";
 import {
@@ -22,6 +21,7 @@ import {
   programCountries,
   programMedia,
   programRelated,
+  programZones,
   programs,
   promotions,
   sessions,
@@ -33,10 +33,7 @@ import {
 } from "./schema";
 import { hashPassword, verifyPassword } from "../lib/auth/password";
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
-if (!testDatabaseUrl) {
-  throw new Error("TEST_DATABASE_URL is required for database tests");
-}
+registerTestSchema();
 
 const PASSWORD = "correct horse battery staple";
 let PASSWORD_HASH: string;
@@ -63,20 +60,10 @@ const INVALID_PHC_HASHES = [
 
 beforeAll(async () => {
   PASSWORD_HASH = await hashPassword(PASSWORD);
-  vi.stubEnv("DATABASE_URL", testDatabaseUrl);
-  await migrate(getDb(), { migrationsFolder: "./drizzle" });
 });
 
 beforeEach(async () => {
   await getDb().execute(sql`truncate ${users} cascade`);
-});
-
-afterAll(async () => {
-  try {
-    await getDb().$client.end();
-  } finally {
-    vi.unstubAllEnvs();
-  }
 });
 
 function insertUser(email: string) {
@@ -172,8 +159,8 @@ test("deleting a user deletes their sessions", async () => {
 });
 
 const CATALOG_COLUMNS: Record<string, string[]> = {
-  programs: ["id", "mtpe_code", "state", "title", "days", "nights", "retirement_lead_days", "zone_id", "cities", "is_cruise", "flight_label", "air_route", "meganet_url", "cafe_url", "featured_label", "origin", "notes_keep_in_mind", "notes_conditions", "embed_url", "cruise_line_id", "new_badge_enabled", "new_badge_label", "new_badge_ends_on", "featured_priority", "version"],
-  departures: ["id", "program_id", "date", "quota", "quota_visible", "last_seats", "last_seats_threshold", "price_double", "price_previous", "state", "promotion_id", "quota_reviewed_at", "version"],
+  programs: ["id", "mtpe_code", "state", "title", "days", "nights", "destination_id", "category_id", "cities", "flight_label", "air_route", "booking_url", "description_url", "reel_url", "reel_caption", "origin", "hotel_notes", "rate_notes", "supplement_notes", "use_global_conditions", "legal_notice", "related_subtitle", "embed_url", "cruise_line_id", "new_badge_enabled", "new_badge_label", "new_badge_ends_on", "version"],
+  departures: ["id", "program_id", "date", "retirement_lead_days", "price_condition", "priority", "quota", "quota_visible", "last_seats", "last_seats_threshold", "price_double", "price_previous", "state", "promotion_id", "quota_reviewed_at", "version"],
   program_rates: ["id", "program_id", "label", "amount", "position"],
   supplements: ["id", "program_id", "label", "amount", "position"],
   itinerary_days: ["id", "program_id", "day", "title", "body"],
@@ -182,23 +169,23 @@ const CATALOG_COLUMNS: Record<string, string[]> = {
   optional_tours: ["id", "program_id", "name", "body", "amount", "position"],
   quota_history: ["id", "departure_id", "old_quota", "new_quota", "changed_at", "source", "actor"],
   state_changes: ["id", "entity", "entity_id", "from_state", "to_state", "reason", "source", "actor", "changed_at"],
-  settings: ["id", "timezone", "quota_validity_hours", "notes_keep_in_mind_template", "notes_conditions_template", "whatsapp", "legal_notice"],
+  settings: ["id", "timezone", "quota_validity_hours", "contact_label", "default_conditions", "default_hotel_notes", "default_rate_notes", "default_supplement_notes", "whatsapp", "legal_notice"],
   zones: ["id", "name"],
-  countries: ["id", "name", "iso2", "flag_key"],
+  destinations: ["id", "name"],
+  countries: ["id", "name", "iso2", "flag_key", "cities"],
   categories: ["id", "name"],
-  airlines: ["id", "name", "iata", "color", "logo_key"],
+  airlines: ["id", "name", "iata", "color", "logo_key", "logo_bg"],
   hotel_categories: ["id", "name"],
   program_countries: ["program_id", "country_id"],
-  program_categories: ["program_id", "category_id"],
   program_airlines: ["program_id", "airline_id"],
-  promotions: ["id", "label", "color", "starts_on", "ends_on", "style", "version"],
+  promotions: ["id", "name", "label", "color", "starts_on", "ends_on", "style", "version"],
   origins: ["id", "name"],
   cruise_lines: ["id", "name"],
-  tour_catalog: ["id", "name", "body", "amount"],
+  tour_catalog: ["id", "name", "body", "amount", "city", "media_asset_id"],
   program_related: ["program_id", "related_id", "position"],
   media_assets: ["id", "folder", "kind", "source", "object_key", "external_url", "mime_type", "bytes", "width", "height", "sha256", "title", "alt", "tags"],
   program_media: ["id", "program_id", "media_asset_id", "slot", "position", "caption"],
-  banners: ["id", "slot", "title", "subtitle", "media_asset_id", "mobile_media_asset_id", "link_url", "eyebrow", "button_label", "countdown_enabled", "countdown_ends_at", "popup_format", "popup_kind", "popup_frequency", "popup_delay_seconds", "starts_on", "ends_on", "position", "state", "version"],
+  banners: ["id", "slot", "title", "alt", "subtitle", "media_asset_id", "mobile_media_asset_id", "link_url", "eyebrow", "button_label", "countdown_enabled", "countdown_ends_at", "popup_format", "popup_kind", "popup_frequency", "popup_delay_seconds", "starts_on", "ends_on", "position", "state", "version"],
   banner_slides: ["id", "banner_id", "position", "media_asset_id", "eyebrow", "title", "message", "link_url", "button_label"],
   blog_posts: ["id", "guid", "title", "summary", "category", "article_url", "image_key", "published_at", "position", "synced_at"],
   blog_sync_runs: ["id", "status", "source", "actor", "items_count", "error_code", "ran_at"],
@@ -418,7 +405,7 @@ test("migration 0001 seeds settings as a single row with the Board defaults", as
   expect(await constraintOf(getDb().insert(settings).values({ id: 2 }))).toBe("settings_single_row");
 });
 
-const PROMOTION = { label: "Black Friday", color: "#E11D48", startsOn: "2027-11-26", endsOn: "2027-11-30" };
+const PROMOTION = { name: "Black Friday 2027", label: "Black Friday", color: "#E11D48", startsOn: "2027-11-26", endsOn: "2027-11-30" };
 
 test("stores a promotion with label, hex color and a date range (R14)", async () => {
   const [promotion] = await getDb().insert(promotions).values(PROMOTION).returning();
@@ -426,6 +413,8 @@ test("stores a promotion with label, hex color and a date range (R14)", async ()
 
   expect(promotion).toMatchObject(PROMOTION);
   expect([types.starts_on, types.ends_on]).toEqual(["date", "date"]);
+  const [undated] = await getDb().insert(promotions).values({ ...PROMOTION, startsOn: null, endsOn: null }).returning();
+  expect(undated).toMatchObject({ startsOn: null, endsOn: null });
   expect(await constraintOf(getDb().insert(promotions).values({ ...PROMOTION, color: "red" }))).toBe("promotions_color_hex");
   expect(await constraintOf(getDb().insert(promotions).values({ ...PROMOTION, endsOn: "2027-11-25" }))).toBe(
     "promotions_range_ordered",
@@ -435,7 +424,8 @@ test("stores a promotion with label, hex color and a date range (R14)", async ()
 test("links programs to zones and departures to promotions; linked rows cannot be deleted", async () => {
   const [zone] = await getDb().insert(zones).values({ name: "Europa" }).returning();
   const [promotion] = await getDb().insert(promotions).values(PROMOTION).returning();
-  const [program] = await getDb().insert(programs).values({ mtpeCode: 10001, title: "Perú", days: 8, nights: 7, zoneId: zone.id }).returning();
+  const [program] = await getDb().insert(programs).values({ mtpeCode: 10001, title: "Perú", days: 8, nights: 7 }).returning();
+  await getDb().insert(programZones).values({ programId: program.id, zoneId: zone.id, position: 1 });
   const departure = { programId: program.id, date: "2027-03-01", quotaVisible: true, priceDouble: "1999.00" };
   await getDb().insert(departures).values({ ...departure, promotionId: promotion.id });
 
@@ -443,7 +433,7 @@ test("links programs to zones and departures to promotions; linked rows cannot b
   expect(await constraintOf(getDb().insert(departures).values({ ...departure, promotionId: missing }))).toBe(
     "departures_promotion_id_promotions_id_fk",
   );
-  expect(await constraintOf(getDb().delete(zones))).toBe("programs_zone_id_zones_id_fk");
+  expect(await constraintOf(getDb().delete(zones))).toBe("program_zones_zone_id_zones_id_fk");
   expect(await constraintOf(getDb().delete(promotions))).toBe("departures_promotion_id_promotions_id_fk");
 });
 
@@ -478,7 +468,7 @@ test("spec 009: ISO and IATA codes are unique but optional; airline color is hex
 
 test("spec 009: a cruise line in use cannot be deleted", async () => {
   const [line] = await getDb().insert(cruiseLines).values({ name: "MSC" }).returning();
-  await getDb().insert(programs).values({ mtpeCode: 10001, title: "Caribe", days: 8, nights: 7, isCruise: true, cruiseLineId: line.id });
+  await getDb().insert(programs).values({ mtpeCode: 10001, title: "Caribe", days: 8, nights: 7, cruiseLineId: line.id });
 
   expect(await constraintOf(getDb().delete(cruiseLines))).toBe("programs_cruise_line_id_cruise_lines_id_fk");
 });
@@ -523,7 +513,7 @@ test("spec 005 R1: creates the media enums with their exact values", async () =>
   expect(await enumValues("media_kind")).toEqual(["image", "video"]);
   expect(await enumValues("media_source")).toEqual(["r2", "external"]);
   expect(await enumValues("program_media_slot")).toEqual(["hero", "card", "gallery", "visual", "itinerary", "passenger"]);
-  expect(await enumValues("banner_slot")).toEqual(["hero", "rompetrafico", "inicio_grilla", "popup"]);
+  expect(await enumValues("banner_slot")).toEqual(["hero", "rompetrafico", "fin_catalogo", "fin_catalogo_contador", "popup"]);
   expect(await enumValues("sync_status")).toEqual(["ok", "error"]);
   // media.ts declares its own handles for these catalog.ts enums (import cycle): same type, same values.
   expect(getTableColumns(banners).state.enumValues).toEqual(contentState.enumValues);
@@ -579,7 +569,7 @@ test("spec 005 R1: program media keep one hero, card and visual per program and 
 
 test("spec 005 R1/R5: banners start as borrador v1, keep an ordered date range and block deleting their asset", async () => {
   const [asset] = await getDb().insert(mediaAssets).values({ ...R2_IMAGE, folder: "banners" }).returning();
-  const banner = { slot: "inicio_grilla", title: "Cyber Days", mediaAssetId: asset.id } as const;
+  const banner = { slot: "fin_catalogo_contador", title: "Cyber Days", alt: "Cyber Days", mediaAssetId: asset.id } as const;
   const countdownEndsAt = new Date("2027-11-26T23:59:59-05:00");
   const [created] = await getDb().insert(banners).values({ ...banner, startsOn: "2027-11-26", endsOn: "2027-11-26", countdownEndsAt }).returning();
   const types = await columnTypes("banners");
@@ -646,26 +636,26 @@ describe("spec 013 R1", () => {
     expect(await enumValues("popup_format", db)).toEqual(["texto", "solo_imagen", "carrusel"]);
     expect(await enumValues("popup_kind", db)).toEqual(["promocion", "noticia"]);
     expect(await enumValues("popup_frequency", db)).toEqual(["sesion", "diaria"]);
-    const promotion = { label: "Cyber", color: "#ff7420", startsOn: "2027-01-01", endsOn: "2027-01-31" };
+    const promotion = { name: "Cyber 2027", label: "Cyber", color: "#ff7420", startsOn: "2027-01-01", endsOn: "2027-01-31" };
     const [created] = await db.insert(promotions).values(promotion).returning();
 
     expect(created).toMatchObject({ style: "estandar", version: 1 });
     await expect(db.insert(promotions).values({ ...promotion, style: "nuevo" } as never)).rejects.toMatchObject({ cause: { code: "22P02" } });
   });
 
-  test("spec 013 R1: programs start without the Nuevo badge or a featured priority, which is 1 or more", async () => {
+  test("spec 013 R1: programs start without the Nuevo badge", async () => {
     const program = { title: "Turquía", days: 10, nights: 9 };
     const [created] = await db.insert(programs).values({ ...program, mtpeCode: 13001 }).returning();
 
-    expect(created).toMatchObject({ newBadgeEnabled: false, newBadgeLabel: null, newBadgeEndsOn: null, featuredPriority: null });
-    await db.insert(programs).values({ ...program, mtpeCode: 13002, newBadgeEnabled: true, newBadgeLabel: "NUEVO", newBadgeEndsOn: "2027-03-31", featuredPriority: 1 });
+    expect(created).toMatchObject({ newBadgeEnabled: false, newBadgeLabel: null, newBadgeEndsOn: null });
+    await db.insert(programs).values({ ...program, mtpeCode: 13002, newBadgeEnabled: true, newBadgeLabel: "NUEVO", newBadgeEndsOn: "2027-03-31" });
     expect((await columnTypes("programs", db)).new_badge_ends_on).toBe("date");
-    expect(await constraintOf(db.insert(programs).values({ ...program, mtpeCode: 13003, featuredPriority: 0 }))).toBe("programs_featured_priority_positive");
   });
 
   test("spec 013 R1: only popups that are not solo_imagen may omit the image; mobile art blocks deleting its asset", async () => {
     const [asset] = await db.insert(mediaAssets).values({ ...R2_IMAGE, folder: "banners" }).returning();
-    const add = (values: Record<string, unknown>) => db.insert(banners).values({ title: "Oferta", ...values } as never).returning();
+    const add = (values: Omit<typeof banners.$inferInsert, "alt">) =>
+      db.insert(banners).values({ alt: "Oferta", ...values }).returning();
     const [popup] = await add({ slot: "popup", popupFormat: "texto", popupKind: "noticia", popupFrequency: "diaria", popupDelaySeconds: 60 });
     await add({ slot: "popup", popupFormat: "carrusel", popupDelaySeconds: 0 });
     await add({ slot: "popup", popupFormat: "solo_imagen", mediaAssetId: asset.id });
@@ -682,7 +672,7 @@ describe("spec 013 R1", () => {
 
   test("spec 013 R1: a carrusel holds slides 1 to 3 once each, drops them with the banner and keeps their asset", async () => {
     const [asset] = await db.insert(mediaAssets).values({ ...R2_IMAGE, folder: "banners" }).returning();
-    const [banner] = await db.insert(banners).values({ slot: "popup", title: "Verano", popupFormat: "carrusel" }).returning();
+    const [banner] = await db.insert(banners).values({ slot: "popup", title: "Verano", alt: "Verano", popupFormat: "carrusel" }).returning();
     const slide = (position: number) => db.insert(bannerSlides).values({ bannerId: banner.id, mediaAssetId: asset.id, position });
     for (const position of [1, 2, 3]) await slide(position);
 
@@ -707,9 +697,9 @@ test(
       await migrateFixture(upTo0006);
       await db.execute(sql`insert into media_assets (id, folder, kind, source, object_key, mime_type, bytes, width, sha256, title)
         values ('00000000-0000-4000-8000-000000000001', 'banners', 'image', 'r2', 'k', 'image/webp', 1, 1, ${"a".repeat(64)}, 'Banner')`);
-      await db.execute(sql`insert into banners (slot, title, media_asset_id, countdown_ends_at) values
-        ('inicio_grilla', 'con contador', '00000000-0000-4000-8000-000000000001', '2027-11-26T23:59:59-05:00'),
-        ('inicio_grilla', 'sin contador', '00000000-0000-4000-8000-000000000001', null)`);
+      await db.execute(sql`insert into banners (slot, title, media_asset_id, countdown_ends_at, position) values
+        ('inicio_grilla', 'con contador', '00000000-0000-4000-8000-000000000001', '2027-11-26T23:59:59-05:00', 2),
+        ('inicio_grilla', 'sin contador', '00000000-0000-4000-8000-000000000001', null, 1)`);
       await migrateFixture();
       const { rows } = await db.execute(sql`select title, countdown_enabled, version from banners order by title`);
 
@@ -723,3 +713,150 @@ test(
   },
   30_000,
 );
+
+test("spec 015 R1: migrates a populated 0008 schema", async () => {
+  const { db, create, migrate: migrateFixture, migrationsFolder, dispose } = ownSchema(9);
+  try {
+    await create();
+    await migrateFixture(migrationsFolder);
+    const [{ id: zoneId }] = (await db.execute<{ id: string }>(
+      sql`insert into zones (name) values ('Europa') returning id`,
+    )).rows;
+    const [{ id: categoryId }] = (await db.execute<{ id: string }>(
+      sql`insert into categories (name) values ('Circuito') returning id`,
+    )).rows;
+    const [{ id: programId }] = (await db.execute<{ id: string }>(sql`
+      insert into programs (mtpe_code, title, days, nights, zone_id, retirement_lead_days, meganet_url, cafe_url, notes_conditions)
+      values (15001, 'Europa', 8, 7, ${zoneId}, 12, 'https://example.test/booking', 'https://example.test/description', 'Condición propia')
+      returning id
+    `)).rows;
+    await db.execute(sql`insert into program_categories (program_id, category_id) values (${programId}, ${categoryId})`);
+    await db.execute(sql`update settings set notes_conditions_template = 'Condición global'`);
+    await db.execute(sql`
+      insert into departures (program_id, date, quota_visible, price_double)
+      values (${programId}, '2027-01-10', false, 999), (${programId}, '2027-02-10', false, 999)
+    `);
+    await db.execute(sql`insert into promotions (label, color, starts_on, ends_on) values ('Cyber', '#FF7420', '2027-01-01', '2027-01-31')`);
+    const [{ id: assetId }] = (await db.execute<{ id: string }>(sql`
+      insert into media_assets (folder, kind, source, object_key, mime_type, bytes, width, sha256, title)
+      values ('banners', 'image', 'r2', 'banner.webp', 'image/webp', 1, 1, ${"a".repeat(64)}, 'Banners')
+      returning id
+    `)).rows;
+    await db.execute(sql`
+      insert into banners (slot, title, media_asset_id, position, countdown_enabled, countdown_ends_at) values
+      ('inicio_grilla', 'Oferta', ${assetId}, 1, true, '2027-01-31T00:00:00Z'),
+      ('inicio_grilla', 'Última oportunidad', ${assetId}, 2, true, '2027-01-31T00:00:00Z'),
+      ('hero', 'Portada', ${assetId}, 1, false, null)
+    `);
+
+    await migrateFixture();
+
+    expect((await db.execute(sql`select slot, alt, countdown_enabled, countdown_ends_at is not null as has_date from banners order by title`)).rows).toEqual([
+      { slot: "fin_catalogo", alt: "Oferta", countdown_enabled: false, has_date: false },
+      { slot: "hero", alt: "Portada", countdown_enabled: false, has_date: false },
+      { slot: "fin_catalogo_contador", alt: "Última oportunidad", countdown_enabled: true, has_date: true },
+    ]);
+    expect((await db.execute(sql`select * from program_zones`)).rows).toEqual([{ program_id: programId, zone_id: zoneId, position: 1 }]);
+    expect((await db.execute(sql`select category_id, booking_url, description_url, use_global_conditions from programs`)).rows).toEqual([{
+      category_id: categoryId,
+      booking_url: "https://example.test/booking",
+      description_url: "https://example.test/description",
+      use_global_conditions: false,
+    }]);
+    expect((await db.execute(sql`select kind, body from program_list_items`)).rows).toEqual([{ kind: "condicion", body: "Condición propia" }]);
+    expect((await db.execute(sql`select default_conditions from settings`)).rows).toEqual([{ default_conditions: ["Condición global"] }]);
+    expect((await db.execute(sql`select retirement_lead_days from departures`)).rows).toEqual([{ retirement_lead_days: 12 }, { retirement_lead_days: 12 }]);
+    expect((await db.execute(sql`select name, label from promotions`)).rows).toEqual([{ name: "Cyber", label: "Cyber" }]);
+    expect(await columnTypes("program_categories", db)).toEqual({});
+  } finally {
+    await dispose();
+  }
+});
+
+test("spec 015 R1: stores ordered links and protects their referenced catalogs", async () => {
+  const db = getDb();
+  const [{ id: destinationId }] = (await db.execute<{ id: string }>(sql`insert into destinations (name) values ('Turquía') returning id`)).rows;
+  const [category] = (await db.execute<{ id: string }>(sql`insert into categories (name) values ('Circuito') returning id`)).rows;
+  const [zone] = await db.insert(zones).values({ name: "Europa" }).returning();
+  const [program] = (await db.execute<{ id: string }>(sql`
+    insert into programs (mtpe_code, title, days, nights, destination_id, category_id)
+    values (15001, 'Europa', 8, 7, ${destinationId}, ${category.id}) returning id
+  `)).rows;
+  const [asset] = await db.insert(mediaAssets).values(R2_IMAGE).returning();
+  const [tour] = (await db.execute<{ id: string }>(sql`
+    insert into tour_catalog (name, body, city, media_asset_id) values ('Bósforo', 'Paseo', 'Estambul', ${asset.id}) returning id
+  `)).rows;
+  const [promotion] = (await db.execute<{ id: string }>(sql`
+    insert into promotions (name, label, color) values ('Campaña interna', 'Cyber', '#FF7420') returning id
+  `)).rows;
+  await db.execute(sql`insert into departures (program_id, date, quota_visible, price_double, promotion_id)
+    values (${program.id}, '2027-01-10', false, 999, ${promotion.id})`);
+  for (const [table, target, id, position] of [
+    ["program_zones", "zone_id", zone.id, 1],
+    ["program_optional_tours", "tour_id", tour.id, 2],
+    ["program_card_promotions", "promotion_id", promotion.id, 3],
+  ] as const) {
+    const insert = () => db.execute(sql`insert into ${sql.identifier(table)} (program_id, ${sql.identifier(target)}, position)
+      values (${program.id}, ${id}, ${position}) returning position`);
+    expect((await insert()).rows).toEqual([{ position }]);
+    await expect(insert()).rejects.toMatchObject({ cause: { code: "23505" } });
+    expect(Object.keys(await columnTypes(table)).sort()).toEqual(["position", "program_id", target].sort());
+  }
+  await db.execute(sql`delete from departures where program_id = ${program.id}`);
+  for (const table of ["destinations", "categories", "zones", "tour_catalog", "promotions", "media_assets"]) {
+    await expect(db.execute(sql`delete from ${sql.identifier(table)}`)).rejects.toMatchObject({ cause: { code: "23001" } });
+  }
+  await db.execute(sql`delete from programs`);
+  for (const table of ["program_zones", "program_optional_tours", "program_card_promotions"]) {
+    expect((await db.execute(sql`select 1 from ${sql.identifier(table)}`)).rows).toEqual([]);
+  }
+});
+
+test("spec 015 R1: defaults and checks retirement, price condition and departure priority", async () => {
+  const db = getDb();
+  const { rows: [program] } = await db.execute<{ id: string }>(sql`
+    insert into programs (mtpe_code, title, days, nights) values (15001, 'Europa', 8, 7)
+    returning id, hotel_notes, rate_notes, supplement_notes, use_global_conditions
+  `);
+  expect(program).toMatchObject({ hotel_notes: [], rate_notes: [], supplement_notes: [], use_global_conditions: true });
+  const { rows } = await db.execute(sql`
+    insert into departures (program_id, date, quota_visible, price_double)
+    values (${program.id}, '2027-01-10', false, 999)
+    returning retirement_lead_days, price_condition, priority
+  `);
+  expect(rows).toEqual([{ retirement_lead_days: 30, price_condition: "Por persona en habitación doble", priority: null }]);
+  await db.execute(sql`update departures set retirement_lead_days = 0, priority = 1`);
+  await expect(db.execute(sql`update departures set retirement_lead_days = -1`)).rejects.toMatchObject({ cause: { code: "23514" } });
+  await expect(db.execute(sql`update departures set priority = 0`)).rejects.toMatchObject({ cause: { code: "23514" } });
+});
+
+test("spec 015 R1: defaults settings and country lists to empty arrays", async () => {
+  const { rows: defaults } = await getDb().execute(sql`
+    insert into settings default values
+    returning contact_label, default_conditions, default_hotel_notes, default_rate_notes, default_supplement_notes
+  `);
+  expect(defaults).toEqual([{
+    contact_label: null,
+    default_conditions: [],
+    default_hotel_notes: [],
+    default_rate_notes: [],
+    default_supplement_notes: [],
+  }]);
+  const { rows: countries } = await getDb().execute(sql`insert into countries (name) values ('Turquía') returning cities`);
+  expect(countries).toEqual([{ cities: [] }]);
+  await expect(getDb().execute(sql`update countries set cities = null`)).rejects.toMatchObject({ cause: { code: "23502" } });
+});
+
+test("spec 015 R1: a countdown is restricted to the countdown slot", async () => {
+  const db = getDb();
+  const [asset] = await db.insert(mediaAssets).values(R2_IMAGE).returning();
+  const { rows } = await db.execute(sql`
+    insert into banners (slot, alt, media_asset_id) values ('fin_catalogo', 'Oferta', ${asset.id})
+    returning title, countdown_enabled, countdown_ends_at
+  `);
+  expect(rows).toEqual([{ title: null, countdown_enabled: false, countdown_ends_at: null }]);
+  await expect(db.execute(sql`update banners set countdown_enabled = true`)).rejects.toMatchObject({ cause: { code: "23514" } });
+  await expect(db.execute(sql`update banners set countdown_ends_at = '2027-01-31T00:00:00Z'`)).rejects.toMatchObject({ cause: { code: "23514" } });
+  await db.execute(sql`update banners set slot = 'fin_catalogo_contador', countdown_enabled = true, countdown_ends_at = '2027-01-31T00:00:00Z'`);
+  await expect(db.execute(sql`update banners set alt = null`)).rejects.toMatchObject({ cause: { code: "23502" } });
+});

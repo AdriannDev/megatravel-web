@@ -129,7 +129,7 @@ const insertSlides = async (tx: Tx, bannerId: string, slides: SlideInput[], acto
 export function createBanner({ slides, ...input }: BannerInput, actor: string) {
   return getDb().transaction(async (tx) => {
     if (!(await validAssets(tx, { ...input, slides }))) return VALIDATION;
-    const [created] = await tx.insert(banners).values({ ...input, createdBy: actor, updatedBy: actor })
+    const [created] = await tx.insert(banners).values({ ...input, alt: input.title ?? "", createdBy: actor, updatedBy: actor })
       .returning({ id: banners.id, version: banners.version });
     await insertSlides(tx, created.id, slides, actor);
     return created;

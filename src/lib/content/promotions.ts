@@ -40,7 +40,7 @@ export function parseTargets(raw: unknown): Target[] | null {
  * and bumps it. A missing id or a stale version is a conflict and nothing changes. */
 export async function upsertPromotion(id: string | null, input: PromotionInput, version: number | null, actor: string) {
   const result = { id: promotions.id, version: promotions.version };
-  if (id === null) return (await getDb().insert(promotions).values({ ...input, createdBy: actor, updatedBy: actor }).returning(result))[0];
+  if (id === null) return (await getDb().insert(promotions).values({ ...input, name: input.label, createdBy: actor, updatedBy: actor }).returning(result))[0];
   const set = { ...input, updatedBy: actor, version: sql`${promotions.version} + 1` };
   const current = and(eq(promotions.id, id), eq(promotions.version, version ?? 0));
   const [updated] = await getDb().update(promotions).set(set).where(current).returning(result);
