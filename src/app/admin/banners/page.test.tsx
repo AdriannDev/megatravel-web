@@ -1,102 +1,165 @@
-import { Children, isValidElement, useState, useTransition, type ComponentProps, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { verifySession } from "../../../lib/auth/dal";
-import { listBannerMediaOptions, listBannersForAdmin } from "../../../lib/media/banners";
-import { confirmDelete, previewDelete } from "../programas/actions";
+import { listBannersForAdmin } from "../../../lib/media/banners";
+import { byName, findAll, mountHooks, queryByName } from "../../../components/programs/detail/hook-harness";
+import { MediaPicker } from "../_picker/media-picker";
+import { queuedTransitions } from "../_picker/queued-transitions";
+import { ConfirmDelete } from "../_ui/confirm-delete";
+import { useToast } from "../_ui/toast";
 import BannerForm, { type Banner, type BannerFields } from "./_banners/banner-form";
 import BannersManager from "./_banners/banners-manager";
 import { createBannerAction, reorderBannersAction, setBannerStateAction, updateBannerAction } from "./actions";
 import BannersPage from "./page";
 
 const refresh = vi.fn();
+const toast = vi.fn();
+vi.mock("react", { spy: true });
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 vi.mock("../../../lib/auth/dal", () => ({ verifySession: vi.fn() }));
-vi.mock("../../../lib/media/banners", () => ({ listBannersForAdmin: vi.fn(), listBannerMediaOptions: vi.fn() }));
+vi.mock("../../../lib/media/banners", () => ({ listBannersForAdmin: vi.fn() }));
+vi.mock("../../../lib/media/picker-actions", () => ({ listPickerMediaAction: vi.fn() }));
 vi.mock("../programas/actions", () => ({ confirmDelete: vi.fn(), previewDelete: vi.fn() }));
+vi.mock("../_ui/toast", () => ({ useToast: vi.fn() }));
 vi.mock("./actions", () => ({ createBannerAction: vi.fn(), reorderBannersAction: vi.fn(), setBannerStateAction: vi.fn(), updateBannerAction: vi.fn() }));
-vi.mock("react", async (original) => {
-  const react = await original<typeof import("react")>();
-  return { ...react, useState: vi.fn(react.useState), useTransition: vi.fn(react.useTransition), useRef: vi.fn(() => ({ current: null })) };
-});
 
 const fields = { slot: "fin_catalogo_contador", alt: "Verano", title: null, subtitle: null, eyebrow: "Ofertas", buttonLabel: "Reserva",
-  countdownEnabled: true, countdownEndsAt: null, startsOn: null, endsOn: "2027-01-01", linkUrl: null, mediaAssetId: "image",
-  mobileMediaAssetId: "mobile", popupDelaySeconds: null, popupFormat: null, popupFrequency: null, popupKind: null, slides: [] } satisfies BannerFields;
-const banner: Banner = { ...fields, countdownEndsAt: null, id: "banner", version: 3, state: "borrador", position: 1,
-  updatedAt: new Date(0), media: null, mobileMedia: null, slides: [] };
-async function page(role: Awaited<ReturnType<typeof verifySession>>["role"]) {
+  countdownEnabled: true, countdownEndsAt: "2027-01-01T10:00", startsOn: null, endsOn: "2027-01-01", linkUrl: null, mediaAssetId: "image",
+  mobileMediaAssetId: null, popupDelaySeconds: null, popupFormat: null, popupFrequency: null, popupKind: null, slides: [], position: 1 } satisfies BannerFields;
+const banner: Banner = { ...fields, countdownEndsAt: "2027-01-01T10:00:00.000", id: "banner", version: 3, state: "borrador", position: 1,
+  mobileMediaAssetId: null, updatedAt: new Date(0), media: { kind: "image", url: "https://media.test/v.webp", alt: "", width: 1, height: 1 }, mobileMedia: null, slides: [] };
+const second: Banner = { ...banner, id: "second", alt: "Invierno", position: 2, state: "publicado" };
+const hero: Banner = { ...banner, id: "hero", alt: "Portada", slot: "hero", countdownEnabled: false };
+let settle: () => Promise<void>;
+
+beforeEach(() => {
+  vi.mocked(useToast).mockReturnValue({ toast, dismiss: vi.fn() });
+  vi.mocked(listBannersForAdmin).mockResolvedValue([banner, second, hero]);
+});
+afterEach(() => vi.resetAllMocks());
+
+async function markup(role: Awaited<ReturnType<typeof verifySession>>["role"]) {
   vi.mocked(verifySession).mockResolvedValue({ userId: "user", role });
-  vi.mocked(listBannersForAdmin).mockResolvedValue([banner, { ...banner, id: "second", alt: "Invierno", position: 2 }]);
-  vi.mocked(listBannerMediaOptions).mockResolvedValue([]);
-  return BannersPage();
+  vi.mocked(useToast).mockReturnValue({ toast, dismiss: vi.fn() });
+  return renderToStaticMarkup(await BannersPage());
 }
-afterEach(() => vi.clearAllMocks());
 
-test("requires alternative text and offers each prototype catalog position", () => {
-  const html = renderToStaticMarkup(<BannerForm banner={null} options={[]} pending={false} error=""
-    onUpload={vi.fn()} onSave={vi.fn()} onCancel={vi.fn()} />);
-  expect(html).toMatch(/<input[^>]*required=""[^>]*name="alt"/);
-  for (const slot of ["rompetrafico", "fin_catalogo", "fin_catalogo_contador", "popup"]) {
-    expect(html).toContain(`value="${slot}"`);
+test.each([
+  ["administrador", true, true], ["producto", true, false], ["marketing", true, false], ["reservas", false, false], ["ventas", false, false],
+] as const)("R2 %s sees the prototype cards with its controls", async (role, canWrite, canDelete) => {
+  const html = await markup(role);
+  for (const text of ["Banners y popups de portada", "bloqueosmegatravel.pe", "Banner con contador", "Contador activo", "Orden #2", "Verano", "Invierno"]) {
+    expect(html).toContain(text);
   }
+  expect(html).toMatch(/aria-pressed="true"[^>]*>Todos</);
+  expect(html.includes("Solo lectura")).toBe(!canWrite);
+  expect(html.includes("Nuevo Banner")).toBe(canWrite);
+  expect(html.includes('aria-label="Editar Verano"')).toBe(canWrite);
+  expect(html.includes('aria-label="Subir Invierno"')).toBe(canWrite);
+  expect(html.includes('aria-label="Visibilidad de Invierno: publicado"')).toBe(canWrite);
+  expect(html.includes('aria-label="Eliminar Verano"')).toBe(canDelete);
+  if (!canWrite) expect(html).toMatch(/Oculto[\s\S]*Publicado/);
 });
 
-function elements(node: ReactNode): { type: unknown; props: Record<string, unknown> }[] {
-  const children = Children.toArray(node).filter(isValidElement<{ children?: ReactNode }>);
-  return children.flatMap((child) => [child, ...elements(child.props.children)]);
+test("shows a retry when the banners cannot load", async () => {
+  vi.mocked(listBannersForAdmin).mockRejectedValueOnce(new Error("db"));
+  const html = await markup("marketing");
+  expect(html).toContain("No se pudo cargar esta sección.");
+  expect(html).toContain("Reintentar");
+});
+
+function manager(canDelete = false) {
+  settle = queuedTransitions();
+  vi.mocked(useToast).mockReturnValue({ toast, dismiss: vi.fn() });
+  return mountHooks(BannersManager, { banners: [banner, second, hero], canWrite: true, canDelete });
 }
+const click = (harness: ReturnType<typeof manager>, name: string | RegExp) => harness.act(() => (byName(harness.tree, name, "button").props.onClick as () => void)());
+const form = (harness: ReturnType<typeof manager>) => findAll(harness.tree, (element) => element.type === BannerForm)[0]?.props;
 
-test.each(["ventas", "reservas"] as const)("%s solo lee y no carga el selector de medios", async (role) => {
-  const html = renderToStaticMarkup(await page(role));
-  expect(html).toContain("Verano");
-  expect(html).toContain("Solo lectura");
-  expect(html).not.toMatch(/<button|<select|<dialog/);
-  expect(listBannerMediaOptions).not.toHaveBeenCalled();
+test("C11 filters by slot and toggles Publicado/Oculto as publish or retire with the version", async () => {
+  const harness = manager();
+  click(harness, "Banner hero");
+  expect(queryByName(harness.tree, "Editar Verano")).toBeUndefined();
+  expect(byName(harness.tree, "Editar Portada")).toBeTruthy();
+  click(harness, "Todos");
+  vi.mocked(setBannerStateAction).mockResolvedValue({ id: "x", state: "publicado", version: 4 });
+  click(harness, "Visibilidad de Verano: oculto");
+  await settle();
+  expect(setBannerStateAction).toHaveBeenLastCalledWith({ id: "banner", version: 3, state: "publicado" });
+  click(harness, "Visibilidad de Invierno: publicado");
+  await settle();
+  expect(setBannerStateAction).toHaveBeenLastCalledWith({ id: "second", version: 3, state: "retirado" });
+  expect(refresh).toHaveBeenCalledTimes(2);
 });
 
-test.each(["marketing", "producto", "administrador"] as const)("%s crea, edita, publica y reordena con sus versiones", async (role) => {
-  const props = (await page(role)).props as ComponentProps<typeof BannersManager>;
-  const state: unknown[] = [];
-  let cursor = 0, action: unknown;
-  vi.mocked(useTransition).mockReturnValue([false, (run) => { action = run(); }]);
-  vi.mocked<(initial: unknown) => [unknown, (next: unknown) => void]>(useState).mockImplementation((initial) => {
-    const index = cursor++;
-    if (index === state.length) state.push(initial);
-    return [state[index], (next) => { state[index] = next; }];
-  });
-  const tree = () => { cursor = 0; return elements(BannersManager(props)); };
-  const button = (label: string) => tree().find(({ type, props }) => type === "button" && (props["aria-label"] ?? props.children) === label)?.props;
-  const click = (label: string) => (button(label)?.onClick as (event: object) => void)({ currentTarget: { focus: vi.fn() } });
-  const save = () => (tree().find(({ type }) => type === BannerForm)?.props.onSave as (data: BannerFields) => void)(fields);
-  vi.mocked(createBannerAction).mockResolvedValue({ id: "new", version: 1 });
-  vi.mocked(updateBannerAction).mockResolvedValue({ id: banner.id, version: 4 });
-  vi.mocked(setBannerStateAction).mockResolvedValue({ id: banner.id, state: "publicado", version: 4 });
+test("moves a banner inside its slot with every version", async () => {
   vi.mocked(reorderBannersAction).mockResolvedValue({ updated: 2 });
-  click("Crear banner"); save(); await action;
+  const harness = manager();
+  expect(byName(harness.tree, "Subir Verano").props.disabled).toBe(true);
+  click(harness, "Bajar Verano");
+  await settle();
+  expect(reorderBannersAction).toHaveBeenCalledExactlyOnceWith({ slot: "fin_catalogo_contador",
+    items: [{ id: "second", version: 3, position: 1 }, { id: "banner", version: 3, position: 2 }] });
+});
+
+test("creates in the next position and publishes when «Mostrar» is checked; edits keep the version", async () => {
+  vi.mocked(createBannerAction).mockResolvedValue({ id: "new", version: 1 });
+  vi.mocked(updateBannerAction).mockResolvedValue({ id: "banner", version: 4 });
+  vi.mocked(setBannerStateAction).mockResolvedValue({ id: "new", state: "publicado", version: 2 });
+  const harness = manager();
+  click(harness, /Nuevo Banner/);
+  expect((form(harness)?.positionFor as (slot: string) => number)("fin_catalogo_contador")).toBe(3);
+  harness.act(() => (form(harness)?.onSave as (data: BannerFields, publish: boolean) => void)({ ...fields, position: 3 }, true));
+  await settle();
+  harness.render();
   expect(createBannerAction).toHaveBeenCalledExactlyOnceWith({ ...fields, position: 3 });
-  click("Editar Verano"); save(); await action;
-  expect(updateBannerAction).toHaveBeenCalledExactlyOnceWith({ ...fields, id: banner.id, version: 3, position: 1 });
-  const change = tree().find(({ props }) => props["aria-label"] === "Estado de Verano")?.props.onChange as (event: object) => void;
-  change({ currentTarget: { value: "publicado" } }); await action;
-  expect(setBannerStateAction).toHaveBeenCalledExactlyOnceWith({ id: banner.id, version: 3, state: "publicado" });
-  click("Bajar Verano"); await action;
-  expect(reorderBannersAction).toHaveBeenCalledExactlyOnceWith({ slot: fields.slot,
-    items: [{ id: "second", version: 3, position: 1 }, { id: banner.id, version: 3, position: 2 }] });
-  expect(Boolean(button("Eliminar Verano"))).toBe(role === "administrador");
-  if (role !== "administrador") return;
-  const confirmation = { counts: { banners: 1, banner_slides: 3 }, token: "firmado" };
-  vi.mocked(previewDelete).mockResolvedValue(confirmation);
-  vi.mocked(confirmDelete).mockResolvedValueOnce({ error: "conflict" }).mockResolvedValueOnce({ deleted: confirmation.counts });
-  click("Eliminar Verano"); await action;
-  expect(previewDelete).toHaveBeenCalledExactlyOnceWith("banner", banner.id);
-  expect(confirmDelete).not.toHaveBeenCalled();
-  expect(tree().filter(({ type }) => type === "dd").map(({ props }) => props.children)).toEqual([1, 3]);
-  click("Eliminar"); await action;
-  expect(tree().some(({ props }) => props.role === "alert" && String(props.children).includes("antes de eliminar"))).toBe(true);
-  expect(button("Eliminar")?.disabled).toBe(true);
-  click("Eliminar Verano"); await action;
-  click("Eliminar"); await action;
-  expect(confirmDelete).toHaveBeenNthCalledWith(2, "banner", banner.id, confirmation);
-  expect(refresh).toHaveBeenCalledTimes(6);
+  expect(setBannerStateAction).toHaveBeenCalledExactlyOnceWith({ id: "new", version: 1, state: "publicado" });
+  expect(toast).toHaveBeenCalledWith("Banner creado");
+  expect(form(harness)).toBeUndefined();
+
+  click(harness, "Editar Verano");
+  harness.act(() => (form(harness)?.onSave as (data: BannerFields, publish: boolean) => void)(fields, false));
+  await settle();
+  expect(updateBannerAction).toHaveBeenCalledExactlyOnceWith({ ...fields, id: "banner", version: 3 });
+  expect(setBannerStateAction).toHaveBeenCalledOnce();
+});
+
+test("C15 a stale version is a toast and a refresh; a validation error stays in the panel", async () => {
+  vi.mocked(updateBannerAction).mockResolvedValueOnce({ error: "validation" }).mockResolvedValueOnce({ error: "conflict" });
+  const harness = manager();
+  click(harness, "Editar Verano");
+  harness.act(() => (form(harness)?.onSave as (data: BannerFields, publish: boolean) => void)(fields, false));
+  await settle();
+  harness.render();
+  expect(form(harness)?.error).toBe("Revisa los datos ingresados.");
+  harness.act(() => (form(harness)?.onSave as (data: BannerFields, publish: boolean) => void)(fields, false));
+  await settle();
+  harness.render();
+  expect(toast).toHaveBeenCalledWith("Los datos cambiaron. Se cargó la versión actual.", "warning");
+  expect(form(harness)).toBeUndefined();
+  expect(refresh).toHaveBeenCalledTimes(2);
+});
+
+test("C8 only the Administrador deletes, through the two-step ConfirmDelete", () => {
+  const harness = manager(true);
+  click(harness, "Eliminar Verano");
+  const dialog = findAll(harness.tree, (element) => element.type === ConfirmDelete)[0];
+  expect(dialog.props.title).toBe("Eliminar Verano");
+});
+
+test("B6 and R7 the side panel counts down in Lima time and picks images from the banners library", () => {
+  vi.mocked(useToast).mockReturnValue({ toast, dismiss: vi.fn() });
+  const harness = mountHooks(BannerForm, { banner, positionFor: () => 9, pending: false, error: "", onSave: vi.fn(), onCancel: vi.fn() }, undefined, ["ImageField"]);
+  const options = findAll(harness.tree, (element) => element.type === "option").map((element) => element.props.value);
+  expect(options).toEqual(expect.arrayContaining(["hero", "fin_catalogo", "fin_catalogo_contador", "rompetrafico", "popup"]));
+  const countdown = findAll(harness.tree, (element) => element.props.name === "countdownEndsAt")[0];
+  expect(countdown.props.defaultValue).toBe("2027-01-01T10:00");
+  expect(countdown.props.label).toBe("Fin del contador (hora de Lima)");
+  const hidden = () => findAll(harness.tree, (element) => element.props.name === "mediaAssetId")[0].props.value;
+  expect(hidden()).toBe("image");
+  click(harness as ReturnType<typeof manager>, "Cambiar imagen de escritorio");
+  const picker = findAll(harness.tree, (element) => element.type === MediaPicker)[0];
+  expect(picker.props.context).toBe("banners");
+  harness.act(() => (picker.props.onSelect as (image: object) => void)({ id: "otra", title: "Otra", url: null }));
+  expect(hidden()).toBe("otra");
 });

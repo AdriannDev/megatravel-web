@@ -1,275 +1,321 @@
 "use client";
 
+import { Edit3, ImageIcon, Plus, Search, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { type FormEvent, useEffect, useRef, useState, useTransition } from "react";
+import { type FormEvent, type ReactNode, useState, useTransition } from "react";
 import type { CatalogKind } from "../../../../lib/content/catalogs";
-import type { Confirmation } from "../../../../lib/content/delete";
-import type { ContentError } from "../../../../lib/content/programs";
+import { formatUsd } from "../../../../lib/content/format";
 import { confirmDelete, previewDelete } from "../../programas/actions";
+import { MediaPicker, type PickedImage } from "../../_picker/media-picker";
+import { AdminDialog } from "../../_ui/dialog";
+import { ConfirmDelete } from "../../_ui/confirm-delete";
+import { SafeImage } from "../../_ui/safe-image";
+import { buttonPrimary, buttonSecondary, field } from "../../_ui/styles";
+import { useToast } from "../../_ui/toast";
 import { upsertCatalogItemAction } from "../actions";
 
-type Item = { id: string; name: string; iso2?: string | null; iata?: string | null; color?: string | null;
+export type Item = { id: string; name: string; iso2?: string | null; iata?: string | null; color?: string | null;
   body?: string; amount?: string | null; cities?: string[]; logoBg?: string | null; city?: string | null; mediaAssetId?: string | null };
-type ImageOption = { id: string; title: string };
-type Operation = { edit: Item | null } | { remove: Item };
-type CatalogError = { code?: ContentError["error"]; removing?: boolean; message?: string };
-type RemovalResult = { deleted: true } | { confirmation?: Confirmation | null; error?: CatalogError };
+type Result = Awaited<ReturnType<typeof upsertCatalogItemAction>> | null;
 
-const control = "inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg px-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cms-focus";
-const field = `${control} w-full border border-cms-border bg-cms-surface`;
-const writeFailure = "No pudimos confirmar el guardado. Revisa los datos actuales antes de reintentar";
-const errors = {
-  validation: "Revisa los campos indicados antes de guardar",
-  conflict: "Los datos cambiaron. Revisa la versión actual antes de guardar",
-  forbidden: "Tu rol no permite realizar esta acción",
+export const errors: Record<string, string> = {
+  validation: "Revisa los campos indicados. El nombre o código no puede repetirse.",
+  conflict: "Los datos cambiaron. Se cargó la versión actual.",
+  forbidden: "Tu rol no permite realizar esta acción.",
 };
+const writeFailure = "No pudimos confirmar el guardado. Revisa los datos actuales antes de reintentar.";
+const label = "grid gap-1 text-xs font-bold text-mt-secondary";
+const chipButton = "grid size-11 place-items-center rounded-full text-mt-muted hover:bg-rose-50 hover:text-rose-700 -my-3";
 
-const itemHeading = (id: string) => `catalog-item-${id}`;
-
-export function CatalogAlert({ code, removing, message }: CatalogError) {
-  const text = removing && code === "conflict" ? "Este elemento está en uso. Quita sus referencias antes de eliminarlo"
-    : code ? errors[code] : message;
-  return text ? <p id="catalog-error" role="alert" className="text-cms-danger">{text}</p> : null;
+/** Flag emoji from the ISO 3166-1 alpha-2 code (D4), «🏳️» without it. */
+export function flagOf(iso2?: string | null) {
+  return iso2 && /^[A-Za-z]{2}$/.test(iso2) ? String.fromCodePoint(...[...iso2.toUpperCase()].map((c) => 0x1f1a5 + c.charCodeAt(0))) : "🏳️";
 }
 
-function CatalogEntries({ items, images, edit, remove }: {
-  items: Item[]; images: ImageOption[]; edit?: (item: Item, trigger: HTMLButtonElement) => void; remove?: (item: Item, trigger: HTMLButtonElement) => void;
-}) {
-  if (!items.length) return <p role="status">Este catálogo está vacío</p>;
-  return (
-    <ul className="grid gap-4 md:grid-cols-2">
-      {items.map((item) => (
-        <li key={item.id} className="grid min-w-0 gap-2 rounded-lg border border-cms-border bg-cms-surface p-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 id={itemHeading(item.id)} tabIndex={-1} className="font-semibold wrap-anywhere">{item.name}</h2>
-            {(item.iso2 || item.iata) && (
-              <span className="inline-flex items-center gap-2 rounded-lg border border-cms-border bg-cms-page px-2 text-sm font-semibold">
-                {item.iata && item.color && <span aria-hidden="true" className="size-4 rounded-lg border border-cms-border" style={{ backgroundColor: item.color }} />}
-                {item.iso2 || item.iata}
-              </span>
-            )}
-          </div>
-          {item.cities?.length ? <p className="wrap-anywhere">Ciudades · {item.cities.join(" · ")}</p> : null}
-          {item.logoBg !== undefined && <p className="inline-flex items-center gap-2">
-            <span aria-hidden="true" className="size-4 rounded-lg border border-cms-border" style={{ backgroundColor: item.logoBg ?? "#f8fafc" }} />
-            Fondo del logo · {item.logoBg ?? "#f8fafc"}
-          </p>}
-          {item.city && <p className="wrap-anywhere">Ciudad · {item.city}</p>}
-          {item.mediaAssetId && <p className="wrap-anywhere">Imagen · {images.find(({ id }) => id === item.mediaAssetId)?.title ?? "Medio no disponible"}</p>}
-          {item.body && <p className="whitespace-pre-wrap wrap-anywhere">{item.body}</p>}
-          {item.amount != null && <p>Importe {item.amount}</p>}
-          {(edit || remove) && <div className="flex flex-wrap gap-2">
-            {edit && <button type="button" className={control} aria-label={`Editar ${item.name}`} onClick={(event) => edit(item, event.currentTarget)}>Editar</button>}
-            {remove && <button type="button" className={`${control} text-cms-danger`} aria-label={`Eliminar ${item.name}`} onClick={(event) => remove(item, event.currentTarget)}>Eliminar</button>}
-          </div>}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-export function saveCatalog(kind: CatalogKind, id: string | null, form: FormData) {
+export function saveCatalog(kind: CatalogKind, id: string | null, form: FormData, extra: Record<string, unknown> = {}) {
   const value = (name: string) => String(form.get(name) ?? "").trim();
-  const data: Record<string, string | string[] | null> = { name: value("name") };
-  if (kind === "country") Object.assign(data, { iso2: value("iso2") || null,
-    cities: value("cities").split(/\r\n?|\n/).map((line) => line.trim()).filter(Boolean) });
-  if (kind === "airline") Object.assign(data, { iata: value("iata") || null, color: value("color") || null, logoBg: value("logoBg") || null });
+  const data: Record<string, unknown> = { name: value("name") };
+  if (kind === "country") Object.assign(data, { iso2: value("iso2").toUpperCase() || null });
+  if (kind === "airline") Object.assign(data, { iata: value("iata").toUpperCase() || null, color: value("color") || null, logoBg: value("logoBg") || null });
   if (kind === "tour") Object.assign(data, { body: value("body"), amount: value("amount") || null, city: value("city") || null,
     mediaAssetId: value("mediaAssetId") || null });
-  return upsertCatalogItemAction(kind, id, data);
+  return upsertCatalogItemAction(kind, id, { ...data, ...extra });
 }
 
-export async function removeCatalogItem(kind: CatalogKind, id: string, confirmation?: Confirmation): Promise<RemovalResult> {
-  if (confirmation) {
-    const { counts, token } = confirmation;
-    const result = await confirmDelete(kind, id, { counts, token }).catch(() => null);
-    if (!result) return { error: { message: writeFailure } };
-    if (!("error" in result)) return { deleted: true };
-    if (result.error !== "conflict") return { error: { code: result.error } };
-  }
-
-  const latest = await previewDelete(kind, id).catch(() => null);
-  if (!latest) return { confirmation: null, error: { message: "No se pudo cargar esta sección" } };
-  if ("error" in latest) return { confirmation: null, error: { code: latest.error, removing: true } };
-  return { confirmation: latest, error: confirmation ? { code: "conflict" } : undefined };
-}
-
-function CatalogFields({ kind, item, invalid, images }: { kind: CatalogKind; item: Item | null; invalid: boolean; images: ImageOption[] }) {
-  const [missingName, setMissingName] = useState(false);
-  const description = invalid ? "catalog-error" : undefined;
-  return (
-    <div className="grid gap-2">
-      <label>Nombre<input className={field} name="name" required pattern=".*\S.*" defaultValue={item?.name}
-        aria-invalid={missingName || undefined} aria-describedby={missingName ? "catalog-name-error" : description}
-        onBlur={(event) => setMissingName(!event.currentTarget.value.trim())}
-        onInvalid={(event) => { event.preventDefault(); setMissingName(true); event.currentTarget.focus(); }}
-        onInput={(event) => { if (event.currentTarget.value.trim()) setMissingName(false); }} /></label>
-      {missingName && <p id="catalog-name-error" role="alert" className="text-cms-danger">Completa este campo</p>}
-      {kind === "country" && <>
-        <label>Código ISO<input className={field} name="iso2" pattern="[A-Za-z]{2}" title="Dos letras" defaultValue={item?.iso2 ?? ""} aria-describedby={description} /></label>
-        <label>Ciudades (una por línea)<textarea className={field} name="cities" rows={4}
-          defaultValue={item?.cities?.join("\n")} aria-describedby={description} /></label>
-      </>}
-      {kind === "airline" && <>
-        <label>Código IATA<input className={field} name="iata" pattern="[A-Za-z0-9]{2,3}" title="De dos a tres caracteres alfanuméricos" defaultValue={item?.iata ?? ""} aria-describedby={description} /></label>
-        <label>Color de respaldo<input className={field} name="color" pattern="#[A-Fa-f0-9]{6}" title="Un código hexadecimal como #123456" defaultValue={item?.color ?? ""} aria-describedby={description} /></label>
-        <label>Fondo del logo<input className={field} name="logoBg" pattern="#[A-Fa-f0-9]{6}" title="Un código hexadecimal como #f8fafc"
-          placeholder="#f8fafc" defaultValue={item?.logoBg ?? ""} aria-describedby={description} /></label>
-      </>}
-      {kind === "tour" && <>
-        <label>Ciudad<input className={field} name="city" defaultValue={item?.city ?? ""} aria-describedby={description} /></label>
-        <label>Imagen de la biblioteca<select className={field} name="mediaAssetId" defaultValue={item?.mediaAssetId ?? ""} aria-describedby={description}>
-          <option value="">Sin imagen</option>
-          {item?.mediaAssetId && !images.some(({ id }) => id === item.mediaAssetId) &&
-            <option value={item.mediaAssetId}>Medio no disponible</option>}
-          {images.map(({ id, title }) => <option key={id} value={id}>{title}</option>)}
-        </select></label>
-        <label>Descripción<textarea className={field} name="body" defaultValue={item?.body} aria-describedby={description} /></label>
-        <label>Importe<input className={field} name="amount" inputMode="decimal" pattern="\d{1,8}(\.\d{1,2})?" title="Hasta ocho dígitos y dos decimales separados por un punto" defaultValue={item?.amount ?? ""} aria-describedby={description} /></label>
-      </>}
-    </div>
-  );
-}
-
-export function CatalogEditor({ kind, label, items, canWrite, canDelete, images }: {
-  kind: CatalogKind; label: string; items: Item[] | null; canWrite: boolean; canDelete: boolean; images: ImageOption[];
-}) {
+/** Shared save flow: success toast and refresh; conflict and forbidden toast and refresh; other errors inline. */
+function useCatalogWrite() {
   const router = useRouter();
-  const [pending, startTransition] = useTransition();
-  const [previewing, startPreview] = useTransition();
-  const [operation, setOperation] = useState<Operation | null>(null);
-  const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
-  const [error, setError] = useState<CatalogError>();
-  const [notice, setNotice] = useState<string>();
-  const dialog = useRef<HTMLDialogElement>(null);
-  const active = useRef<Operation>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const focusAfterRefresh = useRef<string>(null);
-  const deleting = operation && "remove" in operation ? operation.remove : null;
-  const editing = operation && "edit" in operation ? operation.edit : null;
-
-  useEffect(() => {
-    if (!operation) return;
-    const modal = dialog.current;
-    modal?.showModal();
-    modal?.querySelector<HTMLElement>("remove" in operation ? "[data-cancel]" : "input")?.focus();
-  }, [operation]);
-
-  useEffect(() => {
-    if (!focusAfterRefresh.current) return;
-    const element = document.getElementById(focusAfterRefresh.current);
-    if (element) {
-      element.focus();
-      focusAfterRefresh.current = null;
-    }
-  }, [items]);
-
-  function close(target?: string) {
-    active.current = null;
-    dialog.current?.close();
-    (target ? document.getElementById(target) : trigger.current)?.focus();
-    setOperation(null);
-  }
-
-  function fail(code: ContentError["error"], removing = false) {
-    if (code === "forbidden") {
-      close();
-      setNotice(errors.forbidden);
-      router.refresh();
-      return;
-    }
-    setError({ code, removing });
-    if (code === "conflict") router.refresh();
-  }
-
-  async function remove(item: Item, confirmed?: Confirmation) {
-    const current = active.current;
-    const result = await removeCatalogItem(kind, item.id, confirmed);
-    if (active.current !== current) return;
-    if ("deleted" in result) {
-      const next = items?.[items.findIndex(({ id }) => id === item.id) + 1];
-      close(next ? itemHeading(next.id) : "catalog-heading");
-      setNotice("Elemento eliminado");
-      router.refresh();
-      return;
-    }
-    if (result.confirmation !== undefined) setConfirmation(result.confirmation);
-    if (result.error?.code) fail(result.error.code, result.error.removing);
-    else setError(result.error);
-  }
-
-  function requestPreview(item: Item) {
-    setConfirmation(null);
-    setError(undefined);
-    startPreview(async () => { await remove(item); });
-  }
-
-  function open(next: Operation, button: HTMLButtonElement) {
-    active.current = next;
-    trigger.current = button;
-    setNotice(undefined);
-    setError(undefined);
-    setOperation(next);
-    if ("remove" in next) requestPreview(next.remove);
-  }
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (pending || (deleting && (previewing || !confirmation))) return;
-    setError(undefined);
-    if (deleting && confirmation) {
-      startTransition(async () => { await remove(deleting, confirmation); });
-      return;
-    }
-    const data = new FormData(event.currentTarget);
-    startTransition(async () => {
-      const result = await saveCatalog(kind, editing?.id ?? null, data).catch(() => null);
-      if (!result) {
-        setError({ message: writeFailure });
-      } else if ("error" in result) {
-        fail(result.error);
-      } else {
-        if (!editing) focusAfterRefresh.current = itemHeading(result.id);
-        close();
-        setNotice("Cambios guardados");
+  const { toast } = useToast();
+  const [pending, start] = useTransition();
+  const [error, setError] = useState("");
+  function write(run: () => Promise<Result>, done: () => void, success = "Cambios guardados") {
+    setError("");
+    start(async () => {
+      const result = await run().catch(() => null);
+      if (!result) setError(writeFailure);
+      else if ("error" in result && (result.error === "conflict" || result.error === "forbidden")) {
+        toast(errors[result.error], result.error === "conflict" ? "warning" : "error");
+        done();
+        router.refresh();
+      } else if ("error" in result) setError(errors[result.error] ?? writeFailure);
+      else {
+        toast(success);
+        done();
         router.refresh();
       }
     });
   }
+  return { pending, error, setError, write };
+}
 
-  return (
-    <section aria-label={`Elementos de ${label}`} className="grid justify-items-stretch gap-4">
-      {items && canWrite && <button type="button" className={`${control} justify-self-start bg-cms-primary text-cms-on-primary`} onClick={(event) => open({ edit: null }, event.currentTarget)}>Añadir</button>}
-      {items ? <CatalogEntries items={items} images={images}
-        edit={canWrite ? (edit, button) => open({ edit }, button) : undefined}
-        remove={canDelete ? (remove, button) => open({ remove }, button) : undefined}
-      /> : <div className="rounded-lg bg-cms-surface p-4">
-        <p role="alert">No se pudo cargar esta sección</p>
-        <button type="button" className={control} disabled={pending} onClick={() => startTransition(() => router.refresh())}>{pending ? "Cargando" : "Reintentar"}</button>
-      </div>}
-      <p role={notice === errors.forbidden ? "alert" : "status"} className={notice === errors.forbidden ? "text-cms-danger" : "text-cms-success"}>{notice}</p>
-      {operation && <dialog ref={dialog} aria-labelledby="catalog-operation" className="m-auto w-full max-w-md overflow-y-auto rounded-lg border border-cms-border bg-cms-surface p-4 text-cms-ink backdrop:bg-cms-ink/40"
-        onCancel={(event) => { event.preventDefault(); if (!pending) close(); }}>
-        <form onSubmit={submit} className="grid gap-4">
-          <h2 id="catalog-operation" className="text-xl font-semibold wrap-anywhere">
-            {deleting ? `Eliminar ${deleting.name}` : editing ? `Editar ${editing.name}` : "Añadir"}
-          </h2>
-          {deleting ? <div className="grid gap-2 wrap-anywhere">
-            <p>{deleting.iso2 || deleting.iata || deleting.id}</p>
-            <p>Esta eliminación es permanente</p>
-            {confirmation && <p>{label} · {Object.values(confirmation.counts)[0]}</p>}
-            {(previewing || pending) && !confirmation && <p role="status">Cargando</p>}
-          </div> : <CatalogFields kind={kind} item={editing} invalid={error?.code === "validation"} images={images} />}
-          {error && <CatalogAlert {...error} />}
-          <div className="flex flex-wrap gap-2">
-            <button type="button" data-cancel className={control} disabled={pending} onClick={() => close()}>Cancelar</button>
-            <button className={`${control} ${deleting ? "bg-cms-danger text-cms-on-danger" : "bg-cms-primary text-cms-on-primary"} disabled:opacity-60`}
-              disabled={pending || (!!deleting && (previewing || !confirmation)) || error?.message === writeFailure}>{pending ? "Guardando…" : deleting ? "Eliminar" : "Guardar"}</button>
-            {deleting && error && !confirmation && <button type="button" className={control} disabled={pending || previewing} onClick={() => requestPreview(deleting)}>Reintentar</button>}
-            {error?.message === writeFailure && <button type="button" className={control} onClick={() => { close(); router.refresh(); }}>Ver datos actuales</button>}
+function Alert({ text }: { text: string }) {
+  return text ? <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">{text}</p> : null;
+}
+
+function Fields({ kind, item, image, onPick, onClearImage }: {
+  kind: CatalogKind; item: Item | null; image?: PickedImage | null; onPick?: () => void; onClearImage?: () => void;
+}) {
+  const name = kind === "tour" ? "Título del tour" : kind === "country" ? "País" : kind === "airline" ? "Aerolínea" : "Nombre";
+  return <>
+    <label className={label}>{name}<input data-initial-focus name="name" required pattern=".*\S.*" maxLength={160} className={field} defaultValue={item?.name} /></label>
+    {kind === "country" && <label className={label}>Código ISO
+      <input name="iso2" pattern="[A-Za-z]{2}" title="Dos letras, por ejemplo PE" maxLength={2} className={`${field} uppercase`} placeholder="Ej. PE" defaultValue={item?.iso2 ?? ""} /></label>}
+    {kind === "airline" && <>
+      <label className={label}>Código IATA<input name="iata" pattern="[A-Za-z0-9]{2,3}" title="De dos a tres caracteres" maxLength={3} className={`${field} uppercase`} placeholder="Ej. LA" defaultValue={item?.iata ?? ""} /></label>
+      <label className={label}>Color de marca<input name="color" type="color" className="h-11 w-full cursor-pointer rounded-xl border border-mt-border-strong bg-white p-1" defaultValue={item?.color ?? "#1d4ed8"} /></label>
+      <label className={label}>Fondo del logo<input name="logoBg" type="color" className="h-11 w-full cursor-pointer rounded-xl border border-mt-border-strong bg-white p-1" defaultValue={item?.logoBg ?? "#f8fafc"} /></label>
+    </>}
+    {kind === "tour" && <>
+      <label className={label}>Ciudad<input name="city" maxLength={120} className={field} placeholder="Cusco" defaultValue={item?.city ?? ""} /></label>
+      <label className={label}>Precio (USD)<input name="amount" inputMode="decimal" pattern="\d{1,8}(\.\d{1,2})?" title="Hasta ocho dígitos y dos decimales separados por un punto"
+        className={field} placeholder="45.00" defaultValue={item?.amount ?? ""} /></label>
+      <label className={`${label} sm:col-span-2`}>Descripción<textarea name="body" required rows={3} className={field} defaultValue={item?.body} /></label>
+      <div className="grid gap-1.5 sm:col-span-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-mt-secondary">
+          <span>Imagen del tour</span>
+          <span className="flex">
+            {image && <button type="button" onClick={onClearImage} className="min-h-11 rounded-lg px-2 font-semibold text-mt-secondary hover:text-rose-700">Quitar imagen</button>}
+            <button type="button" onClick={onPick} className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-mt-blue hover:bg-mt-blue-soft hover:underline">
+              <ImageIcon className="size-3.5" aria-hidden="true" />{image ? "Cambiar imagen" : "Elegir de biblioteca"}</button>
+          </span>
+        </div>
+        <input type="hidden" name="mediaAssetId" value={image?.id ?? ""} />
+        {image && <div className="aspect-video w-40 overflow-hidden rounded-xl border border-mt-border bg-mt-canvas">
+          <SafeImage key={image.url ?? image.id} src={image.url ?? undefined} alt={image.title} className="size-full object-cover" /></div>}
+      </div>
+    </>}
+  </>;
+}
+
+/** Add (inline, as in the prototype) or edit (dialog) form of a catalog entry. */
+export function ItemForm({ kind, item, images, inline, title, onDone }: {
+  kind: CatalogKind; item: Item | null; images: Record<string, string>; inline?: boolean; title: string; onDone: () => void;
+}) {
+  const { pending, error, write } = useCatalogWrite();
+  const [image, setImage] = useState<PickedImage | null>(item?.mediaAssetId ? { id: item.mediaAssetId, title: item.name, url: images[item.mediaAssetId] ?? null } : null);
+  const [picking, setPicking] = useState(false);
+  const [version, setVersion] = useState(0);
+  const formId = `catalog-${kind}-${item?.id ?? "new"}`;
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending) return;
+    const data = new FormData(event.currentTarget);
+    write(() => saveCatalog(kind, item?.id ?? null, data, kind === "country" && !item ? { cities: [] } : {}), () => {
+      if (inline) {
+        setImage(null);
+        setVersion((current) => current + 1);
+      }
+      onDone();
+    }, item ? "Cambios guardados" : `${String(data.get("name")).trim()} añadido`);
+  }
+
+  const fields = <fieldset key={version} disabled={pending} className="contents">
+    <Fields kind={kind} item={item} image={image} onPick={() => setPicking(true)} onClearImage={() => setImage(null)} />
+  </fieldset>;
+  const picker = picking && <MediaPicker context="tours" title="Elegir imagen del tour" onClose={() => setPicking(false)} onSelect={setImage} />;
+  const submitLabel = pending ? "Guardando…" : item ? "Guardar" : "Añadir";
+
+  if (inline) return <form id={formId} onSubmit={submit} aria-label={title} className="grid gap-3 rounded-2xl border border-mt-border bg-white p-4 sm:grid-cols-2 sm:p-5 lg:grid-cols-4 lg:items-end">
+    <h2 className="text-sm font-bold text-mt-ink sm:col-span-2 lg:col-span-4">{title}</h2>
+    {fields}
+    <button type="submit" className={`${buttonPrimary} sm:justify-self-start`} disabled={pending}><Plus className="size-4" aria-hidden="true" />{submitLabel}</button>
+    {error && <div className="sm:col-span-2 lg:col-span-4"><Alert text={error} /></div>}
+    {picker}
+  </form>;
+
+  // The picker stays outside AdminDialog: its Escape would otherwise bubble through React and close both dialogs.
+  return <><AdminDialog title={title} onClose={onDone} busy={pending} size={kind === "tour" ? "lg" : "md"} footer={<>
+    <button type="button" className={buttonSecondary} disabled={pending} onClick={onDone}>Cancelar</button>
+    <button type="submit" form={formId} className={buttonPrimary} disabled={pending}>{submitLabel}</button>
+  </>}>
+    <form id={formId} onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
+      {fields}
+      {error && <div className="sm:col-span-2"><Alert text={error} /></div>}
+    </form>
+  </AdminDialog>{picker}</>;
+}
+
+/** «nombre ×» chip (prototype `CatalogName`); the name opens the rename dialog for writers. */
+function Chip({ value, onEdit, onRemove, removeLabel }: { value: string; onEdit?: () => void; onRemove?: () => void; removeLabel: string }) {
+  return <li className="inline-flex min-h-9 items-center gap-0.5 rounded-full border border-mt-border bg-mt-canvas ps-3 pe-0.5 text-xs font-semibold text-mt-ink">
+    {onEdit ? <button type="button" onClick={onEdit} aria-label={`Editar ${value}`} className="-my-1 min-h-11 hover:text-mt-blue hover:underline">{value}</button> : <span className="pe-2.5">{value}</span>}
+    {onRemove && <button type="button" onClick={onRemove} aria-label={removeLabel} className={chipButton}><X className="size-3.5" aria-hidden="true" /></button>}
+  </li>;
+}
+
+type Controls = { canWrite: boolean; canDelete: boolean; images: Record<string, string> };
+
+/** Edit dialog and two-step delete shared by every catalog view. */
+function useItemActions(kind: CatalogKind, { canWrite, canDelete, images }: Controls) {
+  const router = useRouter();
+  const { toast } = useToast();
+  const [editing, setEditing] = useState<Item>();
+  const [deleting, setDeleting] = useState<Item>();
+  const dialogs = <>
+    {canWrite && editing && <ItemForm kind={kind} item={editing} images={images} title={`Editar ${editing.name}`} onDone={() => setEditing(undefined)} />}
+    {canDelete && deleting && <ConfirmDelete title={`Eliminar ${deleting.name}`}
+      description="Esta eliminación es permanente. Si el elemento está en uso, quita antes sus referencias."
+      preview={() => previewDelete(kind, deleting.id)} confirm={(confirmation) => confirmDelete(kind, deleting.id, confirmation)}
+      onClose={() => setDeleting(undefined)} onDeleted={() => {
+        setDeleting(undefined);
+        toast("Elemento eliminado");
+        document.getElementById("catalog-heading")?.focus();
+        router.refresh();
+      }} />}
+  </>;
+  return {
+    edit: canWrite ? (item: Item) => setEditing(item) : undefined,
+    remove: canDelete ? (item: Item) => setDeleting(item) : undefined,
+    dialogs,
+  };
+}
+
+function CardActions({ item, edit, remove }: { item: Item; edit?: (item: Item) => void; remove?: (item: Item) => void }) {
+  if (!edit && !remove) return null;
+  return <div className="flex shrink-0 items-center">
+    {edit && <button type="button" aria-label={`Editar ${item.name}`} onClick={() => edit(item)}
+      className="grid size-11 place-items-center rounded-lg text-mt-blue hover:bg-mt-blue-soft"><Edit3 className="size-4" aria-hidden="true" /></button>}
+    {remove && <button type="button" aria-label={`Eliminar ${item.name}`} onClick={() => remove(item)}
+      className="grid size-11 place-items-center rounded-lg text-rose-700 hover:bg-rose-50"><Trash2 className="size-4" aria-hidden="true" /></button>}
+  </div>;
+}
+
+/** Destinos, zonas, orígenes, navieras and categories: inline add and chips (prototype `SimpleCatalogList`). */
+export function SimpleCatalogList({ kind, title, noun, items, ...controls }: Controls & { kind: CatalogKind; title: string; noun: string; items: Item[] }) {
+  const { edit, remove, dialogs } = useItemActions(kind, controls);
+  const { pending, error, write } = useCatalogWrite();
+  const [draft, setDraft] = useState("");
+  return <section aria-label={title} className="space-y-4 rounded-2xl border border-mt-border bg-white p-4 sm:p-5">
+    <h2 className="text-sm font-bold text-mt-ink">{title} <span className="font-semibold text-mt-muted">({items.length})</span></h2>
+    {controls.canWrite && <form className="flex max-w-lg flex-wrap gap-2" onSubmit={(event) => {
+      event.preventDefault();
+      const name = draft.trim();
+      if (pending || !name) return;
+      write(() => upsertCatalogItemAction(kind, null, { name }), () => setDraft(""), `${name} añadido`);
+    }}>
+      <input required value={draft} onChange={(event) => setDraft(event.currentTarget.value)} aria-label={`Nombre de ${noun}`} placeholder={`Nombre de ${noun}`}
+        maxLength={160} className={`${field} min-w-36 flex-1`} />
+      <button type="submit" className={buttonPrimary} disabled={pending}>{pending ? "Guardando…" : "Añadir"}</button>
+    </form>}
+    <Alert text={error} />
+    {!items.length ? <p className="text-sm text-mt-muted">El catálogo está vacío.</p>
+      : <ul aria-label={`Lista de ${title}`} className="flex flex-wrap gap-1.5">
+        {items.map((item) => <Chip key={item.id} value={item.name} removeLabel={`Eliminar ${item.name} (${noun})`}
+          onEdit={edit && (() => edit(item))} onRemove={remove && (() => remove(item))} />)}
+      </ul>}
+    {dialogs}
+  </section>;
+}
+
+/** Cities of a country as chips with add and remove (prototype `CityCatalog`), saved through `cities`. */
+function Cities({ country, canWrite }: { country: Item; canWrite: boolean }) {
+  const { pending, error, write } = useCatalogWrite();
+  const [city, setCity] = useState("");
+  const cities = country.cities ?? [];
+  const save = (next: string[], done: () => void, message: string) =>
+    write(() => upsertCatalogItemAction("country", country.id, { name: country.name, iso2: country.iso2 ?? null, cities: next }), done, message);
+  return <div className="space-y-2">
+    {cities.length ? <ul aria-label={`Ciudades de ${country.name}`} className="flex flex-wrap gap-1.5">
+      {cities.map((name) => <Chip key={name} value={name} removeLabel={`Quitar ${name} de ${country.name}`}
+        onRemove={canWrite && !pending ? () => save(cities.filter((entry) => entry !== name), () => {}, `${name} quitada`) : undefined} />)}
+    </ul> : <p className="text-xs text-mt-muted">Sin ciudades.</p>}
+    {canWrite && <form className="flex flex-wrap gap-2" onSubmit={(event) => {
+      event.preventDefault();
+      const name = city.trim();
+      if (pending || !name) return;
+      if (cities.some((entry) => entry.toLocaleLowerCase("es") === name.toLocaleLowerCase("es"))) return setCity("");
+      save([...cities, name], () => setCity(""), `${name} añadida`);
+    }}>
+      <input required value={city} onChange={(event) => setCity(event.currentTarget.value)} aria-label={`Ciudad de ${country.name}`} placeholder="Nombre de la ciudad"
+        maxLength={120} className={`${field} min-w-36 flex-1`} />
+      <button type="submit" disabled={pending} className="inline-flex min-h-11 cursor-pointer items-center rounded-xl bg-mt-blue-soft px-4 text-xs font-bold text-mt-blue hover:bg-mt-blue-selected disabled:opacity-50">Añadir ciudad</button>
+    </form>}
+    <Alert text={error} />
+  </div>;
+}
+
+function Cards({ children }: { children: ReactNode }) {
+  return <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">{children}</ul>;
+}
+
+/** Países y ciudades, Aerolíneas and Tours opcionales. */
+export function CatalogEditor({ kind, label: title, items, ...controls }: Controls & { kind: "country" | "airline" | "tour"; label: string; items: Item[] }) {
+  const { edit, remove, dialogs } = useItemActions(kind, controls);
+  const [query, setQuery] = useState("");
+  const needle = query.trim().toLocaleLowerCase("es");
+  const shown = kind === "tour" && needle ? items.filter((item) => `${item.name} ${item.city ?? ""} ${item.body ?? ""}`.toLocaleLowerCase("es").includes(needle)) : items;
+  const noun = { country: "Nuevo país", airline: "Nueva aerolínea", tour: "Nuevo tour opcional" }[kind];
+
+  return <section aria-label={title} className="space-y-4">
+    {controls.canWrite && <ItemForm kind={kind} item={null} images={controls.images} inline title={noun} onDone={() => {}} />}
+    {kind === "tour" && <label className="relative block max-w-md">
+      <span className="sr-only">Buscar tours</span>
+      <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-mt-muted" aria-hidden="true" />
+      <input type="search" value={query} onChange={(event) => setQuery(event.currentTarget.value)} placeholder="Buscar por título, ciudad o descripción"
+        className={`${field} ps-9`} />
+    </label>}
+    {!shown.length ? <p className="rounded-xl border border-dashed border-mt-border-strong bg-white px-4 py-6 text-center text-sm text-mt-muted">
+      {items.length ? "Ningún tour coincide con la búsqueda." : "El catálogo está vacío."}</p> : <Cards>
+      {shown.map((item) => <li key={item.id} className="min-w-0 rounded-2xl border border-mt-border bg-white p-4">
+        {kind === "country" && <div className="space-y-3">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2">
+              <span aria-hidden="true" className="text-2xl leading-none">{flagOf(item.iso2)}</span>
+              <h3 className="text-sm font-bold wrap-anywhere text-mt-ink">{item.name}</h3>
+              {item.iso2 && <span className="rounded-md bg-mt-canvas px-1.5 py-0.5 text-xs font-bold text-mt-secondary">{item.iso2}</span>}
+            </div>
+            <CardActions item={item} edit={edit} remove={remove} />
           </div>
-        </form>
-      </dialog>}
-    </section>
-  );
+          <Cities country={item} canWrite={controls.canWrite} />
+        </div>}
+        {kind === "airline" && <div className="flex items-center gap-3">
+          <span aria-hidden="true" className="grid size-12 shrink-0 place-items-center rounded-xl border border-mt-border text-xs font-extrabold"
+            style={{ backgroundColor: item.logoBg ?? "#f8fafc", color: item.color ?? "#0f172a" }}>{item.iata ?? "—"}</span>
+          <div className="min-w-0 flex-1">
+            <h3 className="text-sm font-bold wrap-anywhere text-mt-ink">{item.name}</h3>
+            <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-mt-muted">
+              <span>IATA {item.iata ?? "sin código"}</span>
+              <span className="inline-flex items-center gap-1"><span aria-hidden="true" className="size-3 rounded-sm border border-mt-border" style={{ backgroundColor: item.color ?? "#ffffff" }} />Marca {item.color ?? "sin color"}</span>
+              <span className="inline-flex items-center gap-1"><span aria-hidden="true" className="size-3 rounded-sm border border-mt-border" style={{ backgroundColor: item.logoBg ?? "#f8fafc" }} />Fondo {item.logoBg ?? "#f8fafc"}</span>
+            </p>
+          </div>
+          <CardActions item={item} edit={edit} remove={remove} />
+        </div>}
+        {kind === "tour" && <div className="flex gap-3">
+          <div className="h-20 w-28 shrink-0 overflow-hidden rounded-lg border border-mt-border bg-mt-canvas">
+            <SafeImage key={item.mediaAssetId ?? "none"} src={item.mediaAssetId ? controls.images[item.mediaAssetId] : undefined} alt={item.name} fallbackLabel="Sin imagen" className="size-full object-cover" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-bold tracking-wide text-mt-blue-dark uppercase">{item.city || "Sin ciudad"}</p>
+            <h3 className="text-sm font-bold wrap-anywhere text-mt-ink">{item.name}</h3>
+            {item.body && <p className="mt-0.5 line-clamp-2 text-xs text-mt-secondary">{item.body}</p>}
+            <p className="mt-1 text-xs font-bold text-mt-ink">{item.amount != null ? formatUsd(Number(item.amount)) : "Precio por confirmar"}</p>
+          </div>
+          <CardActions item={item} edit={edit} remove={remove} />
+        </div>}
+      </li>)}
+    </Cards>}
+    {dialogs}
+  </section>;
 }
