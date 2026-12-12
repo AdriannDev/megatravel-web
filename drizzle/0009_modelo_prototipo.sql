@@ -99,7 +99,8 @@ ALTER TABLE "programs" ADD CONSTRAINT "programs_category_id_categories_id_fk" FO
 ALTER TABLE "tour_catalog" ADD CONSTRAINT "tour_catalog_media_asset_id_media_assets_id_fk" FOREIGN KEY ("media_asset_id") REFERENCES "public"."media_assets"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 INSERT INTO "program_zones" ("program_id", "zone_id", "position")
 SELECT "id", "zone_id", 1 FROM "programs" WHERE "zone_id" IS NOT NULL;--> statement-breakpoint
-UPDATE "departures" AS d SET "retirement_lead_days" = p."retirement_lead_days"
+-- Legacy program lead times had no upper bound.
+UPDATE "departures" AS d SET "retirement_lead_days" = LEAST(p."retirement_lead_days", 365)
 FROM "programs" AS p WHERE d."program_id" = p."id";--> statement-breakpoint
 -- Keep the earliest assigned category when a program had several.
 UPDATE "programs" AS p SET "category_id" = first_category."category_id"
@@ -129,6 +130,6 @@ ALTER TABLE "programs" DROP COLUMN "notes_conditions";--> statement-breakpoint
 ALTER TABLE "programs" DROP COLUMN "featured_priority";--> statement-breakpoint
 ALTER TABLE "settings" DROP COLUMN "notes_keep_in_mind_template";--> statement-breakpoint
 ALTER TABLE "settings" DROP COLUMN "notes_conditions_template";--> statement-breakpoint
-ALTER TABLE "departures" ADD CONSTRAINT "departures_retirement_lead_days_non_negative" CHECK ("departures"."retirement_lead_days" >= 0);--> statement-breakpoint
+ALTER TABLE "departures" ADD CONSTRAINT "departures_retirement_lead_days_range" CHECK ("departures"."retirement_lead_days" BETWEEN 0 AND 365);--> statement-breakpoint
 ALTER TABLE "departures" ADD CONSTRAINT "departures_priority_positive" CHECK ("departures"."priority" >= 1);--> statement-breakpoint
 ALTER TABLE "banners" ADD CONSTRAINT "banners_countdown_slot" CHECK ("banners"."slot" = 'fin_catalogo_contador' OR (NOT "banners"."countdown_enabled" AND "banners"."countdown_ends_at" IS NULL));

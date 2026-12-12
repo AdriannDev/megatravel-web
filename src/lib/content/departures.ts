@@ -2,6 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import { departures, programs, quotaHistory, stateChanges } from "../../db/schema";
 import { type ContentError, MANUAL_STATES, VALIDATION } from "./programs";
+import { MAX_RETIREMENT_LEAD_DAYS } from "./rules";
 import { addDays, hoursSince } from "./time";
 
 // Server-only. Spec 002 R6, R9 (ADR-005), R10, R11 and R12. Callers check permissions first (permissions.ts).
@@ -33,7 +34,7 @@ const isoDate: Parser = (value) =>
 
 const PARSERS: Record<keyof Editable | "quota", Parser> = {
   date: isoDate,
-  retirementLeadDays: (value) => isCount(value) ? value : BAD,
+  retirementLeadDays: (value) => isCount(value) && value <= MAX_RETIREMENT_LEAD_DAYS ? value : BAD,
   priceCondition: (value) => typeof value === "string" && value.trim() ? value.trim() : BAD,
   priority: (value) => value === null || (isCount(value) && value > 0) ? value : BAD,
   quotaVisible: flag,

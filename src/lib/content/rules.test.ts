@@ -24,6 +24,10 @@ describe("retirementDate", () => {
     expect(retirementDate(published)).toBe("2026-12-17");
     expect(retirementDate({ date: "2027-01-02", retirementLeadDays: 5 })).toBe("2026-12-28");
   });
+
+  test("subtracts the maximum 365 days across a leap day", () => {
+    expect(retirementDate({ date: "2024-03-01", retirementLeadDays: 365 })).toBe("2023-03-02");
+  });
 });
 
 describe("isDepartureAvailable (R3)", () => {

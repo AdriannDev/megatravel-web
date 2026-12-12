@@ -116,7 +116,7 @@ export const departures = pgTable("departures", {
   version: integer("version").notNull().default(1),
   ...audit(),
 }, (table) => [
-  check("departures_retirement_lead_days_non_negative", sql`${table.retirementLeadDays} >= 0`),
+  check("departures_retirement_lead_days_range", sql`${table.retirementLeadDays} BETWEEN 0 AND 365`),
   check("departures_priority_positive", sql`${table.priority} >= 1`),
 ]);
 

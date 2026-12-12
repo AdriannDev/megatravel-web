@@ -357,9 +357,9 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "departures_retirement_lead_days_non_negative": {
-          "name": "departures_retirement_lead_days_non_negative",
-          "value": "\"departures\".\"retirement_lead_days\" >= 0"
+        "departures_retirement_lead_days_range": {
+          "name": "departures_retirement_lead_days_range",
+          "value": "\"departures\".\"retirement_lead_days\" BETWEEN 0 AND 365"
         },
         "departures_priority_positive": {
           "name": "departures_priority_positive",

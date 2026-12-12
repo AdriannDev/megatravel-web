@@ -736,6 +736,14 @@ test("spec 015 R1: migrates a populated 0008 schema", async () => {
       insert into departures (program_id, date, quota_visible, price_double)
       values (${programId}, '2027-01-10', false, 999), (${programId}, '2027-02-10', false, 999)
     `);
+    await db.execute(sql`
+      with legacy as (
+        insert into programs (mtpe_code, title, days, nights, retirement_lead_days)
+        values (15002, 'Retiro anticipado', 2, 1, 366) returning id
+      )
+      insert into departures (program_id, date, quota_visible, price_double)
+      select id, '2027-02-10', false, 999 from legacy
+    `);
     await db.execute(sql`insert into promotions (label, color, starts_on, ends_on) values ('Cyber', '#FF7420', '2027-01-01', '2027-01-31')`);
     const [{ id: assetId }] = (await db.execute<{ id: string }>(sql`
       insert into media_assets (folder, kind, source, object_key, mime_type, bytes, width, sha256, title)
@@ -757,7 +765,7 @@ test("spec 015 R1: migrates a populated 0008 schema", async () => {
       { slot: "fin_catalogo_contador", alt: "Última oportunidad", countdown_enabled: true, has_date: true },
     ]);
     expect((await db.execute(sql`select * from program_zones`)).rows).toEqual([{ program_id: programId, zone_id: zoneId, position: 1 }]);
-    expect((await db.execute(sql`select category_id, booking_url, description_url, use_global_conditions from programs`)).rows).toEqual([{
+    expect((await db.execute(sql`select category_id, booking_url, description_url, use_global_conditions from programs where id = ${programId}`)).rows).toEqual([{
       category_id: categoryId,
       booking_url: "https://example.test/booking",
       description_url: "https://example.test/description",
@@ -765,7 +773,9 @@ test("spec 015 R1: migrates a populated 0008 schema", async () => {
     }]);
     expect((await db.execute(sql`select kind, body from program_list_items`)).rows).toEqual([{ kind: "condicion", body: "Condición propia" }]);
     expect((await db.execute(sql`select default_conditions from settings`)).rows).toEqual([{ default_conditions: ["Condición global"] }]);
-    expect((await db.execute(sql`select retirement_lead_days from departures`)).rows).toEqual([{ retirement_lead_days: 12 }, { retirement_lead_days: 12 }]);
+    expect((await db.execute(sql`select retirement_lead_days from departures order by retirement_lead_days`)).rows).toEqual([
+      { retirement_lead_days: 12 }, { retirement_lead_days: 12 }, { retirement_lead_days: 365 },
+    ]);
     expect((await db.execute(sql`select name, label from promotions`)).rows).toEqual([{ name: "Cyber", label: "Cyber" }]);
     expect(await columnTypes("program_categories", db)).toEqual({});
   } finally {
@@ -826,7 +836,9 @@ test("spec 015 R1: defaults and checks retirement, price condition and departure
   `);
   expect(rows).toEqual([{ retirement_lead_days: 30, price_condition: "Por persona en habitación doble", priority: null }]);
   await db.execute(sql`update departures set retirement_lead_days = 0, priority = 1`);
+  await db.execute(sql`update departures set retirement_lead_days = 365`);
   await expect(db.execute(sql`update departures set retirement_lead_days = -1`)).rejects.toMatchObject({ cause: { code: "23514" } });
+  await expect(db.execute(sql`update departures set retirement_lead_days = 366`)).rejects.toMatchObject({ cause: { code: "23514" } });
   await expect(db.execute(sql`update departures set priority = 0`)).rejects.toMatchObject({ cause: { code: "23514" } });
 });
 

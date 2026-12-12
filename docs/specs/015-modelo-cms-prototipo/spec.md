@@ -40,7 +40,7 @@ Migración única `drizzle/0009_modelo_prototipo.sql` (sin tocar `0000`–`0008`
 
 | Cambio | Detalle |
 |---|---|
-| Días de retiro | `retirement_lead_days integer NOT NULL DEFAULT 30 CHECK (>= 0)`. Al migrar, cada salida toma el valor de su programa. |
+| Días de retiro | `retirement_lead_days integer NOT NULL DEFAULT 30 CHECK (retirement_lead_days BETWEEN 0 AND 365)`. Al migrar, cada salida toma el valor de su programa hasta un máximo de 365. |
 | Condición de precio | `price_condition text NOT NULL DEFAULT 'Por persona en habitación doble'`. |
 | Prioridad | `priority integer` nulo, `>= 1`. **Gana el número mayor** en el orden «Destacados» (`catalog.ts:137,143` del prototipo); el programa usa la prioridad máxima de sus salidas disponibles. |
 
