@@ -44,6 +44,14 @@ En Railway, configura `DATABASE_URL` como referencia al Postgres del mismo entor
 
 Las variables `*_ENDPOINT` de R2 apuntan a la raíz HTTPS del servicio S3 de la cuenta, con formato `https://<cuenta>.r2.cloudflarestorage.com`. Omite la ruta, el nombre del bucket y la barra final. Configura el bucket en su variable `*_BUCKET`.
 
+| Variables del servicio web | Configuración |
+|---|---|
+| `R2_ENDPOINT` | Endpoint S3 HTTPS de la cuenta de los buckets de medios y adjuntos |
+| `R2_PRIVATE_BUCKET` | Bucket privado de adjuntos de Operaciones, sin dominio público |
+| `R2_PRIVATE_ACCESS_KEY_ID`, `R2_PRIVATE_SECRET_ACCESS_KEY` | Credencial **Object Read & Write** limitada al bucket de adjuntos |
+
+La cobertura del bucket de adjuntos por `media-backup` queda pendiente.
+
 ## Base de datos de pruebas (develop)
 
 - Servicio `Postgres-iSEH` en `mega-landing` → `develop`: Postgres 18 **solo para tests**, separado de `Postgres` (la base de la app). Tiene proxy TCP público para correr los tests desde un equipo local o un worker.
