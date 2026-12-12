@@ -2,12 +2,13 @@ import { eq } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import { settings } from "../../db/schema";
 import { ForbiddenError } from "../auth/dal";
+import { safeHttpsUrl } from "./format";
 import { assertCan } from "./permissions";
 import { textList, VALIDATION } from "./programs";
 
 const NOTES = ["defaultConditions", "defaultHotelNotes", "defaultRateNotes", "defaultSupplementNotes"] as const;
 
-type SettingsInput = Partial<Pick<typeof settings.$inferSelect, (typeof NOTES)[number] | "contactLabel" | "legalNotice">>;
+type SettingsInput = Partial<Pick<typeof settings.$inferSelect, (typeof NOTES)[number] | "contactLabel" | "legalNotice" | "generalTermsUrl">>;
 
 export async function getContentSettings() {
   const [row] = await getDb().select().from(settings).where(eq(settings.id, 1));
@@ -35,6 +36,10 @@ export async function updateContentSettings(raw: unknown) {
       input.contactLabel = value?.trim() || null;
     } else if (key === "legalNotice" && typeof value === "string") {
       input.legalNotice = value.trim();
+    } else if (key === "generalTermsUrl" && (value === null || typeof value === "string")) {
+      const url = value?.trim();
+      input.generalTermsUrl = safeHttpsUrl(url);
+      if (url && !input.generalTermsUrl) return VALIDATION;
     } else return VALIDATION;
   }
   const [row] = await getDb().update(settings).set({ ...input, updatedBy: session.userId }).where(eq(settings.id, 1)).returning();

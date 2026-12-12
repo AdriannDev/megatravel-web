@@ -4,6 +4,14 @@ import { expect, test } from "vitest";
 import { HeroBenefits } from "./hero-benefits";
 import { PublicShell } from "./site-shell";
 
+test("017 R2: detail shares the home chrome and gives the program a full-width skip target", () => {
+  const html = renderToStaticMarkup(<PublicShell variant="detail"><h1>Viajes</h1></PublicShell>);
+  expect(html).toMatch(/font-home.*href="#detalle"[^>]*>Saltar al programa/);
+  expect(html).toMatch(/<header\b.*megatravel-logo\.png.*href="\/#catalogo"[^>]*>Catálogo de bloqueos.*<\/header>/);
+  expect(html).toMatch(/<main id="detalle" tabindex="-1" class="w-full min-w-0 flex-1"><h1>Viajes<\/h1><\/main><footer\b.*Mega Travel Perú/);
+  expect(html).not.toMatch(/ESTAMOS CERCA|aria-current="page"/);
+});
+
 test("shares home navigation and places the passed content in a single main landmark", () => {
   const html = renderToStaticMarkup(<PublicShell><h1>Viajes</h1></PublicShell>);
   expect(html).toMatch(/<header\b.*href="\/">Megatravel<\/a>.*<nav\b.*href="\/">Catálogo<\/a>.*<\/header>/);

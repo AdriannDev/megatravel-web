@@ -169,7 +169,7 @@ const CATALOG_COLUMNS: Record<string, string[]> = {
   optional_tours: ["id", "program_id", "name", "body", "amount", "position"],
   quota_history: ["id", "departure_id", "old_quota", "new_quota", "changed_at", "source", "actor"],
   state_changes: ["id", "entity", "entity_id", "from_state", "to_state", "reason", "source", "actor", "changed_at"],
-  settings: ["id", "timezone", "contact_label", "default_conditions", "default_hotel_notes", "default_rate_notes", "default_supplement_notes", "whatsapp", "legal_notice"],
+  settings: ["id", "timezone", "contact_label", "default_conditions", "default_hotel_notes", "default_rate_notes", "default_supplement_notes", "whatsapp", "legal_notice", "general_terms_url"],
   zones: ["id", "name"],
   destinations: ["id", "name"],
   countries: ["id", "name", "iso2", "flag_key", "cities"],
@@ -1021,6 +1021,23 @@ test("spec 015 R1: defaults and checks retirement, price condition and departure
   await expect(db.execute(sql`update departures set retirement_lead_days = -1`)).rejects.toMatchObject({ cause: { code: "23514" } });
   await expect(db.execute(sql`update departures set retirement_lead_days = 366`)).rejects.toMatchObject({ cause: { code: "23514" } });
   await expect(db.execute(sql`update departures set priority = 0`)).rejects.toMatchObject({ cause: { code: "23514" } });
+});
+
+test("migration 0011 preserves existing settings and adds an optional terms URL", async () => {
+  const { db, create, migrate: migrateFixture, migrationsFolder, migrateNext, dispose } = ownSchema(11);
+  try {
+    await create();
+    await migrateFixture(migrationsFolder);
+    await db.execute(sql`update settings set legal_notice = 'Aviso existente'`);
+    await migrateNext();
+    const [row] = await db.select({ notice: settings.legalNotice, url: settings.generalTermsUrl }).from(settings);
+    expect(row).toStrictEqual({ notice: "Aviso existente", url: null });
+    const url = "https://example.com/terminos";
+    const [updated] = await db.update(settings).set({ generalTermsUrl: url }).returning({ url: settings.generalTermsUrl });
+    expect(updated).toStrictEqual({ url });
+  } finally {
+    await dispose();
+  }
 });
 
 test("spec 015 R1: defaults settings and country lists to empty arrays", async () => {

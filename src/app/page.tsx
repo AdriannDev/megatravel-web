@@ -104,7 +104,7 @@ async function CatalogPage({ searchParams }: HomePageProps) {
               <div className={stateClass}>
                 <span aria-hidden="true" className="text-2xl text-home-navy">⌕</span>
                 <h3 className="text-xl font-bold">No encontramos programas con estos filtros</h3>
-                <p>Prueba con un intervalo de fechas más amplio o elimina un destino o promoción.</p>
+                <p>Prueba con otro mes o quita algún filtro.</p>
                 <Link className={recoveryLink} href="/">Limpiar filtros y explorar</Link>
               </div>
             ) : (

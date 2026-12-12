@@ -40,7 +40,7 @@ const filters = {
   q: "crucero Peru", pais: "Perú", zona: "Sudamérica", mes: "2027-03", duracion: "8-14",
   categoria: "Turismo", promocion: "FLASH SALE", crucero: "1", orden: "precio_asc",
 };
-const filteredHref = "/?q=crucero+Peru&pais=Per%C3%BA&zona=Sudam%C3%A9rica&mes=2027-03&duracion=8-14&categoria=Turismo&promocion=FLASH+SALE&crucero=1&orden=precio_asc";
+const filteredHref = "/?q=crucero+Peru&zona=Sudam%C3%A9rica&pais=Per%C3%BA&mes=2027-03&promocion=FLASH+SALE&crucero=1&orden=precio_asc";
 
 const heroBanner = {
   id: "hero", slot: "hero", alt: "Viajes destacados", title: "Viajes destacados", subtitle: null, linkUrl: null, countdownEndsAt: null,

@@ -68,15 +68,16 @@ test.each(["administrador", "producto", "marketing", "ventas", "reservas"] as co
   "restricts global settings writes for %s", async (role) => {
     vi.mocked(verifySession).mockResolvedValueOnce({ userId: "user", role });
     vi.mocked(getContentSettings).mockResolvedValueOnce({
-      id: 1, timezone: "America/Lima", whatsapp: "",
+      id: 1, timezone: "America/Lima", whatsapp: "", generalTermsUrl: "https://example.com/terminos",
       createdAt: new Date(0), updatedAt: new Date(0), createdBy: null, updatedBy: null,
       contactLabel: "Atención al cliente", legalNotice: "Aplican restricciones", defaultConditions: ["Consulta la vigencia"],
       defaultHotelNotes: ["Sujeto a disponibilidad"], defaultRateNotes: ["Precio referencial"], defaultSupplementNotes: ["Aplica por persona"],
     });
     const markup = await html("configuracion");
-    for (const text of ["Atención al cliente", "Aplican restricciones", "Consulta la vigencia",
+    for (const text of ["Atención al cliente", "Aplican restricciones", "Consulta la vigencia", "URL de términos generales", "https://example.com/terminos",
       "Sujeto a disponibilidad", "Precio referencial", "Aplica por persona"]) expect(markup).toContain(text);
     expect(markup.includes("Guardar cambios")).toBe(role === "administrador");
+    expect(markup.match(/<input(?=[^>]*type="url")(?=[^>]*name="generalTermsUrl")[^>]*>/) !== null).toBe(role === "administrador");
     expect(markup.includes("Solo lectura")).toBe(role !== "administrador");
   },
 );

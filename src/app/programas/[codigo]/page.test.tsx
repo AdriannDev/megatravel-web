@@ -55,6 +55,10 @@ const minimal: PublishedProgramDetail = {
   relatedPrograms: [],
   media: { heroImage: null, gallery: [], visualImage: null, itineraryPhotos: [] },
   passengerPhotos: [],
+  countries: [],
+  airlines: [],
+  optionalTours: [],
+  generalTermsUrl: null,
 };
 
 async function html(element: React.ReactElement, onError: (error: unknown) => void = () => {}) {

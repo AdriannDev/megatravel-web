@@ -150,6 +150,11 @@
   --color-home-outline-hover: #edf3fa;
   --color-home-outline-hover-border: #9ab2d0;
   --color-home-footer-hover: #ffd3b6;
+  --color-home-reserve-ink: #291400;
+  --color-home-badge-bg: #ffdb54;
+  --color-home-badge-ink: #3a2203;
+  --color-home-filter-accent: #0049fc;
+  --color-home-date-bg: #edf3ff;
 
   --animate-home-ribbon-shine: home-ribbon-shine 3.2s ease-in-out infinite;
   @keyframes home-ribbon-shine {
@@ -157,6 +162,26 @@
     40%, 60% { translate: 140%; }
     90%, 100% { translate: -140%; }
   }
+}
+
+@theme static {
+  --color-detail-available-bg: #e8f6ee;
+  --color-detail-available-ink: #146c3c;
+  --color-detail-available-border: #b9e8cc;
+  --color-detail-last-seats-bg: rgba(255, 84, 32, .21);
+  --color-detail-last-seats-border: #e30a17;
+  --color-detail-last-seats-ink: #7f5200;
+  --color-detail-selected-row: #f0f5ff;
+  --color-detail-dialog-backdrop: rgba(5, 29, 46, .55);
+  --shadow-detail-sticky: 0 4px 12px rgba(21, 45, 73, .05);
+  --shadow-detail-dialog: 0 22px 66px rgba(5, 29, 46, .24);
+  --shadow-detail-mobile-bar: 0 -6px 20px rgba(21, 45, 73, .08);
+  --shadow-detail-play: 0 3px 18px rgba(5, 29, 46, .18);
+  --shadow-detail-card: 0 4px 16px rgba(21, 45, 73, .07);
+  --shadow-detail-media-card: 0 4px 18px rgba(5, 29, 46, .16);
+  --radius-detail-sm: 4px;
+  --radius-detail-md: 8px;
+  --radius-detail-xl: 24px;
 }
 
 /* Marco del CMS 014 (cms-prototipo/src/theme.css). Las pantallas internas siguen con --color-cms-* hasta la spec 018.

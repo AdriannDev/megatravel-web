@@ -13,12 +13,14 @@ const homeWidth = "mx-auto w-[min(1320px,calc(100%-80px))] max-[1101px]:w-[calc(
 const homeLink = "inline-flex min-h-11 min-w-11 items-center focus-visible:outline-2 focus-visible:outline-offset-2";
 const footerLink = "inline-flex min-h-6 items-center focus-visible:outline-2 focus-visible:outline-offset-2";
 
-export function PublicShell({ children, contact, legalNotice, variant = "default" }: {
+type PublicShellProps = {
   children: ReactNode;
   contact?: AgencyContact | null;
   legalNotice?: string | null;
-  variant?: "default" | "home";
-}) {
+  variant?: "default" | "home" | "detail";
+};
+
+export function PublicShell({ children, contact, legalNotice, variant = "default" }: PublicShellProps) {
   const email = contact?.email?.trim();
   const phone = contact?.phone?.trim().replace(/[\s().-]/g, "");
   const whatsapp = contact?.whatsapp?.trim().replace(/[\s().-]/g, "");
@@ -28,7 +30,8 @@ export function PublicShell({ children, contact, legalNotice, variant = "default
     ["WhatsApp", whatsapp && /^\+?\d+$/.test(whatsapp) && whatsappQuoteUrl(whatsapp, homeCopy.whatsapp.message)],
   ] as const;
 
-  if (variant === "home") {
+  if (variant !== "default") {
+    const detail = variant === "detail";
     const whatsappHref = whatsapp && /^\+?[1-9]\d{5,14}$/.test(whatsapp) ? channels[2][1] || null : null;
     const { email: fixedEmail, phone: fixedPhone, whatsapp: fixedWhatsapp } = homeCopy.footer;
     const footerContacts: FooterContacts = {
@@ -39,7 +42,7 @@ export function PublicShell({ children, contact, legalNotice, variant = "default
 
     return (
       <div className="flex min-h-screen min-w-0 flex-col bg-home-surface font-home text-home-ink wrap-anywhere">
-        <a href="#catalogo" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-home-md focus:bg-home-surface focus:p-3 focus:text-home-navy focus:outline-2">{homeCopy.skip}</a>
+        <a href={detail ? "#detalle" : "#catalogo"} className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-home-md focus:bg-home-surface focus:p-3 focus:text-home-navy focus:outline-2">{detail ? "Saltar al programa" : homeCopy.skip}</a>
         <div className="bg-home-blue text-white">
           <div className={`${homeWidth} flex h-7 items-center justify-center gap-4 text-[8px] tracking-[0.035em] min-[761px]:h-[31px] min-[761px]:justify-between min-[761px]:text-[10px]`}>
             <span className="hidden items-center gap-2 min-[761px]:flex">
@@ -56,7 +59,8 @@ export function PublicShell({ children, contact, legalNotice, variant = "default
                 sizes="(max-width: 760px) 141px, 126px" className="h-[47px] w-auto min-[761px]:h-[42px]" />
             </Link>
             <nav aria-label="Navegación principal" className="hidden h-full items-center gap-[18px] text-[11px] font-[550] min-[761px]:flex min-[1101px]:gap-[30px] min-[1101px]:text-xs">
-              <a href="#catalogo" aria-current="page" className={`${homeLink} relative h-full font-[650] after:absolute after:inset-x-0 after:bottom-0 after:h-[3px] after:rounded-[3px] after:bg-home-accent`}>{homeCopy.nav.catalog}</a>
+              <a href={detail ? "/#catalogo" : "#catalogo"} aria-current={detail ? undefined : "page"}
+                className={`${homeLink} relative h-full font-[650] aria-[current=page]:after:absolute aria-[current=page]:after:inset-x-0 aria-[current=page]:after:bottom-0 aria-[current=page]:after:h-[3px] aria-[current=page]:after:rounded-[3px] aria-[current=page]:after:bg-home-accent`}>{homeCopy.nav.catalog}</a>
               <a href={homeCopy.cafe} target="_blank" rel="noopener noreferrer"
                 className={`${homeLink} h-full gap-[5px] text-home-nav-muted hover:text-home-navy`}>
                 {homeCopy.nav.cafe}
@@ -73,12 +77,12 @@ export function PublicShell({ children, contact, legalNotice, variant = "default
             </a>}
           </div>
         </header>
-        <main className={`${homeWidth} min-w-0 flex-1`}>
+        <main id={detail ? "detalle" : undefined} tabIndex={detail ? -1 : undefined} className={`${detail ? "w-full" : homeWidth} min-w-0 flex-1`}>
           {children}
-          <AgencyHelp whatsappHref={whatsappHref} />
+          {!detail && <AgencyHelp whatsappHref={whatsappHref} />}
         </main>
         <SiteFooter contacts={footerContacts} legalNotice={legalNotice} />
-        <WhatsAppContact href={whatsappHref} />
+        {!detail && <WhatsAppContact href={whatsappHref} />}
       </div>
     );
   }
