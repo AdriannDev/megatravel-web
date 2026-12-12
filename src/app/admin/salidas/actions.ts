@@ -42,6 +42,15 @@ export async function retireDeparturesAction(targets: unknown, reason: unknown) 
   return invalidateOnSuccess(redactDbErrors("retireDepartures", () => batch.retireDepartures(parsed, reason, userId)));
 }
 
+/** Spec 018 T3: batch «Publicar» from Salidas; same permission as a single state change. */
+export async function publishDeparturesAction(targets: unknown) {
+  const userId = await allowed("departures.state");
+  if (!userId) return FORBIDDEN;
+  const parsed = parseTargets(targets);
+  if (!parsed) return VALIDATION;
+  return invalidateOnSuccess(redactDbErrors("publishDepartures", () => batch.publishDepartures(parsed, userId)));
+}
+
 /**
  * R8/R21: `mtpeCode` `MTPE-10038`, `10038` or 10038 (parseMtpeCode); a malformed or unknown code is validation, nothing created.
  * `dates` accepts ISO dates or rows that override `data`. Publishing and assigning promotions each require their own permission.

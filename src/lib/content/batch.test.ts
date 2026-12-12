@@ -6,7 +6,7 @@ import { getDb } from "../../db/client";
 import { bookings, departureOperations, departures, passengers, programs, promotions, quotaHistory, quotaMovements, stateChanges, users } from "../../db/schema";
 import { registerTestSchema } from "../../db/test-schema";
 import { type Role, SESSION_COOKIE } from "../auth/session";
-import { QUICK_ADD_REASON, type QuickDepartureCommon, type QuickDepartureDate, createDepartures, retireDepartures, setDepartureStateVersioned } from "./batch";
+import { PUBLISH_REASON, QUICK_ADD_REASON, type QuickDepartureCommon, type QuickDepartureDate, createDepartures, publishDepartures, retireDepartures, setDepartureStateVersioned } from "./batch";
 import * as permissions from "./permissions";
 
 registerTestSchema();
@@ -123,6 +123,36 @@ test("R7: with a reason each departure is retired with 1 manual state_changes ro
   ]));
   expect(await salidas.retireDeparturesAction([{ ...a, version: 2 }], "Otro")).toEqual({ error: "validation" });
   expect(await pg().$count(stateChanges)).toBe(2);
+});
+
+test("018 T3: publishDepartures publishes every target with 1 manual state_changes row each and invalidates once", async () => {
+  const [a, b] = await three();
+  vi.mocked(updateTag).mockClear();
+  expect(await salidas.publishDeparturesAction([a, b])).toEqual({
+    departures: expect.arrayContaining([{ id: a.id, version: 2 }, { id: b.id, version: 2 }]),
+  });
+  expect(await all()).toMatchObject([{ state: "publicado", version: 2 }, { state: "publicado", version: 2 }, { state: "borrador", version: 1 }]);
+  expect(await stateLog()).toEqual(expect.arrayContaining([
+    expect.objectContaining({ entityId: a.id, fromState: "borrador", toState: "publicado", reason: PUBLISH_REASON, source: "manual", actor: staff.producto }),
+    expect.objectContaining({ entityId: b.id, fromState: "borrador", toState: "publicado", source: "manual" }),
+  ]));
+  expect(await pg().$count(stateChanges)).toBe(2);
+  expect(updateTag).toHaveBeenCalledOnce();
+  vi.mocked(updateTag).mockClear();
+  expect(await salidas.publishDeparturesAction([{ ...a, version: 2 }])).toEqual({ error: "validation" });
+  expect(updateTag).not.toHaveBeenCalled();
+});
+
+test("018 T3: publishing in batch with a stale version or a departure closed in Operations changes nothing", async () => {
+  const [a, b] = await three();
+  expect(await salidas.publishDeparturesAction([a, { ...b, version: 9 }])).toEqual({ error: "conflict" });
+  await pg().update(departureOperations).set({ opState: "cerrada", stateReason: "Vuelo cancelado" }).where(eq(departureOperations.departureId, b.id));
+  expect(await publishDepartures([a, b], staff.producto!)).toEqual({
+    error: "conflict", message: "La salida está cerrada o anulada. Reábrela en Operaciones antes de publicarla.",
+  });
+  expect(await all()).toMatchObject([{ state: "borrador", version: 1 }, { state: "borrador", version: 1 }, { state: "borrador" }]);
+  expect(await pg().$count(stateChanges)).toBe(0);
+  expect(await salidas.publishDeparturesAction([])).toEqual({ error: "validation" });
 });
 
 test("R8: quick add creates every date in borrador in one go, with quota history for an initial quota", async () => {
@@ -354,6 +384,7 @@ const WRITES = {
   createDeparturesAction: () => salidas.createDeparturesAction(CODE, ["2027-08-01"], COMMON, true),
   setDepartureStateAction: (t: { id: string; version: number }[]) => salidas.setDepartureStateAction(t[0].id, t[0].version, "publicado", "Publicar"),
   assignPromotionAction: (t: { id: string; version: number }[]) => salidas.assignPromotionAction(t, promo),
+  publishDeparturesAction: (t: { id: string; version: number }[]) => salidas.publishDeparturesAction(t),
 };
 const ROLES: [Role, boolean][] = [["marketing", false], ["reservas", false], ["producto", true], ["administrador", true]];
 

@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeEach, expect, test, vi } from "vitest";
 import { getDb } from "../../db/client";
 import { registerTestSchema } from "../../db/test-schema";
-import { departureOperations, departures, destinations, programs, promotions, programZones, quotaHistory, settings, stateChanges, users, zones } from "../../db/schema";
+import { departureOperations, departures, destinations, programs, promotions, programZones, quotaHistory, quotaMovements, settings, stateChanges, users, zones } from "../../db/schema";
 import { automationLog, indicators, listDepartures, listPromotions, retiringSoonCount, TABS, type Tab, userEmail } from "./board";
 
 registerTestSchema();
@@ -87,6 +87,18 @@ test("018 B1: destination, duration and Operations settings drive the board rows
     { lastSeats: false, lastSeatsSource: null },
   ]);
   expect(await listDepartures({ tab: "todas", destinationId: destination.id, zoneId })).toEqual([]);
+});
+
+test("018 UX4: guaranteed seats are the initial quota plus every quota movement (016 D3)", async () => {
+  await conn().insert(departureOperations).values({ departureId: ids.a, type: "bloqueo", opState: "abierta", initialQuota: 20 });
+  await conn().insert(quotaMovements).values([
+    { departureId: ids.a, kind: "ampliacion", delta: 4, reason: "Amplía la aerolínea", origin: "cms" },
+    { departureId: ids.a, kind: "devuelto", delta: -1, reason: "Devolución", origin: "cms" },
+    { departureId: ids.a, kind: "no_devuelto", delta: 0, reason: "Sin cambio", origin: "cms" },
+  ]);
+  const rows = await listDepartures({ tab: "todas" });
+  expect(rows.find((row) => row.id === ids.a)).toMatchObject({ initialQuota: 20, guaranteed: 23 });
+  expect(rows.find((row) => row.id === ids.b)).toMatchObject({ initialQuota: 10, guaranteed: 10 });
 });
 
 test("R18: the menu badge equals the «Próximas a retirarse» tab, also after the agency day changes", async () => {
