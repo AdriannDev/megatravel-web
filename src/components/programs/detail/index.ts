@@ -1,5 +1,4 @@
-/** Shared styles and the media-query hook of the program page islands (prototype `styles.css` .button, .icon-button, .eyebrow). */
-import { useSyncExternalStore } from "react";
+/** Shared styles and helpers of the program page islands (safe in Server Components; the hook is in `use-media-query.ts`) (prototype `styles.css` .button, .icon-button, .eyebrow). */
 import { formatDepartureDate, whatsappQuoteUrl } from "../../../lib/content/format";
 import { formatMtpe } from "../../../lib/content/mtpe";
 
@@ -18,19 +17,6 @@ export const container = "mx-auto w-[min(1320px,calc(100%-2*var(--detail-gutter,
 
 export const compactQuery = "(max-width: 760px)";
 export const reducedMotionQuery = "(prefers-reduced-motion: reduce)";
-
-/** `matchMedia(query).matches`, live; `serverValue` during SSR and hydration. */
-export function useMediaQuery(query: string, serverValue = false) {
-  return useSyncExternalStore(
-    (callback) => {
-      const list = matchMedia(query);
-      list.addEventListener("change", callback);
-      return () => list.removeEventListener("change", callback);
-    },
-    () => matchMedia(query).matches,
-    () => serverValue,
-  );
-}
 
 export function scrollBehavior(): ScrollBehavior {
   return matchMedia(reducedMotionQuery).matches ? "instant" : "smooth";

@@ -15,7 +15,8 @@
 import { Pause, Play } from "lucide-react";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
-import { buttonSubtle, container, eyebrow, focusRing, photoTag, reducedMotionQuery, useMediaQuery } from ".";
+import { buttonSubtle, container, eyebrow, focusRing, photoTag, reducedMotionQuery } from ".";
+import { useMediaQuery } from "./use-media-query";
 import { GalleryDialog, type GalleryPhoto } from "./gallery";
 
 const STEP_MS = 50;
@@ -55,7 +56,7 @@ export function Experiences({ photos, title }: { photos: GalleryPhoto[]; title: 
       <div className={`${container} mb-8 flex items-end justify-between gap-4 max-[760px]:mb-5`}>
         <div className="min-w-0">
           <p className={`${eyebrow} flex items-center gap-2.5 before:h-0.5 before:w-[18px] before:flex-none before:bg-home-accent`}>Experiencias de pasajeros</p>
-          <h2 id="experiencias-titulo" className="mt-2 text-[clamp(28px,2.5vw,36px)] font-bold leading-[1.15] tracking-[-1.1px] text-home-ink text-balance">
+          <h2 id="experiencias-titulo" className="mt-2 text-[clamp(28px,2.5vw,36px)] font-normal leading-[1.15] tracking-[-1.1px] text-home-ink text-balance">
             Así viajan los pasajeros de tus colegas
           </h2>
           <p className="mt-3 text-[15px] leading-relaxed text-mt-secondary">Fotos compartidas por agencias y pasajeros en este programa.</p>

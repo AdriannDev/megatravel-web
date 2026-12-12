@@ -1,10 +1,12 @@
 import React from "react";
 import { renderToReadableStream } from "react-dom/server";
+import { connection } from "next/server";
 import { beforeEach, expect, test, vi } from "vitest";
 import { getPublishedProgramDetail, type PublishedProgramDetail } from "../../../lib/content/public-detail";
 import ProgramNotFound from "./not-found";
 import ProgramPage from "./page";
 
+vi.mock("next/server", () => ({ connection: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("../../../lib/content/public-detail", async (importOriginal) => ({
   ...await importOriginal<typeof import("../../../lib/content/public-detail")>(),
   getPublishedProgramDetail: vi.fn(),
@@ -81,8 +83,13 @@ test("streams an accessible loading state before rendering the program", async (
   const stream = await renderToReadableStream(<div><ProgramPage params={Promise.resolve({ codigo: "10038" })} /></div>);
   const reader = stream.getReader();
   try {
-    const { value } = await reader.read();
-    const loading = new TextDecoder().decode(value);
+    // The shell and the fallback may arrive in more than one chunk; the program itself is still pending.
+    let loading = "";
+    while (!loading.includes("Cargando programa…</p>")) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      loading += new TextDecoder().decode(value);
+    }
     expect(loading).toMatch(/role="status"[^>]*>Cargando programa…<\/p>/);
     expect(loading).toContain('aria-hidden="true"');
     expect(loading).not.toContain(program.title);
@@ -109,45 +116,56 @@ test("renders the public breadcrumb, anchor targets and configured actions", asy
       detailHref: "/programas/10039",
       departuresHref: "/programas/10039#salidas",
     }],
+    countries: [{ name: "Perú", iso2: "PE", flagUrl: null }],
+    optionalTours: [{ name: "Machu Picchu", body: "Excursión de día completo", amount: 120, city: "Cusco", imageUrl: null }],
+    generalTermsUrl: "https://agencia.pe/terminos.pdf",
   });
 
-  const markup = await renderPage();
+  const markup = (await renderPage()).replace(/\s*\n\s*/g, " ");
 
   expect(loadDetail).toHaveBeenCalledExactlyOnceWith(10038);
-  expect(markup).toMatch(/<nav aria-label="Ruta de navegación"><ol[^>]*><li><a[^>]*href="\/">Inicio<\/a><\/li><li><span[^>]*>›<\/span>Andes<\/li><li aria-current="page"><span[^>]*>›<\/span>Escapada a Cusco<\/li>/);
-  expect(markup).toMatch(/href="\/">Volver al catálogo<\/a>/);
+  expect(connection).toHaveBeenCalled(); // request-time render: the shell footer reads the current year
+  expect(markup).toMatch(/font-home.*href="#detalle"[^>]*>Saltar al programa.*<main id="detalle" tabindex="-1"/);
+  expect(markup).toMatch(/<nav aria-label="Ruta de navegación"[^>]*><ol[^>]*><li[^>]*><a[^>]*href="\/">Inicio<\/a><\/li>.*href="\/#catalogo"[^>]*>.*Bloqueos<\/a><\/li>.*Andes<\/li><li aria-current="page"[^>]*>.*Escapada a Cusco<\/li>/);
+  expect(markup).not.toContain("Volver al catálogo");
   expect(markup).toMatch(/<h1 id="detalle-programa" tabindex="-1"[^>]*>Escapada a Cusco<\/h1>/);
   expect(markup).toContain('<section id="salidas" aria-labelledby="salidas-titulo" tabindex="-1"');
   expect(markup).toMatch(/<h2 id="salidas-titulo"[^>]*>Elige tu fecha de salida<\/h2>/);
   expect(markup).toContain('href="#salidas"');
   expect(markup).toContain("Traslado al hotel");
-  expect(markup).toContain("Disponibilidad: 6");
+  expect(markup).toContain("6 cupos disponibles");
   expect(markup).toContain('href="https://wa.me/51999888777?text=');
-  expect(markup).toContain("Contactar asesor");
+  expect(markup).toMatch(/<button[^>]*>Contactar asesor<\/button>/);
   expect(markup).toContain("Cotizar ahora");
-  expect(markup.match(/href="mailto:ventas@agencia\.pe"/g)).toHaveLength(2);
-  expect(markup.match(/href="tel:\+5112345678"/g)).toHaveLength(2);
+  expect(markup.slice(markup.indexOf("<article"), markup.indexOf("</article>"))).not.toContain("Contacto comercial");
   expect(markup.match(/Sujeto a disponibilidad de la agencia/g)).toHaveLength(1);
   expect(markup).toContain("Aviso propio del programa");
-  expect(markup).not.toContain("Selva");
-  expect(markup).toMatch(/<button(?![^>]* disabled="")[^>]*>Compartir<\/button>/);
-  expect(markup).toMatch(/<button(?![^>]* disabled="")[^>]*>Copiar enlace<\/button>/);
+  expect(markup).toMatch(/Andes · Selva<\/span>.*MTPE-10038/);
+  expect(markup.slice(markup.indexOf('aria-label="Ruta de navegación"'), markup.indexOf("</nav>"))).not.toContain("Selva");
+  expect(markup).toMatch(/<button(?![^>]* disabled="")[^>]*>(<svg[^]*?<\/svg>)?Compartir<\/button>/);
+  expect(markup).toMatch(/<button(?![^>]* disabled="")[^>]*>(<svg[^]*?<\/svg>)?Copiar enlace<\/button>/);
   expect(markup).toContain('href="/programas/10039"');
-  expect(markup).toContain('href="/programas/10039#salidas"');
+  expect(markup).toContain('aria-label="Ver detalles de Descubre Arequipa"');
+  expect(markup).toMatch(/<li[^>]*><span aria-hidden="true"[^>]*>🇵🇪<\/span>Perú<\/li>/);
+  expect(markup).toMatch(/href="https:\/\/agencia\.pe\/terminos\.pdf"[^>]*>.*Ver términos y condiciones generales/);
+  expect(markup).toMatch(/Machu Picchu.*USD 120.*por persona/);
+  expect(markup).toContain('aria-label="Tarifa y reserva"');
   expect(markup).not.toContain("Disponible próximamente");
 });
 
 test("keeps a working breadcrumb and calendar when optional public data is absent", async () => {
   loadDetail.mockResolvedValue(minimal);
 
-  const markup = await renderPage();
+  const markup = (await renderPage()).replace(/\s*\n\s*/g, " ");
 
-  expect(markup).toMatch(/>Inicio<\/a><\/li><li aria-current="page"><span[^>]*>›<\/span>Escapada a Cusco<\/li>/);
+  expect(markup).toMatch(/Bloqueos<\/a><\/li><li aria-current="page"[^>]*>.*Escapada a Cusco<\/li>/);
   expect(markup).toContain("Elige tu fecha de salida");
-  expect(markup).not.toMatch(/wa\.me|mailto:|tel:|Contactar asesor|Cotizar ahora|Programas relacionados|<iframe/);
-  expect(markup).not.toMatch(/<figure|Experiencias de pasajeros|rel="preload" as="image"/);
-  expect(markup).toMatch(/<button[^>]*disabled=""[^>]*>Compartir<\/button>/);
-  expect(markup).toMatch(/<button[^>]*disabled=""[^>]*>Copiar enlace<\/button>/);
+  const page = markup.slice(markup.indexOf("<article"), markup.indexOf("</article>"));
+  expect(page).not.toMatch(/wa\.me|mailto:|tel:|Contactar asesor|Cotizar|Programas relacionados|<iframe/);
+  expect(markup).not.toMatch(/<figure|Experiencias de pasajeros|rel="preload" as="image"|términos y condiciones generales/);
+  expect(markup).toContain("Galería en preparación");
+  expect(markup).toMatch(/<button[^>]*disabled=""[^>]*>(<svg[^]*?<\/svg>)?Compartir<\/button>/);
+  expect(markup).toMatch(/<button[^>]*disabled=""[^>]*>(<svg[^]*?<\/svg>)?Copiar enlace<\/button>/);
 });
 
 test("renders the published hero, gallery, visual, itinerary and passenger photos", async () => {
@@ -166,13 +184,13 @@ test("renders the published hero, gallery, visual, itinerary and passenger photo
     passengerPhotos: [{ url: "https://media.example/viajeros.webp", alt: "Viajeros en Cusco", caption: "El grupo en Cusco" }],
   });
 
-  const markup = await renderPage();
+  const markup = (await renderPage()).replace(/\s*\n\s*/g, " ");
 
   expect(markup.match(/<link rel="preload"[^>]*>/g)).toEqual([expect.stringContaining("cusco-hero.webp")]);
-  expect(markup).toMatch(/<img[^>]*alt="Vista de Cusco".*<img[^>]*alt="Plaza de Armas".*<img[^>]*alt="Barrio de San Blas"/);
+  expect(markup).toMatch(/<img[^>]*alt="Vista de Cusco".*aria-label="Ampliar Plaza de Armas".*san-blas\.webp/);
   expect(markup).toMatch(/<img[^>]*alt="Mapa del viaje a Cusco"/);
-  expect(markup).toMatch(/<img[^>]*alt="Mercado de San Pedro"[^>]*\/><figcaption[^>]*>Mercado del primer día<\/figcaption>/);
-  expect(markup).toMatch(/Experiencias de pasajeros.*<img[^>]*alt="Viajeros en Cusco"[^>]*\/><figcaption[^>]*>El grupo en Cusco<\/figcaption>/);
+  expect(markup).toMatch(/<figure>.*<img[^>]*alt="Mercado de San Pedro".*<figcaption[^>]*>Mercado del primer día<\/figcaption><\/figure>/);
+  expect(markup).toMatch(/id="experiencias".*viajeros\.webp.*Foto de pasajero · (<!-- -->)?El grupo en Cusco/);
 });
 
 test.each(["abc", "MTPE-10038", "010038", "+10038", "-5", "10038.5", "10038 ", "0", "2147483648", "9999999999"])(

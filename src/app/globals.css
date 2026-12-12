@@ -247,3 +247,16 @@
     }
   }
 }
+
+/* Spec 017 UX9: content that the program page shows only when JavaScript is off (e.g. the full itinerary). */
+@custom-variant noscript (@media (scripting: none));
+
+/* Spec 017 UX6 and UX12: smooth anchor scrolling on the program page unless reduced motion; print without chrome. */
+html:has(#detalle) { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) {
+  html:has(#detalle) { scroll-behavior: auto; }
+}
+@media print {
+  #detalle [id] { scroll-margin-top: 0; }
+  body:has(#detalle) dialog { display: none !important; }
+}

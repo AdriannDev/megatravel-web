@@ -11,6 +11,8 @@ const container = "mx-auto w-full max-w-7xl px-4";
 const link = "inline-flex min-h-11 min-w-11 items-center rounded text-web-brand hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-web-focus";
 const homeWidth = "mx-auto w-[min(1320px,calc(100%-80px))] max-[1101px]:w-[calc(100%-48px)] max-[761px]:w-[calc(100%-36px)] max-[361px]:w-[calc(100%-28px)]";
 const homeLink = "inline-flex min-h-11 min-w-11 items-center focus-visible:outline-2 focus-visible:outline-offset-2";
+// Prototype `operaciones-next/components/home/chrome.tsx` DEFAULT_CONTACT (agency line 480 0033).
+const DEFAULT_TEAM_CONTACT = "https://api.whatsapp.com/send?phone=5114800033&text=Hola%20quiero%20cotizar%20un%20producto";
 const footerLink = "inline-flex min-h-6 items-center focus-visible:outline-2 focus-visible:outline-offset-2";
 
 type PublicShellProps = {
@@ -34,6 +36,9 @@ export function PublicShell({ children, contact, legalNotice, variant = "default
     const detail = variant === "detail";
     const whatsappHref = whatsapp && /^\+?[1-9]\d{5,14}$/.test(whatsapp) ? channels[2][1] || null : null;
     const { email: fixedEmail, phone: fixedPhone, whatsapp: fixedWhatsapp } = homeCopy.footer;
+    // Prototype header: «Equipo comercial» is always there; without a configured WhatsApp it uses the prototype's default.
+    const teamHref = whatsappHref ?? DEFAULT_TEAM_CONTACT;
+    const chrome = detail ? " print:hidden" : "";
     const footerContacts: FooterContacts = {
       email: email && channels[0][1] ? [email, channels[0][1]] : fixedEmail,
       phone: channels[1][1] ? [contact?.phone?.trim() ?? "", channels[1][1]] : fixedPhone,
@@ -41,9 +46,9 @@ export function PublicShell({ children, contact, legalNotice, variant = "default
     };
 
     return (
-      <div className="flex min-h-screen min-w-0 flex-col bg-home-surface font-home text-home-ink wrap-anywhere">
-        <a href={detail ? "#detalle" : "#catalogo"} className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-home-md focus:bg-home-surface focus:p-3 focus:text-home-navy focus:outline-2">{detail ? "Saltar al programa" : homeCopy.skip}</a>
-        <div className="bg-home-blue text-white">
+      <div className={`flex min-h-screen min-w-0 flex-col bg-home-surface font-home text-home-ink wrap-anywhere${detail ? " max-[760px]:pb-[calc(83px+env(safe-area-inset-bottom))] print:pb-0" : ""}`}>
+        <a href={detail ? "#detalle" : "#catalogo"} className={`${chrome} sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-home-md focus:bg-home-surface focus:p-3 focus:text-home-navy focus:outline-2`}>{detail ? "Saltar al programa" : homeCopy.skip}</a>
+        <div className={`bg-home-blue text-white${chrome}`}>
           <div className={`${homeWidth} flex h-7 items-center justify-center gap-4 text-[8px] tracking-[0.035em] min-[761px]:h-[31px] min-[761px]:justify-between min-[761px]:text-[10px]`}>
             <span className="hidden items-center gap-2 min-[761px]:flex">
               <HomeIcon name="plane" className="size-3 shrink-0" strokeWidth={2} />
@@ -52,13 +57,13 @@ export function PublicShell({ children, contact, legalNotice, variant = "default
             <span>{homeCopy.utility[1]}</span>
           </div>
         </div>
-        <header className="border-b border-home-border-subtle bg-home-surface text-home-navy">
+        <header className={`border-b border-home-border-subtle bg-home-surface text-home-navy${chrome}`}>
           <div className={`${homeWidth} flex h-[75px] items-center justify-between gap-[15px] min-[761px]:h-[88px] min-[1101px]:gap-7`}>
             <Link href="/" className={`${homeLink} shrink-0 min-[761px]:w-[210px]`}>
               <Image src="/megatravel-logo.png" alt="Mega Travel" width={1600} height={536}
                 sizes="(max-width: 760px) 141px, 126px" className="h-[47px] w-auto min-[761px]:h-[42px]" />
             </Link>
-            <nav aria-label="Navegación principal" className="hidden h-full items-center gap-[18px] text-[11px] font-[550] min-[761px]:flex min-[1101px]:gap-[30px] min-[1101px]:text-xs">
+            <nav aria-label="Navegación principal" className="ml-auto hidden h-full items-center gap-[18px] text-[11px] font-[550] min-[761px]:flex min-[1101px]:gap-[30px] min-[1101px]:text-xs">
               <a href={detail ? "/#catalogo" : "#catalogo"} aria-current={detail ? undefined : "page"}
                 className={`${homeLink} relative h-full font-[650] aria-[current=page]:after:absolute aria-[current=page]:after:inset-x-0 aria-[current=page]:after:bottom-0 aria-[current=page]:after:h-[3px] aria-[current=page]:after:rounded-[3px] aria-[current=page]:after:bg-home-accent`}>{homeCopy.nav.catalog}</a>
               <a href={homeCopy.cafe} target="_blank" rel="noopener noreferrer"
@@ -68,20 +73,20 @@ export function PublicShell({ children, contact, legalNotice, variant = "default
                 <span className="sr-only">{homeCopy.newTab}</span>
               </a>
             </nav>
-            {whatsappHref && <a href={whatsappHref} target="_blank" rel="noopener noreferrer"
+            <a href={teamHref} target="_blank" rel="noopener noreferrer"
               className={`${homeLink} justify-center gap-2 rounded-home-md border border-home-border p-2 text-[9px] font-semibold hover:bg-home-contact-hover min-[361px]:p-2.5 min-[361px]:text-[10px] min-[761px]:min-h-0 min-[761px]:text-[11px] min-[1101px]:px-[15px] min-[1101px]:py-[11px]`}>
               <HomeIcon name="headphones" className="size-[17px] shrink-0" strokeWidth={2} />
               <span>{homeCopy.nav.team}</span>
               <HomeIcon name="arrowUpRight" className="hidden size-3.5 shrink-0 min-[761px]:block" strokeWidth={2} />
               <span className="sr-only">{homeCopy.newTab}</span>
-            </a>}
+            </a>
           </div>
         </header>
         <main id={detail ? "detalle" : undefined} tabIndex={detail ? -1 : undefined} className={`${detail ? "w-full" : homeWidth} min-w-0 flex-1`}>
           {children}
           {!detail && <AgencyHelp whatsappHref={whatsappHref} />}
         </main>
-        <SiteFooter contacts={footerContacts} legalNotice={legalNotice} />
+        <SiteFooter contacts={footerContacts} legalNotice={legalNotice} className={chrome} />
         {!detail && <WhatsAppContact href={whatsappHref} />}
       </div>
     );
@@ -142,14 +147,14 @@ function AgencyHelp({ whatsappHref }: { whatsappHref: string | null }) {
   );
 }
 
-function SiteFooter({ contacts, legalNotice }: { contacts: FooterContacts; legalNotice?: string | null }) {
+function SiteFooter({ contacts, legalNotice, className = "" }: { contacts: FooterContacts; legalNotice?: string | null; className?: string }) {
   const { tagline, social, socialLabel, groups, contact, address, website, legal, copyright } = homeCopy.footer;
   const navLink = `${footerLink} gap-[5px] text-[12.5px] leading-[1.45] hover:text-home-footer-hover focus-visible:text-home-footer-hover`;
   const contactLink = "rounded-sm hover:text-home-footer-hover hover:underline hover:underline-offset-3 focus-visible:outline-2 focus-visible:outline-offset-2";
   const contactIcon = "mt-0.5 size-4 shrink-0 text-home-orange";
   const [whatsappLabel, whatsappHref] = contacts.whatsapp;
   return (
-    <footer className="bg-home-blue text-white">
+    <footer className={`bg-home-blue text-white${className}`}>
       <div className={`${homeWidth} grid grid-cols-1 gap-7 pt-[34px] pb-7 min-[601px]:grid-cols-2 min-[601px]:gap-x-7 min-[601px]:gap-y-8 min-[601px]:pt-10 min-[601px]:pb-8 min-[1001px]:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.25fr)] min-[1001px]:gap-9 min-[1001px]:pt-12 min-[1001px]:pb-10`}>
         <div className="flex flex-col items-start gap-4">
           <Link href="/" className={footerLink}>

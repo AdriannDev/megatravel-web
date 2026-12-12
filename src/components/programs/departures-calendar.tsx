@@ -23,7 +23,8 @@ import { AlertTriangle, ArrowRight, CalendarDays, CheckCircle2, ChevronDown, Che
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ProgramJson } from "../../lib/content/export";
 import { formatDepartureDate, formatMonthYear, formatUsd, safeHttpsUrl } from "../../lib/content/format";
-import { buttonOrange, buttonOutline, compactQuery, container, eyebrow, focusRing, iconButton, programQuoteUrl, scrollBehavior, useMediaQuery } from "./detail";
+import { buttonOrange, buttonOutline, compactQuery, container, eyebrow, focusRing, iconButton, programQuoteUrl, scrollBehavior } from "./detail";
+import { useMediaQuery } from "./detail/use-media-query";
 
 type Departure = ProgramJson["departures"][number];
 type DeparturesCalendarProps = Pick<ProgramJson, "code" | "title" | "bookingUrl"> & {
@@ -228,7 +229,7 @@ export function DeparturesCalendar({ code, title, departures, bookingUrl, whatsa
           Salidas {yearsOf(rows)} · {plural(rows.length, "fecha", "fechas")}
         </p>
       )}
-      <h2 id="salidas-titulo" className="mt-2 text-[clamp(28px,2.5vw,36px)] font-bold leading-[1.15] tracking-[-1.1px] text-home-ink text-balance">Elige tu fecha de salida</h2>
+      <h2 id="salidas-titulo" className="mt-2 text-[clamp(28px,2.5vw,36px)] font-normal leading-[1.15] tracking-[-1.1px] text-home-ink text-balance">Elige tu fecha de salida</h2>
       {description && <p className="mt-3 max-w-[65ch] text-[15px] leading-relaxed text-mt-secondary">{description}</p>}
     </header>
   );
@@ -264,7 +265,7 @@ export function DeparturesCalendar({ code, title, departures, bookingUrl, whatsa
               {Array.from(groupByMonth(shown), ([key, group]) => (
                 <div key={key}>
                   <h3 className="mb-[9px] text-[17px] font-bold leading-[21px] text-home-ink">
-                    {formatMonthYear(`${key}-01`)} <span className="font-medium text-home-catalog-muted">· {plural(group.length, "salida", "salidas")}</span>
+                    {formatMonthYear(`${key}-01`)} <span className="font-medium text-mt-secondary">· {plural(group.length, "salida", "salidas")}</span>
                   </h3>
                   <div className="overflow-clip rounded-home-card border border-home-border border-t-home-ink-body bg-home-surface max-[760px]:grid max-[760px]:gap-2 max-[760px]:overflow-visible max-[760px]:border-0 max-[760px]:bg-transparent">
                     {group.map((row) => (
