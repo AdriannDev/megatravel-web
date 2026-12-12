@@ -13,7 +13,7 @@ import { DepartureList } from "./_inicio/salidas";
 import { metadata } from "./layout";
 import { logout } from "./login/actions";
 import AdminPage from "./page";
-import { reviewQuota, searchProgramsAction, updateDeparture, updateQuota } from "./programas/actions";
+import { searchProgramsAction, updateDeparture, updateQuota } from "./programas/actions";
 import * as salidas from "./salidas/actions";
 const { setDepartureStateAction } = salidas;
 
@@ -27,27 +27,27 @@ vi.mock("react", async (original) => {
 vi.mock("next/font/google", () => ({ DM_Sans: () => ({ variable: "" }), Manrope: () => ({ variable: "" }) }));
 vi.mock("../../lib/auth/dal", () => ({ verifySession: vi.fn() }));
 vi.mock("../../lib/content/board", () => ({
-  TABS: ["publicadas", "proximas", "por_revisar", "borradores", "retiradas", "todas"],
+  TABS: ["publicadas", "proximas", "borradores", "retiradas", "todas"],
   indicators: vi.fn(), listDepartures: vi.fn(), listPromotions: vi.fn(),
 }));
 vi.mock("./salidas/actions", () => ({
-  assignPromotionAction: vi.fn(), setDepartureStateAction: vi.fn(), updateQuotasAction: vi.fn(), reviewQuotasAction: vi.fn(),
+  assignPromotionAction: vi.fn(), setDepartureStateAction: vi.fn(), updateQuotasAction: vi.fn(),
   retireDeparturesAction: vi.fn(), previewDeleteDeparturesAction: vi.fn(), deleteDeparturesAction: vi.fn(), createDeparturesAction: vi.fn(),
 }));
 vi.mock("./login/actions", () => ({ logout: vi.fn() }));
 vi.mock("./programas/actions", () => ({
-  reviewQuota: vi.fn(), updateDeparture: vi.fn(), updateQuota: vi.fn(), searchProgramsAction: vi.fn(),
+  updateDeparture: vi.fn(), updateQuota: vi.fn(), searchProgramsAction: vi.fn(),
 }));
 vi.mock("next/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/navigation")>()), useRouter: () => ({ push: vi.fn(), refresh }),
 }));
 
-const counts = { programs: 1, published: 1, retiringSoon: 1, quotaReview: 0 };
+const counts = { programs: 1, published: 1, retiringSoon: 1 };
 const row: BoardRow = {
   id: "departure", version: 1, date: "2027-03-13", retirementDate: "2027-03-06", retirementLeadDays: 7, state: "publicado",
   priceCondition: "Por persona en habitación doble", priority: 2,
-  quota: 0, quotaVisible: true, quotaReview: "por_revisar", lastSeats: false,
-  lastSeatsThreshold: null, showsLastSeats: false, priceDouble: 1595, pricePrevious: null, promotion: null,
+  quota: 0, quotaVisible: true, initialQuota: 12, lastSeats: false,
+  priceDouble: 1595, pricePrevious: null, promotion: null,
   program: { id: "program", mtpeCode: 10038, title: "Europa clásica", zoneId: "zone", zone: "Europa" },
 };
 const page = (tab?: Tab) => AdminPage({ searchParams: Promise.resolve({ tab }) });
@@ -85,9 +85,7 @@ test.each(["producto", "administrador"] as const)("enables inline controls for %
   expect(markup).toMatch(/aria-label="Editar Últimas plazas, MTPE-10038,[^"]+"[^>]*disabled/u);
   expect(markup).toContain("0 · oculta en la web");
   expect(markup).toContain("Últimas plazas requiere un cupo mayor que cero");
-  expect(markup).toMatch(/aria-label="Revisar cupo, MTPE-10038,/u);
-  vi.mocked(listDepartures).mockResolvedValue([{ ...row, quotaReview: "vigente" }]);
-  expect(await html()).not.toMatch(/Revisar cupo|Por revisar/u);
+  expect(markup).not.toMatch(/Revisar cupo|Cupos por revisar|Confirmar cupos|Cupo y revisión/u);
 });
 
 test("activates the retiring departures tab when clicking its indicator", async () => {
@@ -152,9 +150,10 @@ test("renders every secondary inline control with the CMS surface and ink tokens
   vi.mocked(updateQuota).mockRejectedValue(new Error("offline"));
   const render = editor("quota");
   const classes = (label: string) => render().find(({ type, props }) => type === "button" && props.children === label)?.props.className;
-  for (const label of ["Actual", "Revisar"]) expect(classes(label)).toContain("bg-cms-surface text-cms-ink");
+  expect(classes("Actual")).toContain("bg-cms-surface text-cms-ink");
   fire(render(), "button", "onClick");
   expect(classes("Cancelar")).toContain("bg-cms-surface text-cms-ink");
+  fire(render(), "input", "onChange", { currentTarget: { value: "Ajuste" } }, 1);
   fire(render(), "form", "onSubmit");
   await action;
   expect(classes("Ver datos actuales")).toContain("bg-cms-surface text-cms-ink");
@@ -191,12 +190,17 @@ test.each(["Enter", "Escape"])("%s uses the shown version or cancels, and a conf
     .toBe(key === "Enter" ? "Los datos cambiaron. Revisa la versión actual antes de guardar" : undefined);
 });
 
-test("Revisar verifies the displayed version and preserves quota", async () => {
-  vi.mocked(reviewQuota).mockResolvedValue({ version: 2, quotaReviewedAt: new Date() });
-  fire(editor("quota")(), "button", "onClick", {}, 1);
-  await action;
-  expect(reviewQuota).toHaveBeenCalledExactlyOnceWith("departure", 1);
+test("quota changes require a reason and use the displayed version", async () => {
+  vi.mocked(updateQuota).mockResolvedValue({ version: 2 });
+  const render = editor("quota");
+  fire(render(), "button", "onClick");
+  fire(render(), "input", "onChange", { currentTarget: { value: "8" } });
+  fire(render(), "form", "onSubmit");
   expect(updateQuota).not.toHaveBeenCalled();
+  fire(render(), "input", "onChange", { currentTarget: { value: "  Ajuste  " } }, 1);
+  fire(render(), "form", "onSubmit");
+  await action;
+  expect(updateQuota).toHaveBeenCalledExactlyOnceWith(row.id, row.version, 8, "Ajuste");
 });
 
 test("retiring requires a nonblank reason for Otro", async () => {
@@ -219,7 +223,7 @@ const submitEvent = { currentTarget: { reportValidity: () => true, querySelector
 const change = (value: string) => ({ target: { value } });
 const confirmation = { counts: { departures: 2 }, token: "preview" };
 test.each([
-  ["Asignar cupo", salidas.updateQuotasAction, [0, undefined]], ["Confirmar cupos", salidas.reviewQuotasAction, []],
+  ["Asignar cupo", salidas.updateQuotasAction, [0, "Ajuste", undefined]],
   ["Aplicar promoción", salidas.assignPromotionAction, ["promo"]], ["Quitar promoción", salidas.assignPromotionAction, [null]],
   ["Retirar", salidas.retireDeparturesAction, ["Motivo escrito"]], ["Eliminar", salidas.deleteDeparturesAction, [confirmation]],
 ] as const)("%s submits all shown versions and stays open on conflict", async (name, method, args) => {
@@ -231,7 +235,12 @@ test.each([
   const render = component((version) => BatchDialog({ action: name, rows, close,
     currentRows: [{ ...row, version, quota: 25 }, rows[1]], promotions: [["promo", "Temporada"]] }));
   let targets: unknown; vi.mocked(useMemo).mockImplementation((factory) => targets ??= factory());
-  if (name === "Asignar cupo") fire(render(), "input", "onChange", change("0"));
+  if (name === "Asignar cupo") {
+    fire(render(), "input", "onChange", change("0"));
+    fire(render(), "form", "onSubmit", submitEvent);
+    expect(write).not.toHaveBeenCalled();
+    fire(render(), "input", "onChange", change("  Ajuste  "), 1);
+  }
   if (name === "Aplicar promoción") fire(render(), "select", "onChange", change("promo"));
   if (name === "Retirar") {
     fire(render(), "form", "onSubmit", submitEvent);
@@ -267,16 +276,16 @@ test.each(["10038", "MTPE-10038"])("quick adds by %s with the computed retiremen
   fire(render(), "input", "onChange", change(row.date), 7); await Promise.resolve();
   fire(render(), "input", "onChange", change("7"), 6);
   expect(render().some(({ props }) => Array.isArray(props.children) && props.children.join("") === `Retiro: ${retirementDate({ date: row.date, retirementLeadDays: 7 })}`)).toBe(true);
-  vi.stubGlobal("FormData", vi.fn(function () { return new Map([["priceDouble", "1595"], ["retirementLeadDays", "7"],
+  vi.stubGlobal("FormData", vi.fn(function () { return new Map([["quota", "0"], ["priceDouble", "1595"], ["retirementLeadDays", "7"],
     ["priceCondition", "Por pasajero"], ["priority", "2"]]); }));
   fire(render(), "form", "onSubmit", submitEvent); await action;
-  expect(salidas.createDeparturesAction).toHaveBeenCalledExactlyOnceWith(10038, [row.date], expect.objectContaining({ priceDouble: 1595, retirementLeadDays: 7, priceCondition: "Por pasajero", priority: 2 }), false);
+  expect(salidas.createDeparturesAction).toHaveBeenCalledExactlyOnceWith(10038, [row.date], expect.objectContaining({ quota: 0, priceDouble: 1595, retirementLeadDays: 7, priceCondition: "Por pasajero", priority: 2 }), false);
 });
 
 test("duplicates a departure as a draft fourteen days later", async () => {
   vi.mocked(salidas.createDeparturesAction).mockResolvedValue({ departures: [{ id: "draft", version: 1 }] });
   const render = component(() => DuplicateDeparture({ row }));
   fire(render(), "button", "onClick"); await action;
-  expect(salidas.createDeparturesAction).toHaveBeenCalledExactlyOnceWith(10038, ["2027-03-27"], expect.objectContaining({ priceDouble: row.priceDouble, retirementLeadDays: 7, priceCondition: row.priceCondition, priority: 2 }), false);
+  expect(salidas.createDeparturesAction).toHaveBeenCalledExactlyOnceWith(10038, ["2027-03-27"], expect.objectContaining({ quota: row.initialQuota, priceDouble: row.priceDouble, retirementLeadDays: 7, priceCondition: row.priceCondition, priority: 2 }), false);
   expect(render().some(({ props }) => props.children === "Ver borrador" && props.href === "/admin/programas/program#salida-draft")).toBe(true);
 });

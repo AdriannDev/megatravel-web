@@ -1,12 +1,13 @@
 import { and, asc, eq } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import {
-  airlines, categories, countries, cruiseLines, departures, destinations, itineraryDays, optionalTours, programAirlines, programZones,
+  airlines, categories, countries, cruiseLines, departureOperations, departures, destinations, itineraryDays, optionalTours, programAirlines, programZones,
   programCardPromotions, programCountries, programHotels, programListItems, programRates, programs, promotions, settings, supplements, zones,
 } from "../../db/schema";
 import { listProgramTours } from "./blocks";
 import { plain } from "./format";
-import { type Clock, fromPrice, isDepartureAvailable, isPromotionActive, retirementDate, returnDate, showsLastSeats } from "./rules";
+import { showsLastSeats } from "../operations/rules";
+import { type Clock, fromPrice, isDepartureAvailable, isPromotionActive, retirementDate, returnDate } from "./rules";
 import { hoursSince, todayIn } from "./time";
 
 // Server-only. Spec 002 R15: public JSON of a published program, plain text only, available departures only.
@@ -48,7 +49,7 @@ export type ProgramJson = {
     /** Integer >= 1 (largest wins in «Destacados»), or null when not featured. */
     priority: number | null;
     retirementDate: string;
-    /** null when not reported or not visible (quota_visible = false). */
+    /** null when the available quota is private (quota_visible = false). */
     quota: number | null;
     lastSeats: boolean;
     /** Only while active today (R14). */
@@ -78,7 +79,8 @@ type Program = Pick<typeof programs.$inferSelect, "mtpeCode" | "title" | "days" 
   | "hotelNotes" | "rateNotes" | "supplementNotes" | "useGlobalConditions" | "legalNotice" | "relatedSubtitle"
   | "newBadgeEnabled" | "newBadgeLabel" | "newBadgeEndsOn">;
 type Departure = Pick<typeof departures.$inferSelect, "date" | "state" | "quota" | "quotaVisible" | "retirementLeadDays"
-  | "lastSeats" | "lastSeatsThreshold" | "priceDouble" | "pricePrevious" | "priceCondition" | "priority"> & {
+  | "lastSeats" | "priceDouble" | "pricePrevious" | "priceCondition" | "priority"> & {
+  lastSeatsThreshold: number | null;
   promotion: Promotion | null;
 };
 type Priced = { label: string; amount: string };
@@ -153,7 +155,10 @@ export function serializeProgram(rows: ProgramRows, clock: Clock): ProgramJson {
       priority: departure.priority,
       retirementDate: retirementDate(departure),
       quota: departure.quotaVisible ? departure.quota : null,
-      lastSeats: showsLastSeats(departure),
+      lastSeats: showsLastSeats({
+        initialQuota: departure.quota, movements: [], bookings: [], lastSeats: departure.lastSeats,
+        lastSeatsThreshold: departure.lastSeatsThreshold ?? undefined,
+      }),
       promotion:
         departure.promotion && isPromotionActive(departure.promotion, clock)
           ? publicPromotion(departure.promotion)
@@ -211,8 +216,9 @@ export async function getPublishedProgramJson(code: number): Promise<ProgramJson
       db.select({ promotion: promotions }).from(programCardPromotions)
         .innerJoin(promotions, eq(programCardPromotions.promotionId, promotions.id))
         .where(eq(programCardPromotions.programId, id)).orderBy(programCardPromotions.position, promotions.id),
-      db.select({ departure: departures, promotion: promotions }).from(departures)
+      db.select({ departure: departures, promotion: promotions, lastSeatsThreshold: departureOperations.lastSeatsThreshold }).from(departures)
         .leftJoin(promotions, eq(departures.promotionId, promotions.id))
+        .leftJoin(departureOperations, eq(departures.id, departureOperations.departureId))
         .where(and(eq(departures.programId, id), eq(departures.state, "publicado"))).orderBy(asc(departures.date)),
       lines(programRates),
       lines(supplements),
@@ -229,7 +235,7 @@ export async function getPublishedProgramJson(code: number): Promise<ProgramJson
     countries: countryNames, category: category?.name ?? null, airlines: airlineNames,
     defaultConditions: config.defaultConditions, defaultLegalNotice: config.legalNotice,
     cardPromotions: cardPromotions.map(({ promotion }) => promotion),
-    departures: departureRows.map(({ departure, promotion }) => ({ ...departure, promotion })),
+    departures: departureRows.map(({ departure, promotion, lastSeatsThreshold }) => ({ ...departure, promotion, lastSeatsThreshold })),
     rates, supplements: supplementLines, itinerary, listItems, hotels, optionalTours: tours,
   };
   return serializeProgram(rows, { timezone: config.timezone, now: now() });

@@ -67,7 +67,7 @@ export function QuickAdd({ program }: { program?: Program }) {
           onChange={(event) => setMtpe(event.target.value)} /></label>
         {[["priceDouble", "Precio doble"], ["pricePrevious", "Precio anterior (opcional)"]].map(([name, label]) =>
           <label key={name} className="grid gap-2">{label}<input className={control} name={name} type="number" min="0" max="99999999.99" step="0.01" required={name === "priceDouble"} /></label>)}
-        <label className="grid gap-2">Cupo<input className={control} name="quota" type="number" min="0" max="2147483647" /></label>
+        <label className="grid gap-2">Cupo inicial<input className={control} name="quota" type="number" min="0" max="9999" required /></label>
         <label className="grid gap-2">Condición de precio<input className={control} name="priceCondition"
           defaultValue={defaultPriceCondition} pattern=".*\S.*" required /></label>
         <label className="grid gap-2">Prioridad en Destacados (opcional)<input className={control} name="priority"
@@ -93,7 +93,7 @@ export function QuickAdd({ program }: { program?: Program }) {
 }
 
 export function DuplicateDeparture({ row, name }: { row: BoardRow; name?: string }) {
-  const { program, priceDouble, pricePrevious, quota, quotaVisible, lastSeats, lastSeatsThreshold, retirementLeadDays, priceCondition, priority } = row;
+  const { program, priceDouble, pricePrevious, initialQuota, quotaVisible, lastSeats, retirementLeadDays, priceCondition, priority } = row;
   const date = addDays(row.date, 14), router = useRouter();
   const [result, setResult] = useState<{ draft?: string; error?: string }>({});
   const [pending, start] = useTransition();
@@ -101,7 +101,7 @@ export function DuplicateDeparture({ row, name }: { row: BoardRow; name?: string
     <button type="button" aria-label={name && `Duplicar ${name}`} className={secondary} disabled={pending || Boolean(result.draft) || result.error === errors.connection}
       onClick={() => start(async () => {
         try {
-          const result = await createDeparturesAction(program.mtpeCode, [date], { priceDouble, pricePrevious, quota, quotaVisible, lastSeats, lastSeatsThreshold,
+          const result = await createDeparturesAction(program.mtpeCode, [date], { priceDouble, pricePrevious, quota: initialQuota, quotaVisible, lastSeats,
             retirementLeadDays, priceCondition, priority }, false);
           if ("error" in result) setResult({ error: errors[result.error] });
           else { setResult({ draft: result.departures[0].id }); router.refresh(); }

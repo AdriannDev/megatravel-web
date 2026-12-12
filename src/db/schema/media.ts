@@ -8,7 +8,7 @@ const timestamptz = (name: string) => timestamp(name, { withTimezone: true });
 // Same database types as content_state and state_change_source in catalog.ts, declared here because, with catalog.ts
 // as entry module, schema.ts runs this file before catalog.ts initialises its constants. schema.test.ts checks they match.
 const contentState = pgEnum("content_state", ["borrador", "publicado", "retirado"]);
-const stateChangeSource = pgEnum("state_change_source", ["manual", "automatico"]);
+const stateChangeSource = pgEnum("state_change_source", ["manual", "automatico", "operaciones"]);
 
 // Spec 005 §6: exactly the 6 folders of RF-68.
 export const mediaFolder = pgEnum("media_folder", ["programas", "tours_opcionales", "experiencias_pasajeros", "aerolineas", "paises_banderas", "banners"]);

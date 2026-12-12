@@ -1,6 +1,7 @@
 import { eq, sql } from "drizzle-orm";
 import { beforeEach, expect, test, vi } from "vitest";
 import { confirmDelete, previewDelete } from "../../app/admin/programas/actions";
+import { deleteDeparturesAction, previewDeleteDeparturesAction } from "../../app/admin/salidas/actions";
 import { getDb } from "../../db/client";
 import { registerTestSchema } from "../../db/test-schema";
 import * as s from "../../db/schema";
@@ -57,6 +58,21 @@ test.each(["producto", "marketing"] as const)("%s cannot preview or delete: forb
 
 type Preview = { counts: Record<string, number>; token: string };
 const preview = async (entity: string, id: string) => (await previewDelete(entity, id)) as Preview;
+
+test("016 R6: a cancelled booking conflicts in departure, program and batch deletion", async () => {
+  const targets = [{ id: departure, version: 1 }];
+  const [issuedDeparture, issuedProgram, issuedBatch] = await Promise.all([
+    preview("departure", departure), preview("program", program), previewDeleteDeparturesAction(targets),
+  ]);
+  await q().insert(s.bookings).values({ departureId: departure, agency: "Agencia", status: "anulada" });
+  expect(await previewDelete("departure", departure)).toEqual({ error: "conflict" });
+  expect(await previewDelete("program", program)).toEqual({ error: "conflict" });
+  expect(await previewDeleteDeparturesAction(targets)).toEqual({ error: "conflict" });
+  expect(await confirmDelete("departure", departure, issuedDeparture)).toEqual({ error: "conflict" });
+  expect(await confirmDelete("program", program, issuedProgram)).toEqual({ error: "conflict" });
+  expect(await deleteDeparturesAction(targets, issuedBatch)).toEqual({ error: "conflict" });
+  expect(await q().$count(s.bookings)).toBe(1);
+});
 
 test("Administrador without confirmation gets only the count; a different count, token, entity or admin is a conflict", async () => {
   const before = await sizes();

@@ -8,7 +8,8 @@ import { requireRole } from "../../lib/auth/dal";
 import { SESSION_COOKIE, validateSessionToken } from "../../lib/auth/session";
 import { searchPrograms } from "../../lib/content/editor";
 import { proxy } from "../../proxy";
-import { searchProgramsAction } from "./programas/actions";
+import { searchProgramsAction, updateQuota } from "./programas/actions";
+import { updateQuotasAction } from "./salidas/actions";
 
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => ({ value: "session-token" }) }) }));
 vi.mock(import("../../lib/auth/dal"), async (importOriginal) => {
@@ -78,7 +79,8 @@ test.each(writeActions)("$name checks the role before accepting writes", async (
   for (const role of ["ventas", "reservas"] as const) {
     vi.mocked(requireRole).mockClear();
     vi.mocked(validateSessionToken).mockResolvedValue({ userId: "user-id", role });
-    await expect(action()).resolves.toEqual({ error: "forbidden" });
+    const canMoveQuota = role === "reservas" && (action === updateQuota || action === updateQuotasAction);
+    await expect(action()).resolves.toEqual({ error: canMoveQuota ? "validation" : "forbidden" });
     expect(requireRole).toHaveBeenCalled();
   }
 });

@@ -3,7 +3,7 @@ import { cacheLife, cacheTag } from "next/cache";
 import type { ProgramCardImage } from "../../components/programs/program-card";
 import { getDb } from "../../db/client";
 import {
-  programs, zones, settings, departures, promotions, countries, programCountries, categories, destinations, programZones, airlines,
+  programs, zones, settings, departureOperations, departures, promotions, countries, programCountries, categories, destinations, programZones, airlines,
   cruiseLines, programAirlines, programCardPromotions, programRates, supplements, itineraryDays, programListItems, programHotels, optionalTours, programOptionalTours, tourCatalog,
 } from "../../db/schema";
 import { getProgramCardImages } from "../media/program-media";
@@ -55,7 +55,7 @@ const PROGRAM_COLUMNS = {
 };
 const DEPARTURE_COLUMNS = {
   programId: departures.programId, date: departures.date, quota: departures.quota, quotaVisible: departures.quotaVisible,
-  lastSeats: departures.lastSeats, lastSeatsThreshold: departures.lastSeatsThreshold, priceDouble: departures.priceDouble,
+  lastSeats: departures.lastSeats, lastSeatsThreshold: departureOperations.lastSeatsThreshold, priceDouble: departures.priceDouble,
   pricePrevious: departures.pricePrevious, priceCondition: departures.priceCondition, state: departures.state,
   retirementLeadDays: departures.retirementLeadDays, priority: departures.priority,
 };
@@ -101,6 +101,7 @@ export async function loadPublishedCatalogSnapshot(): Promise<CatalogEntry[]> {
     hotelRows, tourRows, sharedTourRows, cardPromotionRows, cardImages] = await Promise.all([
     db.select({ departure: DEPARTURE_COLUMNS, promotion: PROMOTION_COLUMNS }).from(departures)
       .leftJoin(promotions, eq(departures.promotionId, promotions.id))
+      .leftJoin(departureOperations, eq(departures.id, departureOperations.departureId))
       .where(and(inArray(departures.programId, ids), eq(departures.state, "publicado"))).orderBy(asc(departures.date)),
     db.select({ timezone: settings.timezone, defaultConditions: settings.defaultConditions, legalNotice: settings.legalNotice }).from(settings),
     linked(countries, programCountries),

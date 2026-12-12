@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import type { AnyPgColumn, PgTable } from "drizzle-orm/pg-core";
 import { getDb } from "../../db/client";
 import * as t from "../../db/schema";
+import { initializeDepartureOperations } from "./departures";
 import { parseMtpe } from "./mtpe";
 import { VALIDATION, createProgram, isId } from "./programs";
 
@@ -52,11 +53,15 @@ export async function cloneProgram(id: string, mtpeCode: number, actor: string) 
     const created = await createProgram({ ...omit(source, PROGRAM_META), mtpeCode }, actor, { tx, preserveNotes: true });
     if ("error" in created) return created;
 
-    const sourceDepartures = await tx.select().from(t.departures).where(eq(t.departures.programId, sourceId));
+    const sourceDepartures = await tx.select({ departure: t.departures, initialQuota: t.departureOperations.initialQuota })
+      .from(t.departures).leftJoin(t.departureOperations, eq(t.departureOperations.departureId, t.departures.id))
+      .where(eq(t.departures.programId, sourceId));
     if (sourceDepartures.length > 0) {
-      await tx.insert(t.departures).values(
-        sourceDepartures.map((row) => ({ ...omit(row, DEPARTURE_META), programId: created.id, state: "borrador" as const, version: 1, ...audit })),
-      );
+      const copies = await tx.insert(t.departures).values(sourceDepartures.map(({ departure, initialQuota }) => ({
+        ...omit(departure, DEPARTURE_META), quota: initialQuota ?? departure.quota,
+        programId: created.id, state: "borrador" as const, version: 1, ...audit,
+      }))).returning({ id: t.departures.id, quota: t.departures.quota });
+      await initializeDepartureOperations(tx, copies, actor);
     }
 
     for (const part of CLONE_PARTS) {

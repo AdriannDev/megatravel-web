@@ -6,7 +6,7 @@ import { plain } from "./format";
 const clock = { timezone: "America/Lima", now: new Date("2027-03-11T03:00:00Z") };
 const departure = (date: string, extra: object = {}) => ({
   id: "b8d9c1fa-70aa-4a06-aeba-a5fa7fec9c8a", programId: "p", date, priceCondition: "Por persona", retirementLeadDays: 2, priority: null, quota: 10, quotaVisible: true, lastSeats: false, lastSeatsThreshold: null,
-  priceDouble: "1899.50", pricePrevious: null, state: "publicado" as const, promotionId: null, quotaReviewedAt: null,
+  priceDouble: "1899.50", pricePrevious: null, state: "publicado" as const, promotionId: null,
   version: 1, createdAt: clock.now, updatedAt: clock.now, createdBy: null, updatedBy: null, promotion: null, ...extra,
 });
 
@@ -31,7 +31,7 @@ const rows = {
     departure("2027-04-01", { quota: 0 }),
     departure("2027-04-02", { state: "retirado" }),
     departure("2027-05-01", {
-      quota: null, quotaVisible: false, pricePrevious: "2100.00",
+      quota: 17, quotaVisible: false, pricePrevious: "2100.00",
       promotion: { label: "Verano", color: "#FF0000", style: "cinta", startsOn: "2027-03-10", endsOn: "2027-03-10" },
     }),
   ],

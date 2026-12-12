@@ -234,7 +234,7 @@ describe("listPublishedCatalog against PostgreSQL (R9–R11, R15, R18)", () => {
       sale(a.id, "2027-03-11", "900", { priority: 50 }), // cutoff 2027-03-09 in Lima: gone (R2)
       sale(a.id, "2027-03-12", "1500"), // available through the cutoff today in Lima
       sale(a.id, "2027-04-20", "1800", { promotionId: flash.id }),
-      sale(b.id, "2027-05-02", "1200", { quota: null, promotionId: verano.id }),
+      sale(b.id, "2027-05-02", "1200", { quotaVisible: false, promotionId: verano.id }),
       sale(b.id, "2027-06-10", "1100", { state: "borrador" }),
       sale(c.id, "2027-04-01", "3000", { priority: 1 }),
       sale(d.id, "2027-05-10", "500"),

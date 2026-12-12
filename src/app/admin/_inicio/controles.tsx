@@ -6,7 +6,7 @@ import { useEffect, useRef, useTransition, type KeyboardEvent, type ReactNode } 
 import type { BoardFilters, Indicators, Tab } from "@/lib/content/board";
 
 const labels = {
-  publicadas: "Publicadas", proximas: "Próximas a retirarse", por_revisar: "Cupos por revisar",
+  publicadas: "Publicadas", proximas: "Próximas a retirarse",
   borradores: "Borradores", retiradas: "Retiradas", todas: "Todas",
 } satisfies Record<Tab, string>;
 const tabs = Object.keys(labels) as Tab[];
@@ -36,14 +36,13 @@ export function BoardTabs({ tab, counts, activate }: {
 
   return (
     <>
-      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-4 xl:grid-cols-3">
         <Link className={`${indicatorClass} hover:underline`} href="/admin/programas">
           <span>Programas</span><strong className="text-xl">{counts.programs}</strong>
         </Link>
         {([
           ["publicadas", "Salidas publicadas", counts.published],
           ["proximas", labels.proximas, counts.retiringSoon],
-          ["por_revisar", labels.por_revisar, counts.quotaReview],
         ] as const).map(([target, label, count]) => (
           <button key={target} type="button" className={indicatorClass} onClick={() => activate(target)}>
             <span>{label}</span><strong className="text-xl">{count}</strong>

@@ -4,10 +4,8 @@ import {
   fromPrice,
   isDepartureAvailable,
   isPromotionActive,
-  quotaReviewStatus,
   retirementDate,
   returnDate,
-  showsLastSeats,
 } from "./rules";
 
 const LIMA = "America/Lima";
@@ -42,10 +40,9 @@ describe("isDepartureAvailable (R3)", () => {
     ).toBe(false);
   });
 
-  test("quota 0 is not available; null quota is available", () => {
+  test("quota 0 is unavailable", () => {
     const clock = at("2026-12-01");
     expect(isDepartureAvailable({ ...published, quota: 0 }, clock)).toBe(false);
-    expect(isDepartureAvailable({ ...published, quota: null }, clock)).toBe(true);
   });
 
   test("retired or draft departures are not available", () => {
@@ -77,7 +74,6 @@ describe("fromPrice (R4)", () => {
   test("lowest double price among available departures only", () => {
     const departures = [
       { ...published, priceDouble: "1899.00" },
-      { ...published, quota: null, priceDouble: "2100.50" },
       { ...published, state: "retirado" as const, priceDouble: "999.00" },
       { ...published, quota: 0, priceDouble: "1000.00" },
       { ...published, date: "2026-12-03", priceDouble: "1200.00" }, // cutoff 11-30: past
@@ -89,48 +85,6 @@ describe("fromPrice (R4)", () => {
   test("null when no departure is available", () => {
     expect(fromPrice([], clock)).toBeNull();
     expect(fromPrice([{ ...published, quota: 0, priceDouble: "1000.00" }], clock)).toBeNull();
-  });
-});
-
-describe("showsLastSeats (R12)", () => {
-  const base = { quota: 20, lastSeats: false, lastSeatsThreshold: null };
-
-  test("manual flag shows the label", () => {
-    expect(showsLastSeats({ ...base, lastSeats: true })).toBe(true);
-    expect(showsLastSeats({ ...base, quota: null, lastSeats: true })).toBe(true);
-    expect(showsLastSeats(base)).toBe(false);
-  });
-
-  test("threshold shows the label when 0 < quota <= threshold", () => {
-    expect(showsLastSeats({ ...base, lastSeatsThreshold: 5, quota: 5 })).toBe(true);
-    expect(showsLastSeats({ ...base, lastSeatsThreshold: 5, quota: 1 })).toBe(true);
-    expect(showsLastSeats({ ...base, lastSeatsThreshold: 5, quota: 6 })).toBe(false);
-    expect(showsLastSeats({ ...base, lastSeatsThreshold: 5, quota: null })).toBe(false);
-  });
-
-  test("quota 0 never shows a label, even if set by hand", () => {
-    expect(showsLastSeats({ quota: 0, lastSeats: true, lastSeatsThreshold: 5 })).toBe(false);
-  });
-});
-
-describe("quotaReviewStatus (R11)", () => {
-  const reviewedAt = new Date("2026-12-01T10:00:00Z");
-  const departure = { state: "publicado" as const, quotaReviewedAt: reviewedAt };
-
-  test("exactly 48 h is still current; just over 48 h needs review", () => {
-    expect(quotaReviewStatus(departure, 48, new Date("2026-12-03T10:00:00Z"))).toBe("vigente");
-    expect(quotaReviewStatus(departure, 48, new Date("2026-12-03T10:00:00.001Z"))).toBe("por_revisar");
-  });
-
-  test("uses the configured validity", () => {
-    expect(quotaReviewStatus(departure, 24, new Date("2026-12-02T11:00:00Z"))).toBe("por_revisar");
-  });
-
-  test("never reviewed needs review; non-published does not apply", () => {
-    const now = new Date("2026-12-01T11:00:00Z");
-    expect(quotaReviewStatus({ ...departure, quotaReviewedAt: null }, 48, now)).toBe("por_revisar");
-    expect(quotaReviewStatus({ ...departure, state: "retirado" }, 48, now)).toBe("no_aplica");
-    expect(quotaReviewStatus({ ...departure, state: "borrador" }, 48, now)).toBe("no_aplica");
   });
 });
 

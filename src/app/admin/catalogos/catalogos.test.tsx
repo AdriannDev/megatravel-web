@@ -68,7 +68,7 @@ test.each(["administrador", "producto", "marketing", "ventas", "reservas"] as co
   "restricts global settings writes for %s", async (role) => {
     vi.mocked(verifySession).mockResolvedValueOnce({ userId: "user", role });
     vi.mocked(getContentSettings).mockResolvedValueOnce({
-      id: 1, timezone: "America/Lima", quotaValidityHours: 48, whatsapp: "",
+      id: 1, timezone: "America/Lima", whatsapp: "",
       createdAt: new Date(0), updatedAt: new Date(0), createdBy: null, updatedBy: null,
       contactLabel: "Atención al cliente", legalNotice: "Aplican restricciones", defaultConditions: ["Consulta la vigencia"],
       defaultHotelNotes: ["Sujeto a disponibilidad"], defaultRateNotes: ["Precio referencial"], defaultSupplementNotes: ["Aplica por persona"],

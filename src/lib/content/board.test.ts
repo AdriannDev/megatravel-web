@@ -17,25 +17,25 @@ let zoneId = "";
 let promotionId = "";
 const program: Record<"lima" | "sur", { id: string; mtpeCode: number }> = {} as never;
 
-// name: [program, date, state, quotaReviewedAt]. «lima» has 0 lead days, «sur» 3.
+// name: [program, date, state]. «lima» has 0 lead days, «sur» 3.
 const FIXTURE = {
-  a: ["lima", "2027-01-09", "publicado", null], // retires today → próxima; never reviewed → por revisar
-  b: ["lima", "2027-01-16", "publicado", hoursAgo(48)], // retires on day 7 → próxima; exactly 48 h → vigente
-  c: ["lima", "2027-01-17", "publicado", hoursAgo(49)], // retires on day 8 → not próxima; 49 h → por revisar
-  d: ["sur", "2027-01-12", "publicado", hoursAgo(1)], // retires 01-09 (lead 3) → próxima; with promotion
-  e: ["sur", "2027-01-11", "publicado", NOW], // retired 01-08, cron pending → not próxima
-  f: ["sur", "2027-02-05", "borrador", null], // draft: no quota review applies
-  g: ["lima", "2027-01-12", "retirado", null],
+  a: ["lima", "2027-01-09", "publicado"], // retires today → próxima
+  b: ["lima", "2027-01-16", "publicado"], // retires on day 7 → próxima
+  c: ["lima", "2027-01-17", "publicado"], // retires on day 8
+  d: ["sur", "2027-01-12", "publicado"], // retires 01-09 (lead 3) → próxima with promotion
+  e: ["sur", "2027-01-11", "publicado"], // retirement date 01-08, cron pending
+  f: ["sur", "2027-02-05", "borrador"],
+  g: ["lima", "2027-01-12", "retirado"],
 } as const;
 const EXPECTED: Record<Tab, string> = {
-  publicadas: "abcde", proximas: "abd", por_revisar: "ac", borradores: "f", retiradas: "g", todas: "abcdefg",
+  publicadas: "abcde", proximas: "abd", borradores: "f", retiradas: "g", todas: "abcdefg",
 };
 const names = (rows: { id: string }[]) => rows.map((row) => Object.keys(ids).find((key) => ids[key] === row.id)).sort().join("");
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: NOW });
   await conn().execute(sql`truncate ${programs}, ${promotions}, ${zones}, ${stateChanges} cascade`);
-  await conn().update(settings).set({ timezone: "America/Lima", quotaValidityHours: 48 });
+  await conn().update(settings).set({ timezone: "America/Lima" });
   [{ id: zoneId }] = await conn().insert(zones).values({ name: "Sudamérica" }).returning();
   [{ id: promotionId }] = await conn().insert(promotions).values({ name: "Verano", label: "Verano", color: "#FF6600", startsOn: "2027-01-01", endsOn: "2027-01-31" }).returning();
   [program.lima, program.sur] = await conn().insert(programs).values([
@@ -43,10 +43,10 @@ beforeEach(async () => {
     { mtpeCode: 10002, title: "Perú Mágico", days: 8, nights: 7 },
   ]).returning({ id: programs.id, mtpeCode: programs.mtpeCode });
   await conn().insert(programZones).values({ programId: program.sur.id, zoneId, position: 1 });
-  for (const [name, [owner, date, state, quotaReviewedAt]] of Object.entries(FIXTURE)) {
+  for (const [name, [owner, date, state]] of Object.entries(FIXTURE)) {
     const price = String(1000 + date.charCodeAt(9) * 10 + name.charCodeAt(0));
     const [row] = await conn().insert(departures).values({
-      programId: program[owner].id, date, state, quotaReviewedAt, retirementLeadDays: owner === "sur" ? 3 : 0, quota: 10, quotaVisible: true, priceDouble: price,
+      programId: program[owner].id, date, state, retirementLeadDays: owner === "sur" ? 3 : 0, quota: 10, quotaVisible: true, priceDouble: price,
       promotionId: name === "d" ? promotionId : null,
     }).returning();
     ids[name] = row.id;
@@ -55,18 +55,18 @@ beforeEach(async () => {
 
 afterAll(() => vi.useRealTimers());
 
-test("R1/R5: with a fixed clock, each departure falls in its tabs (agency time zone, ≤ 7 days, quotaReviewStatus)", async () => {
+test("R1/R5: with a fixed clock, each departure falls in its tabs using the agency time zone and 7-day window", async () => {
   for (const tab of TABS) expect([tab, names(await listDepartures({ tab }))]).toEqual([tab, EXPECTED[tab]]);
   const [a] = await listDepartures({ tab: "proximas" });
-  expect(a).toMatchObject({ id: ids.a, retirementDate: "2027-01-09", quotaReview: "por_revisar", priceDouble: expect.any(Number) });
+  expect(a).toMatchObject({ id: ids.a, retirementDate: "2027-01-09", initialQuota: 10, priceDouble: expect.any(Number) });
 });
 
 test("R1: the indicators match the rows of their tabs; programs counts every program", async () => {
   const rows = async (tab: Tab) => (await listDepartures({ tab })).length;
   expect(await indicators()).toEqual({
-    programs: 2, published: await rows("publicadas"), retiringSoon: await rows("proximas"), quotaReview: await rows("por_revisar"),
+    programs: 2, published: await rows("publicadas"), retiringSoon: await rows("proximas"),
   });
-  expect(await indicators()).toEqual({ programs: 2, published: 5, retiringSoon: 3, quotaReview: 2 });
+  expect(await indicators()).toEqual({ programs: 2, published: 5, retiringSoon: 3 });
 });
 
 test("R18: the menu badge equals the «Próximas a retirarse» tab, also after the agency day changes", async () => {

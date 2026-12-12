@@ -60,3 +60,4 @@ export const sessions = pgTable(
 export * from "./schema/catalog.ts";
 export * from "./schema/taxonomy.ts";
 export * from "./schema/media.ts";
+export * from "./schema/operations.ts";

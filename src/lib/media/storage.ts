@@ -26,27 +26,31 @@ function required(name: string): string {
 
 const R2_ENDPOINT_PATTERN = /^https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)*\.r2\.cloudflarestorage\.com\/?$/;
 
-let r2: { client: S3Client; bucket: string } | null = null;
-
-function connection() {
-  if (r2) return r2;
+export function createR2Connection(names: { bucket: string; accessKeyId: string; secretAccessKey: string }) {
   // Same rule as ops/media-backup/backup-media.sh, on the raw value (URL parsing would normalize `/bucket/..` away):
   // with forcePathStyle a path or bucket here is duplicated in every key.
   const endpoint = process.env.R2_ENDPOINT?.trim() ?? "";
   if (!R2_ENDPOINT_PATTERN.test(endpoint)) {
     throw new Error("R2_ENDPOINT must be the HTTPS account endpoint (*.r2.cloudflarestorage.com) without path, bucket, credentials, query or fragment");
   }
+  const credentials = { accessKeyId: required(names.accessKeyId), secretAccessKey: required(names.secretAccessKey) };
+  const bucket = required(names.bucket);
   const client = new S3Client({
     region: "auto",
     endpoint: new URL(endpoint).href,
     forcePathStyle: true,
-    credentials: { accessKeyId: required("R2_ACCESS_KEY_ID"), secretAccessKey: required("R2_SECRET_ACCESS_KEY") },
+    credentials,
     // R2 rejects the default CRC32 checksum headers on presigned PUTs from the browser.
     requestChecksumCalculation: "WHEN_REQUIRED",
     responseChecksumValidation: "WHEN_REQUIRED",
   });
-  r2 = { client, bucket: required("R2_BUCKET") };
-  return r2;
+  return { client, bucket };
+}
+
+let r2: ReturnType<typeof createR2Connection> | null = null;
+
+function connection() {
+  return r2 ??= createR2Connection({ bucket: "R2_BUCKET", accessKeyId: "R2_ACCESS_KEY_ID", secretAccessKey: "R2_SECRET_ACCESS_KEY" });
 }
 
 function assertKey(key: string) {

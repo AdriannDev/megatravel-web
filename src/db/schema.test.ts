@@ -160,7 +160,7 @@ test("deleting a user deletes their sessions", async () => {
 
 const CATALOG_COLUMNS: Record<string, string[]> = {
   programs: ["id", "mtpe_code", "state", "title", "days", "nights", "destination_id", "category_id", "cities", "flight_label", "air_route", "booking_url", "description_url", "reel_url", "reel_caption", "origin", "hotel_notes", "rate_notes", "supplement_notes", "use_global_conditions", "legal_notice", "related_subtitle", "embed_url", "cruise_line_id", "new_badge_enabled", "new_badge_label", "new_badge_ends_on", "version"],
-  departures: ["id", "program_id", "date", "retirement_lead_days", "price_condition", "priority", "quota", "quota_visible", "last_seats", "last_seats_threshold", "price_double", "price_previous", "state", "promotion_id", "quota_reviewed_at", "version"],
+  departures: ["id", "program_id", "date", "retirement_lead_days", "price_condition", "priority", "quota", "quota_visible", "last_seats", "price_double", "price_previous", "state", "promotion_id", "version"],
   program_rates: ["id", "program_id", "label", "amount", "position"],
   supplements: ["id", "program_id", "label", "amount", "position"],
   itinerary_days: ["id", "program_id", "day", "title", "body"],
@@ -169,7 +169,7 @@ const CATALOG_COLUMNS: Record<string, string[]> = {
   optional_tours: ["id", "program_id", "name", "body", "amount", "position"],
   quota_history: ["id", "departure_id", "old_quota", "new_quota", "changed_at", "source", "actor"],
   state_changes: ["id", "entity", "entity_id", "from_state", "to_state", "reason", "source", "actor", "changed_at"],
-  settings: ["id", "timezone", "quota_validity_hours", "contact_label", "default_conditions", "default_hotel_notes", "default_rate_notes", "default_supplement_notes", "whatsapp", "legal_notice"],
+  settings: ["id", "timezone", "contact_label", "default_conditions", "default_hotel_notes", "default_rate_notes", "default_supplement_notes", "whatsapp", "legal_notice"],
   zones: ["id", "name"],
   destinations: ["id", "name"],
   countries: ["id", "name", "iso2", "flag_key", "cities"],
@@ -189,6 +189,15 @@ const CATALOG_COLUMNS: Record<string, string[]> = {
   banner_slides: ["id", "banner_id", "position", "media_asset_id", "eyebrow", "title", "message", "link_url", "button_label"],
   blog_posts: ["id", "guid", "title", "summary", "category", "article_url", "image_key", "published_at", "position", "synced_at"],
   blog_sync_runs: ["id", "status", "source", "actor", "items_count", "error_code", "ran_at"],
+  departure_operations: ["departure_id", "type", "op_state", "state_reason", "initial_quota", "last_seats_threshold", "internal_price", "air_lead_days", "pt_lead_days", "pt", "pt_qty", "version"],
+  quota_movements: ["id", "departure_id", "kind", "delta", "reason", "origin"],
+  operation_deadlines: ["id", "departure_id", "label", "due_on", "resolution", "closed_at", "closed_by", "version"],
+  bookings: ["id", "departure_id", "advisor", "agency", "agency_city", "external_id", "booked_on", "status", "reservation_status", "cancel_reason", "cancelled_at", "cancelled_by", "version"],
+  passengers: ["id", "booking_id", "name", "title", "birth_date", "passport", "passport_expires", "passport_status", "room", "assist_card", "document", "observations", "advisor", "status", "cancel_reason", "cancelled_at", "cancelled_by", "version"],
+  operation_notes: ["id", "departure_id", "body"],
+  operation_attachments: ["id", "departure_id", "storage_key", "name", "mime", "bytes", "width", "height"],
+  operation_audit: ["id", "entity", "entity_id", "action", "actor", "at", "before", "after"],
+  alert_reads: ["user_id", "alert_key", "read_at"],
 };
 const AUDIT_COLUMNS = ["created_at", "updated_at", "created_by", "updated_by"];
 
@@ -246,7 +255,13 @@ function ownSchema(migrations: number) {
   const migrationsFolder = mkdtempSync(`${tmpdir()}/megatravel-migrations-`);
   cpSync("drizzle", migrationsFolder, { recursive: true });
   const journal = JSON.parse(readFileSync("drizzle/meta/_journal.json", "utf8")) as { entries: { tag: string }[] };
-  writeFileSync(`${migrationsFolder}/meta/_journal.json`, JSON.stringify({ ...journal, entries: journal.entries.slice(0, migrations) }));
+  const limitJournal = (count: number) =>
+    writeFileSync(`${migrationsFolder}/meta/_journal.json`, JSON.stringify({ ...journal, entries: journal.entries.slice(0, count) }));
+  limitJournal(migrations);
+  const migrateNext = async () => {
+    limitJournal(migrations + 1);
+    await fixture.migrate(migrationsFolder);
+  };
   const dispose = async () => {
     try {
       await fixture.drop();
@@ -254,7 +269,7 @@ function ownSchema(migrations: number) {
       rmSync(migrationsFolder, { recursive: true, force: true });
     }
   };
-  return { ...fixture, migrationsFolder, dispose };
+  return { ...fixture, migrationsFolder, migrateNext, dispose };
 }
 
 // Own schema: the rollback changes the schema, and the other test files share TEST_DATABASE_URL.
@@ -401,7 +416,7 @@ test("migration 0001 seeds settings as a single row with the Board defaults", as
   expect(seed).toBeDefined();
   await getDb().execute(sql.raw(seed ?? ""));
 
-  expect(await getDb().select().from(settings)).toMatchObject([{ id: 1, timezone: "America/Lima", quotaValidityHours: 48 }]);
+  expect(await getDb().select().from(settings)).toMatchObject([{ id: 1, timezone: "America/Lima" }]);
   expect(await constraintOf(getDb().insert(settings).values({ id: 2 }))).toBe("settings_single_row");
 });
 
@@ -507,6 +522,172 @@ async function enumValues(name: string, db: Pick<ReturnType<typeof getDb>, "exec
   const { rows } = await db.execute<{ values: string[] }>(sql`select enum_range(null::${sql.identifier(name)})::text[] as values`);
   return rows[0].values;
 }
+
+describe("spec 016 R1", () => {
+  test("creates the Operations enums and extends the catalog history sources", async () => {
+    const enums = {
+      operation_type: ["bloqueo", "tarifa_publicada"],
+      operation_state: ["abierta", "reduccion", "cerrada", "anulada"],
+      quota_movement_kind: ["ampliacion", "devuelto", "no_devuelto"],
+      quota_movement_origin: ["operaciones", "cms"],
+      booking_status: ["activa", "anulada"],
+      passenger_title: ["MR", "MRS", "CHD", "INF"],
+      passport_status: ["pendiente", "ok", "vencido"],
+      assist_card_status: ["pendiente", "emitida"],
+      passenger_status: ["activo", "anulado"],
+      operation_audit_entity: ["booking", "passenger", "movement", "deadline", "note", "attachment", "operation"],
+      operation_audit_action: ["alta", "cambio", "anulacion", "cierre"],
+      quota_source: ["manual", "drive", "operaciones"],
+      state_change_source: ["manual", "automatico", "operaciones"],
+    };
+    for (const [name, values] of Object.entries(enums)) {
+      expect(await enumValues(name), name).toEqual(values);
+    }
+  });
+
+  test("rejects invalid operational ranges, state reasons and movement signs", async () => {
+    const db = getDb();
+    await db.execute(sql`
+      with program as (
+        insert into programs (mtpe_code, title, days, nights) values (16001, 'Perú', 8, 7) returning id
+      ), departure as (
+        insert into departures (program_id, date, quota, quota_visible, price_double)
+        select id, '2027-01-10', 0, true, 999 from program returning id
+      )
+      insert into departure_operations (departure_id, type, op_state, initial_quota)
+      select id, 'bloqueo', 'abierta', 0 from departure
+    `);
+
+    await db.execute(sql`update departure_operations set initial_quota = 9999, last_seats_threshold = 0, air_lead_days = 0, pt_lead_days = 0, pt_qty = 0, op_state = 'cerrada', state_reason = 'Cierre'`);
+    for (const set of [
+      "initial_quota = -1", "initial_quota = 10000", "last_seats_threshold = -1", "air_lead_days = -1",
+      "pt_lead_days = -1", "pt_qty = -1", "op_state = 'cerrada', state_reason = null", "op_state = 'anulada', state_reason = '  '",
+    ]) {
+      await expect(db.execute(sql`update departure_operations set ${sql.raw(set)}`), set).rejects.toMatchObject({ cause: { code: "23514" } });
+    }
+
+    await db.execute(sql`
+      insert into quota_movements (departure_id, kind, delta, reason, origin)
+      select id, 'ampliacion'::quota_movement_kind, 1, 'Ampliación', 'cms'::quota_movement_origin from departures union all
+      select id, 'devuelto', -1, 'Devolución', 'operaciones' from departures union all
+      select id, 'no_devuelto', 0, 'Registro', 'operaciones' from departures
+    `);
+    for (const set of [
+      "kind = 'ampliacion', delta = 0", "kind = 'ampliacion', delta = -1", "kind = 'devuelto', delta = 0",
+      "kind = 'devuelto', delta = 1", "kind = 'no_devuelto', delta = 1", "kind = 'no_devuelto', delta = -1", "reason = '  '",
+    ]) {
+      await expect(db.execute(sql`update quota_movements set ${sql.raw(set)}`), set).rejects.toMatchObject({ cause: { code: "23514" } });
+    }
+    const { rows: [{ id: bookingId }] } = await db.execute<{ id: string }>(sql`
+      insert into bookings (departure_id, agency) select id, 'Agencia' from departures returning id
+    `);
+    await expect(db.execute(sql`update bookings set agency = '  ' where id = ${bookingId}`))
+      .rejects.toMatchObject({ cause: { code: "23514", constraint: "bookings_agency_required" } });
+    await expect(db.execute(sql`insert into passengers (booking_id, name) values (${bookingId}, '  ')`))
+      .rejects.toMatchObject({ cause: { code: "23514", constraint: "passengers_name_required" } });
+    await expect(db.execute(sql`
+      insert into operation_attachments (departure_id, storage_key, name, mime, bytes, width, height)
+      select id, 'private/file.png', 'file.png', 'image/png', 10, 1, 1 from departures
+    `)).rejects.toMatchObject({ cause: { code: "23514", constraint: "operation_attachments_jpeg" } });
+  });
+
+  test("enforces field limits and required booking, passenger and movement text", async () => {
+    const db = getDb();
+    const limits = [
+      ["departure_operations", "state_reason", 200],
+      ["departure_operations", "pt", 80],
+      ["quota_movements", "reason", 380],
+      ["operation_deadlines", "label", 80],
+      ["operation_deadlines", "resolution", 550],
+      ["bookings", "advisor", 80],
+      ["bookings", "agency", 80],
+      ["bookings", "agency_city", 80],
+      ["bookings", "external_id", 50],
+      ["bookings", "reservation_status", 500],
+      ["passengers", "name", 100],
+      ["passengers", "passport", 35],
+      ["passengers", "room", 80],
+      ["operation_notes", "body", 1500],
+    ] as const;
+    type Column = { table_name: string; column_name: string; character_maximum_length: number | null; is_nullable: string; numeric_precision: number | null; numeric_scale: number | null };
+    const { rows } = await db.execute<Column>(sql`
+      select table_name, column_name, character_maximum_length, is_nullable, numeric_precision, numeric_scale
+      from information_schema.columns where table_schema = current_schema()
+    `);
+    const columns = new Map<string, Column>(rows.map((row: Column) => [`${row.table_name}.${row.column_name}`, row]));
+    for (const [table, column, limit] of limits) {
+      const name = `${table}.${column}`;
+      expect(columns.get(name)?.character_maximum_length, name).toBe(limit);
+    }
+    for (const field of ["quota_movements.reason", "bookings.agency", "passengers.name", "departures.quota"]) {
+      expect(columns.get(field)?.is_nullable, field).toBe("NO");
+    }
+    expect(columns.get("departure_operations.internal_price")).toMatchObject({ numeric_precision: 10, numeric_scale: 2, is_nullable: "YES" });
+  });
+
+  test("protects operational parents and gives each operation and user alert a unique key", async () => {
+    const { rows: keys } = await getDb().execute(sql`
+      select keys.table_name, keys.column_name, target.table_name as target_table, target.column_name as target_column,
+        refs.delete_rule from information_schema.key_column_usage keys
+      join information_schema.referential_constraints refs using (constraint_schema, constraint_name)
+      join information_schema.constraint_column_usage target using (constraint_schema, constraint_name)
+      where keys.table_schema = current_schema()
+    `);
+    expect(keys).toEqual(expect.arrayContaining([
+      ...["departure_operations", "quota_movements", "operation_deadlines", "bookings", "operation_notes", "operation_attachments"].map(
+        (table_name) => ({ table_name, column_name: "departure_id", target_table: "departures", target_column: "id", delete_rule: "RESTRICT" }),
+      ),
+      { table_name: "passengers", column_name: "booking_id", target_table: "bookings", target_column: "id", delete_rule: "RESTRICT" },
+      { table_name: "alert_reads", column_name: "user_id", target_table: "users", target_column: "id", delete_rule: "RESTRICT" },
+      { table_name: "operation_deadlines", column_name: "closed_by", target_table: "users", target_column: "id", delete_rule: "RESTRICT" },
+      ...["bookings", "passengers"].map(
+        (table_name) => ({ table_name, column_name: "cancelled_by", target_table: "users", target_column: "id", delete_rule: "RESTRICT" }),
+      ),
+    ]));
+    const { rows: primaryKeys } = await getDb().execute(sql`
+      select keys.table_name, array_agg(keys.column_name::text order by keys.ordinal_position) as columns
+      from information_schema.key_column_usage keys join information_schema.table_constraints constraints
+        using (constraint_schema, constraint_name, table_schema, table_name)
+      where keys.table_schema = current_schema() and constraints.constraint_type = 'PRIMARY KEY'
+        and keys.table_name in ('departure_operations', 'alert_reads')
+      group by keys.table_name order by keys.table_name
+    `);
+    expect(primaryKeys).toEqual([
+      { table_name: "alert_reads", columns: ["user_id", "alert_key"] },
+      { table_name: "departure_operations", columns: ["departure_id"] },
+    ]);
+  });
+
+  test("migrates a populated 0009 schema and preserves quota, thresholds and manual overrides", async () => {
+    const { db, create, migrate: migrateFixture, migrationsFolder, migrateNext, dispose } = ownSchema(10);
+    try {
+      await create();
+      await migrateFixture(migrationsFolder);
+      const { rows: [{ id }] } = await db.execute<{ id: string }>(sql`
+        insert into programs (mtpe_code, title, days, nights) values (16001, 'Perú', 8, 7) returning id
+      `);
+      await db.execute(sql`
+        insert into departures (program_id, date, quota, quota_visible, last_seats, last_seats_threshold, price_double) values
+        (${id}, '2027-01-10', 8, true, true, 5, 999), (${id}, '2027-02-10', null, true, false, null, 999), (${id}, '2027-03-10', 0, false, false, 0, 999)
+      `);
+
+      await migrateNext();
+
+      const { rows } = await db.execute(sql`
+        select d.quota, d.last_seats, o.initial_quota, o.last_seats_threshold, o.type, o.op_state
+        from departures d left join departure_operations o on o.departure_id = d.id order by d.date
+      `);
+      expect(rows).toEqual([
+        { quota: 8, last_seats: true, initial_quota: 8, last_seats_threshold: 5, type: "bloqueo", op_state: "abierta" },
+        { quota: 0, last_seats: false, initial_quota: 0, last_seats_threshold: 3, type: "bloqueo", op_state: "abierta" },
+        { quota: 0, last_seats: false, initial_quota: 0, last_seats_threshold: 0, type: "bloqueo", op_state: "abierta" },
+      ]);
+      await expect(db.execute(sql`update departures set quota = null`)).rejects.toMatchObject({ cause: { code: "23502", column: "quota" } });
+    } finally {
+      await dispose();
+    }
+  });
+});
 
 test("spec 005 R1: creates the media enums with their exact values", async () => {
   expect(await enumValues("media_folder")).toEqual(["programas", "tours_opcionales", "experiencias_pasajeros", "aerolineas", "paises_banderas", "banners"]);
@@ -691,7 +872,7 @@ describe("spec 013 R1", () => {
 test(
   "spec 013 R1: migration 0007 keeps countdown_enabled on the banners that already had a countdown",
   async () => {
-    const { db, create, migrate: migrateFixture, migrationsFolder: upTo0006, dispose } = ownSchema(7);
+    const { db, create, migrate: migrateFixture, migrationsFolder: upTo0006, migrateNext, dispose } = ownSchema(7);
     try {
       await create();
       await migrateFixture(upTo0006);
@@ -700,7 +881,7 @@ test(
       await db.execute(sql`insert into banners (slot, title, media_asset_id, countdown_ends_at, position) values
         ('inicio_grilla', 'con contador', '00000000-0000-4000-8000-000000000001', '2027-11-26T23:59:59-05:00', 2),
         ('inicio_grilla', 'sin contador', '00000000-0000-4000-8000-000000000001', null, 1)`);
-      await migrateFixture();
+      await migrateNext();
       const { rows } = await db.execute(sql`select title, countdown_enabled, version from banners order by title`);
 
       expect(rows).toEqual([
@@ -715,7 +896,7 @@ test(
 );
 
 test("spec 015 R1: migrates a populated 0008 schema", async () => {
-  const { db, create, migrate: migrateFixture, migrationsFolder, dispose } = ownSchema(9);
+  const { db, create, migrate: migrateFixture, migrationsFolder, migrateNext, dispose } = ownSchema(9);
   try {
     await create();
     await migrateFixture(migrationsFolder);
@@ -757,7 +938,7 @@ test("spec 015 R1: migrates a populated 0008 schema", async () => {
       ('hero', 'Portada', ${assetId}, 1, false, null)
     `);
 
-    await migrateFixture();
+    await migrateNext();
 
     expect((await db.execute(sql`select slot, alt, countdown_enabled, countdown_ends_at is not null as has_date from banners order by title`)).rows).toEqual([
       { slot: "fin_catalogo", alt: "Oferta", countdown_enabled: false, has_date: false },

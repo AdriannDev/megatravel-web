@@ -1,5 +1,6 @@
 import { createHmac, hkdfSync, timingSafeEqual } from "node:crypto";
-import { eq, getTableName, inArray, or, sql } from "drizzle-orm";
+import { asc, eq, exists, getTableName, inArray, or, sql, type SQL } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { getDb } from "../../db/client";
 import * as t from "../../db/schema";
 import { removeR2Object } from "../media/assets";
@@ -32,6 +33,16 @@ const LEAVES = {
 } as const;
 const PROGRAM_PARTS = [t.departures, t.programRates, t.supplements, t.itineraryDays, t.programListItems, t.programHotels, t.optionalTours,
   t.programCountries, t.programZones, t.programOptionalTours, t.programCardPromotions, t.programAirlines] as const;
+// Operations records have restricted foreign keys. Only the baseline operation row can be removed with a departure.
+const OPERATION_RECORDS = [t.bookings, t.quotaMovements, t.operationDeadlines, t.operationNotes, t.operationAttachments] as const;
+
+async function hasOperationRecords(tx: Tx, where: (column: AnyPgColumn) => SQL) {
+  const references = OPERATION_RECORDS.map((table) => exists(
+    tx.select({ id: table.departureId }).from(table).where(where(table.departureId)),
+  ));
+  const { rows: [result] } = await tx.execute<{ blocked: boolean }>(sql`select ${or(...references)} as blocked`);
+  return result.blocked;
+}
 
 const ENTITIES = ["program", "departure", "mediaAsset", ...(Object.keys(LEAVES) as (keyof typeof LEAVES)[])] as const;
 export type Entity = (typeof ENTITIES)[number];
@@ -50,15 +61,18 @@ async function cascade(tx: Tx, entity: Entity, id: string, lock: boolean): Promi
   if (!row) return null;
   const counts: Cascade = { [getTableName(root)]: 1 };
   if (entity === "program") {
-    // Lock its departures too, so no quota change adds history between this count and the DELETE (new rows need these locks).
-    if (lock) await tx.select({ id: t.departures.id }).from(t.departures).where(eq(t.departures.programId, id)).for("update");
-    for (const part of PROGRAM_PARTS) counts[getTableName(part)] = await tx.$count(part, eq(part.programId, id));
+    // Block new Operations records and quota changes between counting and deleting.
+    if (lock) await tx.select({ id: t.departures.id }).from(t.departures)
+      .where(eq(t.departures.programId, id)).orderBy(asc(t.departures.id)).for("update");
     const ownDepartures = tx.select({ id: t.departures.id }).from(t.departures).where(eq(t.departures.programId, id));
+    if (await hasOperationRecords(tx, (column) => inArray(column, ownDepartures))) return null;
+    for (const part of PROGRAM_PARTS) counts[getTableName(part)] = await tx.$count(part, eq(part.programId, id));
     counts[getTableName(t.quotaHistory)] = await tx.$count(t.quotaHistory, inArray(t.quotaHistory.departureId, ownDepartures));
     // Spec 009 §6: related links cascade from both sides; the program row lock above keeps new links out (their FK needs it).
     const related = t.programRelated;
     counts[getTableName(related)] = await tx.$count(related, or(eq(related.programId, id), eq(related.relatedId, id)));
   } else if (entity === "departure") {
+    if (await hasOperationRecords(tx, (column) => eq(column, id))) return null;
     counts[getTableName(t.quotaHistory)] = await tx.$count(t.quotaHistory, eq(t.quotaHistory.departureId, id));
   } else if (entity === "banner") {
     // Spec 013 R2: its carrusel slides cascade; updateBanner locks the same row, so they cannot change before the DELETE.
@@ -133,6 +147,12 @@ export async function confirmDelete(entity: Entity, id: string, confirmation: Co
     const found = await cascade(tx, entity, id, true);
     if (!found || found.version !== version || !sameCounts(found.counts, confirmation.counts)) return CONFLICT;
     const { counts } = found;
+    if (entity === "program") {
+      const ownDepartures = tx.select({ id: t.departures.id }).from(t.departures).where(eq(t.departures.programId, id));
+      await tx.delete(t.departureOperations).where(inArray(t.departureOperations.departureId, ownDepartures));
+    } else if (entity === "departure") {
+      await tx.delete(t.departureOperations).where(eq(t.departureOperations.departureId, id));
+    }
     const [{ key } = { key: null }] = await tx.delete(ROOTS[entity]).where(eq(ROOTS[entity].id, id))
       .returning({ key: entity === "mediaAsset" ? t.mediaAssets.objectKey : sql<null>`null` });
     return { deleted: counts, key };
@@ -153,7 +173,9 @@ async function batchCascade(tx: Tx, targets: Target[]): Promise<Cascade | null> 
   if (!(await lock(tx, targets))) return null;
   const total: Cascade = {};
   for (const { id } of targets) {
-    for (const [table, n] of Object.entries((await cascade(tx, "departure", id, false))!.counts)) total[table] = (total[table] ?? 0) + n;
+    const found = await cascade(tx, "departure", id, false);
+    if (!found) return null;
+    for (const [table, n] of Object.entries(found.counts)) total[table] = (total[table] ?? 0) + n;
   }
   return total;
 }
@@ -170,7 +192,9 @@ export function confirmDeleteDepartures(targets: Target[], confirmation: Confirm
   return getDb().transaction(async (tx) => {
     const counts = await batchCascade(tx, targets);
     if (!counts || !sameCounts(counts, confirmation.counts)) return CONFLICT;
-    await tx.delete(t.departures).where(inArray(t.departures.id, targets.map(({ id }) => id)));
+    const ids = targets.map(({ id }) => id);
+    await tx.delete(t.departureOperations).where(inArray(t.departureOperations.departureId, ids));
+    await tx.delete(t.departures).where(inArray(t.departures.id, ids));
     return { deleted: counts };
   });
 }
