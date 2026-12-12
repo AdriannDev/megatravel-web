@@ -13,6 +13,8 @@ import type { Target } from "./promotions";
 const CONFLICT: ContentError = { error: "conflict" };
 /** Reason logged in state_changes when a quick add publishes (spec 009 §6). */
 export const QUICK_ADD_REASON = "Alta rápida";
+/** Reason logged in state_changes when the Salidas batch bar publishes (spec 018 T3). */
+export const PUBLISH_REASON = "Publicación en lote desde el CMS";
 
 type Tx = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
 const selected = { id: departures.id, version: departures.version, quota: departures.quota, state: departures.state, lastSeats: departures.lastSeats };
@@ -77,6 +79,25 @@ export async function retireDepartures(targets: Target[], reason: unknown, actor
     const updated = await tx.update(departures).set(set).where(inArray(departures.id, locked.ids)).returning(returned);
     await tx.insert(stateChanges).values(locked.rows.map((row) => ({
       entity: "departure" as const, entityId: row.id, fromState: row.state, toState: "retirado" as const, reason: why, source: "manual" as const,
+      actor, createdBy: actor, updatedBy: actor,
+    })));
+    return { departures: updated };
+  });
+}
+
+/** Spec 018 T3: publishes every target atomically; any already published is validation, any closed or cancelled in Operations is the 016 conflict. */
+export async function publishDepartures(targets: Target[], actor: string) {
+  return getDb().transaction(async (tx) => {
+    const locked = await lock(tx, targets);
+    if (!locked) return CONFLICT;
+    if (locked.rows.some((row) => row.state === "publicado")) return VALIDATION;
+    for (const { id } of locked.rows) {
+      const conflict = await publicationConflict(tx, id);
+      if (conflict) return conflict;
+    }
+    const updated = await tx.update(departures).set({ state: "publicado", ...bump(actor) }).where(inArray(departures.id, locked.ids)).returning(returned);
+    await tx.insert(stateChanges).values(locked.rows.map((row) => ({
+      entity: "departure" as const, entityId: row.id, fromState: row.state, toState: "publicado" as const, reason: PUBLISH_REASON, source: "manual" as const,
       actor, createdBy: actor, updatedBy: actor,
     })));
     return { departures: updated };
