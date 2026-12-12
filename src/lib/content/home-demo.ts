@@ -23,33 +23,36 @@ type Seed = {
   code: number; title: string; days: number; zone: string; countries: string[]; cities: string[]; image: string; alt: string;
   date: string; price: number; previous?: number; promotion?: Promo; lastSeats?: boolean; isNew?: boolean;
   airline: string; hotel: string; cruiseLine?: string;
+  /** Card states of spec 017 R1: origin («Por confirmar» without it), destination, price condition and card promotion. */
+  origin?: string; destination?: string; condition?: string; cardPromotion?: Promo;
 };
 
 const seeds: Seed[] = [
   { code: 1, title: "Estambul, Capadocia y Ciudades Imperiales", days: 17, zone: "Medio Oriente", countries: ["Turquía"],
     cities: ["Estambul", "Capadocia", "Pamukkale"], image: "estambul", alt: "Globos sobre Capadocia", date: "2027-01-14",
-    price: 3199, previous: 3699, promotion: flashSale, airline: "Turkish Airlines", hotel: "Primera" },
+    price: 3199, previous: 3699, promotion: flashSale, airline: "Turkish Airlines", hotel: "Primera", origin: "Lima", destination: "Estambul" },
   { code: 2, title: "Mega Europa Especial", days: 17, zone: "Europa", countries: ["España", "Francia", "Italia"],
     cities: ["Madrid", "París", "Roma"], image: "europa", alt: "Monumentos de Europa", date: "2027-01-13", price: 2999,
-    isNew: true, airline: "Iberia", hotel: "Turista superior" },
+    isNew: true, airline: "Iberia", hotel: "Turista superior", origin: "Lima", destination: "Madrid" },
   { code: 3, title: "Cancún y Riviera Maya", days: 7, zone: "Caribe", countries: ["México"], cities: ["Cancún", "Playa del Carmen"],
     image: "caribe", alt: "Playa del Caribe mexicano", date: "2027-03-26", price: 1290, previous: 1490, promotion: holyWeek,
-    airline: "LATAM", hotel: "Todo incluido" },
+    airline: "LATAM", hotel: "Todo incluido", origin: "Lima", destination: "Cancún", condition: "Por persona en habitación triple", cardPromotion: holyWeek },
   { code: 4, title: "Japón Clásico", days: 12, zone: "Asia", countries: ["Japón"], cities: ["Tokio", "Kioto", "Osaka"],
     image: "japon", alt: "Templo japonés entre cerezos", date: "2027-04-02", price: 4590, lastSeats: true,
-    airline: "ANA", hotel: "Primera" },
+    airline: "ANA", hotel: "Primera", destination: "Tokio" },
   { code: 5, title: "Crucero por el Mediterráneo", days: 10, zone: "Europa", countries: ["Italia", "Grecia"],
     cities: ["Roma", "Atenas", "Santorini"], image: "crucero", alt: "Crucero en el mar Mediterráneo", date: "2027-05-08",
-    price: 2390, promotion: cruise, airline: "Iberia", hotel: "Camarote exterior", cruiseLine: "MSC Cruceros" },
+    price: 2390, promotion: cruise, airline: "Iberia", hotel: "Camarote exterior", cruiseLine: "MSC Cruceros", origin: "Lima", destination: "Roma",
+    condition: "Por persona en camarote doble exterior", cardPromotion: cruise },
   { code: 6, title: "Egipto Milenario", days: 11, zone: "Medio Oriente", countries: ["Egipto"], cities: ["El Cairo", "Luxor", "Asuán"],
     image: "egipto", alt: "Pirámides de Guiza", date: "2027-02-20", price: 2690, previous: 2990, promotion: flashSale,
     lastSeats: true, airline: "Egyptair", hotel: "Primera" },
   { code: 7, title: "Cusco y Machu Picchu", days: 5, zone: "Sudamérica", countries: ["Perú"], cities: ["Cusco", "Aguas Calientes"],
     image: "peru", alt: "Machu Picchu al amanecer", date: "2027-07-24", price: 890, promotion: nationalHoliday,
-    airline: "LATAM", hotel: "Turista" },
+    airline: "LATAM", hotel: "Turista", origin: "Lima", destination: "Cusco", cardPromotion: nationalHoliday },
   { code: 8, title: "Dubái y Abu Dabi", days: 8, zone: "Medio Oriente", countries: ["Emiratos Árabes Unidos"],
     cities: ["Dubái", "Abu Dabi"], image: "dubai", alt: "Rascacielos de Dubái", date: "2027-02-11", price: 1990,
-    isNew: true, lastSeats: true, airline: "Emirates", hotel: "Lujo" },
+    isNew: true, lastSeats: true, airline: "Emirates", hotel: "Lujo", origin: "Lima", destination: "Dubái" },
   { code: 9, title: "Italia Romántica", days: 9, zone: "Europa", countries: ["Italia"], cities: ["Venecia", "Florencia", "Roma"],
     image: "italia", alt: "Canales de Venecia", date: "2027-06-05", price: 2190, previous: 2450, airline: "Iberia", hotel: "Primera" },
 ];
@@ -57,13 +60,13 @@ const seeds: Seed[] = [
 function program(seed: Seed): ProgramJson {
   return {
     code: seed.code, title: seed.title, days: seed.days, nights: seed.days - 1, zones: [seed.zone], countries: seed.countries,
-    destination: null, origin: null, category: seed.cruiseLine ? "Crucero" : "Circuito",
+    destination: seed.destination ?? null, origin: seed.origin ?? null, category: seed.cruiseLine ? "Crucero" : "Circuito",
     airlines: [seed.airline], cities: seed.cities, flightLabel: null, airRoute: null,
     bookingUrl: null, descriptionUrl: null, embedUrl: null, reel: null, fromPrice: seed.price, cruiseLine: seed.cruiseLine ?? null,
-    newBadge: seed.isNew ? { label: "NUEVO", endsOn: null } : null, cardPromotions: [],
+    newBadge: seed.isNew ? { label: "NUEVO", endsOn: null } : null, cardPromotions: seed.cardPromotion ? [seed.cardPromotion] : [],
     departures: [{
       date: seed.date, returnDate: returnDate(seed.date, seed.days), priceDouble: seed.price, pricePrevious: seed.previous ?? null, quota: null,
-      priceCondition: "Por persona en habitación doble", priority: seeds.length + 1 - seed.code,
+      priceCondition: seed.condition ?? "Por persona en habitación doble", priority: seeds.length + 1 - seed.code,
       retirementDate: retirementDate({ date: seed.date, retirementLeadDays: 30 }),
       lastSeats: !!seed.lastSeats, promotion: seed.promotion ?? null,
     }],
