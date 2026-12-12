@@ -7,25 +7,25 @@ export function PromoCard({ banner, sizes, preload, embedsAllowed, children, ove
   banner: PromoBanner; sizes: string; preload?: boolean; embedsAllowed?: boolean; children?: ReactNode;
   overlay?: boolean; aspect?: string; onError?: () => void;
 }) {
-  const { media, title, subtitle, linkUrl } = banner;
+  const { media, title, alt, subtitle, linkUrl } = banner;
   if (!media) return null;
   const href = promoHref(linkUrl);
   const label = banner.buttonLabel || (overlay ? "Ver programa" : "Ver promoción");
   const overArtwork = overlay && media.kind === "image";
   return (
     <article className="grid min-w-0 overflow-hidden rounded-[var(--radius-home-lg)] bg-home-surface text-home-ink shadow-[var(--shadow-home-banner)] wrap-anywhere">
-      {media.kind === "video" ? <PromoVideo media={media} title={title} embedsAllowed={embedsAllowed} /> : (
+      {media.kind === "video" ? <PromoVideo media={media} title={title ?? alt} embedsAllowed={embedsAllowed} /> : (
         <div className={`relative ${aspect} ${overArtwork ? "col-start-1 row-start-1" : ""}`}>
           <PromoArtwork media={media} mobileMedia={banner.mobileMedia} sizes={sizes} preload={preload} onError={onError} />
         </div>
       )}
       <div className={`grid content-end gap-2 p-4 ${overArtwork ? "z-10 col-start-1 row-start-1 bg-gradient-to-t from-home-backdrop via-home-backdrop/90 to-home-backdrop/40 text-white" : ""}`}>
         {banner.eyebrow && <p className="text-sm font-semibold">{banner.eyebrow}</p>}
-        <h2 className="text-xl font-bold">{title}</h2>
+        {title && <h2 className="text-xl font-bold">{title}</h2>}
         {subtitle && <p>{subtitle}</p>}
         {children}
         {href && (
-          <a href={href} aria-label={`${label}: ${title}`}
+          <a href={href} aria-label={`${label}: ${title ?? alt}`}
             className="inline-flex min-h-11 min-w-11 items-center justify-self-start rounded-[var(--radius-home-md)] bg-home-blue px-3 font-semibold text-white hover:bg-home-blue-hover focus-visible:outline-2 focus-visible:outline-offset-2">
             {label}
           </a>
@@ -37,6 +37,7 @@ export function PromoCard({ banner, sizes, preload, embedsAllowed, children, ove
 
 /** Reference `.grid-end-banner-card` without overlay: the artwork alone, linked when it has a destination. */
 export function ArtworkBanner({ banner, sizes, aspect }: { banner: PromoBanner & { media: NonNullable<PromoBanner["media"]> }; sizes: string; aspect?: string }) {
+  const title = banner.title ?? banner.alt;
   const href = promoHref(banner.linkUrl);
   const external = href?.startsWith("https:");
   const { width, height } = banner.media;
@@ -47,9 +48,9 @@ export function ArtworkBanner({ banner, sizes, aspect }: { banner: PromoBanner &
   </div>;
   return (
     <article className="relative min-w-0 overflow-hidden rounded-home-lg bg-home-ink shadow-(--shadow-home-grid-banner)">
-      <h2 className="sr-only">{banner.title}</h2>
+      <h2 className="sr-only">{title}</h2>
       {href ? <a href={href} {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
-        aria-label={external ? `${banner.title} (se abre en una pestaña nueva)` : banner.title}
+        aria-label={external ? `${title} (se abre en una pestaña nueva)` : title}
         className="block focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-white">{art}</a> : art}
     </article>
   );
@@ -59,7 +60,8 @@ const ratio = (media?: { width?: number | null; height?: number | null } | null)
   media?.width && media.height ? `${media.width} / ${media.height}` : undefined;
 
 function HeroSlide({ banner, preload, capped, onError }: { banner: PromoBanner; preload?: boolean; capped: boolean; onError: () => void }) {
-  const { media, mobileMedia, title } = banner;
+  const { media, mobileMedia } = banner;
+  const title = banner.title ?? banner.alt;
   if (!media) return null;
   const href = promoHref(banner.linkUrl);
   const external = href?.startsWith("https:");
@@ -94,7 +96,7 @@ export function HomeHeroBanner({ banners, embedsAllowed, controls = true, label 
   return (
     <section aria-label={label} aria-roledescription="carrusel"
       className="relative w-full min-w-0 overflow-hidden rounded-[12px] bg-[#eaf2f8]">
-      <PromoCarousel titles={visible.map(({ title }) => title)} slides={slides} interval={6000} controls={controls} overlay />
+      <PromoCarousel titles={visible.map(({ title, alt }) => title ?? alt)} slides={slides} interval={6000} controls={controls} overlay />
     </section>
   );
 }

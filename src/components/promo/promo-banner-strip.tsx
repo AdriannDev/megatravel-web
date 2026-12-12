@@ -1,8 +1,9 @@
 import React from "react";
+import type { PublicBanner } from "../../lib/media/banners";
 import { ArtworkBanner, HomeHeroBanner, PromoCard } from "./home-hero-banner";
 import { PromoCountdown, type PromoBanner } from "./promo-popup";
 
-type StripBanner = PromoBanner & { slot: string; countdownEndsAt: Date | null; countdownEnabled?: boolean };
+type StripBanner = PromoBanner & Pick<PublicBanner, "slot" | "countdownEndsAt"> & { countdownEnabled?: boolean };
 
 export function PromoBannerStrip({ banners, timezone = "America/Lima", embedsAllowed }: {
   banners: readonly StripBanner[]; timezone?: string; embedsAllowed?: boolean;
@@ -18,7 +19,7 @@ export function PromoBannerStrip({ banners, timezone = "America/Lima", embedsAll
     <div className="@container mb-7 max-[760px]:mb-6">
       <div className={paired ? "grid gap-[18px] @min-[861px]:grid-cols-[minmax(0,900fr)_minmax(0,640fr)]" : undefined}>
       {visible.map((banner, index) => {
-        const end = banner.slot === "inicio_grilla" ? banner.countdownEndsAt?.getTime() : undefined;
+        const end = banner.slot === "fin_catalogo_contador" ? banner.countdownEndsAt?.getTime() : undefined;
         const aspect = paired ? (index === 0 ? "aspect-[900/640]" : "aspect-square") : undefined;
         // 013 R7: eyebrow, subtitle, button or countdown go over the artwork; a plain artwork keeps the reference look.
         if (end === undefined && !banner.eyebrow && !banner.subtitle && !banner.buttonLabel && banner.media?.kind === "image") {

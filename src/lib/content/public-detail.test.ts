@@ -52,7 +52,7 @@ beforeEach(async () => {
   const [orient, asia] = await conn().insert(zones).values([{ name: "Medio Oriente" }, { name: "Asia" }]).returning();
   const common = { state: "publicado", days: 8, nights: 7 } as const;
   const rows = await conn().insert(programs).values([
-    { ...common, mtpeCode: 10038, title: "Turquía y Grecia", origin: "drive-secret" },
+    { ...common, mtpeCode: 10038, title: "Turquía y Grecia", origin: "Lima" },
     { ...common, mtpeCode: 10039, title: "Dubái" },
     { ...common, mtpeCode: 10040, title: "Jordania" },
     { ...common, mtpeCode: 10041, title: "Egipto" },
@@ -109,10 +109,10 @@ describe("getPublishedProgramDetail against PostgreSQL (R16, R18, R20, R22)", ()
   test("R16: a published program available today in the agency time zone loads without internal data", async () => {
     env({ NEXT_PUBLIC_SITE_URL: "https://bloqueosmegatravel.pe/" });
     const detail = await getPublishedProgramDetail(10038);
-    expect(detail?.program).toMatchObject({ code: 10038, title: "Turquía y Grecia", zone: "Medio Oriente" });
+    expect(detail?.program).toMatchObject({ code: 10038, title: "Turquía y Grecia", zones: ["Medio Oriente"], origin: "Lima" });
     expect(detail?.program.departures.map((row) => row.date)).toEqual(["2027-03-13"]);
     expect(detail?.shareUrl).toBe("https://bloqueosmegatravel.pe/programas/10038");
-    expect(JSON.stringify(detail)).not.toMatch(/drive-secret|"id"|"origin"|"state"|"zoneId"|"position"|created_|updated_/);
+    expect(JSON.stringify(detail)).not.toMatch(/"id"|"state"|"zoneId"|"position"|created_|updated_/);
   });
 
   test.each([[30001, "draft"], [30002, "retired"], [30003, "sold out"], [30004, "expired by retirementLeadDays"],

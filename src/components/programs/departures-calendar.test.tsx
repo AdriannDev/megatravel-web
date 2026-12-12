@@ -10,15 +10,15 @@ type Props = ComponentProps<typeof DeparturesCalendar>;
 type Departure = Props["departures"][number];
 const january: Departure = {
   date: "2027-01-28", returnDate: "2027-02-10", priceDouble: 1499.5, pricePrevious: 1699,
-  quota: 4, lastSeats: true, promotion: { label: "Venta anticipada", color: "#384fe8", style: "estandar" },
+  priceCondition: "Por persona en habitación doble", priority: null, retirementDate: "2026-12-29", quota: 4, lastSeats: true, promotion: { label: "Venta anticipada", color: "#384fe8", style: "estandar" },
 };
 const february: Departure = {
   date: "2027-02-11", returnDate: "2027-02-24", priceDouble: 1549, pricePrevious: 1549,
-  quota: null, lastSeats: false, promotion: null,
+  priceCondition: "Por persona en habitación doble", priority: null, retirementDate: "2027-01-12", quota: null, lastSeats: false, promotion: null,
 };
 const excluded = { ...january, date: "2026-12-31", quota: 0 };
 const props: Props = {
-  code: 10038, title: "Lima & Cusco", meganetUrl: "https://example.com/reserva", whatsapp: "+51 987-654-321",
+  code: 10038, title: "Lima & Cusco", bookingUrl: "https://example.com/reserva", whatsapp: "+51 987-654-321",
   departures: [february, excluded, january],
 };
 
@@ -53,7 +53,7 @@ test("starts in the earliest visible month and groups priced departures chronolo
 });
 
 test("navigates months, filters all departures on a day, and restores the filter and date focus", () => {
-  const sharedDate = { ...january, priceDouble: 1899, pricePrevious: 1799, quota: null, lastSeats: false };
+  const sharedDate = { ...january, priceDouble: 1899, pricePrevious: 1799, priceCondition: "Por persona en habitación doble", priority: null, retirementDate: "2027-01-12", quota: null, lastSeats: false };
   const dates = [february, excluded, january, sharedDate];
   let month: string | null = null;
   let date: string | null = null;
@@ -107,8 +107,8 @@ test("uses safe booking and per-departure WhatsApp links", () => {
   ]);
 });
 
-test.each([null, "javascript:alert(1)", "data:text/plain,reserva"])("hides actions with missing or unsafe destinations (%s)", (meganetUrl) => {
-  const markup = renderToStaticMarkup(<DeparturesCalendar {...props} meganetUrl={meganetUrl} whatsapp="+" />);
+test.each([null, "javascript:alert(1)", "data:text/plain,reserva"])("hides actions with missing or unsafe destinations (%s)", (bookingUrl) => {
+  const markup = renderToStaticMarkup(<DeparturesCalendar {...props} bookingUrl={bookingUrl} whatsapp="+" />);
   expect(markup).not.toContain('href=');
 });
 

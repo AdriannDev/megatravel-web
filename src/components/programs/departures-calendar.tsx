@@ -6,7 +6,7 @@ import { formatMonthYear, formatShortDate, formatUsd, safeHttpsUrl, whatsappQuot
 import { formatMtpe } from "../../lib/content/mtpe";
 
 type Departure = ProgramJson["departures"][number];
-type Props = Pick<ProgramJson, "code" | "title" | "meganetUrl"> & {
+type Props = Pick<ProgramJson, "code" | "title" | "bookingUrl"> & {
   departures: readonly Departure[];
   whatsapp?: string | null;
 };
@@ -74,7 +74,7 @@ function DepartureRow({ departure, reserveUrl, quoteUrl }: {
   );
 }
 
-export function DeparturesCalendar({ code, title, departures, meganetUrl, whatsapp }: Props) {
+export function DeparturesCalendar({ code, title, departures, bookingUrl, whatsapp }: Props) {
   const [displayedMonth, setDisplayedMonth] = useState<string | null>(null);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const calendar = useRef<HTMLDivElement>(null);
@@ -107,7 +107,7 @@ export function DeparturesCalendar({ code, title, departures, meganetUrl, whatsa
   const firstWeekday = (new Date(Date.UTC(year, monthIndex, 1)).getUTCDay() + 6) % 7;
   const lastDay = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
   const monthLabel = formatMonthYear(`${month}-01`);
-  const reserveUrl = safeHttpsUrl(meganetUrl);
+  const reserveUrl = safeHttpsUrl(bookingUrl);
   const results = filteredDate ? visible.filter(({ date }) => date === filteredDate) : visible;
   const byMonth = new Map<string, Departure[]>();
   for (const departure of results) {

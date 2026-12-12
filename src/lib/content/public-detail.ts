@@ -124,9 +124,10 @@ export async function getPublishedProgramDetail(code: number): Promise<Published
   const available = new Map(snapshot.map((entry) => [entry.program.code, entry]));
   const others = (codes: number[]) =>
     codes.filter((other) => other !== code).flatMap((other) => available.get(other) ?? []);
+  const [zone] = program.zones;
   const related = manualCodes.length > 0
     ? others(manualCodes)
-    : snapshot.filter(({ program: peer }) => program.zone !== null && peer.zone === program.zone && peer.code !== code)
+    : snapshot.filter(({ program: peer }) => zone !== undefined && peer.zones[0] === zone && peer.code !== code)
       .sort((a, b) => nextDeparture(a.program).localeCompare(nextDeparture(b.program)) || a.program.code - b.program.code)
       .slice(0, RELATED_LIMIT);
   return {
