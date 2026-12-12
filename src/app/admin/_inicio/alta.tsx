@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import type { BoardRow } from "../../../lib/content/board";
 import { formatMtpe, parseMtpe } from "../../../lib/content/mtpe";
-import { retirementDate } from "../../../lib/content/rules";
+import { MAX_RETIREMENT_LEAD_DAYS, retirementDate } from "../../../lib/content/rules";
 import { addDays } from "../../../lib/content/time";
 import { searchProgramsAction } from "../programas/actions";
 import { createDeparturesAction } from "../salidas/actions";
@@ -73,11 +73,11 @@ export function QuickAdd({ program }: { program?: Program }) {
         <label className="grid gap-2">Prioridad en Destacados (opcional)<input className={control} name="priority"
           type="number" min="1" max="2147483647" /></label>
         <label className="grid gap-2">Días de anticipación para el retiro<input className={control} name="retirementLeadDays"
-          type="number" min="0" max="2147483647" value={leadDays} required onChange={(event) => setLeadDays(event.target.value)} /></label>
+          type="number" min={0} max={MAX_RETIREMENT_LEAD_DAYS} value={leadDays} required onChange={(event) => setLeadDays(event.target.value)} /></label>
         {dates.map((date, index) => <div key={index} className="grid gap-2">
           <label className="grid gap-2">Fecha de salida {index + 1}<input type="date" className={control} required value={date}
             onChange={(event) => setDates(dates.map((value, i) => i === index ? event.target.value : value))} /></label>
-          {Number.isInteger(days) && days >= 0 && days < 100_000_000 && date.length === 10 &&
+          {Number.isInteger(days) && days >= 0 && days <= MAX_RETIREMENT_LEAD_DAYS && date.length === 10 &&
             <p>Retiro: {retirementDate({ date, retirementLeadDays: days })}</p>}
           <button type="button" className={secondary} onClick={() => setDates(dates.filter((_, i) => index !== i))}>Quitar fecha</button>
         </div>)}

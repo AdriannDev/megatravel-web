@@ -59,6 +59,7 @@ test.each([
   ["three decimals", { ...MARCH, priceDouble: 1.005 }],
   ["price as text", { ...MARCH, priceDouble: "1899" }],
   ["negative quota", { ...MARCH, quota: -1 }],
+  ["366 retirement lead days", { ...MARCH, retirementLeadDays: 366 }],
   ["state", { ...MARCH, state: "publicado" }],
 ])("createDeparture with %s is a validation error and writes nothing", async (_case, data) => {
   expect(await actions.createDeparture(programId, data)).toEqual({ error: "validation" });
@@ -76,7 +77,7 @@ test("R9: of two saves from the same version the first wins and the second is a 
 test("015 R3: the new departure fields are validated and saved with the departure version", async () => {
   const id = await departure({ ...MARCH, retirementLeadDays: 8, priceCondition: "  Por cabina  ", priority: 7 });
   expect(await rows()).toMatchObject([{ retirementLeadDays: 8, priceCondition: "Por cabina", priority: 7, version: 1 }]);
-  for (const bad of [{ retirementLeadDays: -1 }, { priceCondition: " " }, { priority: 0 }, { priority: 1.5 }]) {
+  for (const bad of [{ retirementLeadDays: -1 }, { retirementLeadDays: 366 }, { priceCondition: " " }, { priority: 0 }, { priority: 1.5 }]) {
     expect(await actions.updateDeparture(id, 1, bad)).toEqual({ error: "validation" });
   }
   const updated = { retirementLeadDays: 0, priceCondition: "Por persona", priority: null };

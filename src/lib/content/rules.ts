@@ -5,6 +5,8 @@
  */
 import { addDays, hoursSince, todayIn } from "./time";
 
+export const MAX_RETIREMENT_LEAD_DAYS = 365;
+
 export type ContentState = "borrador" | "publicado" | "retirado";
 
 /** Agency time zone (`settings.timezone`) and the current instant. */

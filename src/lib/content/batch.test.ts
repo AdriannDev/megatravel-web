@@ -134,6 +134,7 @@ test.each([
   ["a repeated date", ["2027-06-01", "2027-06-01"], COMMON, false],
   ["a date inside data", ["2027-06-01"], { ...COMMON, date: "2027-06-02" }, false],
   ["missing price", ["2027-06-01"], { quotaVisible: true }, false],
+  ["366 retirement lead days", ["2027-06-01"], { ...COMMON, retirementLeadDays: 366 }, false],
   ["publish not boolean", ["2027-06-01"], COMMON, "yes"],
 ])("R8: quick add with %s is a validation error and creates nothing", async (_case, dates, data, publish) => {
   expect(await salidas.createDeparturesAction(CODE, dates, data, publish)).toEqual({ error: "validation" });

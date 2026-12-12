@@ -160,6 +160,20 @@ test("renders every secondary inline control with the CMS surface and ink tokens
   expect(classes("Ver datos actuales")).toContain("bg-cms-surface text-cms-ink");
 });
 
+test("limits inline retirement lead days to 365", async () => {
+  vi.mocked(updateDeparture).mockResolvedValue({ version: 2 });
+  const render = editor("retirementLeadDays");
+  fire(render(), "button", "onClick");
+  expect(render().find(({ type }) => type === "input")?.props).toMatchObject({ type: "number", min: 0, max: 365 });
+  fire(render(), "input", "onChange", { currentTarget: { value: "366" } });
+  fire(render(), "form", "onSubmit");
+  expect(updateDeparture).not.toHaveBeenCalled();
+  fire(render(), "input", "onChange", { currentTarget: { value: "365" } });
+  fire(render(), "form", "onSubmit");
+  await action;
+  expect(updateDeparture).toHaveBeenCalledExactlyOnceWith(row.id, row.version, { retirementLeadDays: 365 });
+});
+
 test.each(["Enter", "Escape"])("%s uses the shown version or cancels, and a conflict refreshes once", async (key) => {
   vi.mocked(updateDeparture).mockResolvedValue({ error: "conflict" });
   const render = editor("priceDouble");
@@ -245,6 +259,7 @@ test.each(["10038", "MTPE-10038"])("quick adds by %s with the computed retiremen
   vi.mocked(searchProgramsAction).mockResolvedValue([{ ...row.program, cities: [] }]);
   vi.mocked(salidas.createDeparturesAction).mockResolvedValue({ departures: [{ id: "draft", version: 1 }] });
   const render = component(() => QuickAdd({}));
+  expect(render().find(({ props }) => props.name === "retirementLeadDays")?.props).toMatchObject({ min: 0, max: 365 });
   fire(render(), "form", "onSubmit", submitEvent);
   expect(render().some(({ props }) => props.children === "Añade una fecha de salida")).toBe(true);
   expect(salidas.createDeparturesAction).not.toHaveBeenCalled();
