@@ -279,3 +279,9 @@ test.each([undefined, { value: "invalid-token" }])("UX-4 leaves login without th
   expect(retiringSoonCount).not.toHaveBeenCalled();
   expect(userEmail).not.toHaveBeenCalled();
 });
+
+test("spec 018 UX2 the shell mounts the Toaster with its polite and alert live regions", () => {
+  const html = renderToStaticMarkup(<CmsShell canCreate retirementCount={Promise.resolve(0)} user={user} />);
+  expect(html).toMatch(/<div role="status" aria-live="polite">/);
+  expect(html).toMatch(/<div role="alert">/);
+});

@@ -204,6 +204,13 @@
   --color-mt-muted: #64748b;
   --color-mt-border: #e0e7ef;
   --color-mt-border-strong: #d4dfec;
+  /* Spec 018 UX3: rejilla «estilo Excel» (cms-prototipo/src/theme.css). */
+  --color-mt-grid-divider: #c1cfe2;
+  --color-mt-grid-heading-divider: #adbfd8;
+  --color-mt-grid-frozen-divider: #8fa8ca;
+  --color-mt-grid-row: #e0e7ef;
+  --color-mt-grid-hover: #edf3fa;
+  --color-mt-grid-header: #f3f7fb;
 }
 
 :root {
@@ -235,6 +242,103 @@
 .mt-cms:has(#menu-admin) ::-webkit-scrollbar-track { background: transparent; }
 .mt-cms:has(#menu-admin) ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
 .mt-cms:has(#menu-admin) ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+/* Spec 018 UX3: tabla «estilo Excel» (cms-prototipo/src/excel-grid.css y .excel-cell-editable).
+   Marcado: <div class="mt-excel-grid-frame overflow-x-auto" role="region" aria-label="…" tabIndex={0}>
+   <table class="mt-excel-grid"> con filas .mt-excel-data-row ([data-selected] si está marcada) o .mt-excel-group-row.
+   Columnas congeladas: .mt-excel-frozen en th y td (con style={{ insetInlineStart }} desde la 2.ª) y
+   .mt-excel-frozen-edge en la última. Celdas editables: <button class="mt-excel-cell"> que abre su popover. */
+.mt-cms .mt-excel-grid-frame:focus-visible {
+  outline-offset: -2px;
+}
+
+.mt-cms .mt-excel-grid {
+  border-collapse: separate;
+  border-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.mt-cms .mt-excel-grid > thead > tr > th {
+  background-color: var(--color-mt-grid-header);
+  border-block-end: 1px solid var(--color-mt-grid-heading-divider);
+  color: var(--color-mt-secondary);
+}
+
+.mt-cms .mt-excel-grid > thead > tr > th + th {
+  border-inline-start: 1px solid var(--color-mt-grid-heading-divider);
+}
+
+.mt-cms .mt-excel-grid > tbody > tr:not(:last-child) > td {
+  border-block-end: 1px solid var(--color-mt-grid-row);
+}
+
+.mt-cms .mt-excel-grid > tbody > tr > td + td {
+  border-inline-start: 1px solid var(--color-mt-grid-divider);
+}
+
+.mt-cms .mt-excel-grid > tbody > .mt-excel-group-row > td {
+  border-block-end-color: var(--color-mt-grid-heading-divider);
+}
+
+.mt-cms .mt-excel-grid > tbody > .mt-excel-data-row:hover {
+  background-color: var(--color-mt-grid-hover);
+}
+
+.mt-cms .mt-excel-grid > tbody > .mt-excel-data-row[data-selected] {
+  background-color: var(--color-mt-blue-selected);
+}
+
+.mt-cms .mt-excel-grid .mt-excel-frozen {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  background-color: var(--color-white);
+}
+
+.mt-cms .mt-excel-grid > thead .mt-excel-frozen {
+  z-index: 2;
+  background-color: var(--color-mt-grid-header);
+}
+
+.mt-cms .mt-excel-grid > tbody > .mt-excel-data-row:hover > .mt-excel-frozen {
+  background-color: var(--color-mt-grid-hover);
+}
+
+.mt-cms .mt-excel-grid > tbody > .mt-excel-data-row[data-selected] > .mt-excel-frozen {
+  background-color: var(--color-mt-blue-selected);
+}
+
+.mt-cms .mt-excel-grid .mt-excel-frozen-edge {
+  box-shadow: inset -1px 0 0 var(--color-mt-grid-frozen-divider);
+}
+
+/* Celda editable como botón real (brechas C14): ocupa la celda, 44 px de alto y foco visible dentro de la rejilla. */
+.mt-cms .mt-excel-cell {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  inline-size: 100%;
+  min-block-size: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.25rem;
+  text-align: start;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 120ms ease, box-shadow 120ms ease;
+}
+
+.mt-cms .mt-excel-cell:hover {
+  background-color: var(--color-mt-blue-soft);
+  box-shadow: inset 0 0 0 1px var(--color-mt-border-strong);
+}
+
+.mt-cms .mt-excel-cell:focus-visible {
+  outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mt-cms .mt-excel-cell { transition: none; }
+}
 
 /* Menú plegado (UX-2): data-sidebar="collapsed", o "auto" por debajo de 640 px hasta que el cliente decide. */
 @custom-variant mt-folded {

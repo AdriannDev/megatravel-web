@@ -3,12 +3,14 @@
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import type { Role } from "@/lib/auth/session";
+import { Toaster } from "../_ui/toast";
 import AdminTopbar from "./admin-topbar";
 import { CMS_FOOTER_LINKS, CMS_NAVIGATION, cmsTrail, focusContent } from "./navigation";
 import Sidebar from "./sidebar";
 import TopBar from "./top-bar";
 
 // Spec 014 R7: the prototype frame (sidebar + top bar); the page content stays in #contenido-admin (layout.tsx).
+// Spec 018 UX2: the Toaster lives here once, so any screen can call useToast().
 export default function CmsShell({
   canCreate,
   retirementCount,
@@ -44,6 +46,7 @@ export default function CmsShell({
       </div>
       <Sidebar groups={CMS_NAVIGATION} footerLinks={CMS_FOOTER_LINKS} user={user} retirementCount={retirementCount} />
       <AdminTopbar trail={trail} page={page} user={user} actions={<TopBar canCreate={canCreate} />} />
+      <Toaster />
     </>
   );
 }
