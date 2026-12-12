@@ -1,9 +1,11 @@
-import { asc, eq, ne } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
+import type { ProgramCardImage } from "../../components/programs/program-card";
 import { getDb } from "../../db/client";
 import {
   airlines, categories, countries, cruiseLines, departures, destinations, itineraryDays, programAirlines, programCardPromotions, programZones,
-  programCountries, programHotels, programListItems, programRates, programRelated, programs, promotions, settings, supplements, zones,
+  optionalTours, programCountries, programHotels, programListItems, programOptionalTours, programRates, programRelated, programs, promotions, settings, supplements, zones,
 } from "../../db/schema";
+import { getProgramCardImages } from "../media/program-media";
 import { listProgramTours } from "./blocks";
 import { type Completeness, completeness } from "./completeness";
 import { isId } from "./programs";
@@ -75,6 +77,11 @@ export type ProgramListItem = {
   state: ContentState;
   zone: string | null;
   cities: string[];
+  days: number;
+  nights: number;
+  countries: { name: string; iso2: string | null }[];
+  cardImage: ProgramCardImage | null;
+  cardPromotions: { id: string; label: string; color: string }[];
   completeness: Completeness;
   /** Published departures available today (rules.ts), as the web lists them. */
   activeDepartures: number;
@@ -85,31 +92,46 @@ export type ProgramListItem = {
 /** R9, R14: every program with its completeness, active departures and lowest price, by MTPE code. No server pagination. */
 export async function listPrograms(): Promise<ProgramListItem[]> {
   const db = getDb();
-  const perProgram = (table: typeof programCountries | typeof itineraryDays | typeof programRates) =>
+  const perProgram = (table: typeof programHotels | typeof programRates | typeof optionalTours | typeof programOptionalTours) =>
     db.selectDistinct({ programId: table.programId }).from(table);
-  const [rows, departureRows, countryRows, listRows, itineraryRows, rateRows, zoneRows, at] = await Promise.all([
-    db.select().from(programs).orderBy(asc(programs.mtpeCode)),
+  const [{ rows, images }, departureRows, countryRows, listRows, itineraryRows, hotelRows, rateRows, supplementRows, optionalRows,
+    sharedRows, zoneRows, promotionRows, at] = await Promise.all([
+    db.select().from(programs).orderBy(asc(programs.mtpeCode)).then(async (rows) => ({
+      rows, images: await getProgramCardImages(rows.map(({ id }) => id)),
+    })),
     db.select({ programId: departures.programId, date: departures.date, state: departures.state, quota: departures.quota,
-      retirementLeadDays: departures.retirementLeadDays, priceDouble: departures.priceDouble }).from(departures).where(ne(departures.state, "retirado")),
-    perProgram(programCountries),
-    db.selectDistinct({ programId: programListItems.programId, kind: programListItems.kind }).from(programListItems),
-    perProgram(itineraryDays),
+      retirementLeadDays: departures.retirementLeadDays, priceDouble: departures.priceDouble }).from(departures),
+    db.select({ programId: programCountries.programId, name: countries.name, iso2: countries.iso2 }).from(programCountries)
+      .innerJoin(countries, eq(programCountries.targetId, countries.id)).orderBy(countries.name, countries.id),
+    db.select({ programId: programListItems.programId, kind: programListItems.kind }).from(programListItems),
+    db.select({ programId: itineraryDays.programId }).from(itineraryDays),
+    perProgram(programHotels),
     perProgram(programRates),
+    perProgram(supplements),
+    perProgram(optionalTours),
+    perProgram(programOptionalTours),
     db.select({ programId: programZones.programId, name: zones.name }).from(programZones)
       .innerJoin(zones, eq(programZones.zoneId, zones.id)).orderBy(programZones.position, zones.id),
+    db.select({ programId: programCardPromotions.programId, id: promotions.id, label: promotions.label, color: promotions.color })
+      .from(programCardPromotions).innerJoin(promotions, eq(programCardPromotions.promotionId, promotions.id))
+      .orderBy(programCardPromotions.position, promotions.id),
     clock(),
   ]);
   return rows.map((program) => {
     const owns = (row: { programId: string }) => row.programId === program.id;
     const ownZones = zoneRows.filter(owns);
-    const own = departureRows.filter((departure) => departure.programId === program.id);
+    const own = departureRows.filter(owns);
+    const programCountries = countryRows.filter(owns).map(({ name, iso2 }) => ({ name, iso2 }));
     const available = own.filter((departure) => isDepartureAvailable(departure, at));
     return {
       id: program.id, mtpeCode: program.mtpeCode, title: program.title, state: program.state, zone: ownZones[0]?.name ?? null, cities: program.cities,
+      days: program.days, nights: program.nights, countries: programCountries, cardImage: images.get(program.id) ?? null,
+      cardPromotions: promotionRows.filter(owns).map(({ id, label, color }) => ({ id, label, color })),
       completeness: completeness({
         program, departures: own,
-        countries: countryRows.filter(owns), zones: ownZones, defaultConditions: at.defaultConditions,
-        listItems: listRows.filter(owns), itinerary: itineraryRows.filter(owns), rates: rateRows.filter(owns),
+        countries: programCountries, listItems: listRows.filter(owns), itinerary: itineraryRows.filter(owns),
+        hotels: hotelRows.filter(owns), rates: rateRows.filter(owns), supplements: supplementRows.filter(owns),
+        optionalTours: optionalRows.filter(owns), sharedTours: sharedRows.filter(owns),
       }),
       activeDepartures: available.length,
       minPrice: fromPrice(available, at),

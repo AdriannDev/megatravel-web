@@ -33,7 +33,11 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(useTransition).mockReturnValue([false, start]);
   vi.mocked(listPrograms).mockResolvedValue([{
-    ...program, state: "publicado", completeness: { blocks: [], ready: 4 }, activeDepartures: 3, minPrice: 300,
+    ...program, state: "publicado", days: 8, nights: 7, countries: [{ name: "Perú", iso2: "PE" }], cardImage: null, cardPromotions: [],
+    completeness: { blocks: [true, true, false, true, false, true, false, false, false], ready: 4, percentage: 44,
+      sections: { general: "complete", departures: "complete", "media-resources": "empty", includes: "complete", itinerary: "empty",
+        tables: "complete", optionals: "empty", passengers: "empty", "related-conditions": "partial" } },
+    activeDepartures: 3, minPrice: 300,
   }]);
 });
 

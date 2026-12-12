@@ -27,7 +27,7 @@ vi.mock("react", async (original) => {
 vi.mock("next/font/google", () => ({ DM_Sans: () => ({ variable: "" }), Manrope: () => ({ variable: "" }) }));
 vi.mock("../../lib/auth/dal", () => ({ verifySession: vi.fn() }));
 vi.mock("../../lib/content/board", () => ({
-  TABS: ["publicadas", "proximas", "borradores", "retiradas", "todas"],
+  TABS: ["publicadas", "proximas", "borradores", "retiradas", "agotadas", "todas"],
   indicators: vi.fn(), listDepartures: vi.fn(), listPromotions: vi.fn(),
 }));
 vi.mock("./salidas/actions", () => ({
@@ -42,13 +42,14 @@ vi.mock("next/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/navigation")>()), useRouter: () => ({ push: vi.fn(), refresh }),
 }));
 
-const counts = { programs: 1, published: 1, retiringSoon: 1 };
+const counts = { programs: 1, publishedPrograms: 1, published: 1, retiringSoon: 1, soldOut: 1,
+  tabCounts: { publicadas: 1, proximas: 1, borradores: 0, retiradas: 0, agotadas: 1, todas: 1 } };
 const row: BoardRow = {
   id: "departure", version: 1, date: "2027-03-13", retirementDate: "2027-03-06", retirementLeadDays: 7, state: "publicado",
   priceCondition: "Por persona en habitación doble", priority: 2,
-  quota: 0, quotaVisible: true, initialQuota: 12, lastSeats: false,
+  quota: 0, quotaVisible: true, initialQuota: 12, lastSeats: false, lastSeatsSource: null, lastSeatsThreshold: 3, opState: null,
   priceDouble: 1595, pricePrevious: null, promotion: null,
-  program: { id: "program", mtpeCode: 10038, title: "Europa clásica", zoneId: "zone", zone: "Europa" },
+  program: { id: "program", mtpeCode: 10038, title: "Europa clásica", zoneId: "zone", zone: "Europa", destination: null, days: 8, nights: 7 },
 };
 const page = (tab?: Tab) => AdminPage({ searchParams: Promise.resolve({ tab }) });
 const html = async (tab?: Tab) => new Response(await renderToReadableStream(await page(tab))).text();

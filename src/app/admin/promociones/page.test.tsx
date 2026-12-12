@@ -22,7 +22,7 @@ vi.mock("./actions", () => ({ upsertPromotion: vi.fn() }));
 
 const promotion = {
   id: "promo", name: "Campaña de verano", label: "Verano", style: "flash_sale", color: "#243649", startsOn: "2026-12-01",
-  endsOn: "2026-12-30", version: 3, updatedAt: new Date("2026-12-06"),
+  endsOn: "2026-12-30", version: 3, updatedAt: new Date("2026-12-06"), linkedDepartures: 0,
 } as const;
 const confirmation = { counts: { promotions: 1 }, token: "signed-count" };
 const start = vi.fn((run: Parameters<ReturnType<typeof useTransition>[1]>[0]) => run());

@@ -7,7 +7,7 @@ import type { Role } from "../../../lib/auth/session";
 import * as batch from "../../../lib/content/batch";
 import { parseMtpeCode } from "../../../lib/content/clone";
 import * as remove from "../../../lib/content/delete";
-import { type Action, PERMISSIONS } from "../../../lib/content/permissions";
+import { type Action, PERMISSIONS, can } from "../../../lib/content/permissions";
 import { type ContentError, VALIDATION, isId, isVersion } from "../../../lib/content/programs";
 import { assignPromotion, parseTargets } from "../../../lib/content/promotions";
 
@@ -16,11 +16,12 @@ import { assignPromotion, parseTargets } from "../../../lib/content/promotions";
 const FORBIDDEN: ContentError = { error: "forbidden" };
 
 // Same check as assertCan, literal requireRole because guard.test.ts looks for it in action files. Marketing gets null (R19).
-const admitted = (...roles: Role[]) =>
-  requireRole(...roles).then((session) => session.userId, (error: unknown) => {
+const authorizedSession = (...roles: Role[]) =>
+  requireRole(...roles).catch((error: unknown) => {
     if (error instanceof ForbiddenError) return null;
     throw error;
   });
+const admitted = async (...roles: Role[]) => (await authorizedSession(...roles))?.userId ?? null;
 const allowed = (action: Action) => admitted(...PERMISSIONS[action]);
 
 /** Spec 016 R4: apply the same available quota with a reason, and optionally set «Últimas plazas». */
@@ -43,14 +44,15 @@ export async function retireDeparturesAction(targets: unknown, reason: unknown) 
 
 /**
  * R8/R21: `mtpeCode` `MTPE-10038`, `10038` or 10038 (parseMtpeCode); a malformed or unknown code is validation, nothing created.
- * `dates` "YYYY-MM-DD" (1+, distinct) and `data` with the createDeparture fields except `date`; `publish` also needs departures.state.
+ * `dates` accepts ISO dates or rows that override `data`. Publishing and assigning promotions each require their own permission.
  */
 export async function createDeparturesAction(mtpeCode: unknown, dates: unknown, data: unknown, publish: unknown) {
-  const userId = await allowed("departures.write");
-  if (!userId || (publish === true && !(await allowed("departures.state")))) return FORBIDDEN;
+  const session = await authorizedSession(...PERMISSIONS["departures.write"]);
+  if (!session || (publish === true && !can("departures.state", session.role))) return FORBIDDEN;
   const code = parseMtpeCode(mtpeCode);
   if (!code || typeof publish !== "boolean") return VALIDATION;
-  return invalidateOnSuccess(redactDbErrors("createDepartures", () => batch.createDeparturesByCode(code, dates, data, publish, userId)));
+  return invalidateOnSuccess(redactDbErrors("createDepartures", () =>
+    batch.createDeparturesByCode(code, dates, data, publish, session.userId, can("promotions.assign", session.role))));
 }
 
 /** R6 «Eliminar» step 1, only the Administrador (R13): aggregated cascade of deleting all `targets` plus the token for step 2. */

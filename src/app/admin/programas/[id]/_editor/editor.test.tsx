@@ -25,7 +25,7 @@ const badge = { newBadgeEnabled: true, newBadgeLabel: "Recién llegado", newBadg
 const general = { ...program, ...badge, destination: "Perú", category: null, cruiseLine: null,
   countries: [{ id: "pe", name: "Perú" }], zones: [], cardPromotions: [], airlines: [] };
 const progress = completeness({ program: { ...program, ...badge, useGlobalConditions: false }, countries: general.countries,
-  zones: [], defaultConditions: [], departures: [], rates: [], listItems: [], itinerary: [] });
+  departures: [], rates: [], listItems: [], itinerary: [], hotels: [], supplements: [], optionalTours: [], sharedTours: [] });
 
 test.each([
   ["administrador", true], ["producto", true], ["marketing", false], ["ventas", false], ["reservas", false],
