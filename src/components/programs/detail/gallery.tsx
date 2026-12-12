@@ -19,7 +19,8 @@
 import { ChevronLeft, ChevronRight, Images, ImageOff, Pause, Play } from "lucide-react";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
-import { buttonSubtle, focusRing, iconButton, reducedMotionQuery, useMediaQuery } from ".";
+import { buttonSubtle, focusRing, iconButton, reducedMotionQuery } from ".";
+import { useMediaQuery } from "./use-media-query";
 import { DetailDialog } from "./dialog";
 
 export type GalleryPhoto = { url: string; alt: string; width?: number; height?: number; caption?: string };

@@ -15,9 +15,10 @@ test("shows the price, «Cotizar» on WhatsApp and «Reservar» in a fixed bar o
   expect(markup).toMatch(/href="https:\/\/reservas\.example\.com\/10038"[^>]*>Reservar</);
 });
 
-test("reserves space below the content so the bar never covers it", () => {
+test("renders only the bar: the detail shell pads the page bottom so the bar never covers the content or the footer", () => {
   const markup = renderToStaticMarkup(<MobileBooking {...props} />);
-  expect(markup).toMatch(/<div aria-hidden="true" class="[^"]*h-\[calc\(83px\+env\(safe-area-inset-bottom\)\)\][^"]*min-\[761px\]:hidden/);
+  expect(markup).toMatch(/^<aside /);
+  expect(markup).not.toContain('aria-hidden="true" class="h-[calc(83px');
 });
 
 test("hides «Cotizar» without WhatsApp, links «Reservar» to the departures without a booking URL and reads «Consultar» without price", () => {
