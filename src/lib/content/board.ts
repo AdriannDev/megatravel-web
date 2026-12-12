@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, gte, sql } from "drizzle-orm";
 import { getDb } from "../../db/client";
-import { departures, programZones, programs, promotions, quotaHistory, settings, stateChanges, users, zones } from "../../db/schema";
-import { type ContentState, type QuotaReviewStatus, quotaReviewStatus, retirementDate, showsLastSeats } from "./rules";
+import { departureOperations, departures, programZones, programs, promotions, quotaHistory, settings, stateChanges, users, zones } from "../../db/schema";
+import { type ContentState, type QuotaReviewStatus, retirementDate, showsLastSeats } from "./rules";
 import { addDays, hoursSince, todayIn } from "./time";
 
 // Server-only. Spec 009 §6 `board.ts`: reads for Inicio (R1, R5), the menu badge and the automation panel (R18, RF-48).
@@ -54,10 +54,11 @@ const money = (value: string | null) => (value === null ? null : Number(value));
 async function load() {
   const db = getDb();
   const [[config], rows, links] = await Promise.all([
-    db.select({ timezone: settings.timezone, validityHours: settings.quotaValidityHours }).from(settings),
-    db.select({ departure: departures, program: programs, promotion: promotions }).from(departures)
+    db.select({ timezone: settings.timezone }).from(settings),
+    db.select({ departure: departures, program: programs, promotion: promotions, lastSeatsThreshold: departureOperations.lastSeatsThreshold }).from(departures)
       .innerJoin(programs, eq(departures.programId, programs.id))
       .leftJoin(promotions, eq(departures.promotionId, promotions.id))
+      .leftJoin(departureOperations, eq(departures.id, departureOperations.departureId))
       .orderBy(departures.date, programs.mtpeCode),
     db.select({ programId: programZones.programId, id: zones.id, name: zones.name }).from(programZones)
       .innerJoin(zones, eq(programZones.zoneId, zones.id)).orderBy(programZones.position, zones.id),
@@ -65,14 +66,14 @@ async function load() {
   const at = now();
   const today = todayIn(config.timezone, at);
   const horizon = addDays(today, RETIRING_WINDOW_DAYS);
-  return rows.map(({ departure: d, program: p, promotion }) => {
+  return rows.map(({ departure: d, program: p, promotion, lastSeatsThreshold }) => {
     const ownZones = links.filter((link) => link.programId === p.id);
     const firstZone = ownZones[0];
     const row: BoardRow = {
       id: d.id, version: d.version, date: d.date, retirementDate: retirementDate(d),
       retirementLeadDays: d.retirementLeadDays, priceCondition: d.priceCondition, priority: d.priority,
-      state: d.state, quota: d.quota, quotaVisible: d.quotaVisible, lastSeats: d.lastSeats, lastSeatsThreshold: d.lastSeatsThreshold,
-      showsLastSeats: showsLastSeats(d), quotaReview: quotaReviewStatus(d, config.validityHours, at),
+      state: d.state, quota: d.quota, quotaVisible: d.quotaVisible, lastSeats: d.lastSeats, lastSeatsThreshold,
+      showsLastSeats: showsLastSeats({ ...d, lastSeatsThreshold }), quotaReview: "no_aplica",
       priceDouble: Number(d.priceDouble), pricePrevious: money(d.pricePrevious),
       program: { id: p.id, mtpeCode: p.mtpeCode, title: p.title, zoneId: firstZone?.id ?? null, zone: firstZone?.name ?? null },
       promotion: promotion && { id: promotion.id, label: promotion.label, color: promotion.color },
@@ -80,7 +81,6 @@ async function load() {
     const tabs: Tab[] = ["todas", ({ borrador: "borradores", publicado: "publicadas", retirado: "retiradas" } as const)[d.state]];
     // Published and not yet retired by the cron: today ≤ retirement date ≤ today + 7.
     if (d.state === "publicado" && today <= row.retirementDate && row.retirementDate <= horizon) tabs.push("proximas");
-    if (row.quotaReview === "por_revisar") tabs.push("por_revisar");
     return { row, tabs, ownZones };
   });
 }

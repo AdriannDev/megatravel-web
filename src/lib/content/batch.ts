@@ -4,7 +4,6 @@ import { departures, programs, quotaHistory, stateChanges } from "../../db/schem
 import { type NewDeparture, parseDepartureInput } from "./departures";
 import { type ContentError, MANUAL_STATES, VALIDATION } from "./programs";
 import type { Target } from "./promotions";
-import { hoursSince } from "./time";
 
 // Server-only. Spec 009 R6, R7 and R8 (RF-64, RF-65). Callers check permissions first (permissions.ts).
 // Every function runs in 1 transaction: all targets change or none (ADR-005 version check on each).
@@ -27,7 +26,8 @@ export async function lock(tx: Tx, targets: Target[]) {
 }
 
 /** R6: same quota (and optionally «Últimas plazas») for all; each quota that changes leaves its quota_history row, as updateQuota. */
-export function updateQuotas(targets: Target[], quota: number | null, lastSeats: boolean | undefined, actor: string) {
+export function updateQuotas(targets: Target[], requestedQuota: number | null, lastSeats: boolean | undefined, actor: string) {
+  const quota = requestedQuota ?? 0;
   return getDb().transaction(async (tx) => {
     const locked = await lock(tx, targets);
     if (!locked) return CONFLICT;
@@ -40,18 +40,6 @@ export function updateQuotas(targets: Target[], quota: number | null, lastSeats:
       })));
     }
     return { departures: updated };
-  });
-}
-
-/** R6 «Confirmar cupos»: renews quota_reviewed_at of all without touching the quota (batch reviewQuota). */
-export function reviewQuotas(targets: Target[], actor: string) {
-  // Clock read through time.ts, the only module that reads it (spec 002 §6).
-  const now = new Date(Math.round(hoursSince(new Date(0)) * 3_600_000));
-  return getDb().transaction(async (tx) => {
-    const locked = await lock(tx, targets);
-    if (!locked) return CONFLICT;
-    const set = { quotaReviewedAt: now, ...bump(actor) };
-    return { departures: await tx.update(departures).set(set).where(inArray(departures.id, locked.ids)).returning(returned) };
   });
 }
 
@@ -122,11 +110,10 @@ async function quickAdd(which: SQL, dates: unknown, common: unknown, publish: bo
     const [program] = await tx.select({ id: programs.id }).from(programs).where(which).for("share");
     if (!program) return VALIDATION;
     const state = publish ? ("publicado" as const) : ("borrador" as const);
-    const values = inputs.map((input) => ({ ...input, programId: program.id, state, createdBy: actor, updatedBy: actor }));
+    const values = inputs.map((input) => ({ ...input, quota: input.quota ?? 0, programId: program.id, state, createdBy: actor, updatedBy: actor }));
     const created = await tx.insert(departures).values(values).returning({ ...returned, quota: departures.quota });
-    const quoted = created.filter((row) => row.quota !== null);
-    if (quoted.length > 0) {
-      await tx.insert(quotaHistory).values(quoted.map((row) => ({
+    if (inputs[0].quota != null) {
+      await tx.insert(quotaHistory).values(created.map((row) => ({
         departureId: row.id, oldQuota: null, newQuota: row.quota, source: "manual" as const, actor, createdBy: actor, updatedBy: actor,
       })));
     }

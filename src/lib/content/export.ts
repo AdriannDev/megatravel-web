@@ -1,7 +1,7 @@
 import { and, asc, eq } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import {
-  airlines, categories, countries, cruiseLines, departures, destinations, itineraryDays, optionalTours, programAirlines, programZones,
+  airlines, categories, countries, cruiseLines, departureOperations, departures, destinations, itineraryDays, optionalTours, programAirlines, programZones,
   programCardPromotions, programCountries, programHotels, programListItems, programRates, programs, promotions, settings, supplements, zones,
 } from "../../db/schema";
 import { listProgramTours } from "./blocks";
@@ -77,8 +77,10 @@ type Program = Pick<typeof programs.$inferSelect, "mtpeCode" | "title" | "days" 
   | "flightLabel" | "airRoute" | "bookingUrl" | "descriptionUrl" | "embedUrl" | "reelUrl" | "reelCaption"
   | "hotelNotes" | "rateNotes" | "supplementNotes" | "useGlobalConditions" | "legalNotice" | "relatedSubtitle"
   | "newBadgeEnabled" | "newBadgeLabel" | "newBadgeEndsOn">;
-type Departure = Pick<typeof departures.$inferSelect, "date" | "state" | "quota" | "quotaVisible" | "retirementLeadDays"
-  | "lastSeats" | "lastSeatsThreshold" | "priceDouble" | "pricePrevious" | "priceCondition" | "priority"> & {
+type Departure = Pick<typeof departures.$inferSelect, "date" | "state" | "quotaVisible" | "retirementLeadDays"
+  | "lastSeats" | "priceDouble" | "pricePrevious" | "priceCondition" | "priority"> & {
+  quota: number | null;
+  lastSeatsThreshold: number | null;
   promotion: Promotion | null;
 };
 type Priced = { label: string; amount: string };
@@ -211,8 +213,9 @@ export async function getPublishedProgramJson(code: number): Promise<ProgramJson
       db.select({ promotion: promotions }).from(programCardPromotions)
         .innerJoin(promotions, eq(programCardPromotions.promotionId, promotions.id))
         .where(eq(programCardPromotions.programId, id)).orderBy(programCardPromotions.position, promotions.id),
-      db.select({ departure: departures, promotion: promotions }).from(departures)
+      db.select({ departure: departures, promotion: promotions, lastSeatsThreshold: departureOperations.lastSeatsThreshold }).from(departures)
         .leftJoin(promotions, eq(departures.promotionId, promotions.id))
+        .leftJoin(departureOperations, eq(departures.id, departureOperations.departureId))
         .where(and(eq(departures.programId, id), eq(departures.state, "publicado"))).orderBy(asc(departures.date)),
       lines(programRates),
       lines(supplements),
@@ -229,7 +232,7 @@ export async function getPublishedProgramJson(code: number): Promise<ProgramJson
     countries: countryNames, category: category?.name ?? null, airlines: airlineNames,
     defaultConditions: config.defaultConditions, defaultLegalNotice: config.legalNotice,
     cardPromotions: cardPromotions.map(({ promotion }) => promotion),
-    departures: departureRows.map(({ departure, promotion }) => ({ ...departure, promotion })),
+    departures: departureRows.map(({ departure, promotion, lastSeatsThreshold }) => ({ ...departure, promotion, lastSeatsThreshold })),
     rates, supplements: supplementLines, itinerary, listItems, hotels, optionalTours: tours,
   };
   return serializeProgram(rows, { timezone: config.timezone, now: now() });

@@ -42,7 +42,7 @@ async function program(title: string, state: State) {
   return row.id;
 }
 
-async function departure(programId: string, offsetDays: number, state: State, quota: number | null = null, retirementLeadDays = 0) {
+async function departure(programId: string, offsetDays: number, state: State, quota = 1, retirementLeadDays = 0) {
   const date = addDays(TODAY, offsetDays);
   const [row] = await db
     .insert(departures)
@@ -63,11 +63,11 @@ test("retires expired departures and programs without available departures, logs
   expect(TODAY).toBe(addDays(UTC_DAY, 1));
   // Lead 3 days: the cutoff of a departure in 3 days is today, and it is available through today.
   const kept = await program("Con salida disponible", "publicado");
-  const keptFuture = await departure(kept, 4, "publicado", null, 3);
-  const keptAtCutoff = await departure(kept, 3, "publicado", null, 3);
-  const keptPast = await departure(kept, -10, "publicado", null, 3);
-  const keptDraft = await departure(kept, -10, "borrador", null, 3);
-  const keptRetired = await departure(kept, -10, "retirado", null, 3);
+  const keptFuture = await departure(kept, 4, "publicado", 1, 3);
+  const keptAtCutoff = await departure(kept, 3, "publicado", 1, 3);
+  const keptPast = await departure(kept, -10, "publicado", 1, 3);
+  const keptDraft = await departure(kept, -10, "borrador", 1, 3);
+  const keptRetired = await departure(kept, -10, "retirado", 1, 3);
 
   const expired = await program("Todas vencidas", "publicado");
   const zeroLeadAtCutoff = await departure(kept, 0, "publicado");

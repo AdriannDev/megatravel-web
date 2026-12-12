@@ -27,8 +27,8 @@ const programId = () =>
 
 export const contentState = pgEnum("content_state", ["borrador", "publicado", "retirado"]);
 export const listItemKind = pgEnum("list_item_kind", ["incluye", "no_incluye", "requisito", "condicion"]);
-export const quotaSource = pgEnum("quota_source", ["manual", "drive"]);
-export const stateChangeSource = pgEnum("state_change_source", ["manual", "automatico"]);
+export const quotaSource = pgEnum("quota_source", ["manual", "drive", "operaciones"]);
+export const stateChangeSource = pgEnum("state_change_source", ["manual", "automatico", "operaciones"]);
 export const stateChangeEntity = pgEnum("state_change_entity", ["program", "departure"]);
 
 export const programs = pgTable("programs", {
@@ -102,17 +102,15 @@ export const departures = pgTable("departures", {
     priceCondition: text("price_condition").notNull().default("Por persona en habitación doble"),
     // The highest priority wins in the featured sort.
     priority: integer("priority"),
-  // null = not reported.
-  quota: integer("quota"),
+  // Spec 016: available quota derived from Operations.
+  quota: integer("quota").notNull().default(0),
   quotaVisible: boolean("quota_visible").notNull(),
   lastSeats: boolean("last_seats").notNull().default(false),
-  lastSeatsThreshold: integer("last_seats_threshold"),
   priceDouble: money("price_double").notNull(),
   pricePrevious: money("price_previous"),
   state: contentState("state").notNull().default("borrador"),
   // FK added by migration 0002 (spec 002 T3).
   promotionId: uuid("promotion_id").references(() => promotions.id, { onDelete: "restrict" }),
-  quotaReviewedAt: timestamp("quota_reviewed_at", { withTimezone: true }),
   version: integer("version").notNull().default(1),
   ...audit(),
 }, (table) => [
@@ -250,7 +248,6 @@ export const settings = pgTable(
   {
     id: integer("id").primaryKey().default(1),
     timezone: text("timezone").notNull().default("America/Lima"),
-    quotaValidityHours: integer("quota_validity_hours").notNull().default(48),
     contactLabel: text("contact_label"),
     defaultConditions: text("default_conditions").array().notNull().default(sql`'{}'::text[]`),
     defaultHotelNotes: text("default_hotel_notes").array().notNull().default(sql`'{}'::text[]`),

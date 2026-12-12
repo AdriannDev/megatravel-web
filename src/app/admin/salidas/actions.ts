@@ -33,13 +33,10 @@ export async function updateQuotasAction(targets: unknown, quota: unknown, lastS
   return invalidateOnSuccess(redactDbErrors("updateQuotas", () => batch.updateQuotas(parsed, quota, lastSeats, userId)));
 }
 
-/** R6 «Confirmar cupos». */
 export async function reviewQuotasAction(targets: unknown) {
-  const userId = await allowed("quotas.write");
-  if (!userId) return FORBIDDEN;
-  const parsed = parseTargets(targets);
-  if (!parsed) return VALIDATION;
-  return invalidateOnSuccess(redactDbErrors("reviewQuotas", () => batch.reviewQuotas(parsed, userId)));
+  // The CMS controls are removed in spec 016 task 3. Migration 0010 removes the stored review.
+  void targets;
+  return await allowed("quotas.write") ? VALIDATION : FORBIDDEN;
 }
 
 /** R7: `reason` is the text logged in state_changes (the chosen option, or the free text of «Otro»); blank is validation. */

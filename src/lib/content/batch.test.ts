@@ -54,9 +54,9 @@ test("R6: updateQuotas sets quota and «Últimas plazas» on all, bumps versions
   const log = await quotaLog();
   expect(log).toHaveLength(2);
   expect(log).toEqual(expect.arrayContaining([a.id, b.id].map((departureId) =>
-    expect.objectContaining({ departureId, oldQuota: null, newQuota: 4, source: "manual", actor: staff.producto }))));
+    expect.objectContaining({ departureId, oldQuota: 0, newQuota: 4, source: "manual", actor: staff.producto }))));
   expect(await salidas.updateQuotasAction([{ ...a, version: 2 }], null)).toMatchObject({ departures: [{ version: 3 }] });
-  expect((await all())[0]).toMatchObject({ quota: null, lastSeats: true });
+  expect((await all())[0]).toMatchObject({ quota: 0, lastSeats: true });
 });
 
 test("R6: one stale version in the batch is a conflict and nothing changes in any action", async () => {
@@ -64,24 +64,22 @@ test("R6: one stale version in the batch is a conflict and nothing changes in an
   expect(await salidas.updateQuotasAction([a, b], 9)).toMatchObject({ departures: expect.any(Array) });
   const stale = [{ ...a, version: 2 }, b];
   expect(await salidas.updateQuotasAction(stale, 1, true)).toEqual({ error: "conflict" });
-  expect(await salidas.reviewQuotasAction(stale)).toEqual({ error: "conflict" });
   expect(await salidas.retireDeparturesAction(stale, "Sin stock")).toEqual({ error: "conflict" });
   expect(await salidas.updateQuotasAction([{ id: NOBODY, version: 1 }], 1)).toEqual({ error: "conflict" });
   expect(await all()).toMatchObject([
-    { quota: 9, lastSeats: false, state: "borrador", quotaReviewedAt: null, version: 2 },
-    { quota: 9, lastSeats: false, state: "borrador", quotaReviewedAt: null, version: 2 },
-    { quota: null, version: 1 },
+    { quota: 9, lastSeats: false, state: "borrador", version: 2 },
+    { quota: 9, lastSeats: false, state: "borrador", version: 2 },
+    { quota: 0, version: 1 },
   ]);
   expect(await pg().$count(quotaHistory)).toBe(2);
   expect(await pg().$count(stateChanges)).toBe(0);
 });
 
-test("R6: reviewQuotas renews quota_reviewed_at of all without touching the quota", async () => {
+test("spec 016: the retired batch review performs no writes", async () => {
   const [a, b] = await three();
-  expect(await salidas.reviewQuotasAction([a, b])).toMatchObject({ departures: expect.arrayContaining([{ id: a.id, version: 2 }]) });
-  const [first, second, third] = await all();
-  for (const row of [first, second]) expect(Math.abs(row.quotaReviewedAt!.getTime() - Date.now())).toBeLessThan(60_000);
-  expect(third.quotaReviewedAt).toBeNull();
+  const before = await all();
+  expect(await salidas.reviewQuotasAction([a, b])).toEqual({ error: "validation" });
+  expect(await all()).toEqual(before);
   expect(await pg().$count(quotaHistory)).toBe(0);
 });
 
@@ -194,7 +192,7 @@ test("R6 «Eliminar»: a stale version, another count, token or target set is a 
   expect(await salidas.deleteDeparturesAction([a, b], preview)).toEqual({ error: "conflict" });
   await pg().delete(quotaHistory);
   // A version that changes after the preview: the token no longer matches and no departure is deleted.
-  await salidas.reviewQuotasAction([b]);
+  expect(await salidas.updateQuotasAction([b], 5)).toMatchObject({ departures: [{ id: b.id, version: 2 }] });
   expect(await salidas.deleteDeparturesAction([a, b], preview)).toEqual({ error: "conflict" });
   expect(await salidas.deleteDeparturesAction([a, { ...b, version: 2 }], preview)).toEqual({ error: "conflict" });
   expect(await pg().$count(departures)).toBe(3);
@@ -289,10 +287,11 @@ test.each(ROLES.flatMap(([role, can]) => Object.keys(WRITES).map((name) => [role
     const targets = await three();
     signIn(role);
     const result = await WRITES[name as keyof typeof WRITES](targets);
-    if (can) expect(result).not.toHaveProperty("error");
+    if (can && name === "reviewQuotasAction") expect(result).toEqual({ error: "validation" });
+    else if (can) expect(result).not.toHaveProperty("error");
     else expect(result).toEqual({ error: "forbidden" });
     if (!can) {
-      expect(await all()).toMatchObject(targets.map(() => ({ state: "borrador", quota: null, quotaReviewedAt: null, promotionId: null, version: 1 })));
+      expect(await all()).toMatchObject(targets.map(() => ({ state: "borrador", quota: 0, promotionId: null, version: 1 })));
       expect(await pg().$count(stateChanges)).toBe(0);
     }
   },

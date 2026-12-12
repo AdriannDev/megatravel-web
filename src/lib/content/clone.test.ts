@@ -18,11 +18,10 @@ vi.mock(import("../auth/session"), async (real) => ({ ...(await real()), validat
 
 const HASH = `$argon2id$v=19$m=19456,t=2,p=1$${"C".repeat(21)}A$${"C".repeat(42)}A`;
 const NOBODY = "00000000-0000-4000-8000-000000000000";
-const REVIEWED_AT = new Date("2026-11-15T12:00:00.000Z");
+const ids = { source: "", relA: "", relB: "", zone: "", zone2: "", destination: "", tour: "", cruise: "", promo: "", c1: "", c2: "", cat: "", air: "" };
 const staff: Partial<Record<Role, string>> = {};
 const pg = () => getDb();
 const signIn = (role: Role) => sessionOf.mockResolvedValue({ userId: staff[role]!, role });
-const ids = { source: "", relA: "", relB: "", zone: "", zone2: "", destination: "", tour: "", cruise: "", promo: "", c1: "", c2: "", cat: "", air: "" };
 
 async function snapshot(id: string) {
   const db = pg();
@@ -81,12 +80,12 @@ beforeEach(async () => {
 
   const [depPub] = await db.insert(t.departures).values([
     {
-      programId: ids.source, date: "2027-03-10", retirementLeadDays: 5, priceCondition: "Por persona", priority: 7, quota: 12, quotaVisible: true, lastSeats: true, lastSeatsThreshold: 4,
-      priceDouble: "1599.50", pricePrevious: "1799.00", state: "publicado", promotionId: ids.promo, quotaReviewedAt: REVIEWED_AT, version: 3, ...admin,
+      programId: ids.source, date: "2027-03-10", retirementLeadDays: 5, priceCondition: "Por persona", priority: 7, quota: 12, quotaVisible: true, lastSeats: true,
+      priceDouble: "1599.50", pricePrevious: "1799.00", state: "publicado", promotionId: ids.promo, version: 3, ...admin,
     },
     {
-      programId: ids.source, date: "2027-04-15", quota: 0, quotaVisible: false, lastSeats: false, lastSeatsThreshold: null,
-      priceDouble: "1200.00", pricePrevious: null, state: "retirado", promotionId: null, quotaReviewedAt: null, version: 2, ...admin,
+      programId: ids.source, date: "2027-04-15", quota: 0, quotaVisible: false, lastSeats: false,
+      priceDouble: "1200.00", pricePrevious: null, state: "retirado", promotionId: null, version: 2, ...admin,
     },
   ]).returning();
 
@@ -151,12 +150,12 @@ test("R12, R21: full clone copies all program fields, children, related and draf
   });
   expect(cloned.departures).toMatchObject([
     {
-      programId: res.id, date: "2027-03-10", retirementLeadDays: 5, priceCondition: "Por persona", priority: 7, quota: 12, quotaVisible: true, lastSeats: true, lastSeatsThreshold: 4,
-      priceDouble: "1599.50", pricePrevious: "1799.00", state: "borrador", promotionId: ids.promo, quotaReviewedAt: REVIEWED_AT, version: 1, ...byProd,
+      programId: res.id, date: "2027-03-10", retirementLeadDays: 5, priceCondition: "Por persona", priority: 7, quota: 12, quotaVisible: true, lastSeats: true,
+      priceDouble: "1599.50", pricePrevious: "1799.00", state: "borrador", promotionId: ids.promo, version: 1, ...byProd,
     },
     {
-      programId: res.id, date: "2027-04-15", quota: 0, quotaVisible: false, lastSeats: false, lastSeatsThreshold: null,
-      priceDouble: "1200.00", pricePrevious: null, state: "borrador", promotionId: null, quotaReviewedAt: null, version: 1, ...byProd,
+      programId: res.id, date: "2027-04-15", quota: 0, quotaVisible: false, lastSeats: false,
+      priceDouble: "1200.00", pricePrevious: null, state: "borrador", promotionId: null, version: 1, ...byProd,
     },
   ]);
   expect(cloned.departures.map((d) => d.id)).not.toEqual(before.departures.map((d) => d.id));

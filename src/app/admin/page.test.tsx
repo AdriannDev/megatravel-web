@@ -192,7 +192,7 @@ test.each(["Enter", "Escape"])("%s uses the shown version or cancels, and a conf
 });
 
 test("Revisar verifies the displayed version and preserves quota", async () => {
-  vi.mocked(reviewQuota).mockResolvedValue({ version: 2, quotaReviewedAt: new Date() });
+  vi.mocked(reviewQuota).mockResolvedValue({ error: "validation" });
   fire(editor("quota")(), "button", "onClick", {}, 1);
   await action;
   expect(reviewQuota).toHaveBeenCalledExactlyOnceWith("departure", 1);

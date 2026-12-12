@@ -3,7 +3,7 @@ import { getDb } from "../../db/client";
 import { departures, programs, quotaHistory, stateChanges } from "../../db/schema";
 import { type ContentError, MANUAL_STATES, VALIDATION } from "./programs";
 import { MAX_RETIREMENT_LEAD_DAYS } from "./rules";
-import { addDays, hoursSince } from "./time";
+import { addDays } from "./time";
 
 // Server-only. Spec 002 R6, R9 (ADR-005), R10, R11 and R12. Callers check permissions first (permissions.ts).
 
@@ -12,7 +12,9 @@ const MAX_INT = 2_147_483_647; // PostgreSQL integer, else 22003
 const MAX_MONEY = 99_999_999.99; // numeric(10, 2)
 
 type Row = typeof departures.$inferInsert;
-type Editable = Pick<Row, "date" | "retirementLeadDays" | "priceCondition" | "priority" | "quotaVisible" | "lastSeats" | "lastSeatsThreshold" | "priceDouble" | "pricePrevious">;
+type Editable = Pick<Row, "date" | "retirementLeadDays" | "priceCondition" | "priority" | "quotaVisible" | "lastSeats" | "priceDouble" | "pricePrevious"> & {
+  lastSeatsThreshold?: number | null;
+};
 export type DepartureInput = Partial<Editable>;
 /** `quota` is only accepted on create; later changes go through updateQuota so they always leave history (R10). */
 export type NewDeparture = DepartureInput & Pick<Editable, "date" | "quotaVisible" | "priceDouble"> & { quota?: number | null };
@@ -71,9 +73,9 @@ export function createDeparture(programId: string, input: NewDeparture, actor: s
     if (!program) return VALIDATION;
     const [created] = await tx
       .insert(departures)
-      .values({ ...input, programId, createdBy: actor, updatedBy: actor })
+      .values({ ...input, quota: input.quota ?? 0, programId, createdBy: actor, updatedBy: actor })
       .returning({ id: departures.id, version: departures.version, quota: departures.quota });
-    if (created.quota !== null) {
+    if (input.quota != null) {
       await tx.insert(quotaHistory).values({
         departureId: created.id, oldQuota: null, newQuota: created.quota, source: "manual", actor, createdBy: actor, updatedBy: actor,
       });
@@ -97,7 +99,8 @@ export async function updateDeparture(id: string, version: number, input: Depart
  * `actor` is a user id for `manual` and a process name for `drive` (then the audit columns stay null).
  * Same quota as stored: nothing is written and the current version comes back.
  */
-export function updateQuota(id: string, version: number, quota: number | null, source: "manual" | "drive", actor: string) {
+export function updateQuota(id: string, version: number, requestedQuota: number | null, source: "manual" | "drive", actor: string) {
+  const quota = requestedQuota ?? 0;
   const userId = source === "manual" ? actor : null;
   return getDb().transaction(async (tx) => {
     const [current] = await tx
@@ -118,19 +121,6 @@ export function updateQuota(id: string, version: number, quota: number | null, s
     });
     return updated;
   });
-}
-
-/** Current instant, read through time.ts (the only module that reads the clock, spec §6). */
-const now = () => new Date(Math.round(hoursSince(new Date(0)) * 3_600_000));
-
-/** R11 «Revisar»: renews quota_reviewed_at without touching the quota; ADR-005 version check and bump. */
-export async function reviewQuota(id: string, version: number, actor: string) {
-  const [reviewed] = await getDb()
-    .update(departures)
-    .set({ quotaReviewedAt: now(), updatedBy: actor, version: sql`${departures.version} + 1` })
-    .where(and(eq(departures.id, id), eq(departures.version, version)))
-    .returning({ version: departures.version, quotaReviewedAt: departures.quotaReviewedAt });
-  return reviewed ?? CONFLICT;
 }
 
 /** R6: manual retire or republish of a departure, logged in state_changes as `manual` (same flow as setProgramState). */

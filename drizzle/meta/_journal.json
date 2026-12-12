@@ -71,6 +71,13 @@
       "when": 1797033619472,
       "tag": "0009_modelo_prototipo",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797042080690,
+      "tag": "0010_operaciones",
+      "breakpoints": true
     }
   ]
 }
