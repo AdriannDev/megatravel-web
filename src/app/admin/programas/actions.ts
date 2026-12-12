@@ -96,7 +96,7 @@ export async function updateDeparture(id: unknown, version: unknown, data: unkno
 
 /** R10: manual quota change; `quota` is an integer >= 0 or null (not reported). */
 export async function updateQuota(id: unknown, version: unknown, quota: unknown) {
-  const userId = await actor("quotas.write");
+  const userId = await actor("operations.write");
   if (!userId) return FORBIDDEN;
   if (!programs.isId(id) || !programs.isVersion(version) || !departures.isQuota(quota)) return programs.VALIDATION;
   return invalidateOnSuccess(redactDbErrors("updateQuota", () => departures.updateQuota(id, version, quota, "manual", userId)));
@@ -106,7 +106,7 @@ export async function reviewQuota(id: unknown, version: unknown) {
   // The CMS controls are removed in spec 016 task 3. Migration 0010 removes the stored review.
   void id;
   void version;
-  return await actor("quotas.write") ? programs.VALIDATION : FORBIDDEN;
+  return await actor("operations.write") ? programs.VALIDATION : FORBIDDEN;
 }
 
 export async function setDepartureState(id: unknown, state: unknown, reason: unknown) {

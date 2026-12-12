@@ -26,7 +26,7 @@ const allowed = (action: Action) => admitted(...PERMISSIONS[action]);
 
 /** R6: same quota (integer >= 0 or null) for all; `lastSeats` optional boolean sets «Últimas plazas» too. */
 export async function updateQuotasAction(targets: unknown, quota: unknown, lastSeats?: unknown) {
-  const userId = await allowed("quotas.write");
+  const userId = await allowed("operations.write");
   if (!userId) return FORBIDDEN;
   const parsed = parseTargets(targets);
   if (!parsed || !isQuota(quota) || (lastSeats !== undefined && typeof lastSeats !== "boolean")) return VALIDATION;
@@ -36,7 +36,7 @@ export async function updateQuotasAction(targets: unknown, quota: unknown, lastS
 export async function reviewQuotasAction(targets: unknown) {
   // The CMS controls are removed in spec 016 task 3. Migration 0010 removes the stored review.
   void targets;
-  return await allowed("quotas.write") ? VALIDATION : FORBIDDEN;
+  return await allowed("operations.write") ? VALIDATION : FORBIDDEN;
 }
 
 /** R7: `reason` is the text logged in state_changes (the chosen option, or the free text of «Otro»); blank is validation. */

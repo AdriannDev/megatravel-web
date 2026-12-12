@@ -21,7 +21,7 @@ export default async function AutomationsPage({ searchParams }: { searchParams: 
   return <main className="grid min-w-0 gap-4 p-4">
     <header className="flex flex-wrap items-center gap-2">
       <h1 tabIndex={-1} className="text-xl font-semibold">Automatizaciones</h1>
-      {!can("quotas.write", role) && <span className="text-sm text-cms-muted">Solo lectura</span>}
+      {!can("operations.write", role) && <span className="text-sm text-cms-muted">Solo lectura</span>}
     </header>
     <Suspense key={typeof salida === "string" ? salida : ""} fallback={headings.map((heading) =>
       <section key={heading} className={panel}>
