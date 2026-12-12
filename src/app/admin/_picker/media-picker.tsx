@@ -9,17 +9,18 @@
  * Props:
  * - `context`: "banners" | "tours" (folder and permission are fixed by the server).
  * - `title` (string): dialog title, e.g. «Elegir imagen de banner».
- * - `onSelect({ id, title, url })`: the chosen image; the picker then calls `onClose()`.
+ * - `videos?` (boolean): also list the library's existing videos, labelled «Video» (banner main media, spec 005). Upload stays image-only.
+ * - `onSelect({ id, title, url, kind })`: the chosen image; the picker then calls `onClose()`.
  * - `onClose()`: «Cancelar», «Cerrar» or Escape.
  */
-import { Check, Upload } from "lucide-react";
+import { Check, Upload, Video } from "lucide-react";
 import { useEffect, useState, useTransition } from "react";
 import { listPickerMediaAction } from "../../../lib/media/picker-actions";
 import { AdminDialog } from "../_ui/dialog";
 import { SafeImage } from "../_ui/safe-image";
 import { buttonPrimary, buttonSecondary } from "../_ui/styles";
 
-export type PickedImage = { id: string; title: string; url: string | null };
+export type PickedImage = { id: string; title: string; url: string | null; kind: "image" | "video" };
 type Item = PickedImage & { width: number | null; height: number | null };
 
 const PAGE_SIZE = 24;
@@ -31,8 +32,8 @@ const uploadErrors: Record<number, string> = {
   413: "La imagen supera el límite de 10 MB.",
 };
 
-export function MediaPicker({ context, title, onSelect, onClose }: {
-  context: "banners" | "tours"; title: string; onSelect: (image: PickedImage) => void; onClose: () => void;
+export function MediaPicker({ context, title, videos = false, onSelect, onClose }: {
+  context: "banners" | "tours"; title: string; videos?: boolean; onSelect: (image: PickedImage) => void; onClose: () => void;
 }) {
   const [items, setItems] = useState<Item[]>([]);
   const [nextPage, setNextPage] = useState<number | null>(null);
@@ -43,12 +44,12 @@ export function MediaPicker({ context, title, onSelect, onClose }: {
   const [uploading, startUpload] = useTransition();
 
   const fetchPage = (page: number) => async () => {
-      const result = await listPickerMediaAction(context, { kind: "image", page, pageSize: PAGE_SIZE }).catch(() => null);
+      const result = await listPickerMediaAction(context, videos ? { page, pageSize: PAGE_SIZE } : { kind: "image", page, pageSize: PAGE_SIZE }).catch(() => null);
       if (!result || "error" in result) {
         setFailed(page);
         return;
       }
-      const loaded = result.items.map(({ id, title: name, url, width, height }) => ({ id, title: name, url, width, height }));
+      const loaded = result.items.map(({ id, title: name, url, width, height, kind }) => ({ id, title: name, url, width, height, kind }));
       setItems((current) => page === 1 ? loaded : [...current, ...loaded.filter(({ id }) => !current.some((item) => item.id === id))]);
       setNextPage(result.nextPage);
   };
@@ -74,7 +75,7 @@ export function MediaPicker({ context, title, onSelect, onClose }: {
           return;
         }
         const { data: asset } = await response.json() as { data: Item };
-        const item = { id: asset.id, title: asset.title, url: asset.url, width: asset.width, height: asset.height };
+        const item = { id: asset.id, title: asset.title, url: asset.url, width: asset.width, height: asset.height, kind: "image" as const };
         setItems((current) => [item, ...current.filter(({ id }) => id !== item.id)]);
         setSelected(item.id);
       } catch {
@@ -87,15 +88,15 @@ export function MediaPicker({ context, title, onSelect, onClose }: {
 
   return (
     <AdminDialog title={title} size="xl" onClose={onClose} busy={uploading}
-      description="Elige una imagen de la biblioteca o sube una nueva (JPG, PNG, WebP o AVIF, hasta 10 MB)."
+      description={`Elige ${videos ? "una imagen o un video" : "una imagen"} de la biblioteca o sube una imagen nueva (JPG, PNG, WebP o AVIF, hasta 10 MB).`}
       footer={<>
-        <p className="me-auto self-center text-xs font-semibold text-mt-secondary">{choice ? "1 imagen seleccionada" : "Ninguna imagen seleccionada"}</p>
+        <p className="me-auto self-center text-xs font-semibold text-mt-secondary">{choice ? `1 ${choice.kind === "video" ? "video seleccionado" : "imagen seleccionada"}` : "Nada seleccionado"}</p>
         <button type="button" className={buttonSecondary} disabled={uploading} onClick={onClose}>Cancelar</button>
         <button type="button" className={buttonPrimary} disabled={!choice || uploading} onClick={() => {
           if (!choice) return;
-          onSelect({ id: choice.id, title: choice.title, url: choice.url });
+          onSelect({ id: choice.id, title: choice.title, url: choice.url, kind: choice.kind });
           onClose();
-        }}>Usar imagen</button>
+        }}>{videos ? "Usar selección" : "Usar imagen"}</button>
       </>}>
       <div className="grid gap-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -116,16 +117,20 @@ export function MediaPicker({ context, title, onSelect, onClose }: {
           <p role="alert" className="text-sm text-rose-800">No se pudieron cargar las imágenes.</p>
           <button type="button" className={buttonSecondary} disabled={loading} onClick={() => load(1)}>Reintentar</button>
         </div> : !items.length ? <p role="status" className="py-10 text-center text-sm text-mt-muted">
-          {loading ? "Cargando imágenes…" : "Aún no hay imágenes en esta carpeta."}</p>
-          : <ul aria-label="Imágenes de la biblioteca" className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+          {loading ? "Cargando imágenes…" : videos ? "Aún no hay imágenes ni videos en esta carpeta." : "Aún no hay imágenes en esta carpeta."}</p>
+          : <ul aria-label={videos ? "Medios de la biblioteca" : "Imágenes de la biblioteca"} className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
             {items.map((item) => {
               const active = item.id === selected;
               return <li key={item.id}>
-                <button type="button" aria-pressed={active} aria-label={`${item.title}${item.width && item.height ? `, ${item.width} × ${item.height}` : ""}`}
+                <button type="button" aria-pressed={active} aria-label={`${item.kind === "video" ? "Video: " : ""}${item.title}${item.width && item.height ? `, ${item.width} × ${item.height}` : ""}`}
                   onClick={() => setSelected(active ? undefined : item.id)}
                   className={`group relative block w-full cursor-pointer overflow-hidden rounded-xl border text-left transition-colors ${active ? "border-mt-blue ring-2 ring-mt-blue" : "border-mt-border hover:border-mt-blue"}`}>
                   <span className="block aspect-4/3 overflow-hidden bg-mt-canvas">
-                    <SafeImage src={item.url ?? undefined} alt="" fallbackLabel="Sin vista previa" className="size-full object-cover" />
+                    {item.kind === "video" ? <span className="grid size-full place-items-center bg-linear-to-br from-mt-ink to-mt-blue-dark text-white">
+                      <Video className="size-8" aria-hidden="true" /></span>
+                      : <SafeImage src={item.url ?? undefined} alt="" fallbackLabel="Sin vista previa" className="size-full object-cover" />}
+                    {item.kind === "video" && <span className="absolute top-2 left-2 inline-flex items-center gap-1 rounded-md bg-mt-ink px-1.5 py-0.5 text-xs font-bold text-white">
+                      <Video className="size-3" aria-hidden="true" /><span>Video</span></span>}
                   </span>
                   {active && <span className="absolute top-2 right-2 grid size-6 place-items-center rounded-full bg-mt-blue text-white shadow">
                     <Check className="size-3.5" aria-hidden="true" />

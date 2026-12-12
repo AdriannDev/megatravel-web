@@ -44,7 +44,8 @@ function ImageField({ name, title, hint, image, wide, onPick, onClear }: {
     <input type="hidden" name={name} value={image?.id ?? ""} />
     {(wide || image) && <div className={`flex items-center gap-3 ${wide ? "" : "flex-wrap"}`}>
       <div className={`overflow-hidden rounded-xl border border-mt-border bg-mt-canvas ${wide ? "aspect-16/7 w-full" : "size-20 shrink-0"}`}>
-        <SafeImage key={image?.url ?? "none"} src={image?.url ?? undefined} alt={image?.title ?? ""} fallbackLabel={image ? image.title : "Sin imagen"} className="size-full object-cover" />
+        <SafeImage key={image?.url ?? "none"} src={image?.kind === "video" ? undefined : image?.url ?? undefined} alt={image?.title ?? ""}
+          fallbackLabel={image?.kind === "video" ? "Video" : image ? image.title : "Sin imagen"} className="size-full object-cover" />
       </div>
       {image && onClear && <button type="button" onClick={onClear} className="min-h-11 rounded-lg px-2 text-xs font-semibold text-mt-secondary hover:text-rose-700">
         Quitar {title.toLowerCase()}</button>}
@@ -53,9 +54,10 @@ function ImageField({ name, title, hint, image, wide, onPick, onClear }: {
 }
 
 function initialImages(banner: Banner | null): Record<string, Picked> {
-  const from = (id: string | null | undefined, url: string | undefined, title: string): Picked => id ? { id, url: url ?? null, title } : null;
+  const from = (id: string | null | undefined, url: string | undefined, title: string, kind: "image" | "video" = "image"): Picked =>
+    id ? { id, url: url ?? null, title, kind } : null;
   const images: Record<string, Picked> = {
-    mediaAssetId: from(banner?.mediaAssetId, banner?.media?.url, banner?.media?.kind === "video" ? "Video" : banner?.alt ?? ""),
+    mediaAssetId: from(banner?.mediaAssetId, banner?.media?.url, banner?.alt ?? "", banner?.media?.kind),
     mobileMediaAssetId: from(banner?.mobileMediaAssetId, banner?.mobileMedia?.url, banner?.alt ?? ""),
   };
   for (const position of [1, 2, 3]) {
@@ -80,7 +82,7 @@ export default function BannerForm({ banner, positionFor, pending, error, onSave
   const [startsOn, setStartsOn] = useState(banner?.startsOn ?? "");
   const [endsOn, setEndsOn] = useState(banner?.endsOn ?? "");
   const [images, setImages] = useState(() => initialImages(banner));
-  const [picking, setPicking] = useState<{ name: string; title: string }>();
+  const [picking, setPicking] = useState<{ name: string; title: string; videos: boolean }>();
   const [missing, setMissing] = useState("");
   const popup = slot === "popup";
   const textPopup = popup && format === "texto";
@@ -101,7 +103,7 @@ export default function BannerForm({ banner, positionFor, pending, error, onSave
     };
   }, []);
 
-  const pick = (name: string, title: string) => () => setPicking({ name, title });
+  const pick = (name: string, title: string, videos = false) => () => setPicking({ name, title, videos });
   const clear = (name: string) => () => setImages((current) => ({ ...current, [name]: null }));
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -111,8 +113,10 @@ export default function BannerForm({ banner, positionFor, pending, error, onSave
     if (pending || !form.reportValidity()) return;
     const required = carousel ? [1, 2, 3].map((n) => `${n}.mediaAssetId`) : textPopup ? [] : ["mediaAssetId"];
     const absent = required.find((name) => !images[name]);
-    setMissing(absent ? carousel ? "Elige la imagen de cada diapositiva." : "Elige la imagen de escritorio." : "");
-    if (absent) return;
+    const videoInImagePopup = popup && format === "solo_imagen" && images.mediaAssetId?.kind === "video";
+    setMissing(absent ? carousel ? "Elige la imagen de cada diapositiva." : "Elige la imagen de escritorio."
+      : videoInImagePopup ? "El popup «Solo imagen» necesita una imagen, no un video." : "");
+    if (absent || videoInImagePopup) return;
     const data = new FormData(form);
     const text = (name: string) => String(data.get(name) ?? "").trim() || null;
     const instant = text("countdownEndsAt");
@@ -199,8 +203,8 @@ export default function BannerForm({ banner, positionFor, pending, error, onSave
           <TextField label="Texto del botón" name="buttonLabel" maxLength={40} defaultValue={banner?.buttonLabel ?? "Conocer más"} />
         </div>}
         {!carousel && <>
-          <ImageField name="mediaAssetId" title="Imagen de escritorio" hint={textPopup ? "(opcional)" : undefined} wide image={images.mediaAssetId}
-            onPick={pick("mediaAssetId", "Elegir imagen de banner")} onClear={textPopup ? clear("mediaAssetId") : undefined} />
+          <ImageField name="mediaAssetId" title="Imagen de escritorio" hint={popup && format === "solo_imagen" ? undefined : textPopup ? "(opcional, imagen o video)" : "(imagen o video)"} wide image={images.mediaAssetId}
+            onPick={pick("mediaAssetId", "Elegir imagen o video de banner", !(popup && format === "solo_imagen"))} onClear={textPopup ? clear("mediaAssetId") : undefined} />
           <ImageField name="mobileMediaAssetId" title="Imagen para móvil" hint="(opcional)" image={images.mobileMediaAssetId}
             onPick={pick("mobileMediaAssetId", "Elegir imagen móvil de banner")} onClear={clear("mobileMediaAssetId")} />
         </>}
@@ -236,7 +240,7 @@ export default function BannerForm({ banner, positionFor, pending, error, onSave
         <button type="submit" className={buttonPrimary} disabled={pending}>{pending ? "Guardando…" : "Guardar Banner"}</button>
       </footer>
     </form>
-    {picking && <MediaPicker context="banners" title={picking.title} onClose={() => setPicking(undefined)}
+    {picking && <MediaPicker context="banners" title={picking.title} videos={picking.videos} onClose={() => setPicking(undefined)}
       onSelect={(image) => setImages((current) => ({ ...current, [picking.name]: image }))} />}
   </dialog>;
 }

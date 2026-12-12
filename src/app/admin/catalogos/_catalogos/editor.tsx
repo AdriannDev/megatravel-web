@@ -112,7 +112,7 @@ export function ItemForm({ kind, item, images, inline, title, onDone }: {
   kind: CatalogKind; item: Item | null; images: Record<string, string>; inline?: boolean; title: string; onDone: () => void;
 }) {
   const { pending, error, write } = useCatalogWrite();
-  const [image, setImage] = useState<PickedImage | null>(item?.mediaAssetId ? { id: item.mediaAssetId, title: item.name, url: images[item.mediaAssetId] ?? null } : null);
+  const [image, setImage] = useState<PickedImage | null>(item?.mediaAssetId ? { id: item.mediaAssetId, title: item.name, url: images[item.mediaAssetId] ?? null, kind: "image" } : null);
   const [picking, setPicking] = useState(false);
   const [version, setVersion] = useState(0);
   const formId = `catalog-${kind}-${item?.id ?? "new"}`;
@@ -144,8 +144,7 @@ export function ItemForm({ kind, item, images, inline, title, onDone }: {
     {picker}
   </form>;
 
-  // The picker stays outside AdminDialog: its Escape would otherwise bubble through React and close both dialogs.
-  return <><AdminDialog title={title} onClose={onDone} busy={pending} size={kind === "tour" ? "lg" : "md"} footer={<>
+  return <AdminDialog title={title} onClose={onDone} busy={pending} size={kind === "tour" ? "lg" : "md"} footer={<>
     <button type="button" className={buttonSecondary} disabled={pending} onClick={onDone}>Cancelar</button>
     <button type="submit" form={formId} className={buttonPrimary} disabled={pending}>{submitLabel}</button>
   </>}>
@@ -153,7 +152,8 @@ export function ItemForm({ kind, item, images, inline, title, onDone }: {
       {fields}
       {error && <div className="sm:col-span-2"><Alert text={error} /></div>}
     </form>
-  </AdminDialog>{picker}</>;
+    {picker}
+  </AdminDialog>;
 }
 
 /** «nombre ×» chip (prototype `CatalogName`); the name opens the rename dialog for writers. */

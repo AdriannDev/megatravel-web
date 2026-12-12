@@ -62,17 +62,26 @@ test("focuses the element marked data-initial-focus instead of Cerrar", () => {
 
 test("Escape calls onClose instead of letting the browser close it, and does nothing while busy", () => {
   const idle = setup();
-  const event = { preventDefault: vi.fn() };
+  const own = {};
+  const event = { preventDefault: vi.fn(), target: own, currentTarget: own };
   (host(idle.harness.tree).props.onCancel as (event: unknown) => void)(event);
   expect(event.preventDefault).toHaveBeenCalled();
   expect(idle.onClose).toHaveBeenCalledOnce();
 
   const busy = setup({ busy: true });
-  const blocked = { preventDefault: vi.fn() };
+  const blocked = { preventDefault: vi.fn(), target: own, currentTarget: own };
   (host(busy.harness.tree).props.onCancel as (event: unknown) => void)(blocked);
   expect(blocked.preventDefault).toHaveBeenCalled();
   expect(busy.onClose).not.toHaveBeenCalled();
   expect((byName(busy.harness.tree, "Cerrar").props.disabled)).toBe(true);
+});
+
+test("Escape in a nested dialog bubbles through React without closing this one", () => {
+  const { harness, onClose } = setup();
+  const nested = { preventDefault: vi.fn(), target: {}, currentTarget: {} };
+  (host(harness.tree).props.onCancel as (event: unknown) => void)(nested);
+  expect(nested.preventDefault).not.toHaveBeenCalled();
+  expect(onClose).not.toHaveBeenCalled();
 });
 
 test("a click that starts and ends on the backdrop closes; one that starts inside the panel does not", () => {

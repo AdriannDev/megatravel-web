@@ -26,7 +26,7 @@ export function PageHeader({ title, id, eyebrow, description, actions, readOnly 
   return (
     <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
       <div className="min-w-0 max-w-3xl">
-        {eyebrow && <p className="text-xs font-bold tracking-[0.14em] text-mt-muted uppercase">{eyebrow}</p>}
+        {eyebrow && <p className="text-xs font-bold tracking-[0.14em] text-mt-secondary uppercase">{eyebrow}</p>}
         <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1">
           <h1 id={id} tabIndex={id ? -1 : undefined} className="text-2xl font-extrabold text-mt-ink">{title}</h1>
           {readOnly && (
@@ -36,7 +36,7 @@ export function PageHeader({ title, id, eyebrow, description, actions, readOnly 
             </span>
           )}
         </div>
-        {description && <p className="mt-1 text-sm text-mt-muted">{description}</p>}
+        {description && <p className="mt-1 text-sm text-mt-secondary">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </header>
