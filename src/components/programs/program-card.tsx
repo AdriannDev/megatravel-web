@@ -2,7 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import React from "react";
 import type { ProgramJson } from "../../lib/content/export";
-import { formatShortDate, formatUsd, safeHttpsUrl } from "../../lib/content/format";
+import { formatShortDate, formatUsd, safeHttpsUrl, whatsappQuoteUrl } from "../../lib/content/format";
 import { formatMtpe } from "../../lib/content/mtpe";
 import type { CatalogView } from "../../lib/content/public-catalog-params";
 import { CatalogIcon } from "./catalog-icons";
@@ -24,13 +24,15 @@ export type ProgramCardProps = {
   view?: CatalogView;
   /** Home demo catalog (HOME_DEMO_CATALOG): every action stays on the page and the code reads «MTPE DEMO-n». */
   demo?: boolean;
+  /** Home: agency WhatsApp number for «con un asesor»; without it the phrase stays as text. */
+  whatsapp?: string | null;
 };
 
 const action = "inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg px-3 py-2 text-center font-semibold";
 const link = `${action} hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-web-focus`;
 const badge = "max-w-full rounded-lg border border-web-border bg-web-surface px-2 py-1 font-semibold";
 
-export function ProgramCard({ program, departuresHref, detailHref, image, preload, variant = "default", view = "tarjetas", demo }: ProgramCardProps) {
+export function ProgramCard({ program, departuresHref, detailHref, image, preload, variant = "default", view = "tarjetas", demo, whatsapp }: ProgramCardProps) {
   const { departures, fromPrice } = program;
   const nextDate = fromPrice === null ? undefined : departures[0]?.date;
   const lowestDeparture = departures.find(({ priceDouble }) => priceDouble === fromPrice);
@@ -40,7 +42,7 @@ export function ProgramCard({ program, departuresHref, detailHref, image, preloa
   const imageUrl = image && (/^\/(?![/\\])[^\s\\]*$/.test(image.url) ? image.url : safeHttpsUrl(image.url));
 
   if (variant === "home") {
-    return <HomeProgramCard {...{ program, departuresHref, preload, view, lowestDeparture, bookingUrl, lastSeats, demo }}
+    return <HomeProgramCard {...{ program, departuresHref, detailHref, preload, view, lowestDeparture, bookingUrl, lastSeats, demo, whatsapp }}
       image={image && imageUrl ? { ...image, url: imageUrl } : null} />;
   }
 
@@ -90,7 +92,7 @@ export function ProgramCard({ program, departuresHref, detailHref, image, preloa
                   {promotion.label}
                 </li>
               )}
-              {lastSeats && <li className={`${badge} text-web-warning`}>Últimas plazas</li>}
+              {lastSeats && <li className={`${badge} text-web-warning`}>Últimos cupos</li>}
               {isCruise && <li className={`${badge} text-web-brand`}>Crucero</li>}
             </ul>
           )}
@@ -133,247 +135,163 @@ export function ProgramCard({ program, departuresHref, detailHref, image, preloa
 }
 
 type Departure = ProgramJson["departures"][number];
-type Promotion = NonNullable<Departure["promotion"]>;
 
-function luminance(hex: string) {
-  const channels = [1, 3, 5].map((start) => {
-    const channel = Number.parseInt(hex.slice(start, start + 2), 16) / 255;
-    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
-  });
-  return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
-}
+// Prototype card (operaciones-next home.tsx:16-78, home.css:110-204). Sizes are the desktop ones; <= 480 px enlarges them like the
+// prototype, and 481-760 px keeps the desktop sizes instead of the prototype's 6.5 px text (spec 017 §2).
+const focus = "focus-visible:outline-2 focus-visible:outline-offset-2";
+const button = `inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-[6px] px-[5px] py-[7px] text-center text-[12px] leading-[1.4] font-bold whitespace-nowrap transition-colors duration-150 motion-reduce:transition-none max-[480px]:text-[13px] ${focus}`;
 
-// Keep the ribbon color even when neither home text token reaches AA over it alone.
-function ribbonText(color: string) {
-  const background = luminance(color) + 0.05;
-  if (1.05 / background >= 4.5) return "text-home-surface";
-  if (background / (luminance("#051d2e") + 0.05) >= 4.5) return "text-home-ink";
-  return "rounded-(--radius-home-sm) bg-home-ink px-1 text-home-surface";
-}
-
-// Reference catalog (bloqueosweb package-card.css, flash-sale.css, catalog-view.css): desktop sizes, then <= 480 px.
-const homeAction = "inline-flex min-h-11 min-w-11 items-center rounded-(--radius-home-sm) px-3 py-[9px] text-center text-[12px] leading-[1.4] font-bold transition-[background-color,box-shadow,transform] duration-[180ms] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-home-ink max-[480px]:px-[15px] max-[480px]:text-[13px]";
-const diagonal = "pointer-events-none absolute top-9 left-9 flex -translate-x-1/2 -translate-y-1/2 -rotate-45 items-center justify-center overflow-hidden text-center font-extrabold tracking-[0.04em] uppercase shadow-[0_2px_8px_#051d2e40] isolate [text-shadow:none] after:absolute after:inset-0 after:-z-10 after:translate-x-[-140%] after:bg-[linear-gradient(90deg,transparent_20%,#ffffff80_50%,transparent_80%)] motion-safe:after:animate-home-ribbon-shine";
-const newBadgeSize = (label: string) => (label.length <= 8 ? "text-[10px]" : label.length <= 14 ? "text-[8.5px]" : "text-[7.5px]");
-
-/** Flash Sale ribbon or «Nuevo» badge, crossing the top left corner of the card. */
-function CornerRibbon({ flash, label }: { flash: boolean; label: string }) {
-  return flash ? (
-    <span className={`${diagonal} z-[4] min-h-[30px] w-[180px] bg-home-flash-highlight px-[30px] py-1.5 text-[12px] leading-[1.3] whitespace-nowrap text-home-ink`}>{label}</span>
-  ) : (
-    <span className={`${diagonal} z-[3] min-h-[22px] w-[150px] bg-home-new-bg py-0.5 leading-[1.1] text-home-new-ink ${newBadgeSize(label)}`}>
-      <span className="max-w-[68px] wrap-anywhere">{label}</span>
-    </span>
-  );
-}
-
-function PromotionLabels({ promotions, flash }: { promotions: [string, Promotion][]; flash: boolean }) {
-  if (!promotions.length) return null;
+function LastSeats({ flash }: { flash: boolean }) {
   return (
-    <ul className="mb-[7px] flex flex-wrap gap-[5px] text-[10px] leading-[1.4] font-[650] max-[480px]:text-[11px]">
-      {promotions.map(([key, promotion]) => promotion.style === "cinta" && /^#[\da-f]{6}$/i.test(promotion.color) ? (
-        <li key={key} className="max-w-full rounded-s-[3px] py-[3px] ps-1.5 pe-3 [clip-path:polygon(0_0,100%_0,calc(100%-0.375rem)_50%,100%_100%,0_100%)]"
-          style={{ backgroundColor: promotion.color }}><span className={ribbonText(promotion.color)}>{promotion.label}</span></li>
-      ) : (
-        <li key={key} className={`max-w-full rounded-[3px] px-1.5 py-[3px] ${flash
-          ? "bg-white/16 text-white" : "border border-home-promo-border bg-home-promo-bg text-home-promo-ink"}`}>{promotion.label}</li>
-      ))}
-    </ul>
-  );
-}
-
-function LastSeats({ flash, list }: { flash: boolean; list: boolean }) {
-  return (
-    <div className={`flex min-w-0 items-center gap-2.5 ${list ? "self-stretch px-3 py-2.5" : "px-3 py-[11px] max-[480px]:gap-3 max-[480px]:p-3"} ${
-      flash ? "bg-white/16 text-white" : "bg-home-last-seats-bg text-home-last-seats-ink"}`}>
-      <span className={`grid shrink-0 place-items-center ${list ? "size-8" : "size-[34px] max-[480px]:size-9"}`}>
-        <CatalogIcon name="flame" size={list ? 21 : 30} strokeWidth={1.8} fill="currentColor" />
-      </span>
-      <span className="flex min-w-0 flex-col gap-[3px]">
-        <strong className={`leading-[1.35] font-extrabold tracking-[0.03em] uppercase ${list ? "text-[13px]" : "text-[15px] max-[480px]:text-[14px]"}`}>¡Últimas plazas!</strong>
-        <span className={`text-[11px] leading-[1.5] wrap-anywhere ${flash ? "text-white" : "text-home-last-seats-copy"}`}>Disponibilidad limitada · sujeta a confirmación</span>
+    <div className={`flex min-w-0 items-center gap-2.5 px-3 py-2.5 ${flash ? "bg-white/16 text-white" : "bg-home-last-seats-bg text-home-last-seats-ink"}`}>
+      <CatalogIcon name="flame" size={22} strokeWidth={1.8} fill="currentColor" />
+      <span className="flex min-w-0 flex-col gap-0.5">
+        <strong className="text-[13px] leading-[1.35] font-extrabold tracking-[0.03em] uppercase">¡Últimos cupos!</strong>
+        <span className={`text-[11px] leading-[1.5] ${flash ? "text-white" : "text-home-last-seats-copy"}`}>Disponibilidad limitada · sujeta a confirmación</span>
       </span>
     </div>
   );
 }
 
-function HomeProgramCard({ program, departuresHref, image, preload, view, lowestDeparture, bookingUrl, lastSeats, demo }:
-  Pick<ProgramCardProps, "program" | "departuresHref" | "image" | "preload" | "view" | "demo"> & {
+function HomeProgramCard({ program, departuresHref, detailHref, image, preload, view, lowestDeparture, bookingUrl, lastSeats, demo, whatsapp }:
+  Pick<ProgramCardProps, "program" | "departuresHref" | "detailHref" | "image" | "preload" | "view" | "demo" | "whatsapp"> & {
     lowestDeparture?: Departure;
     bookingUrl: string | null;
     lastSeats: boolean;
   }) {
-  const { departures, fromPrice, newBadge } = program;
+  const { departures, fromPrice } = program;
   const nextDate = departures[0]?.date;
   const previousPrice = lowestDeparture?.pricePrevious ?? null;
-  const descriptionUrl = demo ? departuresHref : safeHttpsUrl(program.descriptionUrl);
-  const promotions = new Map<string, Promotion>();
-  for (const promotion of [lowestDeparture?.promotion, ...departures.map(({ promotion }) => promotion)]) {
-    if (promotion) promotions.set(JSON.stringify([promotion.label, promotion.style, promotion.color]), promotion);
-  }
-  const flash = [...promotions.values()].find(({ style }) => style === "flash_sale");
-  const otherPromotions = [...promotions].filter(([, { style }]) => style !== "flash_sale");
-  const badge = !flash && newBadge ? newBadge.label.trim() || "NUEVO" : null;
+  const flash = departures.some(({ promotion }) => promotion?.style === "flash_sale");
+  const badge = program.cardPromotions[0]?.label ?? (program.newBadge ? program.newBadge.label.trim() || "NUEVO" : null);
   const list = view === "lista";
-  const destination = program.cities[0] ?? program.countries[0];
-  const muted = (color: string) => (flash ? "text-white" : color);
+  const code = demo ? `MTPE DEMO-${String(program.code).padStart(2, "0")}` : formatMtpe(program.code);
   const duration = `${program.days} días / ${program.nights} noches`;
-  const external = demo ? {} : { target: "_blank", rel: "noopener noreferrer" };
-  const newTab = !demo && <span className="sr-only">. Se abre en una pestaña nueva</span>;
-  const bookingHref = demo ? departuresHref : bookingUrl;
+  const condition = lowestDeparture?.priceCondition || "Por persona en habitación doble";
+  const descriptionUrl = demo ? null : safeHttpsUrl(program.descriptionUrl);
+  const bookingExternal = demo ? null : bookingUrl;
+  const advisorHref = demo ? departuresHref
+    : whatsappQuoteUrl(whatsapp, `Hola, quiero consultar la disponibilidad de ${program.title} (${code}).`);
+  const newTab = <span className="sr-only">. Se abre en una pestaña nueva</span>;
+  const external = { target: "_blank", rel: "noopener noreferrer" };
+  const tone = (plain: string, featured = "text-white") => (flash ? featured : plain);
 
-  const artwork = image ? (
-    // Next Image enables its alt text on error, which lets CSS reveal the branded fallback.
-    <div className="absolute inset-0 before:absolute before:inset-0 before:z-10 before:hidden before:place-items-center before:bg-home-navy before:text-white has-[img:not([style*=transparent])]:before:grid has-[img:not([style*=transparent])]:before:content-['Sin_imagen']">
-      <Image src={image.url} alt={image.alt} fill preload={preload}
-        sizes={list ? "232px" : "(min-width: 1400px) 320px, (min-width: 1101px) 25vw, (min-width: 481px) 50vw, 100vw"}
-        className="object-cover" />
-    </div>
-  ) : (
-    <span className="absolute inset-0 grid place-items-center bg-home-navy text-white">Sin imagen</span>
-  );
-  const meta = (
-    <>
-      <span className={`text-[9px] font-[750] uppercase ${list ? "tracking-[0.08em]" : "tracking-[1.25px] max-[480px]:text-[10px] max-[480px]:tracking-[1px]"} ${muted("text-home-region")}`}>{program.zones[0]}</span>
-      <span className={`text-[10px] whitespace-nowrap ${list ? "" : "max-[480px]:text-[11px]"} ${muted("text-home-code")}`}>{demo ? `MTPE DEMO-${String(program.code).padStart(2, "0")}` : formatMtpe(program.code)}</span>
-    </>
-  );
-  const title = <h3 className={list
-    ? "text-[16px] leading-[1.3] font-[750] wrap-anywhere"
-    : `mb-2.5 leading-[1.35] font-[750] max-[480px]:min-h-0 ${flash ? "text-[19px]" : "min-h-[46px] text-[17px] tracking-[-0.4px] max-[480px]:text-[18px] max-[480px]:tracking-[-0.45px]"}`
-  }>{program.title}</h3>;
-  const route = (
-    <div className={`flex flex-wrap items-center gap-2 ${list ? "w-full gap-3.5 text-[11px] leading-[1.4]" : "mb-[11px] justify-between text-[11px] max-[480px]:text-[12px]"} ${muted(list ? "text-home-route-list" : "text-home-route")}`}>
-      <span className="inline-flex min-w-0 items-center gap-1"><CatalogIcon name="plane" size={13} className={muted("text-home-route-icon")} />Desde Lima</span>
-      {destination && <span className={`inline-flex min-w-0 items-center gap-1 ${list ? "" : "ml-auto justify-end text-right"}`}>
-        <CatalogIcon name="pin" size={14} className={muted("text-home-route-icon")} />{destination}</span>}
-    </div>
-  );
-  const departure = nextDate && (
-    <p className={`flex flex-wrap items-center gap-x-[9px] gap-y-[5px] text-[13px] ${flash
-      ? "self-stretch rounded-(--radius-home-sm) bg-white/16 px-2.5 py-[9px] text-white"
-      : list ? "leading-[1.4] text-home-ink" : "border-y border-home-divider py-2.5 text-home-ink max-[480px]:py-[13px]"} ${list ? "" : "mt-auto"}`}>
-      <span className="flex items-center gap-[5px]">
-        <CatalogIcon name="calendar" size={15} className={flash ? "text-white" : "text-home-blue"} />
-        <span className="font-extrabold tracking-[0.04em] uppercase">Salida:</span>
-        <time dateTime={nextDate}>{formatShortDate(nextDate)}</time>
-      </span>
-    </p>
-  );
-  const seats = (
-    <p className={`text-[10px] leading-[1.6] wrap-anywhere ${list ? "" : "pt-[11px]"} ${muted("text-home-muted")}`}>
-      Consulta disponibilidad <span className={`font-semibold ${flash ? "text-white" : "text-home-navy"}`}>con un asesor</span>.
-    </p>
-  );
-  const price = fromPrice === null || !nextDate ? <p className={`text-sm ${list ? "" : "my-[13px]"}`}>Precio no disponible</p> : (
-    <div className={`flex min-w-0 gap-2 ${flash
-      ? "flex-col items-start gap-1 max-[760px]:flex-row max-[760px]:flex-wrap max-[760px]:items-end max-[760px]:gap-x-2.5"
-      : list ? "items-center justify-between gap-3.5 min-[761px]:@min-[621px]:flex-col min-[761px]:@min-[621px]:items-start"
-        : "items-center justify-between max-[480px]:gap-3 min-[761px]:max-[1000px]:flex-col min-[761px]:max-[1000px]:items-start min-[761px]:max-[1000px]:gap-1.5"
-    } ${list ? "col-span-full" : "my-[13px] max-[480px]:my-4"}`}>
-      <div className="min-w-0">
-        <p className={`mb-0.5 text-[10px] ${list ? "" : "max-[480px]:text-[11px]"} ${muted("text-home-price-from")}`}>Desde</p>
-        <p className="flex min-w-0 flex-wrap items-end gap-x-[9px] gap-y-1">
-          <strong className={`leading-[1.2] font-[750] tracking-[-0.7px] whitespace-nowrap ${flash ? "text-white" : "text-home-ink"} ${list ? "text-[22px]" : "text-[26px] max-[480px]:text-[29px] min-[761px]:max-[1000px]:text-[24px]"}`}>{formatUsd(fromPrice)}</strong>
-          {previousPrice !== null && previousPrice > fromPrice && (
-            <span className={`inline-flex flex-col items-start text-[14px] leading-[1.4] font-semibold whitespace-nowrap [text-shadow:none] ${flash ? "text-home-flash-highlight" : "text-home-muted"}`}>
-              <span aria-hidden="true" className="text-[10px] leading-[1.2]">Antes</span>
-              <del className="decoration-[1.5px]"><span className="sr-only">Precio anterior: </span>{formatUsd(previousPrice)}</del>
-            </span>
-          )}
-        </p>
-      </div>
-      <p className={`text-[10px] wrap-anywhere ${flash
-        ? "max-w-none text-left leading-[1.65] whitespace-nowrap text-white max-[760px]:leading-[1.4]"
-        : list ? "max-w-[145px] text-right leading-[1.4] text-home-condition-list min-[761px]:@min-[621px]:text-left"
-          : "max-w-[116px] text-right leading-[1.65] text-home-condition max-[480px]:max-w-[135px] min-[761px]:max-[1000px]:max-w-full min-[761px]:max-[1000px]:text-left"
-      }`}>Por persona en habitación doble</p>
-    </div>
-  );
-  const reserveTheme = flash
-    ? "bg-home-flash-highlight text-home-ink hover:bg-home-flash-highlight-hover active:bg-home-flash-highlight-active"
-    : "bg-home-orange text-white hover:bg-home-orange-hover active:bg-home-orange-active";
-  const shape = list ? "justify-center gap-1.5" : "w-full justify-between";
-  const actions = (
-    <>
-      {bookingHref ? (
-        <a className={`${homeAction} ${shape} ${reserveTheme} [text-shadow:none] hover:-translate-y-px hover:shadow-[0_6px_16px_#ff742059] active:translate-y-0 active:shadow-none`} href={bookingHref} {...external}>
-          <span>Reservar en Meganet{newTab}</span><CatalogIcon name="external" size={16} />
-        </a>
+  const media = (
+    <div className={`relative aspect-square bg-home-media ${list ? "self-start" : ""}`}>
+      {image ? (
+        // Next Image enables its alt text on error, which lets CSS reveal the branded fallback.
+        <div className="absolute inset-0 overflow-hidden before:absolute before:inset-0 before:z-10 before:hidden before:place-items-center before:bg-home-navy before:text-white has-[img:not([style*=transparent])]:before:grid has-[img:not([style*=transparent])]:before:content-['Sin_imagen']">
+          <Image src={image.url} alt={image.alt} fill preload={preload}
+            sizes={list ? "(max-width: 530px) 28vw, 240px" : "(min-width: 1281px) 330px, (min-width: 961px) 28vw, (min-width: 531px) 45vw, 100vw"}
+            className="object-cover object-[center_38%]" />
+        </div>
       ) : (
-        <div className="text-center text-sm">
-          <button className={`${homeAction} ${shape} w-full bg-home-bg text-home-muted`} type="button" disabled>Reservar en Meganet</button>
-          <p className="mt-1">Reserva no disponible</p>
+        <span className="absolute inset-0 grid place-items-center bg-home-navy text-white">Sin imagen</span>
+      )}
+      {!list && badge && <span className="absolute top-2.5 left-2.5 z-[2] max-w-[calc(100%-20px)] rounded-[4px] bg-home-badge-bg px-2 py-1 text-[10px] leading-[1.3] font-extrabold text-home-badge-ink uppercase wrap-anywhere max-[480px]:text-[11px]">{badge}</span>}
+      {!list && <p className={`absolute right-[15px] bottom-0 z-[2] max-w-[calc(100%-30px)] translate-y-1/2 truncate rounded-[5px] px-2.5 py-1 text-center text-[10.5px] leading-[1.3] font-[750] tracking-[0.04em] uppercase max-[480px]:right-[18px] max-[480px]:px-[11px] max-[480px]:py-[5px] max-[480px]:text-[11.5px] ${
+        flash ? "bg-home-flash-highlight text-home-ink" : "bg-home-blue text-white"}`}>{duration}</p>}
+    </div>
+  );
+
+  const info = (
+    <div className={`flex min-w-0 flex-1 flex-col ${list ? "max-[530px]:p-2.5" : ""}`}>
+      <div className={`flex items-start gap-[7px] text-[9px] font-[750] tracking-[1.25px] uppercase max-[480px]:text-[10px] max-[480px]:tracking-[1px] ${tone("text-home-muted")} ${
+        list ? "flex-wrap items-center justify-start" : "justify-between"}`}>
+        <span className="min-w-0">{program.zones.join(" · ") || program.destination}</span>
+        <span className={`shrink-0 text-[10px] font-normal tracking-normal max-[480px]:text-[11px] ${tone("text-home-navy")}`}>{code}</span>
+        {list && <span className={`rounded-[4px] px-1.5 py-0.5 text-[10px] tracking-normal ${flash ? "bg-home-flash-highlight text-home-ink" : "bg-home-date-bg text-home-blue"}`}>{duration}</span>}
+        {list && badge && <span className="rounded-[4px] bg-home-badge-bg px-1.5 py-0.5 text-[10px] tracking-normal text-home-badge-ink">{badge}</span>}
+      </div>
+      <h3 className={`mt-1.5 mb-[7px] text-[17px] leading-[1.35] font-[750] tracking-[-0.4px] wrap-anywhere max-[480px]:text-[18px] max-[480px]:tracking-[-0.45px] ${tone("text-home-ink")}`}>{program.title}</h3>
+      <dl className={`mt-auto mb-[9px] flex flex-wrap gap-x-3 gap-y-[3px] text-[11px] max-[480px]:text-[12px] ${list ? "justify-start" : "justify-between"} ${tone("text-home-muted")}`}>
+        <div className="inline-flex min-w-0 items-center gap-1">
+          <dt className="inline-flex"><CatalogIcon name="plane" size={13} /><span className="sr-only">Origen</span></dt><dd>{program.origin || "Por confirmar"}</dd>
+        </div>
+        {program.destination && <div className="inline-flex min-w-0 items-center gap-1">
+          <dt className="inline-flex"><CatalogIcon name="pin" size={13} /><span className="sr-only">Destino</span></dt><dd>{program.destination}</dd>
+        </div>}
+      </dl>
+      {nextDate && (
+        <p className={`flex flex-wrap items-center gap-x-1.5 gap-y-1 rounded-[5px] p-2 text-[13px] ${list ? "self-start" : ""} ${flash ? "bg-black/15 text-white" : "bg-home-date-bg text-home-navy"}`}>
+          <CatalogIcon name="calendar" size={15} className={tone("text-home-blue")} />
+          <span className="font-extrabold tracking-[0.04em]">Próxima salida</span>
+          <time dateTime={nextDate}>{formatShortDate(nextDate)}</time>
+        </p>
+      )}
+      <p className={`mt-[9px] text-[11px] leading-[1.5] max-[480px]:text-[12px] ${tone("text-home-muted")}`}>
+        Consulta disponibilidad {advisorHref ? (
+          <a href={advisorHref} {...(demo ? {} : external)}
+            className={`relative underline underline-offset-2 after:absolute after:-inset-x-1 after:-inset-y-[15px] after:content-[''] ${flash ? "text-white hover:text-home-flash-highlight focus-visible:outline-white" : "text-home-ink hover:text-home-blue focus-visible:outline-home-blue"} ${focus}`}>
+            con un asesor{!demo && newTab}</a>
+        ) : <span className={tone("text-home-ink")}>con un asesor</span>}.
+      </p>
+    </div>
+  );
+
+  const reserveClass = `${button} ${flash ? "bg-home-flash-highlight text-home-ink hover:bg-home-flash-highlight-hover" : "bg-home-orange text-home-reserve-ink hover:bg-home-orange-hover"}`;
+  const departuresClass = `${button} ${flash ? "bg-home-promo-bg text-home-promo-ink hover:bg-home-promo-border" : "bg-home-blue text-white hover:bg-home-blue-hover"}`;
+  const descriptionClass = `inline-flex min-h-11 items-center gap-[5px] self-center px-[5px] pt-[9px] pb-px text-[13px] font-[650] hover:underline max-[480px]:text-[14px] ${
+    flash ? "text-white focus-visible:outline-white" : "text-home-blue focus-visible:outline-home-blue"} ${focus}`;
+  const booking = (
+    <div className={`flex min-w-0 flex-col ${list
+      ? `border-l pl-3.5 max-[530px]:col-span-full max-[530px]:border-t max-[530px]:border-l-0 max-[530px]:p-2.5 ${flash ? "border-white/35" : "border-home-border"}` : ""}`}>
+      {fromPrice === null || !nextDate ? <p className={`my-2.5 text-sm ${tone("text-home-muted")}`}>Precio no disponible</p> : (
+        <div className={`flex flex-wrap items-end justify-between gap-x-[7px] text-[10px] max-[480px]:text-[11px] ${list ? "mb-2.5" : "my-2.5"} ${tone("text-home-muted")}`}>
+          <p className="min-w-0">
+            <small className="block text-[length:inherit]">Desde</small>
+            <strong className={`text-[26px] leading-[1.2] font-[750] tracking-[-0.7px] whitespace-nowrap max-[480px]:text-[29px] ${tone("text-home-ink")}`}>{formatUsd(fromPrice)}</strong>
+            {previousPrice !== null && previousPrice > fromPrice && (
+              <del className={`ml-1.5 whitespace-nowrap ${tone("text-home-muted", "text-home-flash-highlight")}`}><span className="sr-only">Precio anterior: </span>{formatUsd(previousPrice)}</del>
+            )}
+          </p>
+          <span title={condition} className={previousPrice !== null && previousPrice > fromPrice || list
+            ? "mt-0.5 min-w-0 basis-full truncate" : "ml-auto max-w-[105px] text-right"}>{condition}</span>
         </div>
       )}
-      <Link className={`${homeAction} ${shape} text-white [text-shadow:none] ${flash
-        ? "bg-home-navy hover:bg-home-navy-hover active:bg-home-navy-dark"
-        : "bg-home-blue hover:bg-home-blue-hover active:bg-home-navy"
-      }`} href={departuresHref}>Ver salidas</Link>
-      {descriptionUrl && (
-        <a className={`${homeAction} justify-center gap-1.5 bg-transparent font-[650] underline-offset-3 hover:underline ${list ? "px-[3px]" : "text-[13px] max-[480px]:text-[14px]"} ${flash
-          ? "text-white [text-shadow:none] hover:text-home-ink"
-          : "text-home-blue hover:text-home-blue-hover active:text-home-navy"
-        } ${list ? "col-span-full" : ""}`} href={descriptionUrl} {...external}>
-          <CatalogIcon name="file" size={16} />Ver descriptivo{newTab}
-        </a>
+      <div className={`grid gap-[7px] ${list ? "grid-cols-1 max-[530px]:grid-cols-2" : "grid-cols-2"}`}>
+        {bookingExternal ? (
+          <a className={reserveClass} href={bookingExternal} {...external}>Reservar{newTab}</a>
+        ) : (
+          <Link className={reserveClass} href={departuresHref}>Reservar</Link>
+        )}
+        <Link className={departuresClass} href={departuresHref}>Ver salidas</Link>
+      </div>
+      {descriptionUrl ? (
+        <a className={descriptionClass} href={descriptionUrl} {...external}><CatalogIcon name="file" size={15} />Ver descriptivo{newTab}</a>
+      ) : (
+        <Link className={descriptionClass} href={demo ? departuresHref : `${detailHref}#descriptivo`}><CatalogIcon name="file" size={15} />Ver descriptivo</Link>
       )}
-    </>
+    </div>
   );
+
   const surface = flash
-    ? "bg-[linear-gradient(125deg,var(--color-home-flash-from)_0%,var(--color-home-flash-from)_65%,var(--color-home-flash-to)_100%)] text-white shadow-(--shadow-home-flash) [text-shadow:0_1px_2px_#b9440026] hover:shadow-(--shadow-home-flash-hover)"
-    : "border border-home-border bg-home-surface text-home-ink shadow-(--shadow-home-card) hover:shadow-(--shadow-home-card-hover)";
-  const article = `relative isolate min-w-0 overflow-hidden rounded-(--radius-home-card) font-home wrap-anywhere ${surface}`;
+    ? "border border-home-flash-to bg-[linear-gradient(125deg,var(--color-home-flash-from)_0%,var(--color-home-flash-from)_65%,var(--color-home-flash-to)_100%)] text-white shadow-(--shadow-home-flash)"
+    : "border border-home-border bg-home-surface text-home-ink";
+  const article = `relative min-w-0 overflow-clip rounded-(--radius-home-lg) font-home ${surface}`;
 
   if (list) {
     return (
-      <article className={`${article} min-[761px]:@min-[621px]:grid min-[761px]:@min-[621px]:grid-cols-[clamp(180px,24cqw,232px)_minmax(0,1fr)] min-[761px]:@min-[621px]:items-stretch`}>
-        {flash && <CornerRibbon flash label={flash.label} />}
-        <div className={`relative hidden aspect-square w-full self-start overflow-hidden bg-home-media min-[761px]:@min-[621px]:block`}>
-          {artwork}
-          {badge && <CornerRibbon flash={false} label={badge} />}
-        </div>
-        <div className={`grid min-w-0 gap-3.5 px-4 py-[15px] ${flash ? `pt-[88px] min-[761px]:@min-[621px]:pt-3.5` : ""} min-[761px]:@min-[621px]:min-h-[clamp(180px,24cqw,232px)] min-[761px]:@min-[621px]:grid-cols-[minmax(0,1fr)_minmax(155px,205px)] min-[761px]:@min-[621px]:items-center min-[761px]:@min-[621px]:self-start min-[761px]:@min-[621px]:py-3.5`}>
-          <div className="flex min-w-0 flex-col items-start gap-3.5">
-            <div className="flex min-w-0 flex-wrap items-center gap-3.5">
-              {meta}
-              <span className={`inline-block rounded-[4px] px-[7px] py-1 text-[10px] leading-[1.2] font-[750] uppercase ${flash ? "bg-home-flash-highlight text-home-ink" : "bg-home-blue-soft text-home-blue"}`}>{duration}</span>
-              {badge && <span className={`inline-block rounded-[4px] bg-home-new-bg px-[7px] py-1 text-[10px] leading-[1.2] font-[750] text-home-new-ink uppercase wrap-anywhere min-[761px]:@min-[621px]:hidden`}>{badge}</span>}
-            </div>
-            {title}
-            {otherPromotions.length > 0 && <div className="[&>ul]:m-0 [&>ul]:gap-3.5"><PromotionLabels promotions={otherPromotions} flash={!!flash} /></div>}
-            {route}
-            {departure}
-            {lastSeats && <LastSeats flash={!!flash} list />}
-            {seats}
+      <article className={`${article} grid grid-cols-[minmax(105px,24%)_minmax(0,1fr)] max-[530px]:grid-cols-[minmax(72px,28%)_minmax(0,1fr)]`}>
+        {media}
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(174px,29%)] items-center gap-4 p-[15px] max-[530px]:contents">
+          <div className="flex min-w-0 flex-col gap-0">
+            {info}
+            {lastSeats && <div className="mt-2.5 max-[530px]:mx-2.5 max-[530px]:mb-2.5"><LastSeats flash={flash} /></div>}
           </div>
-          <div className={`grid min-w-0 grid-cols-2 items-center gap-3.5 @max-[350px]:grid-cols-1 min-[761px]:@min-[621px]:flex min-[761px]:@min-[621px]:flex-col min-[761px]:@min-[621px]:items-stretch`}>
-            {price}
-            {actions}
-          </div>
+          {booking}
         </div>
       </article>
     );
   }
 
   return (
-    <article className={`${article} flex flex-col transition-[box-shadow,transform] duration-200 hover:-translate-y-0.5`}>
-      {(flash || badge) && <CornerRibbon flash={!!flash} label={flash ? flash.label : badge!} />}
-      <div className="relative aspect-square overflow-hidden bg-home-surface">{artwork}</div>
-      <div className="pointer-events-none relative z-[2] -mt-3 -mb-1 flex items-center justify-end px-[15px] min-[1500px]:px-[18px] max-[760px]:px-[11px] max-[480px]:-mt-[13px] max-[480px]:px-[18px]">
-        <p className={`inline-block max-w-full truncate rounded-(--radius-home-sm) px-2.5 py-1 text-[10.5px] leading-[1.3] font-[750] tracking-[0.04em] uppercase shadow-[0_2px_6px_#051d2e26] [text-shadow:none] max-[480px]:px-[11px] max-[480px]:py-[5px] max-[480px]:text-[11.5px] ${
-          flash ? "bg-home-flash-highlight text-home-ink" : "bg-home-blue text-white"}`}>{duration}</p>
-      </div>
-      {lastSeats && <LastSeats flash={!!flash} list={false} />}
-      <div className="flex flex-1 flex-col px-[15px] pt-[15px] pb-2.5 min-[1500px]:px-[18px] min-[1500px]:pt-[18px] min-[1500px]:pb-[11px] max-[480px]:px-[18px] max-[480px]:pt-[18px] max-[480px]:pb-3">
-        <div className="mb-[9px] flex items-center justify-between gap-1">{meta}</div>
-        <PromotionLabels promotions={otherPromotions} flash={!!flash} />
-        {title}
-        {route}
-        {departure}
-        {seats}
-        {price}
-        <div className="grid gap-2">{actions}</div>
+    <article className={`${article} flex flex-col`}>
+      {media}
+      {lastSeats && <div className="mt-3"><LastSeats flash={flash} /></div>}
+      <div className={`flex min-w-0 flex-1 flex-col p-3.5 max-[1140px]:p-2.5 max-[530px]:p-[13px] ${lastSeats ? "pt-3.5" : "pt-[18px]"}`}>
+        {info}
+        {booking}
       </div>
     </article>
   );

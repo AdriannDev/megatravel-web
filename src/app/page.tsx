@@ -3,6 +3,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import React, { Suspense } from "react";
 import { CatalogFilters } from "../components/programs/catalog-filters";
+import { CatalogIcon } from "../components/programs/catalog-icons";
 import { ProgramCard } from "../components/programs/program-card";
 import { HomeHeroBanner } from "../components/promo/home-hero-banner";
 import { MegaBlogSection } from "../components/promo/mega-blog-section";
@@ -10,6 +11,7 @@ import { PromoBannerStrip } from "../components/promo/promo-banner-strip";
 import { PromoPopup } from "../components/promo/promo-popup";
 import { HeroBenefits } from "../components/public/hero-benefits";
 import { PublicShell } from "../components/public/site-shell";
+import { homeCopy } from "../lib/content/home-copy";
 import { HOME_DEMO_HREF, homeDemoBanners, homeDemoBlogPosts, homeDemoCatalog, isHomeDemoEnabled } from "../lib/content/home-demo";
 import { listPublishedCatalog } from "../lib/content/public-catalog";
 import { buildCatalogHref, parseCatalogParams, type RawCatalogParams } from "../lib/content/public-catalog-params";
@@ -21,8 +23,8 @@ export const metadata: Metadata = { title: "Programas de viaje | Megatravel" };
 
 type HomePageProps = { searchParams: Promise<RawCatalogParams> };
 
-// Reference `.package-grid`: 3 columns above 1100 px, 2 down to 481 px, 1 below.
-const grid = "grid min-w-0 grid-cols-1 gap-[22px] min-[481px]:grid-cols-2 min-[481px]:gap-x-3 min-[481px]:gap-y-[17px] min-[761px]:gap-[18px] min-[1101px]:grid-cols-3 min-[1101px]:gap-x-[17px] min-[1101px]:gap-y-5";
+// Prototype `.home-grid` (home.css:110,254,260,319): 3 columns, 2 up to 960 px, 1 up to 530 px.
+const grid = "grid min-w-0 grid-cols-1 gap-3 min-[531px]:grid-cols-2 min-[961px]:grid-cols-3 min-[1141px]:gap-4";
 const recoveryLink = "inline-flex min-h-11 min-w-11 items-center justify-self-start rounded-home-md bg-home-blue px-3 font-semibold text-white hover:bg-home-blue-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-home-navy";
 const stateClass = "grid gap-3 rounded-home-lg border border-dashed border-home-border-strong bg-home-surface p-5";
 
@@ -101,21 +103,21 @@ async function CatalogPage({ searchParams }: HomePageProps) {
             loading={silhouettes}
           >
             {catalog.total === 0 ? (
-              <div className={stateClass}>
-                <span aria-hidden="true" className="text-2xl text-home-navy">⌕</span>
-                <h3 className="text-xl font-bold">No encontramos programas con estos filtros</h3>
-                <p>Prueba con otro mes o quita algún filtro.</p>
-                <Link className={recoveryLink} href="/">Limpiar filtros y explorar</Link>
+              <div className="grid justify-items-center gap-[9px] rounded-[9px] border border-home-border bg-home-surface px-3.5 py-10 text-center text-home-muted">
+                <CatalogIcon name="search" size={28} className="text-home-blue" />
+                <h3 className="text-[17px] font-[740] text-home-ink">{homeCopy.catalog.empty.title}</h3>
+                <p>{homeCopy.catalog.empty.description}</p>
+                <Link className={`${recoveryLink} mt-[7px] justify-self-center`} href="/">{homeCopy.catalog.empty.action}</Link>
               </div>
             ) : (
-              <div className={query.vista === "lista" ? "grid min-w-0 gap-3.5" : grid}>
+              <div className={query.vista === "lista" ? "grid min-w-0 gap-4" : grid}>
                 {catalog.items.map((program, index) => {
                   const detailHref = demo ? HOME_DEMO_HREF : `/programas/${program.code}`;
                   return <React.Fragment key={program.code}>
-                    <ProgramCard program={program} detailHref={detailHref} variant="home" view={query.vista} demo={demo}
+                    <ProgramCard program={program} detailHref={detailHref} variant="home" view={query.vista} demo={demo} whatsapp={agency?.contact?.whatsapp}
                       departuresHref={demo ? HOME_DEMO_HREF : `${detailHref}#salidas`} image={catalog.cardImages?.[program.code] ?? null}
                       preload={index === 0 && !heroPreloadsImage} />
-                    {index + 1 === Math.min(6, catalog.items.length) && !!banners?.rompetrafico.length &&
+                    {index === 5 && catalog.items.length > 6 && !!banners?.rompetrafico.length &&
                       <div className="col-span-full"><PromoBannerStrip banners={banners.rompetrafico} timezone={agency?.timezone} /></div>}
                   </React.Fragment>;
                 })}
