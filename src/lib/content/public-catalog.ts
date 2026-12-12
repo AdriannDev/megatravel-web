@@ -11,7 +11,7 @@ import { PUBLIC_CATALOG_TAG } from "./cache";
 import { type ProgramJson, type ProgramRows, serializeProgram } from "./export";
 import { parseMtpe } from "./mtpe";
 import {
-  CATALOG_DURATIONS, CATALOG_PAGE_SIZE, type CatalogDurationRange, type CatalogFacetOptions, type CatalogPageResult,
+  CATALOG_PAGE_SIZE, type CatalogFacetOptions, type CatalogPageResult,
   type CatalogQuery, type CatalogSort, ACTIVE_PROMOTIONS, isCatalogValue, isReservedPromotion, NEW_PROMOTION, parseCatalogParams,
   type RawCatalogParams,
 } from "./public-catalog-params";
@@ -26,10 +26,10 @@ export type CatalogEntry = { program: ProgramJson; text: string; cardImage?: Pro
 const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
 /** R10: every searchable block of RF-02 except the MTPE code, which is matched exactly (110038 is not 10038). */
-export function indexProgram(program: ProgramJson): CatalogEntry {
+export function indexProgram(program: ProgramJson, airlineIatas: (string | null)[] = []): CatalogEntry {
   const text = [
     program.title, ...program.zones, ...program.countries, ...program.cities, program.destination ?? "", program.category, ...program.airlines,
-    program.flightLabel ?? "", program.airRoute ?? "",
+    ...airlineIatas, program.cruiseLine ?? "", program.flightLabel ?? "", program.airRoute ?? "",
     ...program.itinerary.flatMap((day) => [day.title, day.body]),
     ...program.hotels.flatMap((hotel) => [hotel.country, hotel.city, hotel.hotel, hotel.category]),
     ...program.includes, ...program.excludes, ...program.requirements, ...program.conditions,
@@ -91,9 +91,6 @@ export async function loadPublishedCatalogSnapshot(): Promise<CatalogEntry[]> {
     .where(eq(programs.state, "publicado")).orderBy(asc(programs.mtpeCode));
   if (published.length === 0) return [];
   const ids = published.map(({ program }) => program.id);
-  const linked = (table: typeof countries | typeof airlines, bridge: typeof programCountries) =>
-    db.select({ programId: bridge.programId, name: table.name }).from(bridge).innerJoin(table, eq(bridge.targetId, table.id))
-      .where(inArray(bridge.programId, ids)).orderBy(asc(table.name));
   const priced = (table: typeof programRates) =>
     db.select({ programId: table.programId, label: table.label, amount: table.amount }).from(table)
       .where(inArray(table.programId, ids)).orderBy(asc(table.position));
@@ -104,10 +101,12 @@ export async function loadPublishedCatalogSnapshot(): Promise<CatalogEntry[]> {
       .leftJoin(departureOperations, eq(departures.id, departureOperations.departureId))
       .where(and(inArray(departures.programId, ids), eq(departures.state, "publicado"))).orderBy(asc(departures.date)),
     db.select({ timezone: settings.timezone, defaultConditions: settings.defaultConditions, legalNotice: settings.legalNotice }).from(settings),
-    linked(countries, programCountries),
+    db.select({ programId: programCountries.programId, name: countries.name }).from(programCountries)
+      .innerJoin(countries, eq(programCountries.targetId, countries.id)).where(inArray(programCountries.programId, ids)).orderBy(asc(countries.name)),
     db.select({ programId: programZones.programId, name: zones.name }).from(programZones)
       .innerJoin(zones, eq(programZones.zoneId, zones.id)).where(inArray(programZones.programId, ids)).orderBy(programZones.position, zones.id),
-    linked(airlines, programAirlines),
+    db.select({ programId: programAirlines.programId, name: airlines.name, iata: airlines.iata }).from(programAirlines)
+      .innerJoin(airlines, eq(programAirlines.targetId, airlines.id)).where(inArray(programAirlines.programId, ids)).orderBy(asc(airlines.name)),
     db.select({ programId: itineraryDays.programId, day: itineraryDays.day, title: itineraryDays.title, body: itineraryDays.body })
       .from(itineraryDays).where(inArray(itineraryDays.programId, ids)).orderBy(asc(itineraryDays.day)),
     priced(programRates),
@@ -135,7 +134,8 @@ export async function loadPublishedCatalogSnapshot(): Promise<CatalogEntry[]> {
     const of = byProgram(rows);
     return (id: string) => of(id).map((row) => row.name);
   };
-  const [countryOf, zonesOf, airlineOf] = [countryRows, zoneRows, airlineRows].map(names);
+  const [countryOf, zonesOf] = [countryRows, zoneRows].map(names);
+  const airlineOf = byProgram(airlineRows);
   const departureOf = byProgram(departureRows.map(({ departure, promotion }) => ({ ...departure, promotion })));
   const cardPromotionsOf = byProgram(cardPromotionRows);
   const [rateOf, supplementOf] = [rateRows, supplementRows].map(byProgram);
@@ -149,7 +149,7 @@ export async function loadPublishedCatalogSnapshot(): Promise<CatalogEntry[]> {
         program, zones: zoneNames, destination, cruiseLine, category,
         defaultConditions: config.defaultConditions, defaultLegalNotice: config.legalNotice,
         countries: countryOf(program.id),
-        airlines: airlineOf(program.id),
+        airlines: airlineOf(program.id).map(({ name }) => name),
         cardPromotions: cardPromotionsOf(program.id),
         departures: departureOf(program.id),
         rates: rateOf(program.id),
@@ -163,42 +163,30 @@ export async function loadPublishedCatalogSnapshot(): Promise<CatalogEntry[]> {
     })
     .map(({ id, rows }) => ({ id, program: serializeProgram(rows, clock) }))
     .filter(({ program }) => program.departures.length > 0)
-    .map(({ id, program }) => ({ ...indexProgram(program), cardImage: cardImages.get(id) ?? null }));
+    .map(({ id, program }) => ({ ...indexProgram(program, airlineOf(id).map(({ iata }) => iata)), cardImage: cardImages.get(id) ?? null }));
 }
 
 /** R10: every term must match; a term that is an MTPE code (`10038`, `MTPE-10038`) also matches that exact program. */
 const matchesTerms = (terms: string[]) => (entry: CatalogEntry) =>
   terms.every((term) => parseMtpe(term) === entry.program.code || entry.text.includes(term));
 
-const inDuration = (program: ProgramJson, range: CatalogDurationRange) => {
-  const [min, max] = CATALOG_DURATIONS[range];
-  return program.days >= min && program.days <= max;
-};
-
 /** An empty group does not filter; otherwise one of its values must match (OR). */
 const anyOf = <T>(selected: readonly T[], matches: (value: T) => boolean) => selected.length === 0 || selected.some(matches);
 
 /**
- * 013 R4: the groups combine with AND and the values of a group with OR. Promotions and departures in ProgramJson are
- * already only the ones available today; `desde`/`hasta` need one available departure inside the inclusive range.
+ * 017 D1: the groups combine with AND and the values of a group with OR. The snapshot includes only available departures.
  */
 function matchesFilters(program: ProgramJson, query: CatalogQuery): boolean {
-  const { desde, hasta } = query;
   const { departures } = program;
-  return (desde === null && hasta === null || departures.some((departure) =>
-    (desde === null || departure.date >= desde) && (hasta === null || departure.date <= hasta)))
+  return anyOf(query.zona, (value) => program.zones.includes(value))
     && anyOf(query.pais, (value) => program.countries.includes(value))
-    && anyOf(query.zona, (value) => program.zones.includes(value))
     && anyOf(query.mes, (month) => departures.some((departure) => departure.date.startsWith(`${month}-`)))
-    && anyOf(query.duracion, (range) => inDuration(program, range))
-    && anyOf(query.categoria, (value) => program.category === value)
+    && anyOf(query.aerolinea, (value) => program.airlines.includes(value))
+    && anyOf(query.categoria_hotel, (value) => program.hotels.some((hotel) => hotel.category === value))
     && anyOf(query.promocion, (value) => (value === NEW_PROMOTION ? program.newBadge !== null : departures.some((departure) =>
       departure.promotion !== null && (value === ACTIVE_PROMOTIONS
         || (!isReservedPromotion(value) && departure.promotion.label === value)))))
-    && anyOf(query.categoria_hotel, (value) => program.hotels.some((hotel) => hotel.category === value))
-    && anyOf(query.aerolinea, (value) => program.airlines.includes(value))
     && anyOf(query.naviera, (value) => program.cruiseLine === value)
-    && anyOf(query.destino, (value) => program.destination === value || program.cities.includes(value))
     && (!query.crucero || program.cruiseLine !== null);
 }
 
@@ -223,7 +211,7 @@ const compareKeys = (a: (string | number)[], b: (string | number)[]) => {
 
 const sorted = (values: string[]) => [...new Set(values.filter(isCatalogValue))].sort((a, b) => a.localeCompare(b, "es"));
 
-/** 013 R4: the nine groups, derived only from the eligible catalog, so no option leads to a dead end. */
+/** 017 D1: the seven groups, derived only from the eligible catalog. */
 function facetsOf(programs: ProgramJson[]): CatalogFacetOptions {
   const departuresOf = programs.flatMap((program) => program.departures);
   const zoneCounts = new Map<string, number>();
@@ -237,20 +225,17 @@ function facetsOf(programs: ProgramJson[]): CatalogFacetOptions {
     if (promotion && !isReservedPromotion(promotion.label) && !styles.has(promotion.label)) styles.set(promotion.label, promotion.style);
   }
   return {
-    countries: sorted(programs.flatMap((program) => program.countries)),
     zones: sorted([...zoneCounts.keys()]).map((name) => ({ name, count: zoneCounts.get(name) ?? 0 })),
-    hotelCategories: sorted(programs.flatMap((program) => program.hotels.map((hotel) => hotel.category))),
+    countries: sorted(programs.flatMap((program) => program.countries)),
+    months: [...new Set(departuresOf.map((departure) => departure.date.slice(0, 7)))].sort(),
     airlines: sorted(programs.flatMap((program) => program.airlines)),
+    hotelCategories: sorted(programs.flatMap((program) => program.hotels.map((hotel) => hotel.category))),
     promotions: [
       ...(programs.some((program) => program.newBadge !== null)
         ? [{ value: NEW_PROMOTION, label: "Nuevo producto", style: "nuevo" as const }] : []),
       ...sorted([...styles.keys()]).map((label) => ({ value: label, label, style: styles.get(label) ?? "estandar" })),
     ],
-    months: [...new Set(departuresOf.map((departure) => departure.date.slice(0, 7)))].sort(),
-    durations: (Object.keys(CATALOG_DURATIONS) as CatalogDurationRange[])
-      .filter((range) => programs.some((program) => inDuration(program, range))),
     cruiseLines: sorted(programs.flatMap((program) => (program.cruiseLine === null ? [] : [program.cruiseLine]))),
-    destinations: sorted(programs.flatMap(({ cities, destination }) => destination === null ? cities : [...cities, destination])),
   };
 }
 

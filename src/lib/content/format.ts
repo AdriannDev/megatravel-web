@@ -4,6 +4,7 @@ const usd = new Intl.NumberFormat("es-PE", {
   trailingZeroDisplay: "stripIfInteger",
 });
 const shortDate = new Intl.DateTimeFormat("es-PE", { dateStyle: "medium", timeZone: "UTC" });
+const shortWeekday = new Intl.DateTimeFormat("es-PE", { weekday: "short", timeZone: "UTC" });
 const monthName = new Intl.DateTimeFormat("es-PE", { month: "long", timeZone: "UTC" });
 
 /** Matches HTML comments and tags, including angle brackets in quoted attribute values. */
@@ -20,6 +21,12 @@ export function formatUsd(amount: number): string {
 
 export function formatShortDate(isoDate: string): string {
   return shortDate.format(new Date(`${isoDate}T00:00:00Z`));
+}
+
+export function formatDepartureDate(isoDate: string): string {
+  const date = new Date(`${isoDate}T00:00:00Z`);
+  const weekday = shortWeekday.format(date).replace(/\.$/, "");
+  return `${weekday.charAt(0).toUpperCase()}${weekday.slice(1)} ${shortDate.format(date)}`;
 }
 
 export function formatMonthYear(isoDate: string): string {

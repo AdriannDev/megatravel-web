@@ -27,8 +27,10 @@ export const homeCopy = {
   },
   catalog: {
     eyebrow: "INSPIRA, COTIZA Y RESERVA", title: "Tu próximo destino de venta",
-    description: "Un programa, una oportunidad. Encuentra el ideal para tu cliente.",
-    counter: (total: number) => `${total} programas para descubrir`,
+    description: "Una salida, una oportunidad. Encuentra la ideal para tu cliente.",
+    counter: (total: number) => `${total} ${total === 1 ? "programa" : "programas"} para descubrir`,
+    allTab: "Todas las salidas",
+    empty: { title: "No encontramos programas", description: "Prueba otro destino, ajusta las fechas o limpia los filtros.", action: "Limpiar filtros" },
     rateNote: "Tarifas sujetas a disponibilidad y condiciones de cada programa. Confirma el precio vigente con un asesor antes de reservar.",
   },
   blog: {

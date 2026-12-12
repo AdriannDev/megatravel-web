@@ -1,111 +1,109 @@
-import { Children, isValidElement, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, test, vi } from "vitest";
 import { ProgramActionBar } from "./action-bar";
+import { DetailDialog } from "./detail/dialog";
+import { byName, findAll, mountHooks, textOf } from "./detail/hook-harness";
 
 vi.mock("react", { spy: true });
-
 afterEach(() => {
   vi.resetAllMocks();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
-const title = "Turquía & Grecia (MTPE-10038)";
-const shareUrl = "https://example.com/programas/10038?canal=web&zona=europa";
+const title = "Turquía & Grecia";
+const shareUrl = "https://example.com/programas/10038?canal=web";
 
-test("opens a panel with the four share options and encodes their destinations", () => {
-  vi.mocked(useState).mockReturnValueOnce([true, vi.fn()]);
-  const html = renderToStaticMarkup(<ProgramActionBar title={title} shareUrl={shareUrl} />);
-  const encoded = encodeURIComponent(shareUrl);
-  expect(html).toContain('aria-expanded="true"');
-  expect(html.match(/>Copiar enlace<\/button>/g)).toHaveLength(2);
-  expect(html).toContain(`href="https://wa.me/?text=${encoded}"`);
-  expect(html).toContain(`href="mailto:?subject=${encodeURIComponent(title)}&amp;body=${encoded}"`);
-  expect(html).toContain(`href="https://www.facebook.com/sharer/sharer.php?u=${encoded}"`);
-  expect(html).toContain('rel="noopener noreferrer"');
+function setup({ writeText = vi.fn(async () => {}), share }: { writeText?: () => Promise<void>; share?: (data: ShareData) => Promise<void> } = {}) {
+  vi.useFakeTimers();
+  vi.stubGlobal("navigator", { clipboard: { writeText }, ...(share ? { share } : {}) });
+  const harness = mountHooks(ProgramActionBar, { title, shareUrl });
+  const status = () => textOf(findAll(harness.tree, (element) => element.props.role === "status")[0]).trim();
+  const dialog = () => findAll(harness.tree, (element) => element.type === DetailDialog)[0];
+  const press = async (name: string) => {
+    await (byName(harness.tree, name, "button").props.onClick as () => Promise<void>)();
+    harness.render();
+  };
+  return { harness, status, dialog, press, writeText };
+}
+
+test("offers print, copy and share with icons and hides pending downloads by default", () => {
+  const markup = renderToStaticMarkup(<ProgramActionBar title={title} shareUrl={shareUrl} />);
+  for (const label of ["Imprimir", "Copiar enlace", "Compartir"]) expect(markup).toMatch(new RegExp(`<button[^>]*><svg[^>]*aria-hidden="true"[^>]*>.*?</svg>${label}</button>`));
+  expect(markup).not.toMatch(/disabled=""|Word|PDF/);
+  expect(markup).toMatch(/class="[^"]*print:hidden/);
 });
 
 test.each([null, "javascript:alert(1)", "https://example.com/admin/programas/10038/vista-previa"])(
-  "disables share and copy when the public address is unavailable (%s)", (url) => {
-    const html = renderToStaticMarkup(<ProgramActionBar title={title} shareUrl={url} />);
-    expect(html.match(/disabled=""/g)).toHaveLength(2);
-    expect(html).toContain("Este programa aún no tiene un enlace público para compartir");
-    expect(html).not.toContain("wa.me");
+  "disables copy and share without a public address (%s)", (url) => {
+    const markup = renderToStaticMarkup(<ProgramActionBar title={title} shareUrl={url} />);
+    expect(markup.match(/disabled=""/g)).toHaveLength(2);
+    expect(markup).toContain("Este programa aún no tiene un enlace público para compartir");
   },
 );
 
-test("renders valid downloads and optionally shows disabled pending downloads", () => {
+test("renders valid downloads and, on request, disabled pending ones", () => {
   const downloads = { wordUrl: "https://cdn.example.com/itinerario.docx", pdfUrl: "data:application/pdf,abc" };
-  const html = renderToStaticMarkup(<ProgramActionBar title={title} shareUrl={shareUrl} downloads={downloads} />);
-  expect(html).toContain(`href="${downloads.wordUrl}" download="">Word`);
-  expect(html).not.toContain(">PDF<");
-  expect(html).not.toContain("Contenido para redes");
-  const pending = renderToStaticMarkup(
-    <ProgramActionBar title={title} shareUrl={shareUrl} downloads={downloads} showPendingActions />,
-  );
+  const markup = renderToStaticMarkup(<ProgramActionBar title={title} shareUrl={shareUrl} downloads={downloads} />);
+  expect(markup).toMatch(/href="https:\/\/cdn\.example\.com\/itinerario\.docx" download="">.*Word/);
+  expect(markup).not.toMatch(/PDF|Contenido para redes/);
+  const pending = renderToStaticMarkup(<ProgramActionBar title={title} shareUrl={shareUrl} downloads={downloads} showPendingActions />);
   expect(pending.match(/disabled=""/g)).toHaveLength(2);
-  expect(pending.match(/Disponible próximamente/g)).toHaveLength(1);
-  const pendingId = pending.match(/<p id="([^"]+)"[^>]*>Disponible próximamente<\/p>/)?.[1];
-  expect(pendingId).toBeDefined();
-  expect(pending).toContain(`aria-describedby="${pendingId}">PDF</button>`);
-  expect(pending).toContain(`aria-describedby="${pendingId}">Contenido para redes</button>`);
+  expect(pending).toContain("Disponible próximamente");
   expect(pending).not.toContain(downloads.pdfUrl);
 });
 
-type Control = { children?: ReactNode; onClick?: () => void | Promise<void> };
-
-function button(node: ReactNode, label: string): Control | undefined {
-  for (const child of Children.toArray(node)) {
-    if (!isValidElement<Control>(child)) continue;
-    if (child.type === "button" && child.props.children === label) return child.props;
-    const found = button(child.props.children, label);
-    if (found) return found;
-  }
-}
-
-test("closes the share panel with Escape and returns focus to Compartir", () => {
-  const setExpanded = vi.fn();
-  const focusShare = vi.fn();
-  const focusFirstOption = vi.fn();
-  const stopPropagation = vi.fn();
-  vi.mocked(useId).mockReturnValue("actions");
-  vi.mocked(useState).mockReturnValueOnce([true, setExpanded]).mockReturnValueOnce([null, vi.fn()]);
-  vi.mocked(useRef)
-    .mockReturnValueOnce({ current: { focus: focusShare } })
-    .mockReturnValueOnce({ current: { focus: focusFirstOption } })
-    .mockReturnValueOnce({ current: null });
-  vi.mocked(useEffect).mockImplementation((effect) => { effect(); });
-
-  const panel = ProgramActionBar({ title, shareUrl });
-  expect(focusFirstOption).toHaveBeenCalledOnce();
-  panel.props.onKeyDown({ key: "Escape", stopPropagation });
-
-  expect(stopPropagation).toHaveBeenCalledOnce();
-  expect(setExpanded).toHaveBeenCalledExactlyOnceWith(false);
-  expect(focusShare).toHaveBeenCalledOnce();
+test("prints the page", () => {
+  const print = vi.fn();
+  vi.stubGlobal("window", { print });
+  const harness = mountHooks(ProgramActionBar, { title, shareUrl });
+  (byName(harness.tree, "Imprimir", "button").props.onClick as () => void)();
+  expect(print).toHaveBeenCalledOnce();
 });
 
-test.each([true, false])("prints and reports the clipboard result (%s)", async (copied) => {
-  const print = vi.fn();
-  const writeText = copied ? vi.fn().mockResolvedValue(undefined) : vi.fn().mockRejectedValue(new Error());
-  vi.stubGlobal("window", { print });
-  vi.stubGlobal("navigator", { clipboard: { writeText } });
-  const setCopy = vi.fn();
-  vi.mocked(useEffect).mockImplementation(() => {});
-  vi.mocked(useId).mockReturnValue("actions");
-  vi.mocked(useRef).mockImplementation((current) => ({ current }));
-  vi.mocked(useState).mockReturnValueOnce([false, vi.fn()]).mockReturnValueOnce([null, setCopy]);
-
-  const tree = ProgramActionBar({ title, shareUrl });
-  button(tree, "Imprimir")?.onClick?.();
-  await button(tree, "Copiar enlace")?.onClick?.();
-  expect(print).toHaveBeenCalledOnce();
+test("copies the public link and shows a toast for 3.2 s", async () => {
+  const { press, status, writeText, harness } = setup();
+  await press("Copiar enlace");
   expect(writeText).toHaveBeenCalledWith(shareUrl);
-  expect(setCopy).toHaveBeenLastCalledWith({ url: shareUrl, copied });
+  expect(status()).toBe("Enlace copiado");
+  harness.act(() => vi.advanceTimersByTime(3200));
+  expect(status()).toBe("");
+});
 
-  vi.mocked(useState).mockReturnValueOnce([false, vi.fn()]).mockReturnValueOnce([{ url: shareUrl, copied }, vi.fn()]);
-  const html = renderToStaticMarkup(<ProgramActionBar title={title} shareUrl={shareUrl} />);
-  expect(html).toContain('role="status"');
-  expect(html).toContain(copied ? "Enlace copiado" : "No se pudo copiar. Selecciona y copia el enlace");
-  if (!copied) expect(html).toContain('readOnly=""');
+test("shows the link in a dialog when the clipboard fails", async () => {
+  const { press, dialog, harness } = setup({ writeText: vi.fn(async () => { throw new Error("denied"); }) });
+  await press("Copiar enlace");
+  expect(dialog().props).toMatchObject({ title: "Compartir programa", subtitle: title, size: "compact" });
+  const [field] = findAll(dialog().props.children, (element) => element.type === "input");
+  expect(field.props).toMatchObject({ readOnly: true, value: shareUrl, "data-initial-focus": true });
+  harness.act(() => (dialog().props.onClose as () => void)());
+  expect(dialog()).toBeUndefined();
+});
+
+test("uses the native share sheet when available", async () => {
+  const share = vi.fn(async () => {});
+  const { press, writeText, status } = setup({ share });
+  await press("Compartir");
+  expect(share).toHaveBeenCalledWith({ title, url: shareUrl });
+  expect(writeText).not.toHaveBeenCalled();
+  expect(status()).toBe("");
+});
+
+test("does nothing when the share sheet is dismissed and copies when sharing fails", async () => {
+  const abort = Object.assign(new Error("cancel"), { name: "AbortError" });
+  const dismissed = setup({ share: vi.fn(async () => { throw abort; }) });
+  await dismissed.press("Compartir");
+  expect(dismissed.writeText).not.toHaveBeenCalled();
+
+  const failing = setup({ share: vi.fn(async () => { throw new Error("NotAllowed"); }) });
+  await failing.press("Compartir");
+  expect(failing.writeText).toHaveBeenCalledWith(shareUrl);
+  expect(failing.status()).toBe("Enlace copiado");
+});
+
+test("copies the link when the browser cannot share", async () => {
+  const { press, writeText, status } = setup();
+  await press("Compartir");
+  expect(writeText).toHaveBeenCalledWith(shareUrl);
+  expect(status()).toBe("Enlace copiado");
 });

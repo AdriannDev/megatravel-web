@@ -43,6 +43,19 @@ beforeEach(async () => {
   signInAs("producto");
 });
 
+test("017 R9: only administrators can set or clear an absolute HTTPS terms URL", async () => {
+  const url = "https://example.com/terminos?version=2#condiciones";
+  expect(await updateContentSettings({ generalTermsUrl: url })).toStrictEqual({ error: "forbidden" });
+  signInAs("administrador");
+  expect(await updateContentSettings({ generalTermsUrl: ` ${url} ` })).toMatchObject({ generalTermsUrl: url, updatedBy: ids.administrador });
+  for (const value of ["http://example.com", "https://user@example.com", "//example.com", 42]) {
+    expect(await updateContentSettings({ generalTermsUrl: value })).toStrictEqual({ error: "validation" });
+  }
+  expect((await getContentSettings()).generalTermsUrl).toBe(url);
+  expect(await updateContentSettings({ generalTermsUrl: "  " })).toMatchObject({ generalTermsUrl: null });
+  expect(await updateContentSettings({ generalTermsUrl: null })).toMatchObject({ generalTermsUrl: null });
+});
+
 test("R13: a program keeps the MTPE code it was given, and notes copy the current templates", async () => {
   const defaults = { defaultHotelNotes: [" Hotel v1 "], defaultRateNotes: ["Tarifa v1"],
     defaultSupplementNotes: ["Suplemento v1"], defaultConditions: ["Condiciones v1"], contactLabel: " Reservar " };

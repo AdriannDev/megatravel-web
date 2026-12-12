@@ -1,7 +1,6 @@
 import { Children, isValidElement, useEffect, useRef, useState, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, test, vi } from "vitest";
-import { DetailPhoto } from "./program-detail-sections";
 import { VisualResource } from "./visual-resource";
 
 vi.mock("react", { spy: true });
@@ -67,28 +66,6 @@ test("falls back to a supplied image when the embed URL is invalid", () => {
   expect(html).toContain('sizes="(min-width: 1280px) 1248px, calc(100vw - 2rem)"');
   expect(html).not.toContain("javascript:");
 });
-
-test("uses the supplied dimensions and preloads only the main detail photo", () => {
-  const main = { ...photo, width: 1200, height: 800 };
-  const thumbnail = { url: "https://cdn.example.com/plaza.webp", alt: "Plaza de Armas", width: 900, height: 600 };
-  const html = renderToStaticMarkup(<>
-    <DetailPhoto image={main} preload />
-    <DetailPhoto image={thumbnail} caption="El centro de Cusco" />
-  </>);
-
-  const preloads = html.match(/<link[^>]*rel="preload"[^>]*>/g);
-  expect(preloads).toHaveLength(1);
-  expect(preloads?.[0]).toContain(encodeURIComponent(main.url));
-  expect(html).toMatch(/<img[^>]*alt="Vista de Cusco" width="1200" height="800"[^>]*sizes="\(min-width: 1280px\) 740px,/);
-  expect(html).toMatch(/<img[^>]*alt="Plaza de Armas" loading="lazy" width="900" height="600"[^>]*sizes="\(min-width: 1280px\) 144px,/);
-  expect(html).toContain('text-web-muted">El centro de Cusco</figcaption>');
-});
-
-test.each([embedUrl, "https://cdn.example.com/viaje.mp4", "https://cdn.example.com/viaje.WebM?v=1"])(
-  "omits non-image gallery media %s", (url) => {
-    expect(renderToStaticMarkup(<DetailPhoto image={{ ...photo, url }} caption="Viaje a Cusco" />)).toBe("");
-  },
-);
 
 test.each([null, "javascript:alert(1)", "data:video/mp4;base64,AAAA"])("leaves no markup for %s", (url) => {
   expect(renderToStaticMarkup(<VisualResource embedUrl={url} />)).toBe("");

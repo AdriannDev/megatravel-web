@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatMonthYear, formatShortDate, formatUsd, safeHttpsUrl, whatsappQuoteUrl } from "./format";
+import { formatDepartureDate, formatMonthYear, formatShortDate, formatUsd, safeHttpsUrl, whatsappQuoteUrl } from "./format";
 
 describe("formatUsd", () => {
   it.each([
@@ -13,6 +13,11 @@ describe("formatUsd", () => {
 });
 
 describe("calendar dates", () => {
+  it.each([["2027-01-14", "Jue 14 ene. 2027"], ["2027-01-18", "Lun 18 ene. 2027"]])(
+    "formats the weekday and date in Lima's locale for %s", (iso, expected) => {
+      expect(formatDepartureDate(iso)).toBe(expected);
+    });
+
   it("preserves the day across the year boundary", () => {
     expect(formatShortDate("2026-12-31")).toBe("31 dic. 2026");
     expect(formatShortDate("2027-01-01")).toBe("1 ene. 2027");

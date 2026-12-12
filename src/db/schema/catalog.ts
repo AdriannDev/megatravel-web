@@ -255,6 +255,7 @@ export const settings = pgTable(
     defaultSupplementNotes: text("default_supplement_notes").array().notNull().default(sql`'{}'::text[]`),
     whatsapp: text("whatsapp").notNull().default(""),
     legalNotice: text("legal_notice").notNull().default(""),
+    generalTermsUrl: text("general_terms_url"),
     ...audit(),
   },
   (table) => [check("settings_single_row", sql`${table.id} = 1`)],

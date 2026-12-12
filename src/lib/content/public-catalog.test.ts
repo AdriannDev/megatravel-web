@@ -11,7 +11,7 @@ import { registerTestSchema } from "../../db/test-schema";
 import type { ProgramJson } from "./export";
 import { filterCatalogSnapshot, indexProgram, listPublishedCatalog, loadPublishedCatalogSnapshot } from "./public-catalog";
 import {
-  CATALOG_PAGE_SIZE, type CatalogDurationRange, type CatalogQuery, parseCatalogParams, type RawCatalogParams,
+  CATALOG_PAGE_SIZE, type CatalogQuery, parseCatalogParams, type RawCatalogParams,
 } from "./public-catalog-params";
 
 vi.mock("next/cache", () => ({ cacheTag: vi.fn(), cacheLife: vi.fn() }));
@@ -52,19 +52,13 @@ describe("filterCatalogSnapshot (R11–R13)", () => {
     expect(parseCatalogParams({ pais: short }).pais).toEqual([short]);
   });
 
-  test("duration ranges include their bounds (7, 8, 14 and 15 days)", () => {
-    const snapshot = [7, 8, 14, 15].map((days) => indexProgram(program(days, { days })));
-    const range = (...duracion: CatalogDurationRange[]) => codes(filterCatalogSnapshot(snapshot, { ...DEFAULT, duracion }));
-    expect([range("1-7"), range("8-14"), range("15+"), range("1-7", "15+")]).toEqual([[7], [8, 14], [15], [7, 15]]);
-  });
-
   test("the four explicit sorts break ties by MTPE code; null prices go last", () => {
     const snapshot = [
       program(30, { days: 5, fromPrice: 900, departures: [departure("2027-04-01")] }),
       program(10, { days: 9, fromPrice: 900, departures: [departure("2027-04-01")] }),
       program(20, { days: 5, fromPrice: 2000, departures: [departure("2027-03-01")] }),
       program(40, { days: 12, fromPrice: null, departures: [departure("2027-02-01")] }),
-    ].map(indexProgram);
+    ].map((item) => indexProgram(item));
     const sort = (orden: CatalogQuery["orden"]) => codes(filterCatalogSnapshot(snapshot, { ...DEFAULT, orden }));
     expect(sort("proxima")).toEqual([40, 20, 10, 30]);
     expect(sort("precio_asc")).toEqual([10, 30, 20, 40]);
@@ -80,13 +74,13 @@ describe("filterCatalogSnapshot (R11–R13)", () => {
       program(50, { departures: [departure("2027-05-01", { priority: 1 })] }),
       program(60, { departures: [departure("2027-03-15", { priority: 2 })] }),
       program(5, { departures: [departure("2027-04-01")] }),
-    ].map(indexProgram);
+    ].map((item) => indexProgram(item));
     expect(DEFAULT.orden).toBe("destacados");
     expect(codes(filterCatalogSnapshot(snapshot, DEFAULT))).toEqual([60, 10, 50, 20, 5, 30]);
   });
 });
 
-describe("the nine filter groups of 013 R4 over a snapshot", () => {
+describe("the seven filter groups of 017 D1 over a snapshot", () => {
   const promo = (label: string, style: "estandar" | "flash_sale" | "cinta" = "estandar") => ({ label, color: "#123456", style });
   const snapshot = [
     program(1, { countries: ["Italia"], zones: ["Europa", "Mediterráneo"], days: 8, cities: ["Roma"], airlines: ["Iberia"], category: "Clásico",
@@ -99,7 +93,7 @@ describe("the nine filter groups of 013 R4 over a snapshot", () => {
       category: "Cruceros", departures: [departure("2027-05-20", { promotion: promo("VERANO", "cinta") })] }),
     program(4, { countries: ["Italia", "Francia"], zones: ["Europa"], days: 5, cities: ["Roma", "París"], airlines: ["Iberia", "Air France"],
       cruiseLine: "Costa", departures: [departure("2027-08-01")] }),
-  ].map(indexProgram);
+  ].map((item) => indexProgram(item));
   const filter = (raw: RawCatalogParams) => codes(filterCatalogSnapshot(snapshot, parseCatalogParams(raw)));
 
   test.each([
@@ -114,29 +108,21 @@ describe("the nine filter groups of 013 R4 over a snapshot", () => {
     [{ promocion: ["nuevo", "VERANO"] }, [3, 2]], // destacados: next departure first
     [{ promocion: "activas" }, [1, 3]],
     [{ mes: ["2027-06", "2027-08"] }, [2, 4]],
-    [{ duracion: ["1-7", "15+"] }, [3, 4]],
     [{ naviera: "MSC" }, [3]],
-    [{ destino: "París" }, [2, 4]],
-    [{ categoria: "Clásico" }, [1]],
     [{ crucero: "1" }, [3, 4]],
-    [{ desde: "2027-05-20", hasta: "2027-06-10" }, [3, 2]],
-    [{ desde: "2027-07-01" }, [1, 4]],
-    [{ hasta: "2027-05-03" }, [1]],
-    [{ desde: "2027-06-11", hasta: "2027-06-10" }, []],
-    [{ pais: ["Italia", "Francia"], aerolinea: "Iberia", destino: "París" }, [4]],
+    [{ pais: ["Italia", "Francia"], aerolinea: "Iberia", zona: "Mediterráneo" }, [1]],
     [{ pais: "Italia", promocion: "nuevo" }, []],
-    [{ zona: "Europa", mes: "2027-05", categoria_hotel: "Superior", desde: "2027-05-01", hasta: "2027-05-31" }, [1]],
+    [{ zona: "Europa", mes: "2027-05", categoria_hotel: "Superior" }, [1]],
   ])("filters %j", (raw, expected) => {
     expect(filter(raw)).toEqual(expected);
   });
 
-  test("desde > hasta answers 0 results without error and keeps the facets", () => {
-    const result = filterCatalogSnapshot(snapshot, parseCatalogParams({ desde: "2027-09-01", hasta: "2027-01-01" }));
-    expect(result).toMatchObject({ items: [], total: 0, catalogTotal: 4, totalPages: 0 });
-    expect(result.facets.countries).toHaveLength(3);
+  test("legacy parameters leave results and facets intact", () => {
+    const legacy = { desde: "2027-09-01", hasta: "2027-01-01", destino: "París", duracion: "1-7", categoria: "Clásico" };
+    expect(filterCatalogSnapshot(snapshot, parseCatalogParams(legacy))).toStrictEqual(filterCatalogSnapshot(snapshot, DEFAULT));
   });
 
-  test("the facets describe the whole snapshot: zone counts, promotion styles with «Nuevo» first, used durations", () => {
+  test("the facets describe the whole snapshot: zone counts, promotion styles with «Nuevo» first", () => {
     expect(filterCatalogSnapshot(snapshot, parseCatalogParams({ q: "ausente" })).facets).toEqual({
       countries: ["Bahamas", "Francia", "Italia"],
       zones: [{ name: "Caribe", count: 1 }, { name: "Europa", count: 3 }, { name: "Mediterráneo", count: 1 }],
@@ -148,13 +134,10 @@ describe("the nine filter groups of 013 R4 over a snapshot", () => {
         { value: "VERANO", label: "VERANO", style: "cinta" },
       ],
       months: ["2027-05", "2027-06", "2027-07", "2027-08"],
-      durations: ["1-7", "8-14", "15+"],
       cruiseLines: ["Costa", "MSC"],
-      destinations: ["Nassau", "París", "Roma"],
     });
     const plain = filterCatalogSnapshot([snapshot[0]], DEFAULT).facets;
     expect(plain.promotions.map((option) => option.value)).toEqual(["FLASH SALE"]);
-    expect(plain.durations).toEqual(["8-14"]);
   });
 
   test("«nuevo» and «activas» are reserved (api.md §2): a promotion labeled «Nuevo» does not collide with them", () => {
@@ -162,7 +145,7 @@ describe("the nine filter groups of 013 R4 over a snapshot", () => {
       program(5, { departures: [departure("2027-05-04", { promotion: promo("nuevo") })] }),
       program(6, { departures: [departure("2027-05-05", { promotion: promo(" Nuevo ") })] }),
       program(7, { departures: [departure("2027-05-06", { promotion: promo("Activas") })] }),
-    ].map(indexProgram);
+    ].map((item) => indexProgram(item));
     const run = (raw: RawCatalogParams) => filterCatalogSnapshot([...snapshot, ...legacy], parseCatalogParams(raw));
     expect(codes(run({ promocion: "nuevo" }))).toEqual([2]);
     expect(codes(run({ promocion: "Nuevo" }))).toEqual([]);
@@ -206,14 +189,14 @@ describe("listPublishedCatalog against PostgreSQL (R9–R11, R15, R18)", () => {
       { name: "VERANO", label: "VERANO", color: "#00FF00", startsOn: "2027-01-01", endsOn: "2027-02-28" },
     ]).returning();
     const [msc] = await conn().insert(cruiseLines).values({ name: "MSC" }).returning();
-    const [japan] = await conn().insert(destinations).values({ name: "Asia" }).returning();
-    const [turkish] = await conn().insert(airlines).values({ name: "Turkish Airlines" }).returning();
+    const [japan, easternSea] = await conn().insert(destinations).values([{ name: "Asia" }, { name: "Mar Oriental" }]).returning();
+    const [turkish] = await conn().insert(airlines).values({ name: "Turkish Airlines", iata: "TK" }).returning();
     const common = { state: "publicado", nights: 7 } as const;
     const [a, b, c, d, e, f, g] = await conn().insert(programs).values([
       { ...common, mtpeCode: 10038, title: "Turquía y Grecia", days: 12, categoryId: clasico.id, cities: ["Estambul", "Atenas"],
-        flightLabel: "Turkish Airlines", hotelNotes: ["Pasaporte con seis meses de vigencia"], origin: "Lima",
+        hotelNotes: ["Pasaporte con seis meses de vigencia"], origin: "Lima",
         newBadgeEnabled: true, newBadgeEndsOn: "2027-03-09" }, // the badge ended before today in Lima
-      { ...common, mtpeCode: 20001, title: "Crucero por el Caribe", days: 8, categoryId: cruceros.id, cruiseLineId: msc.id },
+      { ...common, mtpeCode: 20001, title: "Crucero por el Caribe", days: 8, categoryId: cruceros.id, destinationId: easternSea.id, cruiseLineId: msc.id },
       { ...common, mtpeCode: 110038, title: "Japón express", days: 15, categoryId: aventura.id, destinationId: japan.id, newBadgeEnabled: true,
         newBadgeEndsOn: "2027-03-10" },
       { ...common, mtpeCode: 30001, state: "borrador", title: "Islandia boreal", days: 6 },
@@ -314,9 +297,7 @@ describe("listPublishedCatalog against PostgreSQL (R9–R11, R15, R18)", () => {
         { value: "FLASH SALE", label: "FLASH SALE", style: "flash_sale" },
       ],
       months: ["2027-03", "2027-04", "2027-05"],
-      durations: ["8-14", "15+"],
       cruiseLines: ["MSC"],
-      destinations: ["Asia", "Atenas", "Estambul"],
     });
   });
 
@@ -328,7 +309,11 @@ describe("listPublishedCatalog against PostgreSQL (R9–R11, R15, R18)", () => {
     ["a note", "vigencia", [10038]],
     ["an optional tour", "goreme", [10038]],
     ["an included item", "internacionales", [10038]],
-    ["the flight", "turkish", [10038]],
+    ["an airline name", "turkish airlines", [10038]],
+    ["an airline IATA code", "TK", [10038]],
+    ["a cruise line", "MSC", [20001]],
+    ["a zone", "mediterraneo", [10038]],
+    ["a destination", "mar oriental", [20001]],
     ["a country", "bahamas", [20001]],
     ["the code with prefix, not a code containing it", "mtpe-10038", [10038]],
     ["the code alone", "10038", [10038]],
@@ -348,9 +333,6 @@ describe("listPublishedCatalog against PostgreSQL (R9–R11, R15, R18)", () => {
     [{ zona: "Caribe" }, [20001]],
     [{ mes: "2027-04" }, [110038, 10038]],
     [{ mes: "2027-06" }, []],
-    [{ duracion: "8-14" }, [10038, 20001]],
-    [{ duracion: "15+" }, [110038]],
-    [{ categoria: "Cruceros" }, [20001]],
     [{ promocion: "activas" }, [10038]],
     [{ promocion: "VERANO" }, []],
     [{ crucero: "1" }, [20001]],
@@ -358,15 +340,10 @@ describe("listPublishedCatalog against PostgreSQL (R9–R11, R15, R18)", () => {
     [{ naviera: "MSC" }, [20001]],
     [{ aerolinea: "Turkish Airlines" }, [10038]],
     [{ categoria_hotel: "Primera" }, [10038]],
-    [{ categoria: "Primera" }, []],
-    [{ destino: "Atenas" }, [10038]],
-    [{ destino: "Asia", zona: "Asia" }, [110038]],
     [{ zona: "Mediterráneo" }, [10038]],
     [{ pais: ["Japón", "Bahamas"] }, [110038, 20001]],
-    [{ desde: "2027-04-01", hasta: "2027-04-20" }, [110038, 10038]],
-    [{ desde: "2027-05-01", hasta: "2027-04-01" }, []],
-    [{ q: "estambul", pais: "Turquía", mes: "2027-04", duracion: "8-14", promocion: "FLASH SALE" }, [10038]],
-    [{ q: "estambul", pais: "Turquía", mes: "2027-04", duracion: "8-14", promocion: "FLASH SALE", crucero: "1" }, []],
+    [{ q: "estambul", pais: "Turquía", mes: "2027-04", promocion: "FLASH SALE" }, [10038]],
+    [{ q: "estambul", pais: "Turquía", mes: "2027-04", promocion: "FLASH SALE", crucero: "1" }, []],
   ])("R11: filters %j", async (raw, expected) => {
     expect(await search(raw)).toEqual(expected);
   });
@@ -384,10 +361,9 @@ const DEPARTURES = 20;
 const LIMIT_MS = 500;
 const QUERIES = [
   {}, { q: "estambul" }, { q: "hotel 150 dia" }, { q: "mtpe-50150" }, { pais: "País 7", mes: "2027-06" },
-  { duracion: "8-14", orden: "precio_asc", pagina: "5" }, { promocion: "activas", crucero: "1" }, { q: "ausente" },
-  { pais: ["País 1", "País 2", "País 3"], destino: ["Ciudad 2", "Ciudad 5"], categoria_hotel: "Primera", aerolinea: "Aerolínea 1",
-    desde: "2027-05-01", hasta: "2027-09-30" },
-  { promocion: ["nuevo", "FLASH SALE"], naviera: "Naviera 2", zona: ["Zona 1", "Zona 3"], duracion: ["1-7", "15+"] },
+  { zona: "Zona 2", orden: "precio_asc", pagina: "5" }, { promocion: "activas", crucero: "1" }, { q: "ausente" },
+  { pais: ["País 1", "País 2", "País 3"], categoria_hotel: "Primera", aerolinea: "Aerolínea 1", mes: "2027-05" },
+  { promocion: ["nuevo", "FLASH SALE"], naviera: "Naviera 2", zona: ["Zona 1", "Zona 3"] },
 ];
 
 describe("volume of 300 programs × 20 departures (R16, RNF-03, RNF-08)", () => {

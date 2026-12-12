@@ -143,7 +143,7 @@ describe("ProgramCard", () => {
       departures: [{ ...departure, priceDouble: 1599, lastSeats: true, promotion: other }, { ...departure, promotion: promo }],
     });
 
-    expect(html).toMatch(/border-inline-start-color:#ffe4b5.*Venta relámpago.*Últimas plazas.*Crucero/);
+    expect(html).toMatch(/border-inline-start-color:#ffe4b5.*Venta relámpago.*Últimos cupos.*Crucero/);
     expect(html).not.toContain(other.label);
   });
 
@@ -156,7 +156,7 @@ describe("ProgramCard", () => {
     });
 
     expect(html).toMatch(/<ul[^>]*><li[^>]*>Semana Santa<\/li><\/ul>/);
-    expect(html).not.toMatch(/Últimas plazas|Crucero|Medio Oriente|Países|Ciudades/);
+    expect(html).not.toMatch(/Últimos cupos|Crucero|Medio Oriente|Países|Ciudades/);
     expect(render()).not.toContain("<ul");
   });
 
@@ -215,85 +215,98 @@ describe("ProgramCard", () => {
 describe("ProgramCard home", () => {
   const home = { variant: "home" } as const;
   const descriptionUrl = "https://cafe.example/programas/10038";
+  const whatsapp = "+51 973 473 808";
 
-  test.each(["tarjetas", "lista"] as const)("renders a plain title and three accessible actions in %s", (view) => {
+  test.each(["tarjetas", "lista"] as const)("renders the prototype card with its accessible actions in %s", (view) => {
     vi.mocked(Link).mockClear();
-    const html = render({ descriptionUrl }, { ...home, view });
+    const html = render({ descriptionUrl, origin: "Lima", destination: "Estambul" }, { ...home, view, whatsapp });
 
     expect(html.match(/<article\b/g)).toHaveLength(1);
-    expect(html).toContain("Medio Oriente");
-    expect(html).not.toContain("Mediterráneo");
-    expect(html).toMatch(/<article[^>]*font-home[^>]*>.*<h3[^>]*>Turquía, Grecia y Dubái<\/h3>/);
-    expect(html.includes("@min-[621px]:grid-cols-")).toBe(view === "lista");
-    expect(html.match(/<(a|button)\b/g)).toHaveLength(3);
-    expect(html.match(/target="_blank" rel="noopener noreferrer"/g)).toHaveLength(2);
-    expect(html).toMatch(/<a[^>]*bg-home-orange[^>]*href="https:\/\/reservas\.example\/10038"[^>]*><span>Reservar en Meganet/);
+    expect(html).toMatch(/<article[^>]*font-home[^>]*>.*Medio Oriente · Mediterráneo.*<h3[^>]*>Turquía, Grecia y Dubái<\/h3>/);
+    expect(html).toMatch(/<dt[^>]*><svg[^>]*>.*?<\/svg><span class="sr-only">Origen<\/span><\/dt><dd>Lima<\/dd>/);
+    expect(html).toMatch(/<dt[^>]*><svg[^>]*>.*?<\/svg><span class="sr-only">Destino<\/span><\/dt><dd>Estambul<\/dd>/);
+    expect(html).toMatch(/bg-home-date-bg[^>]*><svg[^>]*>.*?<\/svg><span[^>]*>Próxima salida<\/span><time dateTime="2027-01-14"[^>]*>14 ene\. 2027<\/time>/);
+    expect(html).toMatch(/Consulta disponibilidad <a[^>]*href="https:\/\/wa\.me\/51973473808\?text=[^"]*MTPE-10038[^"]*"[^>]*target="_blank"[^>]*>con un asesor/);
+    expect(html).toMatch(/<a[^>]*bg-home-orange[^>]*text-home-reserve-ink[^>]*href="https:\/\/reservas\.example\/10038"[^>]*>Reservar<span class="sr-only">/);
     expect(html).toMatch(/<a[^>]*bg-home-blue[^>]*href="\/programas\/10038#salidas">Ver salidas<\/a>/);
-    expect(html).toMatch(/<a[^>]*text-home-blue[^>]*href="https:\/\/cafe\.example\/programas\/10038"[^>]*><svg[^>]*>.*?<\/svg>Ver descriptivo/);
-    expect(html.match(/<a[^>]*min-h-11 min-w-11[^>]*focus-visible:outline-2/g)).toHaveLength(3);
+    expect(html).toMatch(/<a[^>]*href="https:\/\/cafe\.example\/programas\/10038"[^>]*><svg[^>]*>.*?<\/svg>Ver descriptivo/);
+    expect(html.match(/<a\b[^>]*min-h-11/g)).toHaveLength(3);
+    expect(html).not.toMatch(/Reservar en Meganet|Desde Lima|disabled/);
     expect(vi.mocked(Link).mock.calls.map(([props]) => props.href)).toEqual(["/programas/10038#salidas"]);
   });
 
-  test.each([null, "http://cafe.example/10038", "https://user@cafe.example/"])("omits the descriptive action for %s", (url) => {
-    const html = render({ descriptionUrl: url, bookingUrl: "http://reservas.example/10038" }, home);
+  test("falls back to «Por confirmar», hides a missing destination and leaves the advisor as text without WhatsApp", () => {
+    const html = render({}, home);
 
-    expect(html.match(/<(a|button)\b/g)).toHaveLength(2);
-    expect(html).not.toContain("Ver descriptivo");
-    expect(html).toMatch(/<button[^>]*disabled="">Reservar en Meganet<\/button>.*Reserva no disponible/);
+    expect(html).toMatch(/Origen<\/span><\/dt><dd>Por confirmar<\/dd>/);
+    expect(html).not.toContain("Destino");
+    expect(html).toMatch(/Consulta disponibilidad <span[^>]*>con un asesor<\/span>/);
+    expect(html).not.toContain("wa.me");
   });
 
-  test.each([1699, null])("uses only the first lowest-price departure's previous price (%s)", (pricePrevious) => {
+  test("links Reservar to the departures and Ver descriptivo to the description section without their URLs", () => {
+    vi.mocked(Link).mockClear();
+    const html = render({ bookingUrl: "javascript:alert(1)", descriptionUrl: "http://cafe.example/10038" }, home);
+
+    expect(vi.mocked(Link).mock.calls.map(([props]) => props.href))
+      .toEqual(["/programas/10038#salidas", "/programas/10038#salidas", "/programas/10038#descriptivo"]);
+    expect(html).toMatch(/href="\/programas\/10038#salidas">Reservar<\/a>/);
+    expect(html).toMatch(/href="\/programas\/10038#descriptivo"><svg[^>]*>.*?<\/svg>Ver descriptivo<\/a>/);
+    expect(html).not.toMatch(/target="_blank"|<button|Reserva no disponible/);
+  });
+
+  test.each([1699, null])("shows Desde, the price and the crossed-out previous price inline (%s)", (pricePrevious) => {
     const html = render({ departures: [
-      { ...departure, priceDouble: 1599, pricePrevious: 1799 },
-      { ...departure, date: "2027-02-05", pricePrevious },
+      { ...departure, priceDouble: 1599, pricePrevious: 1799, priceCondition: "Por persona en triple" },
+      { ...departure, date: "2027-02-05", pricePrevious, priceCondition: "Por persona en habitación doble con desayuno" },
       { ...departure, date: "2027-03-05", pricePrevious: 1899 },
     ] }, home);
 
-    expect(html).toMatch(/Salida:<\/span><time dateTime="2027-01-14"[^>]*>14 ene\. 2027<\/time>/);
-    expect(html).toMatch(/Desde.*<strong[^>]*>USD 1,499<\/strong>.*Por persona en habitación doble/);
-    expect(html).not.toMatch(/USD 1,799|USD 1,899|2027-02-05/);
+    expect(html).toMatch(/<small[^>]*>Desde<\/small><strong[^>]*>USD 1,499<\/strong>/);
+    expect(html).toContain("Por persona en habitación doble con desayuno");
+    expect(html).not.toMatch(/USD 1,799|USD 1,899|Por persona en triple|Antes/);
     if (pricePrevious === null) expect(html).not.toContain("<del");
-    else expect(html).toMatch(/Antes<\/span><del[^>]*><span class="sr-only">Precio anterior: <\/span>USD 1,699<\/del>/);
+    else expect(html).toMatch(/<\/strong><del[^>]*><span class="sr-only">Precio anterior: <\/span>USD 1,699<\/del>/);
   });
 
-  test("prioritizes and deduplicates promotions, with accessible ribbon text and the active new badge", () => {
-    const standard = { label: "Flash Sale", color: "#ffffff", style: "estandar" } as const;
-    const light = { label: "Cinta clara", color: "#ffffff", style: "cinta" } as const;
-    const dark = { label: "Cinta oscura", color: "#051d2e", style: "cinta" } as const;
-    const midtone = { label: "Cinta intermedia", color: "#777777", style: "cinta" } as const;
-    const html = render({
-      newBadge: { label: "", endsOn: null },
-      departures: [
-        { ...departure, priceDouble: 1599, promotion: light, lastSeats: true, quota: 987 },
-        ...[standard, light, dark, midtone].map((promotion) => ({ ...departure, promotion })),
-      ],
-    }, home);
+  test("shows the first card promotion as the yellow badge, before the new badge", () => {
+    const cardPromotions = [{ label: "Semana Santa", color: "#4c2673", style: "cinta" as const }, { label: "Otra", color: "#000000", style: "estandar" as const }];
+    const both = render({ cardPromotions, newBadge: { label: "Nuevo", endsOn: null } }, home);
+    const onlyNew = render({ newBadge: { label: " ", endsOn: null } }, home);
 
-    expect(html).toMatch(/bg-home-new-bg[^"]*text-home-new-ink[^"]*"><span[^>]*>NUEVO/);
-    expect(html).toMatch(/bg-home-promo-bg.*>Flash Sale<\/li>.*Cinta clara.*Cinta oscura.*Cinta intermedia/);
-    expect(html.match(/Cinta clara/g)).toHaveLength(1);
-    expect(html).toMatch(/background-color:#ffffff"><span class="text-home-ink">Cinta clara/);
-    expect(html).toMatch(/background-color:#051d2e"><span class="text-home-surface">Cinta oscura/);
-    expect(html).toMatch(/background-color:#777777"><span class="[^"]*bg-home-ink[^"]*text-home-surface">Cinta intermedia/);
-    expect(html).toMatch(/bg-home-last-seats-bg.*¡Últimas plazas!.*Disponibilidad limitada/);
-    expect(html).not.toMatch(/987|bg-home-flash-highlight/);
+    expect(both).toMatch(/bg-home-badge-bg[^"]*text-home-badge-ink[^"]*">Semana Santa<\/span>/);
+    expect(both).not.toMatch(/>Otra<|>Nuevo</);
+    expect(onlyNew).toMatch(/bg-home-badge-bg[^"]*">NUEVO<\/span>/);
+    expect(render({}, home)).not.toContain("bg-home-badge-bg");
   });
 
-  test("applies Flash Sale from a different departure and uses the lowest departure's previous price", () => {
-    const html = render({ descriptionUrl, newBadge: { label: "Distintivo nuevo", endsOn: null }, departures: [
-      { ...departure, priceDouble: 1599, pricePrevious: 1799, promotion: { label: "Escapada", color: "#ffffff", style: "flash_sale" } },
-      { ...departure, pricePrevious: 1699, promotion: { label: "Fiestas", color: "#ffffff", style: "estandar" } },
+  test("keeps the last seats notice with the new copy and never shows the quota", () => {
+    const html = render({ departures: [{ ...departure, lastSeats: true, quota: 987 }] }, home);
+
+    expect(html).toMatch(/bg-home-last-seats-bg.*¡Últimos cupos!/);
+    expect(html).not.toMatch(/987|Últimas plazas/);
+  });
+
+  test("keeps the flash_sale featured style with the prototype buttons", () => {
+    const html = render({ descriptionUrl, departures: [
+      { ...departure, priceDouble: 1599, promotion: { label: "Escapada", color: "#ffffff", style: "flash_sale" } },
+      { ...departure, pricePrevious: 1699 },
     ] }, home);
 
     expect(html).toMatch(/<article[^>]*--color-home-flash-from[^>]*--color-home-flash-to/);
-    expect(html).toMatch(/bg-home-flash-highlight[^"]*text-home-ink">Escapada/);
-    expect(html).toMatch(/bg-home-flash-highlight text-home-ink">14 días \/ 13 noches/);
-    expect(html).toMatch(/text-home-flash-highlight">.*<del[^>]*>.*USD 1,699<\/del>/);
-    expect(html).toMatch(/bg-white\/16 text-white">Fiestas<\/li>/);
-    expect(html).toMatch(/<a[^>]*bg-home-flash-highlight text-home-ink hover:bg-home-flash-highlight-hover active:bg-home-flash-highlight-active[^>]*><span>Reservar en Meganet/);
-    expect(html).toMatch(/<a[^>]*bg-home-navy hover:bg-home-navy-hover active:bg-home-navy-dark[^>]*>Ver salidas/);
-    expect(html).toMatch(/<a[^>]*text-white \[text-shadow:none\] hover:text-home-ink[^>]*><svg[^>]*>.*?<\/svg>Ver descriptivo/);
-    expect(html).not.toMatch(/Distintivo nuevo|bg-home-new-bg|USD 1,799/);
+    expect(html).toMatch(/bg-home-flash-highlight text-home-ink[^>]*>14 días \/ 13 noches/);
+    expect(html).toMatch(/<a[^>]*bg-home-flash-highlight text-home-ink[^>]*>Reservar/);
+    expect(html).toMatch(/<a[^>]*bg-home-promo-bg text-home-promo-ink[^>]*>Ver salidas/);
+    expect(html).not.toMatch(/-rotate-45|>Escapada</);
+  });
+
+  test("keeps every demo action on the page", () => {
+    vi.mocked(Link).mockClear();
+    const html = render({ descriptionUrl }, { ...home, demo: true, departuresHref: "#catalogo", detailHref: "#catalogo", whatsapp });
+
+    expect(html).toContain("MTPE DEMO-10038");
+    expect(html).not.toMatch(/target="_blank"|wa\.me|https:\/\/(reservas|cafe)/);
+    expect(html.match(/href="#catalogo"/g)).toHaveLength(4);
   });
 
   test("renders an opaque square fallback and respects Next Image preload", () => {
@@ -303,7 +316,7 @@ describe("ProgramCard home", () => {
     expect(missing).toMatch(/aspect-square.*bg-home-navy text-white">Sin imagen/);
     expect(missing).toContain("Precio no disponible");
     expect(missing).not.toContain("<time");
-    expect(withImage).toMatch(/aspect-square.*bg-home-surface.*<img[^>]*alt="Estambul"[^>]*color:transparent/);
+    expect(withImage).toMatch(/aspect-square.*<img[^>]*alt="Estambul"[^>]*color:transparent/);
     expect(withImage).toContain('<link rel="preload" as="image"');
     expect(withImage).not.toContain("Sin imagen");
   });

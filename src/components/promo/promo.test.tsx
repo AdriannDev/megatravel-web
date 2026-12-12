@@ -74,6 +74,13 @@ test("shows at most two ordered pieces and only includes a deadline before the g
   expect(html).toContain("America/Lima");
 });
 
+test("Task 2 P2: keeps the end-of-catalog pair at 1.4fr / 1fr down to 530 px, as the prototype", () => {
+  const html = renderToStaticMarkup(<PromoBannerStrip banners={[first, second]} />);
+  expect(html).toContain("min-[531px]:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]");
+  expect(html).toMatch(/aspect-\[1\.4\].*aspect-square/);
+  expect(html).not.toContain("@min-[861px]");
+});
+
 test("counts the final second, clamps at zero and stops scheduling ticks", () => {
   vi.useFakeTimers();
   const end = Date.now() + 1000;

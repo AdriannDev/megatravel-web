@@ -62,6 +62,6 @@ async function SettingsRows({ canWrite }: { canWrite: boolean }) {
   const data = await getContentSettings().catch(() => null);
   if (!data) return <p role="alert">No se pudo cargar esta sección <Link href="/admin/catalogos/configuracion"
     className="inline-flex min-h-11 items-center underline focus-visible:outline-2 focus-visible:outline-cms-focus">Reintentar</Link></p>;
-  const { contactLabel, legalNotice, defaultConditions, defaultHotelNotes, defaultRateNotes, defaultSupplementNotes } = data;
-  return <SettingsEditor canWrite={canWrite} values={{ contactLabel, legalNotice, defaultConditions, defaultHotelNotes, defaultRateNotes, defaultSupplementNotes }} />;
+  const { contactLabel, legalNotice, generalTermsUrl, defaultConditions, defaultHotelNotes, defaultRateNotes, defaultSupplementNotes } = data;
+  return <SettingsEditor canWrite={canWrite} values={{ contactLabel, legalNotice, generalTermsUrl, defaultConditions, defaultHotelNotes, defaultRateNotes, defaultSupplementNotes }} />;
 }

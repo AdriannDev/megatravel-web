@@ -1,7 +1,10 @@
 import { beforeAll, expect, test, vi } from "vitest";
 import { getDb } from "../../../../db/client";
 import { registerTestSchema } from "../../../../db/test-schema";
-import { categories, cruiseLines, departures, destinations, programCardPromotions, programListItems, programRates, programs, programZones, promotions, settings, zones } from "../../../../db/schema";
+import {
+  airlines, categories, countries, cruiseLines, departures, destinations, programAirlines, programCardPromotions, programCountries,
+  programListItems, programOptionalTours, programRates, programs, programZones, promotions, settings, tourCatalog, zones,
+} from "../../../../db/schema";
 import type { ProgramJson } from "../../../../lib/content/export";
 import { GET } from "./route";
 
@@ -14,7 +17,8 @@ let draft = 0;
 
 beforeAll(async () => {
   const db = getDb();
-  await db.update(settings).set({ timezone: "America/Lima", defaultConditions: ["Edad < 12 o > 65"], legalNotice: "<b>Aviso</b> general" });
+  await db.update(settings).set({ timezone: "America/Lima", generalTermsUrl: "https://example.com/terminos",
+    defaultConditions: ["Edad < 12 o > 65"], legalNotice: "<b>Aviso</b> general" });
   const [line] = await db.insert(cruiseLines).values({ name: "MSC <b>Cruceros</b>" }).returning();
   const [destination] = await db.insert(destinations).values({ name: "Roma" }).returning();
   const [category] = await db.insert(categories).values({ name: "Circuitos" }).returning();
@@ -34,6 +38,12 @@ beforeAll(async () => {
   await db.insert(programZones).values([
     { programId: program.id, zoneId: med.id, position: 2 }, { programId: program.id, zoneId: europe.id, position: 1 },
   ]);
+  const [italy] = await db.insert(countries).values({ name: "Italia", iso2: "IT" }).returning();
+  const [iberia] = await db.insert(airlines).values({ name: "Iberia", iata: "IB" }).returning();
+  const [tour] = await db.insert(tourCatalog).values({ name: "Visita guiada", body: "Casco antiguo", amount: "25", city: "Roma" }).returning();
+  await db.insert(programCountries).values({ programId: program.id, targetId: italy.id });
+  await db.insert(programAirlines).values({ programId: program.id, targetId: iberia.id });
+  await db.insert(programOptionalTours).values({ programId: program.id, tourId: tour.id, position: 1 });
   await db.insert(programCardPromotions).values({ programId: program.id, promotionId: flash.id, position: 1 });
   await db.insert(departures).values([
     {
@@ -50,13 +60,14 @@ beforeAll(async () => {
   await db.insert(programRates).values({ programId: program.id, label: "Doble", amount: "1899.50", position: 1 });
 });
 
-test("R15: a published program is typed JSON without HTML and with available departures only", async () => {
+test("R15 and 017 R12: retain the exact legacy JSON with available departures and plain text", async () => {
   const response = await get(String(published));
   const body: unknown = await response.json();
   // Typed as ProgramJson: a missing or extra key fails typecheck, and toStrictEqual compares every value.
   const expected: ProgramJson = {
     code: published, title: "Europa clásica", days: 14, nights: 13, zones: ["Europa", "Mediterráneo"],
-    destination: "Roma", category: "Circuitos", origin: "Lima", countries: [], airlines: [], cities: ["Roma", "París"],
+    destination: "Roma", category: "Circuitos", origin: "Lima", countries: ["Italia"], airlines: ["Iberia"], cities: ["Roma", "París"],
+    optionalTours: [{ name: "Visita guiada", body: "Casco antiguo", amount: 25 }],
     flightLabel: null, airRoute: null, bookingUrl: "https://example.com/reservar",
     descriptionUrl: "https://example.com/descriptivo", embedUrl: null, reel: null, fromPrice: 1899.5,
     cruiseLine: "MSC Cruceros", newBadge: { label: "Estreno", endsOn: "2099-12-31" },
@@ -66,7 +77,7 @@ test("R15: a published program is typed JSON without HTML and with available dep
       promotion: { label: "Flash Sale", color: "#FF5420", style: "flash_sale" },
     }],
     rates: [{ label: "Doble", amount: 1899.5 }], supplements: [], itinerary: [], includes: ["Vuelos y hoteles"], excludes: [],
-    requirements: [], conditions: ["Edad \uFF1C 12 o > 65"], hotels: [], optionalTours: [],
+    requirements: [], conditions: ["Edad \uFF1C 12 o > 65"], hotels: [],
     hotelNotes: ["Llevar pasaporte"], rateNotes: [], supplementNotes: [], legalNotice: "Aviso general", relatedSubtitle: null,
     cardPromotions: [{ label: "Flash Sale", color: "#FF5420", style: "flash_sale" }],
   };

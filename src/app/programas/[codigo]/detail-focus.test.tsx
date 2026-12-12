@@ -15,6 +15,7 @@ function mount(hash: string, hasCalendarHeading = true) {
     "salidas-titulo": hasCalendarHeading ? heading() : null,
     salidas: heading(),
     "detalle-programa": heading(),
+    descriptivo: heading(),
   };
   const location = new URL(`https://megatravel.example/programas/10038${hash}`);
   const browser = Object.assign(new EventTarget(), { location });
@@ -51,7 +52,7 @@ test("makes the calendar heading programmatically focusable and handles hash cha
   browser.dispatchEvent(new Event("hashchange"));
   expect(title?.tabIndex).toBe(-1);
   expect(title?.classList.add).toHaveBeenCalledWith(
-    "focus-visible:outline-2", "focus-visible:outline-offset-2", "focus-visible:outline-web-focus",
+    "focus-visible:outline-2", "focus-visible:outline-offset-2", "focus-visible:outline-home-navy",
   );
   expect(title?.focus).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
 
@@ -64,4 +65,13 @@ test("makes the calendar heading programmatically focusable and handles hash cha
 test("falls back to the departures section when the calendar heading is absent", () => {
   const { elements } = mount("#salidas", false);
   expect(elements.salidas.focus).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
+});
+
+test("scrolls to any other anchor of the page, such as the card's #descriptivo, without moving the focus", () => {
+  const { browser, elements } = mount("#descriptivo");
+  expect(elements.descriptivo.scrollIntoView).toHaveBeenCalledExactlyOnceWith({ block: "start" });
+  browser.dispatchEvent(new Event("hashchange")); // in-page anchors (sticky nav) keep the browser's own smooth scroll
+  expect(elements.descriptivo.scrollIntoView).toHaveBeenCalledTimes(1);
+  expect(elements.descriptivo.focus).not.toHaveBeenCalled();
+  expect(elements["detalle-programa"].focus).not.toHaveBeenCalled();
 });
