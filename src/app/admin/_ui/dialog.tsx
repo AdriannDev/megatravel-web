@@ -10,7 +10,7 @@
  * - `description?` (ReactNode): line under the title, referenced by `aria-describedby`.
  * - `children?`: body. Mark an element with `data-initial-focus` to focus it instead of «Cerrar».
  * - `footer?`: actions, right-aligned under the body.
- * - `onClose()`: called by «Cerrar», Escape and a click that starts and ends on the backdrop.
+ * - `onClose()`: called by «Cerrar», Escape on this dialog (not on a nested one) and a click that starts and ends on the backdrop.
  * - `busy?` (boolean): while saving, Escape, the backdrop and «Cerrar» do nothing.
  * - `alert?` (boolean): `role="alertdialog"` for confirmations.
  * - `size?`: "md" (448 px, default) | "lg" (672 px) | "xl" (896 px).
@@ -60,7 +60,12 @@ export function AdminDialog({ title, description, children, footer, onClose, bus
       role={alert ? "alertdialog" : undefined}
       aria-labelledby={titleId}
       aria-describedby={description ? descriptionId : undefined}
-      onCancel={(event) => { event.preventDefault(); dismiss(); }}
+      onCancel={(event) => {
+        // A nested dialog's Escape bubbles here through React; only this dialog's own cancel closes it.
+        if (event.target !== event.currentTarget) return;
+        event.preventDefault();
+        dismiss();
+      }}
       onMouseDown={(event) => { pressedOnBackdrop.current = event.target === event.currentTarget; }}
       onClick={(event) => {
         if (pressedOnBackdrop.current && event.target === event.currentTarget) dismiss();

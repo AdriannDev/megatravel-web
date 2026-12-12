@@ -160,6 +160,18 @@ test("B6 and R7 the side panel counts down in Lima time and picks images from th
   click(harness as ReturnType<typeof manager>, "Cambiar imagen de escritorio");
   const picker = findAll(harness.tree, (element) => element.type === MediaPicker)[0];
   expect(picker.props.context).toBe("banners");
+  expect(picker.props.videos).toBe(true);
   harness.act(() => (picker.props.onSelect as (image: object) => void)({ id: "otra", title: "Otra", url: null }));
   expect(hidden()).toBe("otra");
+  harness.act(() => (picker.props.onClose as () => void)());
+  click(harness as ReturnType<typeof manager>, "Elegir imagen para móvil");
+  expect(findAll(harness.tree, (element) => element.type === MediaPicker)[0].props.videos).toBe(false);
+});
+
+test("spec 005 an existing video stays as main media and shows as «Video»", () => {
+  vi.mocked(useToast).mockReturnValue({ toast, dismiss: vi.fn() });
+  const withVideo = { ...banner, slot: "hero", media: { kind: "video", url: "https://video.test/v", alt: "", width: null, height: null } } as Banner;
+  const harness = mountHooks(BannerForm, { banner: withVideo, positionFor: () => 1, pending: false, error: "", onSave: vi.fn(), onCancel: vi.fn() }, undefined, ["ImageField"]);
+  expect(findAll(harness.tree, (element) => element.props.name === "mediaAssetId")[0].props.value).toBe("image");
+  expect(findAll(harness.tree, (element) => element.props.fallbackLabel === "Video")).toHaveLength(1);
 });

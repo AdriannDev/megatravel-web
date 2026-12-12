@@ -18,10 +18,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function open(context: "banners" | "tours" = "banners") {
+async function open(context: "banners" | "tours" = "banners", videos?: boolean) {
   const onSelect = vi.fn();
   const onClose = vi.fn();
-  const harness = mountHooks(MediaPicker, { context, title: "Elegir imagen de banner", onSelect, onClose });
+  const harness = mountHooks(MediaPicker, { context, title: "Elegir imagen de banner", onSelect, onClose, videos });
   await settle();
   harness.render();
   return { harness, onSelect, onClose };
@@ -45,7 +45,7 @@ test("R7 lists only images of its context, pages with «Cargar más» and return
   expect(byName(harness.tree, /Foto c/, "button").props["aria-pressed"]).toBe(true);
   expect(findAll(harness.tree, (element) => element.type === "p").map(textOf)).toContain("1 imagen seleccionada");
   harness.act(() => (byName(harness.tree, "Usar imagen").props.onClick as () => void)());
-  expect(onSelect).toHaveBeenCalledExactlyOnceWith({ id: "c", title: "Foto c", url: "https://media.test/c.webp" });
+  expect(onSelect).toHaveBeenCalledExactlyOnceWith({ id: "c", title: "Foto c", url: "https://media.test/c.webp", kind: "image" });
   expect(onClose).toHaveBeenCalledOnce();
 });
 
@@ -92,4 +92,19 @@ test("R7 shows a retry when the list cannot load", async () => {
   await settle();
   harness.render();
   expect(byName(harness.tree, /Foto a/, "button")).toBeTruthy();
+});
+
+test("spec 005 the banner main media also lists existing videos, labelled as such; upload stays image-only", async () => {
+  const video = { ...image("v"), kind: "video", title: "Spot Turquía", url: "https://video.test/v" } as const;
+  vi.mocked(listPickerMediaAction).mockResolvedValueOnce({ items: [image("a"), video], nextPage: null });
+  const { harness, onSelect } = await open("banners", true);
+  expect(listPickerMediaAction).toHaveBeenCalledExactlyOnceWith("banners", { page: 1, pageSize: 24 });
+  const button = byName(harness.tree, /Spot Turquía/, "button");
+  expect(button.props["aria-label"]).toMatch(/^Video: Spot Turquía/);
+  expect(findAll(button, (element) => element.props.children === "Video").length).toBeGreaterThan(0);
+  const input = findAll(harness.tree, (element) => element.type === "input" && element.props.type === "file")[0];
+  expect(input.props.accept).toBe("image/jpeg,image/png,image/webp,image/avif");
+  harness.act(() => (button.props.onClick as () => void)());
+  harness.act(() => (byName(harness.tree, "Usar selección").props.onClick as () => void)());
+  expect(onSelect).toHaveBeenCalledExactlyOnceWith({ id: "v", title: "Spot Turquía", url: "https://video.test/v", kind: "video" });
 });

@@ -18,6 +18,13 @@ test("PageHeader renders eyebrow, a focusable h1, description and actions in ord
   expect(markup).not.toContain("Solo lectura");
 });
 
+test("PageHeader eyebrow and description reach AA on the canvas (mt-secondary, about 7:1; mt-muted is 4.47:1)", () => {
+  const markup = renderToStaticMarkup(<PageHeader eyebrow="Campañas comerciales" title="Promociones" description="Etiquetas públicas" />);
+  expect(markup).toMatch(/<p class="[^"]*text-mt-secondary[^"]*">Campañas comerciales<\/p>/);
+  expect(markup).toMatch(/<p class="[^"]*text-mt-secondary[^"]*">Etiquetas públicas<\/p>/);
+  expect(markup).not.toContain("text-mt-muted");
+});
+
 test("PageHeader shows the read-only pill with an icon when the role cannot edit", () => {
   const markup = renderToStaticMarkup(<PageHeader title="Programas" readOnly />);
   expect(markup).toMatch(/<svg[^>]*aria-hidden="true"[^]*Solo lectura/);
