@@ -5,7 +5,9 @@ import { getDb } from "../../db/client";
 import { registerTestSchema } from "../../db/test-schema";
 import * as t from "../../db/schema";
 import type { Role } from "../auth/session";
-import { type Block, blockAction } from "./blocks";
+import { type Block, blockAction, linkOptionalTour, listProgramTours } from "./blocks";
+import { upsertCatalogItem } from "./catalogs";
+import { previewDelete } from "./delete";
 
 registerTestSchema();
 // Real requireRole, only the session lookup is faked (as batch.test.ts).
@@ -23,7 +25,7 @@ const pg = () => getDb();
 const signIn = (role: Role) => sessionOf.mockResolvedValue({ userId: staff[role]!, role });
 let program = "";
 let other = "";
-const ref: Record<"country" | "country2" | "category" | "airline", string> = { country: "", country2: "", category: "", airline: "" };
+const ref: Record<"country" | "country2" | "zone" | "tour" | "promo" | "airline", string> = { country: "", country2: "", zone: "", tour: "", promo: "", airline: "" };
 const version = async () => (await pg().select({ v: t.programs.version }).from(t.programs).where(eq(t.programs.id, program)))[0].v;
 
 // Two valid row lists per block (first, then the replacement) and the stored columns to compare.
@@ -48,7 +50,9 @@ const CASES: Record<Block, () => { first: unknown[]; second: unknown[]; read: ()
     stored: [{ name: "Segovia", amount: null }] }),
   countries: () => ({ first: [ref.country, ref.country2], second: [ref.country2],
     read: () => pg().select({ id: t.programCountries.targetId }).from(t.programCountries), stored: [{ id: ref.country2 }] }),
-  categories: () => ({ first: [ref.category], second: [], read: () => pg().select().from(t.programCategories), stored: [] }),
+  zones: () => ({ first: [ref.zone], second: [], read: () => pg().select().from(t.programZones), stored: [] }),
+  sharedTours: () => ({ first: [ref.tour], second: [], read: () => pg().select().from(t.programOptionalTours), stored: [] }),
+  cardPromotions: () => ({ first: [ref.promo], second: [], read: () => pg().select().from(t.programCardPromotions), stored: [] }),
   airlines: () => ({ first: [], second: [ref.airline],
     read: () => pg().select({ id: t.programAirlines.targetId, by: t.programAirlines.createdBy }).from(t.programAirlines),
     stored: [{ id: ref.airline, by: staff.producto }] }),
@@ -59,7 +63,7 @@ const CASES: Record<Block, () => { first: unknown[]; second: unknown[]; read: ()
 const BLOCKS = Object.keys(CASES) as Block[];
 
 beforeEach(async () => {
-  await pg().execute(sql`truncate ${t.programs}, ${t.countries}, ${t.categories}, ${t.airlines}, ${t.tourCatalog}, ${t.users} cascade`);
+  await pg().execute(sql`truncate ${t.programs}, ${t.countries}, ${t.zones}, ${t.promotions}, ${t.airlines}, ${t.tourCatalog}, ${t.users} cascade`);
   for (const role of ["marketing", "producto", "administrador"] as const) {
     staff[role] = (await pg().insert(t.users).values({ email: `${role}@blocks.test`, passwordHash: HASH, role }).returning())[0].id;
   }
@@ -71,7 +75,10 @@ beforeEach(async () => {
     ])
     .returning();
   [{ id: ref.country }, { id: ref.country2 }] = await pg().insert(t.countries).values([{ name: "España" }, { name: "Francia" }]).returning();
-  ref.category = (await pg().insert(t.categories).values({ name: "Circuitos" }).returning())[0].id;
+  [{ id: ref.zone }] = await pg().insert(t.zones).values({ name: "Europa" }).returning();
+  [{ id: ref.tour }] = await pg().insert(t.tourCatalog).values({ name: "Barcelona", body: "" }).returning();
+  [{ id: ref.promo }] = await pg().insert(t.promotions).values({ name: "Interna", label: "Oferta", color: "#112233" }).returning();
+  await pg().insert(t.departures).values({ programId: program, date: "2027-02-10", quotaVisible: false, promotionId: ref.promo, priceDouble: "499" });
   ref.airline = (await pg().insert(t.airlines).values({ name: "Iberia" }).returning())[0].id;
   signIn("producto");
 });
@@ -121,6 +128,31 @@ test("R10: valid monetary amounts with up to 2 decimals are saved and formatted"
     .toEqual([{ amount: "0.00" }, { amount: "10.00" }, { amount: "10.50" }, { amount: "10.99" }, { amount: "99999999.99" }]);
 });
 
+test("015 R3: edits to a shared tour reach all linked programs and an in-use tour cannot be deleted", async () => {
+  expect(await linkOptionalTour(program, ref.tour, 2)).toEqual({ version: 2 });
+  expect(await linkOptionalTour(other, ref.tour, 0)).toEqual({ version: 2 });
+  expect(await saveBlockAction(program, 2, "tours", [{ name: "Toledo", body: "", amount: null }])).toEqual({ version: 3 });
+
+  signIn("administrador");
+  const changed = { name: "Barcelona histórica", body: "Centro", city: "Barcelona", amount: "19.00" };
+  expect(await upsertCatalogItem("tour", ref.tour, changed)).toEqual({ id: ref.tour });
+  expect(await listProgramTours(program)).toMatchObject([
+    { name: "Toledo", position: 0, shared: false },
+    { ...changed, id: ref.tour, position: 2, shared: true },
+  ]);
+  expect(await listProgramTours(other)).toMatchObject([{ ...changed, id: ref.tour, position: 0, shared: true }]);
+  expect(await previewDelete("tour", ref.tour, staff.administrador!)).toEqual({ error: "conflict" });
+});
+
+test("015 R3: a card promotion needs a non-retired departure from its own program", async () => {
+  expect(await saveBlockAction(other, 1, "cardPromotions", [ref.promo])).toEqual({ error: "validation" });
+  expect(await saveBlockAction(program, 1, "cardPromotions", [ref.promo])).toEqual({ version: 2 });
+  await pg().update(t.departures).set({ state: "retirado" }).where(eq(t.departures.programId, program));
+  expect(await saveBlockAction(program, 2, "cardPromotions", [ref.promo])).toEqual({ error: "validation" });
+  expect(await version()).toBe(2);
+  expect(await pg().select().from(t.programCardPromotions)).toMatchObject([{ programId: program, promotionId: ref.promo, position: 0 }]);
+});
+
 test("R10: ids must exist and not repeat; a program is not related to itself; bad program id or version is validation", async () => {
   expect(await saveBlockAction(program, 1, "countries", [ref.country, ref.country])).toEqual({ error: "validation" });
   expect(await saveBlockAction(program, 1, "countries", [ref.country, NOBODY])).toEqual({ error: "validation" });
@@ -146,7 +178,7 @@ test("R17: a new tour is saved in tour_catalog and optional_tours in the same tr
     { name: "Ávila", body: "Del catálogo", amount: null },
   ];
   expect(await saveBlockAction(program, 1, "tours", rows)).toEqual({ version: 2 });
-  expect(await pg().select({ name: t.tourCatalog.name, body: t.tourCatalog.body, amount: t.tourCatalog.amount, by: t.tourCatalog.createdBy }).from(t.tourCatalog))
+  expect(await pg().select({ name: t.tourCatalog.name, body: t.tourCatalog.body, amount: t.tourCatalog.amount, by: t.tourCatalog.createdBy }).from(t.tourCatalog).where(eq(t.tourCatalog.name, "Toledo")))
     .toEqual([{ name: "Toledo", body: "Medio día", amount: "60.00", by: staff.producto }]);
   const tours = () => pg().select({ name: t.optionalTours.name, position: t.optionalTours.position }).from(t.optionalTours).orderBy(asc(t.optionalTours.position));
   expect(await tours()).toEqual([{ name: "Toledo", position: 0 }, { name: "Ávila", position: 1 }]);
@@ -157,7 +189,7 @@ test("R17: a new tour is saved in tour_catalog and optional_tours in the same tr
     .toEqual({ error: "validation" });
   // Stale version with a brand-new catalog tour: conflict and tour_catalog stays untouched.
   expect(await saveBlockAction(program, 1, "tours", [{ name: "Segovia", body: "Día", amount: 80, addToCatalog: true }])).toEqual({ error: "conflict" });
-  expect(await pg().$count(t.tourCatalog)).toBe(1);
+  expect(await pg().$count(t.tourCatalog)).toBe(2);
   expect(await tours()).toHaveLength(2);
   expect(await version()).toBe(2);
   // Concurrent race adding the same tour name on two programs: one wins, the other rolls back to validation.
@@ -165,13 +197,14 @@ test("R17: a new tour is saved in tour_catalog and optional_tours in the same tr
   const outcomes = await Promise.all([saveBlockAction(program, 2, "tours", race), saveBlockAction(other, 1, "tours", race)]);
   expect(outcomes.filter((res) => "version" in res)).toHaveLength(1);
   expect(outcomes.filter((res) => "error" in res)).toEqual([{ error: "validation" }]);
-  expect(await pg().$count(t.tourCatalog)).toBe(2);
+  expect(await pg().$count(t.tourCatalog)).toBe(3);
 });
 
 test("R19: role × block — Marketing is forbidden on every block; Producto and Administrador save", async () => {
   expect(BLOCKS.map((block) => [block, blockAction(block)])).toEqual([
     ["rates", "rates.write"], ["supplements", "rates.write"], ["hotels", "rates.write"],
-    ...["itinerary", "lists", "tours", "countries", "categories", "airlines", "related"].map((block) => [block, "programs.write"]),
+    ...["itinerary", "lists", "tours", "countries", "zones", "sharedTours"].map((block) => [block, "programs.write"]),
+    ["cardPromotions", "promotions.assign"], ["airlines", "programs.write"], ["related", "programs.write"],
   ]);
   let current = 1;
   for (const role of ["marketing", "producto", "administrador"] as const) {

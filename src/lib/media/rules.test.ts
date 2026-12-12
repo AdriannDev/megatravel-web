@@ -41,13 +41,13 @@ describe("visibleBanners (UX R5/R10 A)", () => {
   it("keeps the first two per strip and the first popup by position; the hero keeps all", () => {
     const result = visibleBanners([
       banner({ position: 3 }), banner({ position: 1 }), banner({ position: 2 }),
-      banner({ slot: "inicio_grilla", position: 2 }), banner({ slot: "inicio_grilla", position: 1, state: "borrador" }),
+      banner({ slot: "fin_catalogo_contador", position: 2 }), banner({ slot: "fin_catalogo_contador", position: 1, state: "borrador" }),
       banner({ slot: "popup", position: 2 }), banner({ slot: "popup", position: 1, endsOn: "2026-12-01" }),
       banner({ slot: "popup", position: 3 }),
       banner({ slot: "hero", position: 2 }), banner({ slot: "hero", position: 1 }), banner({ slot: "hero", position: 3 }),
     ], lateNight);
     expect(result.rompetrafico.map((b) => b.position)).toEqual([1, 2]);
-    expect(result.inicio_grilla.map((b) => b.position)).toEqual([2]);
+    expect(result.fin_catalogo_contador.map((b) => b.position)).toEqual([2]);
     expect(result.popup.map((b) => b.position)).toEqual([2]);
     expect(result.hero.map((b) => b.position)).toEqual([1, 2, 3]);
   });
@@ -66,7 +66,7 @@ describe("visibleBanners (UX R5/R10 A)", () => {
   });
 
   it("returns empty slots when nothing is active", () => {
-    expect(visibleBanners([banner({ state: "retirado" })], lateNight)).toEqual({ hero: [], rompetrafico: [], inicio_grilla: [], popup: [] });
+    expect(visibleBanners([banner({ state: "retirado" })], lateNight)).toEqual({ hero: [], rompetrafico: [], fin_catalogo: [], fin_catalogo_contador: [], popup: [] });
   });
 });
 

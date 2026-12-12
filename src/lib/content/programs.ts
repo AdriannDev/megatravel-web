@@ -1,6 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "../../db/client";
-import { cruiseLines, programs, settings, stateChanges } from "../../db/schema";
+import { categories, cruiseLines, destinations, programListItems, programs, settings, stateChanges } from "../../db/schema";
+import { safeHttpsUrl } from "./format";
 import { addDays } from "./time";
 
 // Server-only. Spec 002 R6, R9 (ADR-005) and R13. Callers check permissions first (permissions.ts).
@@ -12,9 +13,10 @@ const CONFLICT: ContentError = { error: "conflict" };
 type ProgramRow = typeof programs.$inferInsert;
 type Editable = Pick<
   ProgramRow,
-  | "title" | "days" | "nights" | "retirementLeadDays" | "zoneId" | "cities" | "isCruise" | "flightLabel"
-  | "airRoute" | "meganetUrl" | "cafeUrl" | "featuredLabel" | "notesKeepInMind" | "notesConditions" | "embedUrl"
-  | "origin" | "cruiseLineId" | "newBadgeEnabled" | "newBadgeLabel" | "newBadgeEndsOn" | "featuredPriority"
+  | "title" | "days" | "nights" | "destinationId" | "categoryId" | "cities" | "flightLabel" | "airRoute"
+  | "bookingUrl" | "descriptionUrl" | "reelUrl" | "reelCaption" | "hotelNotes" | "rateNotes" | "supplementNotes"
+  | "useGlobalConditions" | "legalNotice" | "relatedSubtitle" | "embedUrl" | "origin" | "cruiseLineId"
+  | "newBadgeEnabled" | "newBadgeLabel" | "newBadgeEndsOn"
 >;
 export type ProgramInput = Partial<Editable>;
 export type NewProgram = Omit<ProgramRow, "id" | "state" | "version" | "createdAt" | "updatedAt" | "createdBy" | "updatedBy">;
@@ -27,7 +29,6 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const integer = (min: number) => (value: unknown) => // max: PostgreSQL integer (columns and version), else 22003
   Number.isInteger(value) && (value as number) >= min && (value as number) <= 2_147_483_647 ? (value as number) : INVALID;
-const text = (value: unknown) => (typeof value === "string" ? value : INVALID);
 const nonEmpty = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : INVALID);
 // Optional labels and URLs: null, or a string where blank means null.
 const optional = (value: unknown) =>
@@ -52,46 +53,59 @@ const isBadgeEndDate = (value: unknown): value is string => {
 
 const nullableId = (value: unknown) => (value === null || (typeof value === "string" && UUID.test(value)) ? value : INVALID);
 
+/** Ordered text rows from the editor, trimmed and nonempty. */
+export function textList(value: unknown): string[] | null {
+  if (!Array.isArray(value) || Array.from(value).some((line) => nonEmpty(line) === INVALID)) return null;
+  return value.map((line: string) => line.trim());
+}
+
+const list = (value: unknown) => textList(value) ?? INVALID;
+const flag = (value: unknown) => typeof value === "boolean" ? value : INVALID;
+const href = (value: unknown) => {
+  const url = optional(value);
+  return typeof url === "string" ? safeHttpsUrl(url) ? url : INVALID : url;
+};
+
 const FIELDS: { [K in keyof Editable]-?: (value: unknown) => Editable[K] | typeof INVALID } = {
   title: nonEmpty,
   days: integer(1),
   nights: integer(0),
-  retirementLeadDays: integer(0),
-  zoneId: nullableId,
-  cities: (value) =>
-    Array.isArray(value) && value.every((city) => nonEmpty(city) !== INVALID) ? value.map((city: string) => city.trim()) : INVALID,
-  isCruise: (value) => (typeof value === "boolean" ? value : INVALID),
+  destinationId: nullableId,
+  categoryId: nullableId,
+  cities: list,
   flightLabel: optional,
   airRoute: optional,
-  meganetUrl: optional,
-  cafeUrl: optional,
-  featuredLabel: optional,
-  notesKeepInMind: text,
-  notesConditions: text,
+  bookingUrl: href,
+  descriptionUrl: href,
+  reelUrl: href,
+  reelCaption: optional,
+  hotelNotes: list,
+  rateNotes: list,
+  supplementNotes: list,
+  useGlobalConditions: flag,
+  legalNotice: optional,
+  relatedSubtitle: optional,
   embedUrl: optional,
   origin: optional,
   cruiseLineId: nullableId,
-  // Spec 013 R2: «Nuevo» badge (label up to 30 characters) and «Destacados» priority (1 first; null is not featured).
-  newBadgeEnabled: (value) => (typeof value === "boolean" ? value : INVALID),
+  newBadgeEnabled: flag,
   newBadgeLabel: (value) => {
     const label = optional(value);
     return label !== INVALID && label !== null && label.length > 30 ? INVALID : label;
   },
   newBadgeEndsOn: (value) => (value === null || isBadgeEndDate(value) ? value : INVALID),
-  featuredPriority: (value) => (value === null ? null : integer(1)(value)),
 };
-// R13: on create the company's MTPE code is required (Board decision, MEG-93) and the notes come from the global
-// templates; the code is not editable afterwards.
-const TEMPLATE_FIELDS = ["notesKeepInMind", "notesConditions"];
-const CREATE_FIELDS = {
-  ...Object.fromEntries(Object.entries(FIELDS).filter(([key]) => !TEMPLATE_FIELDS.includes(key))),
-  mtpeCode: integer(1),
-};
+const CREATE_FIELDS = { ...FIELDS, mtpeCode: integer(1) };
 const REQUIRED_ON_CREATE = ["mtpeCode", "title", "days", "nights"] as const;
 
-// A missing cruise line is `validation`, not a redacted FK error; KEY SHARE blocks its deletion until commit.
-const missingCruiseLine = async (tx: DbTx, id: string | null | undefined) =>
-  !!id && (await tx.select({ id: cruiseLines.id }).from(cruiseLines).where(eq(cruiseLines.id, id)).for("key share")).length === 0;
+async function missingTaxonomy(tx: DbTx, { cruiseLineId, destinationId, categoryId }: ProgramInput) {
+  for (const [table, id] of [[cruiseLines, cruiseLineId], [destinations, destinationId], [categories, categoryId]] as const) {
+    if (!id) continue;
+    const [found] = await tx.select({ id: table.id }).from(table).where(eq(table.id, id)).for("key share");
+    if (!found) return true;
+  }
+  return false;
+}
 
 export const isId = (value: unknown): value is string => typeof value === "string" && UUID.test(value);
 export const isVersion = (value: unknown): value is number => integer(1)(value) !== INVALID;
@@ -102,8 +116,8 @@ export function parseProgramInput(raw: unknown, mode: "update"): ProgramInput | 
 export function parseProgramInput(raw: unknown, mode: "create" | "update"): ProgramInput | null {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
   const input: Record<string, unknown> = {};
+  const fields: Record<string, (value: unknown) => unknown> = mode === "create" ? CREATE_FIELDS : FIELDS;
   for (const [key, value] of Object.entries(raw)) {
-    const fields: Record<string, (value: unknown) => unknown> = mode === "create" ? CREATE_FIELDS : FIELDS;
     if (!Object.hasOwn(fields, key)) return null;
     const parsed = fields[key](value);
     if (parsed === INVALID) return null;
@@ -113,24 +127,27 @@ export function parseProgramInput(raw: unknown, mode: "create" | "update"): Prog
   return input;
 }
 
-/** R13: stores the given MTPE code (DUPLICATE_CODE if taken, nothing written) and notes copied from the current templates (unless preserved). */
+/** Creates the draft with snapshots of the current default notes and conditions (015 R4). */
 export function createProgram(input: NewProgram, actor: string, options?: { tx?: DbTx; preserveNotes?: boolean }) {
   const run = async (tx: DbTx) => {
-    if (await missingCruiseLine(tx, input.cruiseLineId)) return VALIDATION;
-    let notes = { notesKeepInMind: input.notesKeepInMind ?? "", notesConditions: input.notesConditions ?? "" };
+    if (await missingTaxonomy(tx, input)) return VALIDATION;
+    let notes: Pick<ProgramRow, "hotelNotes" | "rateNotes" | "supplementNotes"> = {};
+    let conditions: string[] = [];
     if (!options?.preserveNotes) {
-      const [templates] = await tx
-        .select({ keepInMind: settings.notesKeepInMindTemplate, conditions: settings.notesConditionsTemplate })
-        .from(settings)
-        .where(eq(settings.id, 1));
+      const [templates] = await tx.select({
+        hotelNotes: settings.defaultHotelNotes,
+        rateNotes: settings.defaultRateNotes,
+        supplementNotes: settings.defaultSupplementNotes,
+        conditions: settings.defaultConditions,
+      }).from(settings).where(eq(settings.id, 1));
       if (!templates) throw new Error("createProgram: settings row is missing");
-      notes = { notesKeepInMind: templates.keepInMind, notesConditions: templates.conditions };
+      ({ conditions, ...notes } = templates);
     }
     const [created] = await tx
       .insert(programs)
       .values({
-        ...input,
         ...notes,
+        ...input,
         state: "borrador",
         version: 1,
         createdBy: actor,
@@ -138,7 +155,13 @@ export function createProgram(input: NewProgram, actor: string, options?: { tx?:
       })
       .onConflictDoNothing({ target: programs.mtpeCode })
       .returning({ id: programs.id, mtpeCode: programs.mtpeCode, version: programs.version });
-    return created ?? DUPLICATE_CODE;
+    if (!created) return DUPLICATE_CODE;
+    if (conditions.length > 0) {
+      await tx.insert(programListItems).values(conditions.map((body, position) => ({
+        programId: created.id, kind: "condicion" as const, body, position, createdBy: actor, updatedBy: actor,
+      })));
+    }
+    return created;
   };
   return options?.tx ? run(options.tx) : getDb().transaction(run);
 }
@@ -146,7 +169,7 @@ export function createProgram(input: NewProgram, actor: string, options?: { tx?:
 /** ADR-005: writes only if `version` is still current; otherwise nothing changes and the result is a conflict. */
 export function updateProgram(id: string, version: number, input: ProgramInput, actor: string) {
   return getDb().transaction(async (tx) => {
-    if (await missingCruiseLine(tx, input.cruiseLineId)) return VALIDATION;
+    if (await missingTaxonomy(tx, input)) return VALIDATION;
     const [updated] = await tx
       .update(programs)
       .set({ ...input, updatedBy: actor, version: sql`${programs.version} + 1` })

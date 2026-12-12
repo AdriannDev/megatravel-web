@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vit
 import { cacheLife, cacheTag } from "next/cache";
 import { readFileSync } from "node:fs";
 import { eq, sql } from "drizzle-orm";
-import { departures, mediaAssets, programMedia, programRelated, programs, settings, zones } from "../../db/schema";
+import { departures, mediaAssets, programMedia, programRelated, programs, programZones, settings, zones } from "../../db/schema";
 import { getDb } from "../../db/client";
 import { registerTestSchema } from "../../db/test-schema";
 import { getAgencyConfig, getPublishedProgramDetail, parsePublicProgramCode } from "./public-detail";
@@ -50,7 +50,7 @@ beforeEach(async () => {
   await conn().execute(sql`truncate ${programs}, ${zones}, ${mediaAssets} cascade`);
   await conn().update(settings).set({ timezone: "America/Lima", whatsapp: "+51 999 888 777", legalNotice: "  " });
   const [orient, asia] = await conn().insert(zones).values([{ name: "Medio Oriente" }, { name: "Asia" }]).returning();
-  const common = { state: "publicado", days: 8, nights: 7, retirementLeadDays: 2, zoneId: orient.id } as const;
+  const common = { state: "publicado", days: 8, nights: 7 } as const;
   const rows = await conn().insert(programs).values([
     { ...common, mtpeCode: 10038, title: "Turquía y Grecia", origin: "drive-secret" },
     { ...common, mtpeCode: 10039, title: "Dubái" },
@@ -63,17 +63,20 @@ beforeEach(async () => {
     { ...common, mtpeCode: 30003, title: "Sin cupo" },
     { ...common, mtpeCode: 30004, title: "Vencido" },
     { ...common, mtpeCode: 30005, title: "Sin salidas" },
-    { ...common, mtpeCode: 20001, title: "Japón", zoneId: asia.id },
-    { ...common, mtpeCode: 20002, title: "Sin zona", zoneId: null },
+    { ...common, mtpeCode: 20001, title: "Japón" },
+    { ...common, mtpeCode: 20002, title: "Sin zona" },
   ]).returning();
   const id = Object.fromEntries(rows.map((row) => [row.mtpeCode, row.id]));
+  await conn().insert(programZones).values(rows.filter((row) => row.mtpeCode !== 20002).map((row) => ({
+    programId: row.id, zoneId: row.mtpeCode === 20001 ? asia.id : orient.id, position: 1,
+  })));
   const sale = (code: number, date: string, quota = 10) =>
-    ({ programId: id[code], date, priceDouble: "1000", quota, quotaVisible: true, state: "publicado" as const });
+    ({ programId: id[code], date, priceDouble: "1000", retirementLeadDays: 2, quota, quotaVisible: true, state: "publicado" as const });
   await conn().insert(departures).values([
     sale(10038, "2027-03-13"), // cutoff 2027-03-11: still available in Lima, although UTC is already there
     sale(10039, "2027-05-01"), sale(10040, "2027-04-01"), sale(10041, "2027-04-01"), sale(10042, "2027-06-01"),
     sale(10043, "2027-07-01"), sale(30001, "2027-05-01"), sale(30002, "2027-05-01"), sale(30003, "2027-05-01", 0),
-    sale(30004, "2027-03-12"), // cutoff 2027-03-10 = today in Lima: gone
+    sale(30004, "2027-03-11"), // cutoff 2027-03-09: gone
     sale(20001, "2027-05-01"), sale(20002, "2027-05-01"),
   ]);
   await conn().insert(programRelated).values([
@@ -189,11 +192,11 @@ describe("getPublishedProgramDetail against PostgreSQL (R16, R18, R20, R22)", ()
   });
 
   test("R20, RNF-07: a related program expired at midnight in Lima is gone 20 s after midnight, though the program entry is older", async () => {
-    // 10043 departs 2027-03-13: its cutoff (2027-03-11) starts at 00:00 in Lima = 05:00 UTC.
+    // 10043 departs 2027-03-13: its cutoff (2027-03-11) ends at midnight in Lima.
     await conn().update(departures).set({ date: "2027-03-13" })
       .where(eq(departures.programId, sql`(select id from ${programs} where ${programs.mtpeCode} = 10043)`));
-    const before = new Date("2027-03-11T04:59:40Z"); // 23:59:40 on 2027-03-10 in Lima
-    const after = new Date("2027-03-11T05:00:20Z"); // 00:00:20 on 2027-03-11 in Lima, 40 s later
+    const before = new Date("2027-03-12T04:59:40Z"); // 23:59:40 on 2027-03-11 in Lima
+    const after = new Date("2027-03-12T05:00:20Z"); // 00:00:20 on 2027-03-12 in Lima, 40 s later
     vi.setSystemTime(before);
     expect(await codesOf(10039)).toEqual([10043, 10040]);
     const frozenSnapshot = await loadPublishedCatalogSnapshot();

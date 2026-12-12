@@ -1,24 +1,26 @@
 import { expect, test } from "vitest";
-import { plain, type ProgramJson, type ProgramRows, serializeProgram } from "./export";
+import { type ProgramJson, type ProgramRows, serializeProgram } from "./export";
+import { plain } from "./format";
 
 // 2027-03-10 22:00 in Lima is already 2027-03-11 in UTC: "today" must come from settings.timezone (R16).
 const clock = { timezone: "America/Lima", now: new Date("2027-03-11T03:00:00Z") };
 const departure = (date: string, extra: object = {}) => ({
-  id: date, programId: "p", date, quota: 10, quotaVisible: true, lastSeats: false, lastSeatsThreshold: null,
+  id: date, programId: "p", date, retirementLeadDays: 2, priority: null, quota: 10, quotaVisible: true, lastSeats: false, lastSeatsThreshold: null,
   priceDouble: "1899.50", pricePrevious: null, state: "publicado" as const, promotionId: null, quotaReviewedAt: null,
   version: 1, createdAt: clock.now, updatedAt: clock.now, createdBy: null, updatedBy: null, promotion: null, ...extra,
 });
 
 const rows = {
   program: {
-    mtpeCode: 10001, title: "<b>Europa</b> clásica", days: 14, nights: 13, retirementLeadDays: 2, cities: ["Roma"],
-    isCruise: false, flightLabel: null, airRoute: null, featuredLabel: null, meganetUrl: null, cafeUrl: null, embedUrl: null,
-    notesKeepInMind: "Niños < 12", notesConditions: "",
+    mtpeCode: 10001, title: "<b>Europa</b> clásica", days: 14, nights: 13, cities: ["Roma"],
+    cruiseLineId: null, flightLabel: null, airRoute: null, bookingUrl: null, descriptionUrl: null, embedUrl: null,
+    useGlobalConditions: false, newBadgeEnabled: false, newBadgeLabel: null, newBadgeEndsOn: null,
+    hotelNotes: ["Niños < 12"], rateNotes: [], supplementNotes: [],
   },
   zone: "Europa", countries: ["Italia"], categories: [], airlines: [],
   departures: [
-    departure("2027-03-12"), // cutoff 2027-03-10 = today in Lima: not available (R3)
-    departure("2027-03-13", { priceDouble: "1500.00", quota: 2, lastSeatsThreshold: 3 }), // cutoff tomorrow: available
+    departure("2027-03-11"), // cutoff 2027-03-09: unavailable
+    departure("2027-03-12", { priceDouble: "1500.00", quota: 2, lastSeatsThreshold: 3 }), // cutoff today: available
     departure("2027-04-01", { quota: 0 }),
     departure("2027-04-02", { state: "retirado" }),
     departure("2027-05-01", {
@@ -30,13 +32,13 @@ const rows = {
   itinerary: [{ day: 1, title: "Llegada", body: "<p>Traslado</p>" }],
   listItems: [{ kind: "incluye", body: "Vuelos" }, { kind: "condicion", body: "No reembolsable" }],
   hotels: [], optionalTours: [{ name: "Capri", body: "Día libre", amount: null }],
-} as unknown as ProgramRows;
+} satisfies ProgramRows;
 
 test("R15: only available departures (R3, agency time zone), typed values and derived fields", () => {
   const json = serializeProgram(rows, clock);
 
   expect(json.departures).toEqual([
-    { date: "2027-03-13", returnDate: "2027-03-26", priceDouble: 1500, pricePrevious: null, quota: 2, lastSeats: true, promotion: null },
+    { date: "2027-03-12", returnDate: "2027-03-25", priceDouble: 1500, pricePrevious: null, quota: 2, lastSeats: true, promotion: null },
     {
       date: "2027-05-01", returnDate: "2027-05-14", priceDouble: 1899.5, pricePrevious: 2100, quota: null, lastSeats: false,
       promotion: { label: "Verano", color: "#FF0000", style: "cinta" },
@@ -78,10 +80,12 @@ const withProgram = (extra: object, more: Partial<ProgramRows> = {}) =>
   ({ ...rows, ...more, program: { ...rows.program, ...extra } }) as ProgramRows;
 
 test("013 R3: cruise line, featured priority and «Nuevo» badge as plain text, null when absent (002/004 shape kept)", () => {
-  const badge = { newBadgeEnabled: true, newBadgeLabel: "<b>Estreno</b> 2027", newBadgeEndsOn: "2027-03-10", featuredPriority: 1 };
+  const badge = { newBadgeEnabled: true, newBadgeLabel: "<b>Estreno</b> 2027", newBadgeEndsOn: "2027-03-10", };
 
-  expect(homeFields(serializeProgram(withProgram(badge, { cruiseLine: "MSC <i>Cruceros</i>" }), clock))).toStrictEqual({
-    cruiseLine: "MSC Cruceros", newBadge: { label: "Estreno 2027", endsOn: "2027-03-10" }, featuredPriority: 1,
+  expect(homeFields(serializeProgram(withProgram(badge, { cruiseLine: "MSC <i>Cruceros</i>", departures: [
+    departure("2027-03-11", { priority: 50 }), departure("2027-03-12", { priority: 2 }), departure("2027-04-01", { priority: 8 }),
+  ] }), clock))).toStrictEqual({
+    cruiseLine: "MSC Cruceros", newBadge: { label: "Estreno 2027", endsOn: "2027-03-10" }, featuredPriority: 8,
   });
   expect(homeFields(serializeProgram(rows, clock))).toStrictEqual({ cruiseLine: null, newBadge: null, featuredPriority: null });
   expect(Object.keys(serializeProgram(rows, clock))).not.toContain("origin");

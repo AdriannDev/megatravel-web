@@ -2,8 +2,7 @@
  * Pure Mega Blog HTML extractor (spec 005 §6, R6; ADR-006: no dependencies). Server only.
  * Linear scan with indexOf (no backtracking regex over the document), limited to `div.mt-20` in `#blogResults.dev-blog-results`.
  */
-import { plain } from "../content/export";
-import { safeHttpsUrl } from "../content/format";
+import { plain, safeHttpsUrl } from "../content/format";
 
 export type MegaBlogPost = {
   /** Canonical "/es/blog/post/{id}". */

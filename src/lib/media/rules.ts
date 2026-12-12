@@ -29,7 +29,7 @@ export const FOLDER_PROFILES: Record<MediaFolder, { maxWidth: number; crop: { wi
   banners: { maxWidth: 1600, crop: null },
 };
 
-export type BannerSlot = "hero" | "rompetrafico" | "inicio_grilla" | "popup";
+export type BannerSlot = "hero" | "rompetrafico" | "fin_catalogo" | "fin_catalogo_contador" | "popup";
 
 export type BannerRuleInput = {
   slot: BannerSlot;
@@ -56,7 +56,7 @@ export function isCountdownActive(countdownEndsAt: Date | null, now: Date): bool
 }
 
 /** UX R5/R10 A: the first two pieces per strip and only the first popup; the hero shows all. */
-const SLOT_LIMITS: Record<BannerSlot, number> = { hero: Infinity, rompetrafico: 2, inicio_grilla: 2, popup: 1 };
+const SLOT_LIMITS: Record<BannerSlot, number> = { hero: Infinity, rompetrafico: 2, fin_catalogo: 1, fin_catalogo_contador: 1, popup: 1 };
 
 /** Stable order: `position`, then `updatedAt` descending, then `id`, so equal positions never depend on input order. */
 function byPosition(a: BannerRuleInput, b: BannerRuleInput): number {
@@ -65,7 +65,7 @@ function byPosition(a: BannerRuleInput, b: BannerRuleInput): number {
 
 /** Active banners of each slot, in stable position order, cut to the slot limit. */
 export function visibleBanners<T extends BannerRuleInput>(banners: readonly T[], clock: Clock): Record<BannerSlot, T[]> {
-  const result: Record<BannerSlot, T[]> = { hero: [], rompetrafico: [], inicio_grilla: [], popup: [] };
+  const result: Record<BannerSlot, T[]> = { hero: [], rompetrafico: [], fin_catalogo: [], fin_catalogo_contador: [], popup: [] };
   const active = banners.filter((banner) => isBannerActive(banner, clock)).sort(byPosition);
   for (const banner of active) {
     const slot = result[banner.slot];

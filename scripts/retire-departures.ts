@@ -74,7 +74,7 @@ async function main() {
         date: departures.date,
         state: departures.state,
         quota: departures.quota,
-          retirementLeadDays: departures.retirementLeadDays,
+        retirementLeadDays: departures.retirementLeadDays,
       })
       .from(departures)
       .innerJoin(programs, eq(programs.id, departures.programId))
@@ -83,11 +83,11 @@ async function main() {
 
     // Only by date: a published departure with quota 0 stays published (it is hidden, not retired).
     const expiredIds = new Set(
-      rows.filter((d) => today >= retirementDate(d.date, d.retirementLeadDays)).map((d) => d.id),
+      rows.filter((d) => today > retirementDate(d)).map((d) => d.id),
     );
     const withAvailable = new Set(
       rows
-        .filter((d) => !expiredIds.has(d.id) && isDepartureAvailable(d, d, clock))
+        .filter((d) => !expiredIds.has(d.id) && isDepartureAvailable(d, clock))
         .map((d) => d.programId),
     );
     const emptyPrograms = publishedPrograms.map((p) => p.id).filter((id) => !withAvailable.has(id));

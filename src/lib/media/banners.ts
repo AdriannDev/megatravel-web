@@ -17,7 +17,7 @@ const CONFLICT: ContentError = { error: "conflict" };
 const STATES: readonly ContentState[] = ["borrador", "publicado", "retirado"];
 
 export type SlideInput = Pick<typeof bannerSlides.$inferInsert, "mediaAssetId" | "eyebrow" | "title" | "message" | "linkUrl" | "buttonLabel">;
-export type BannerInput = Pick<typeof banners.$inferInsert, "slot" | "title" | "subtitle" | "mediaAssetId" | "mobileMediaAssetId" | "linkUrl"
+export type BannerInput = Pick<typeof banners.$inferInsert, "slot" | "alt" | "title" | "subtitle" | "mediaAssetId" | "mobileMediaAssetId" | "linkUrl"
   | "eyebrow" | "buttonLabel" | "countdownEnabled" | "countdownEndsAt" | "popupFormat" | "popupKind" | "popupFrequency" | "popupDelaySeconds"
   | "startsOn" | "endsOn" | "position"> & { slides: SlideInput[] };
 export type ReorderItem = { id: string; version: number; position: number };
@@ -53,13 +53,13 @@ function parseSlide(raw: unknown): SlideInput | null {
 }
 
 /**
- * 005 R5 and 013 R2 (api.md §5): every editable field, no others. Safe links, startsOn <= endsOn; eyebrow and button in inicio_grilla
- * and popup texto; countdown in inicio_grilla and popup texto + promocion (omitted countdownEnabled = countdownEndsAt set, as in 005);
+ * 005 R5 and 013 R2 (api.md §5): every editable field, no others. Safe links, startsOn <= endsOn; eyebrow and button in the catalog-end slots
+ * and popup texto; countdown in fin_catalogo_contador (omitted countdownEnabled = countdownEndsAt set);
  * popup settings only in popup; a carrusel has exactly 3 slides and no own media.
  */
 export function parseBannerInput(raw: unknown): BannerInput | null {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
-  const { slot, title, subtitle, mediaAssetId, mobileMediaAssetId, linkUrl, eyebrow, buttonLabel, countdownEnabled, countdownEndsAt = null,
+  const { slot, alt, title, subtitle, mediaAssetId, mobileMediaAssetId, linkUrl, eyebrow, buttonLabel, countdownEnabled, countdownEndsAt = null,
     popupFormat: format, popupKind: kind, popupFrequency: frequency, popupDelaySeconds: delay, slides = [], startsOn = null, endsOn = null,
     position = 1, ...rest } = raw as Record<string, unknown>;
   if (Object.keys(rest).length > 0 || !isBannerSlot(slot) || !isPosition(position) || !Array.isArray(slides)) return null;
@@ -73,17 +73,17 @@ export function parseBannerInput(raw: unknown): BannerInput | null {
     || !Number.isInteger(popupFields.popupDelaySeconds) || (popupFields.popupDelaySeconds as number) < 0 || (popupFields.popupDelaySeconds as number) > 60
     : Object.values(popupFields).some((value) => value !== null)) return null;
   if (texto ? !oneOf(popupKind.enumValues, popupKindValue) : popupKindValue !== null) return null;
-  const editorial = slot === "inicio_grilla" || texto;
-  const counts = slot === "inicio_grilla" || (texto && popupKindValue === "promocion");
+  const editorial = slot === "fin_catalogo" || slot === "fin_catalogo_contador" || texto;
+  const counts = slot === "fin_catalogo_contador";
   const carrusel = popupFields.popupFormat === "carrusel";
   const parsedSlides = slides.map(parseSlide);
   const fields = {
-    title: text(title, 160), subtitle: optionalText(subtitle, 240), mediaAssetId: optionalId(mediaAssetId),
+    alt: text(alt, 160), title: optionalText(title, 160), subtitle: optionalText(subtitle, 240), mediaAssetId: optionalId(mediaAssetId),
     mobileMediaAssetId: optionalId(mobileMediaAssetId), linkUrl: optionalLink(linkUrl), eyebrow: optionalText(eyebrow, 60),
     buttonLabel: optionalText(buttonLabel, 40), countdownEndsAt: countdownEndsAt === null ? null : instant(countdownEndsAt) ?? undefined,
     countdownEnabled: countdownEnabled ?? countdownEndsAt !== null,
   };
-  if (!fields.title || Object.values(fields).some((value) => value === undefined) || typeof fields.countdownEnabled !== "boolean") return null;
+  if (!fields.alt || Object.values(fields).some((value) => value === undefined) || typeof fields.countdownEnabled !== "boolean") return null;
   if (!editorial && (fields.eyebrow !== null || fields.buttonLabel !== null)) return null;
   if ((fields.countdownEnabled || fields.countdownEndsAt !== null) && !counts) return null;
   if (fields.countdownEnabled && fields.countdownEndsAt === null && endsOn === null) return null;
@@ -91,7 +91,7 @@ export function parseBannerInput(raw: unknown): BannerInput | null {
     : parsedSlides.length > 0 || (fields.mediaAssetId === null && !texto)) return null;
   if ((startsOn !== null && !isDate(startsOn)) || (endsOn !== null && !isDate(endsOn)) || (startsOn && endsOn && startsOn > endsOn)) return null;
   return {
-    ...fields, ...popupFields, slot, title: fields.title, popupKind: popupKindValue,
+    ...fields, ...popupFields, slot, alt: fields.alt, popupKind: popupKindValue,
     slides: parsedSlides as SlideInput[], startsOn: startsOn as string | null, endsOn: endsOn as string | null, position,
   } as BannerInput;
 }
@@ -129,7 +129,7 @@ const insertSlides = async (tx: Tx, bannerId: string, slides: SlideInput[], acto
 export function createBanner({ slides, ...input }: BannerInput, actor: string) {
   return getDb().transaction(async (tx) => {
     if (!(await validAssets(tx, { ...input, slides }))) return VALIDATION;
-    const [created] = await tx.insert(banners).values({ ...input, alt: input.title ?? "", createdBy: actor, updatedBy: actor })
+    const [created] = await tx.insert(banners).values({ ...input, createdBy: actor, updatedBy: actor })
       .returning({ id: banners.id, version: banners.version });
     await insertSlides(tx, created.id, slides, actor);
     return created;
@@ -187,13 +187,13 @@ type BannerMedia = { kind: "image" | "video"; url: string; alt: string; width: n
 /** 013 api.md §5: public banner shape, without the editor-only asset UUIDs. */
 export type PublicPopupSlide = { position: 1 | 2 | 3; media: BannerMedia; eyebrow: string | null; title: string | null; message: string | null;
   linkUrl: string | null; buttonLabel: string | null };
-export type PublicBanner = { id: string; slot: BannerSlot; title: string; subtitle: string | null; eyebrow: string | null; buttonLabel: string | null;
+export type PublicBanner = { id: string; slot: BannerSlot; alt: string; title: string | null; subtitle: string | null; eyebrow: string | null; buttonLabel: string | null;
   linkUrl: string | null; countdownEnabled: boolean; countdownEndsAt: Date | null; startsOn: string | null; endsOn: string | null; position: number;
   state: ContentState; version: number; updatedAt: Date; media: BannerMedia | null; mobileMedia: BannerMedia | null;
   popupFormat: (typeof popupFormat.enumValues)[number] | null; popupKind: (typeof popupKind.enumValues)[number] | null;
   popupFrequency: (typeof popupFrequency.enumValues)[number] | null; popupDelaySeconds: number | null; slides: PublicPopupSlide[] };
 type WithMedia = PublicBanner & { media: BannerMedia };
-export type PublicActiveBanners = { hero: WithMedia[]; rompetrafico: WithMedia[]; inicio_grilla: WithMedia[]; popup: PublicBanner[] };
+export type PublicActiveBanners = { hero: WithMedia[]; rompetrafico: WithMedia[]; fin_catalogo: WithMedia[]; fin_catalogo_contador: WithMedia[]; popup: PublicBanner[] };
 
 /** Public URL of the R2 object or the external video; null when there is no media or it cannot be resolved. */
 function resolveMedia(media: MediaRow | null): BannerMedia | null {
@@ -210,7 +210,7 @@ function readBanners(published: boolean) {
   const where = published ? eq(banners.state, "publicado") : undefined;
   return getDb().transaction(async (tx) => {
     const rows = await tx.select({
-      id: banners.id, slot: banners.slot, title: banners.title, subtitle: banners.subtitle, eyebrow: banners.eyebrow, buttonLabel: banners.buttonLabel,
+      id: banners.id, slot: banners.slot, alt: banners.alt, title: banners.title, subtitle: banners.subtitle, eyebrow: banners.eyebrow, buttonLabel: banners.buttonLabel,
       linkUrl: banners.linkUrl, countdownEnabled: banners.countdownEnabled, countdownEndsAt: banners.countdownEndsAt, startsOn: banners.startsOn,
       endsOn: banners.endsOn, position: banners.position, state: banners.state, version: banners.version, updatedAt: banners.updatedAt,
       popupFormat: banners.popupFormat, popupKind: banners.popupKind, popupFrequency: banners.popupFrequency, popupDelaySeconds: banners.popupDelaySeconds,
@@ -257,13 +257,14 @@ export async function getActiveBanners(now: Date = new Date()) {
   const timezone = config?.timezone ?? "America/Lima";
   const usable = rows.flatMap(({ countdownEnabled, countdownEndsAt, ...banner }) => {
     if (banner.popupFormat === "carrusel" ? banner.slides.length !== 3 : !banner.media && banner.popupFormat !== "texto") return [];
-    const counts = countdownEnabled && (banner.slot === "inicio_grilla" || banner.popupKind === "promocion");
+    const counts = countdownEnabled && banner.slot === "fin_catalogo_contador";
     const endsAt = counts ? countdownEndsAt ?? (banner.endsOn ? endOfDayIn(banner.endsOn, timezone) : null) : null;
     return [{ ...banner, countdownEnabled: counts, countdownEndsAt: endsAt }];
   });
   const visible = visibleBanners(usable, { timezone, now });
   const withMedia = <T extends { media: BannerMedia | null }>(list: T[]) => list.filter((banner): banner is T & { media: BannerMedia } => banner.media !== null);
-  return { ...visible, hero: withMedia(visible.hero), rompetrafico: withMedia(visible.rompetrafico), inicio_grilla: withMedia(visible.inicio_grilla) };
+  return { ...visible, hero: withMedia(visible.hero), rompetrafico: withMedia(visible.rompetrafico), fin_catalogo: withMedia(visible.fin_catalogo),
+    fin_catalogo_contador: withMedia(visible.fin_catalogo_contador) };
 }
 
 /**

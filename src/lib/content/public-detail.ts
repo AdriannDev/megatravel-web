@@ -1,4 +1,4 @@
-import { and, asc, eq, ne } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
 import type { ProgramCardProps } from "../../components/programs/program-card";
 import type { AgencyContact, PassengerPhoto, ProgramDetailMedia } from "../../components/programs/program-detail";
@@ -18,7 +18,7 @@ export type PublicAgencyConfig = {
   legalNotice: string | null;
   /** Public HTTPS base URL without trailing slash (e.g. "https://bloqueosmegatravel.pe"), or null when not configured. */
   siteUrl: string | null;
-  /** IANA zone of the agency (`settings.timezone`) for the countdown of `inicio_grilla` banners (005 §11.2); always set. */
+  /** IANA zone of the agency (`settings.timezone`) for catalog banner countdowns. */
   timezone: string;
 };
 
@@ -82,7 +82,7 @@ const toCard = ({ program, cardImage }: CatalogEntry): ProgramCardProps => ({
 });
 
 type ProgramDetailRecord = {
-  program: ProgramJson; manualCodes: number[]; zoneCodes: number[]; media: ProgramDetailMedia; passengerPhotos: PassengerPhoto[];
+  program: ProgramJson; manualCodes: number[]; media: ProgramDetailMedia; passengerPhotos: PassengerPhoto[];
 };
 
 /**
@@ -96,17 +96,15 @@ async function getProgramDetailRecord(code: number): Promise<ProgramDetailRecord
   const program = await getPublishedProgramJson(code);
   if (!program || program.departures.length === 0) return null;
   const db = getDb();
-  const [own] = await db.select({ id: programs.id, zoneId: programs.zoneId }).from(programs)
+  const [own] = await db.select({ id: programs.id }).from(programs)
     .where(and(eq(programs.mtpeCode, code), eq(programs.state, "publicado")));
   if (!own) return null;
-  const [{ media, passengerPhotos }, manual, zonePeers] = await Promise.all([
+  const [{ media, passengerPhotos }, manual] = await Promise.all([
     getProgramMedia(own.id),
     db.select({ code: programs.mtpeCode }).from(programRelated).innerJoin(programs, eq(programRelated.relatedId, programs.id))
       .where(eq(programRelated.programId, own.id)).orderBy(asc(programRelated.position)),
-    own.zoneId === null ? [] : db.select({ code: programs.mtpeCode }).from(programs)
-      .where(and(eq(programs.zoneId, own.zoneId), eq(programs.state, "publicado"), ne(programs.mtpeCode, code))),
   ]);
-  return { program, manualCodes: manual.map((row) => row.code), zoneCodes: zonePeers.map((row) => row.code), media, passengerPhotos };
+  return { program, manualCodes: manual.map((row) => row.code), media, passengerPhotos };
 }
 
 /**
@@ -121,14 +119,14 @@ export async function getPublishedProgramDetail(code: number): Promise<Published
     loadPublishedCatalogSnapshot(), getProgramDetailRecord(code), getAgencyConfig(),
   ]);
   if (!record) return null;
-  const { program, manualCodes, zoneCodes, media, passengerPhotos } = record;
+  const { program, manualCodes, media, passengerPhotos } = record;
   // The snapshot already holds only published programs with a departure available today (RF-04), with their card image.
   const available = new Map(snapshot.map((entry) => [entry.program.code, entry]));
   const others = (codes: number[]) =>
     codes.filter((other) => other !== code).flatMap((other) => available.get(other) ?? []);
   const related = manualCodes.length > 0
     ? others(manualCodes)
-    : others(zoneCodes)
+    : snapshot.filter(({ program: peer }) => program.zone !== null && peer.zone === program.zone && peer.code !== code)
       .sort((a, b) => nextDeparture(a.program).localeCompare(nextDeparture(b.program)) || a.program.code - b.program.code)
       .slice(0, RELATED_LIMIT);
   return {

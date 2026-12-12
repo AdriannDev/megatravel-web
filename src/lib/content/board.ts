@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, gte, sql } from "drizzle-orm";
 import { getDb } from "../../db/client";
-import { departures, programs, promotions, quotaHistory, settings, stateChanges, users, zones } from "../../db/schema";
+import { departures, programZones, programs, promotions, quotaHistory, settings, stateChanges, users, zones } from "../../db/schema";
 import { type ContentState, type QuotaReviewStatus, quotaReviewStatus, retirementDate, showsLastSeats } from "./rules";
 import { addDays, hoursSince, todayIn } from "./time";
 
@@ -16,8 +16,11 @@ export type BoardRow = {
   id: string;
   version: number;
   date: string;
-  /** First day the departure is no longer available (rules.ts). */
+  /** Last day the departure can remain available (rules.ts). */
   retirementDate: string;
+  retirementLeadDays: number;
+  priceCondition: string;
+  priority: number | null;
   state: ContentState;
   quota: number | null;
   quotaVisible: boolean;
@@ -50,31 +53,35 @@ const money = (value: string | null) => (value === null ? null : Number(value));
 /** Every departure with its program, zone and promotion, as a row, plus the tabs it falls in. */
 async function load() {
   const db = getDb();
-  const [[config], rows] = await Promise.all([
+  const [[config], rows, links] = await Promise.all([
     db.select({ timezone: settings.timezone, validityHours: settings.quotaValidityHours }).from(settings),
-    db.select({ departure: departures, program: programs, zone: zones.name, promotion: promotions }).from(departures)
+    db.select({ departure: departures, program: programs, promotion: promotions }).from(departures)
       .innerJoin(programs, eq(departures.programId, programs.id))
-      .leftJoin(zones, eq(programs.zoneId, zones.id))
       .leftJoin(promotions, eq(departures.promotionId, promotions.id))
       .orderBy(departures.date, programs.mtpeCode),
+    db.select({ programId: programZones.programId, id: zones.id, name: zones.name }).from(programZones)
+      .innerJoin(zones, eq(programZones.zoneId, zones.id)).orderBy(programZones.position, zones.id),
   ]);
   const at = now();
   const today = todayIn(config.timezone, at);
   const horizon = addDays(today, RETIRING_WINDOW_DAYS);
-  return rows.map(({ departure: d, program: p, zone, promotion }) => {
+  return rows.map(({ departure: d, program: p, promotion }) => {
+    const ownZones = links.filter((link) => link.programId === p.id);
+    const firstZone = ownZones[0];
     const row: BoardRow = {
-      id: d.id, version: d.version, date: d.date, retirementDate: retirementDate(d.date, p.retirementLeadDays),
+      id: d.id, version: d.version, date: d.date, retirementDate: retirementDate(d),
+      retirementLeadDays: d.retirementLeadDays, priceCondition: d.priceCondition, priority: d.priority,
       state: d.state, quota: d.quota, quotaVisible: d.quotaVisible, lastSeats: d.lastSeats, lastSeatsThreshold: d.lastSeatsThreshold,
       showsLastSeats: showsLastSeats(d), quotaReview: quotaReviewStatus(d, config.validityHours, at),
       priceDouble: Number(d.priceDouble), pricePrevious: money(d.pricePrevious),
-      program: { id: p.id, mtpeCode: p.mtpeCode, title: p.title, zoneId: p.zoneId, zone },
+      program: { id: p.id, mtpeCode: p.mtpeCode, title: p.title, zoneId: firstZone?.id ?? null, zone: firstZone?.name ?? null },
       promotion: promotion && { id: promotion.id, label: promotion.label, color: promotion.color },
     };
     const tabs: Tab[] = ["todas", ({ borrador: "borradores", publicado: "publicadas", retirado: "retiradas" } as const)[d.state]];
     // Published and not yet retired by the cron: today ≤ retirement date ≤ today + 7.
     if (d.state === "publicado" && today <= row.retirementDate && row.retirementDate <= horizon) tabs.push("proximas");
     if (row.quotaReview === "por_revisar") tabs.push("por_revisar");
-    return { row, tabs };
+    return { row, tabs, ownZones };
   });
 }
 
@@ -84,9 +91,9 @@ export async function listDepartures(filters: BoardFilters & { group?: false }):
 export async function listDepartures({ tab, zoneId, promotionId, month, q, group }: BoardFilters & { group?: boolean }) {
   const query = q ? fold(q.trim()) : "";
   const rows = (await load())
-    .filter(({ row, tabs }) =>
+    .filter(({ row, tabs, ownZones }) =>
       tabs.includes(tab) &&
-      (!zoneId || row.program.zoneId === zoneId) &&
+      (!zoneId || ownZones.some((zone) => zone.id === zoneId)) &&
       (!promotionId || row.promotion?.id === promotionId) &&
       (!month || row.date.startsWith(`${month}-`)) &&
       (!query || String(row.program.mtpeCode).includes(query) || fold(row.program.title).includes(query)))

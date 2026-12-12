@@ -17,44 +17,43 @@ const at = (limaDate: string): Clock => ({
   now: new Date(`${limaDate}T22:00:00-05:00`),
 });
 
-const program = { retirementLeadDays: 3 };
-const published = { date: "2026-12-20", state: "publicado" as const, quota: 10 };
+const published = { date: "2026-12-20", state: "publicado" as const, quota: 10, retirementLeadDays: 3 };
 
 describe("retirementDate", () => {
-  test("is departure date minus the program lead days", () => {
-    expect(retirementDate("2026-12-20", 3)).toBe("2026-12-17");
-    expect(retirementDate("2027-01-02", 5)).toBe("2026-12-28");
+  test("is departure date minus the departure lead days", () => {
+    expect(retirementDate(published)).toBe("2026-12-17");
+    expect(retirementDate({ date: "2027-01-02", retirementLeadDays: 5 })).toBe("2026-12-28");
   });
 });
 
 describe("isDepartureAvailable (R3)", () => {
   test("available the day before the cutoff, even late at night (UTC already next day)", () => {
-    expect(isDepartureAvailable(published, program, at("2026-12-16"))).toBe(true);
+    expect(isDepartureAvailable(published, at("2026-12-16"))).toBe(true);
   });
 
-  test("not available on the cutoff day", () => {
-    expect(isDepartureAvailable(published, program, at("2026-12-17"))).toBe(false);
+  test("available on the cutoff day in the agency time zone", () => {
+    expect(isDepartureAvailable(published, at("2026-12-17"))).toBe(true);
     expect(
-      isDepartureAvailable(published, program, { timezone: LIMA, now: new Date("2026-12-17T05:00:00Z") }),
+      isDepartureAvailable(published, { timezone: LIMA, now: new Date("2026-12-18T05:00:00Z") }),
     ).toBe(false);
   });
 
   test("quota 0 is not available; null quota is available", () => {
     const clock = at("2026-12-01");
-    expect(isDepartureAvailable({ ...published, quota: 0 }, program, clock)).toBe(false);
-    expect(isDepartureAvailable({ ...published, quota: null }, program, clock)).toBe(true);
+    expect(isDepartureAvailable({ ...published, quota: 0 }, clock)).toBe(false);
+    expect(isDepartureAvailable({ ...published, quota: null }, clock)).toBe(true);
   });
 
   test("retired or draft departures are not available", () => {
     const clock = at("2026-12-01");
-    expect(isDepartureAvailable({ ...published, state: "retirado" }, program, clock)).toBe(false);
-    expect(isDepartureAvailable({ ...published, state: "borrador" }, program, clock)).toBe(false);
+    expect(isDepartureAvailable({ ...published, state: "retirado" }, clock)).toBe(false);
+    expect(isDepartureAvailable({ ...published, state: "borrador" }, clock)).toBe(false);
   });
 
-  test("lead 0: available until the day before departure", () => {
-    const noLead = { retirementLeadDays: 0 };
-    expect(isDepartureAvailable(published, noLead, at("2026-12-19"))).toBe(true);
-    expect(isDepartureAvailable(published, noLead, at("2026-12-20"))).toBe(false);
+  test("lead 0: available through the departure date", () => {
+    const noLead = { ...published, retirementLeadDays: 0 };
+    expect(isDepartureAvailable(noLead, at("2026-12-19"))).toBe(true);
+    expect(isDepartureAvailable(noLead, at("2026-12-20"))).toBe(true);
   });
 });
 
@@ -80,12 +79,12 @@ describe("fromPrice (R4)", () => {
       { ...published, date: "2026-12-03", priceDouble: "1200.00" }, // cutoff 11-30: past
       { ...published, date: "2027-02-10", priceDouble: 1750 },
     ];
-    expect(fromPrice(departures, program, clock)).toBe(1750);
+    expect(fromPrice(departures, clock)).toBe(1750);
   });
 
   test("null when no departure is available", () => {
-    expect(fromPrice([], program, clock)).toBeNull();
-    expect(fromPrice([{ ...published, quota: 0, priceDouble: "1000.00" }], program, clock)).toBeNull();
+    expect(fromPrice([], clock)).toBeNull();
+    expect(fromPrice([{ ...published, quota: 0, priceDouble: "1000.00" }], clock)).toBeNull();
   });
 });
 
@@ -137,6 +136,14 @@ describe("isPromotionActive (R14)", () => {
   test("active on both range edges (inclusive)", () => {
     expect(isPromotionActive(promotion, at("2026-12-05"))).toBe(true);
     expect(isPromotionActive(promotion, at("2026-12-10"))).toBe(true);
+  });
+
+  test("independent optional bounds", () => {
+    expect(isPromotionActive({ startsOn: null, endsOn: null }, at("2026-12-04"))).toBe(true);
+    expect(isPromotionActive({ ...promotion, startsOn: null }, at("2026-12-04"))).toBe(true);
+    expect(isPromotionActive({ ...promotion, startsOn: null }, at("2026-12-11"))).toBe(false);
+    expect(isPromotionActive({ ...promotion, endsOn: null }, at("2026-12-11"))).toBe(true);
+    expect(isPromotionActive({ ...promotion, endsOn: null }, at("2026-12-04"))).toBe(false);
   });
 
   test("inactive the day before and the day after, by Lima date", () => {

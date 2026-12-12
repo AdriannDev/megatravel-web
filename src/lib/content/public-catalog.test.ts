@@ -4,7 +4,7 @@ import { cacheLife, cacheTag } from "next/cache";
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { getDb } from "../../db/client";
 import {
-  airlines, categories, countries, cruiseLines, departures, itineraryDays, mediaAssets, optionalTours, programCategories, programCountries, programHotels,
+  airlines, categories, countries, cruiseLines, departures, itineraryDays, mediaAssets, optionalTours, programZones, programCountries, programHotels,
   programAirlines, programListItems, programMedia, programs, promotions, settings, zones,
 } from "../../db/schema";
 import { registerTestSchema } from "../../db/test-schema";
@@ -72,7 +72,7 @@ describe("filterCatalogSnapshot (R11–R13)", () => {
     expect(sort("duracion_asc")).toEqual([20, 30, 10, 40]);
   });
 
-  test("destacados is the default: featuredPriority ASC NULLS LAST, then the next departure, then the MTPE code", () => {
+  test("destacados is the default: higher priority first, then unranked, then the next departure, then the MTPE code", () => {
     const snapshot = [
       program(30, { departures: [departure("2027-04-01")] }),
       program(10, { departures: [departure("2027-04-01")], featuredPriority: 2 }),
@@ -82,7 +82,7 @@ describe("filterCatalogSnapshot (R11–R13)", () => {
       program(5, { departures: [departure("2027-04-01")] }),
     ].map(indexProgram);
     expect(DEFAULT.orden).toBe("destacados");
-    expect(codes(filterCatalogSnapshot(snapshot, DEFAULT))).toEqual([50, 60, 10, 20, 5, 30]);
+    expect(codes(filterCatalogSnapshot(snapshot, DEFAULT))).toEqual([60, 10, 50, 20, 5, 30]);
   });
 });
 
@@ -201,39 +201,39 @@ describe("listPublishedCatalog against PostgreSQL (R9–R11, R15, R18)", () => {
     const [clasico, cruceros, aventura] = await conn().insert(categories)
       .values(["Clásico", "Cruceros", "Aventura"].map((name) => ({ name }))).returning();
     const [flash, verano] = await conn().insert(promotions).values([
-      { label: "FLASH SALE", color: "#FF0000", style: "flash_sale", startsOn: "2027-03-01", endsOn: "2027-03-31" },
-      { label: "VERANO", color: "#00FF00", startsOn: "2027-01-01", endsOn: "2027-02-28" },
+      { name: "FLASH SALE", label: "FLASH SALE", color: "#FF0000", style: "flash_sale", startsOn: "2027-03-01", endsOn: "2027-03-31" },
+      { name: "VERANO", label: "VERANO", color: "#00FF00", startsOn: "2027-01-01", endsOn: "2027-02-28" },
     ]).returning();
     const [msc] = await conn().insert(cruiseLines).values({ name: "MSC" }).returning();
     const [turkish] = await conn().insert(airlines).values({ name: "Turkish Airlines" }).returning();
-    const common = { state: "publicado", nights: 7, retirementLeadDays: 2 } as const;
-    const [a, b, c, d, e, , g] = await conn().insert(programs).values([
-      { ...common, mtpeCode: 10038, title: "Turquía y Grecia", days: 12, zoneId: orient.id, cities: ["Estambul", "Atenas"],
-        flightLabel: "Turkish Airlines", notesKeepInMind: "Pasaporte con seis meses de vigencia", origin: "drive-secret",
+    const common = { state: "publicado", nights: 7 } as const;
+    const [a, b, c, d, e, f, g] = await conn().insert(programs).values([
+      { ...common, mtpeCode: 10038, title: "Turquía y Grecia", days: 12, categoryId: clasico.id, cities: ["Estambul", "Atenas"],
+        flightLabel: "Turkish Airlines", hotelNotes: ["Pasaporte con seis meses de vigencia"], origin: "drive-secret",
         newBadgeEnabled: true, newBadgeEndsOn: "2027-03-09" }, // the badge ended before today in Lima
-      { ...common, mtpeCode: 20001, title: "Crucero por el Caribe", days: 8, zoneId: caribe.id, isCruise: true, cruiseLineId: msc.id },
-      { ...common, mtpeCode: 110038, title: "Japón express", days: 15, zoneId: asia.id, newBadgeEnabled: true,
-        newBadgeEndsOn: "2027-03-10", featuredPriority: 1 },
-      { ...common, mtpeCode: 30001, state: "borrador", title: "Islandia boreal", days: 6, zoneId: artico.id },
-      { ...common, mtpeCode: 30002, state: "retirado", title: "Islandia retirada", days: 6, zoneId: artico.id },
-      { ...common, mtpeCode: 30003, title: "Sin salidas", days: 6, zoneId: artico.id },
-      { ...common, mtpeCode: 30004, title: "Australia agotada", days: 6, zoneId: oceania.id },
+      { ...common, mtpeCode: 20001, title: "Crucero por el Caribe", days: 8, categoryId: cruceros.id, cruiseLineId: msc.id },
+      { ...common, mtpeCode: 110038, title: "Japón express", days: 15, categoryId: aventura.id, newBadgeEnabled: true,
+        newBadgeEndsOn: "2027-03-10" },
+      { ...common, mtpeCode: 30001, state: "borrador", title: "Islandia boreal", days: 6 },
+      { ...common, mtpeCode: 30002, state: "retirado", title: "Islandia retirada", days: 6 },
+      { ...common, mtpeCode: 30003, title: "Sin salidas", days: 6 },
+      { ...common, mtpeCode: 30004, title: "Australia agotada", days: 6 },
     ]).returning();
     await conn().insert(programCountries).values([
       [a, turquia], [a, grecia], [b, bahamas], [c, japon], [d, islandia], [e, islandia], [g, australia],
     ].map(([program, country]) => ({ programId: program.id, targetId: country.id })));
     await conn().insert(programAirlines).values({ programId: a.id, targetId: turkish.id });
-    await conn().insert(programCategories).values([[a, clasico], [b, cruceros], [c, aventura], [d, aventura]]
-      .map(([program, category]) => ({ programId: program.id, targetId: category.id })));
+    await conn().insert(programZones).values([[a, orient], [b, caribe], [c, asia], [d, artico], [e, artico], [f, artico], [g, oceania]]
+      .map(([program, zone]) => ({ programId: program.id, zoneId: zone.id, position: 1 })));
     const sale = (programId: string, date: string, priceDouble: string, extra: object = {}) =>
-      ({ programId, date, priceDouble, quota: 10, quotaVisible: true, state: "publicado" as const, ...extra });
+      ({ programId, date, priceDouble, retirementLeadDays: 2, quota: 10, quotaVisible: true, state: "publicado" as const, ...extra });
     await conn().insert(departures).values([
-      sale(a.id, "2027-03-12", "900"), // cutoff 2027-03-10 = today in Lima: gone (R3)
-      sale(a.id, "2027-03-13", "1500"), // cutoff 2027-03-11: still available in Lima, although UTC is already there
+      sale(a.id, "2027-03-11", "900", { priority: 50 }), // cutoff 2027-03-09 in Lima: gone (R2)
+      sale(a.id, "2027-03-12", "1500"), // available through the cutoff today in Lima
       sale(a.id, "2027-04-20", "1800", { promotionId: flash.id }),
       sale(b.id, "2027-05-02", "1200", { quota: null, promotionId: verano.id }),
       sale(b.id, "2027-06-10", "1100", { state: "borrador" }),
-      sale(c.id, "2027-04-01", "3000"),
+      sale(c.id, "2027-04-01", "3000", { priority: 1 }),
       sale(d.id, "2027-05-10", "500"),
       sale(e.id, "2027-05-10", "500"),
       sale(g.id, "2027-05-01", "700", { quota: 0 }),
@@ -271,7 +271,7 @@ describe("listPublishedCatalog against PostgreSQL (R9–R11, R15, R18)", () => {
     const turkey = result.items[1];
     expect(turkey.fromPrice).toBe(1500);
     expect(turkey.departures.map((row) => [row.date, row.promotion?.label ?? null])).toEqual([
-      ["2027-03-13", null], ["2027-04-20", "FLASH SALE"],
+      ["2027-03-12", null], ["2027-04-20", "FLASH SALE"],
     ]);
     expect(JSON.stringify(result)).not.toMatch(/drive-secret|"id"|"origin"|"state"/);
   });
@@ -423,7 +423,7 @@ describe("volume of 300 programs × 20 departures (R16, RNF-03, RNF-08)", () => 
     await conn().insert(programMedia).values(inserted.map(({ id }) => ({ programId: id, mediaAssetId: asset.id, slot: "card" as const, position: 0 })));
     const queries = vi.spyOn(conn().$client, "query");
     const snapshot = await loadPublishedCatalogSnapshot();
-    expect(queries).toHaveBeenCalledTimes(13); // programs, settings, the 10 child tables and the card images (005 R13)
+    expect(queries).toHaveBeenCalledTimes(14); // programs, settings, 11 child-table queries and the card images (005 R13)
     queries.mockRestore();
     const started = performance.now();
     const result = filterCatalogSnapshot(snapshot, parseCatalogParams({ q: "estambul", orden: "precio_desc", pagina: "2" }));

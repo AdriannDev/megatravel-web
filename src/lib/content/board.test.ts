@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeEach, expect, test, vi } from "vitest";
 import { getDb } from "../../db/client";
 import { registerTestSchema } from "../../db/test-schema";
-import { departures, programs, promotions, quotaHistory, settings, stateChanges, users, zones } from "../../db/schema";
+import { departures, programs, promotions, programZones, quotaHistory, settings, stateChanges, users, zones } from "../../db/schema";
 import { automationLog, indicators, listDepartures, listPromotions, retiringSoonCount, TABS, type Tab, userEmail } from "./board";
 
 registerTestSchema();
@@ -37,15 +37,16 @@ beforeEach(async () => {
   await conn().execute(sql`truncate ${programs}, ${promotions}, ${zones}, ${stateChanges} cascade`);
   await conn().update(settings).set({ timezone: "America/Lima", quotaValidityHours: 48 });
   [{ id: zoneId }] = await conn().insert(zones).values({ name: "Sudamérica" }).returning();
-  [{ id: promotionId }] = await conn().insert(promotions).values({ label: "Verano", color: "#FF6600", startsOn: "2027-01-01", endsOn: "2027-01-31" }).returning();
+  [{ id: promotionId }] = await conn().insert(promotions).values({ name: "Verano", label: "Verano", color: "#FF6600", startsOn: "2027-01-01", endsOn: "2027-01-31" }).returning();
   [program.lima, program.sur] = await conn().insert(programs).values([
     { mtpeCode: 10001, title: "Lima Gastronómica", days: 4, nights: 3 },
-    { mtpeCode: 10002, title: "Perú Mágico", days: 8, nights: 7, retirementLeadDays: 3, zoneId },
+    { mtpeCode: 10002, title: "Perú Mágico", days: 8, nights: 7 },
   ]).returning({ id: programs.id, mtpeCode: programs.mtpeCode });
+  await conn().insert(programZones).values({ programId: program.sur.id, zoneId, position: 1 });
   for (const [name, [owner, date, state, quotaReviewedAt]] of Object.entries(FIXTURE)) {
     const price = String(1000 + date.charCodeAt(9) * 10 + name.charCodeAt(0));
     const [row] = await conn().insert(departures).values({
-      programId: program[owner].id, date, state, quotaReviewedAt, quota: 10, quotaVisible: true, priceDouble: price,
+      programId: program[owner].id, date, state, quotaReviewedAt, retirementLeadDays: owner === "sur" ? 3 : 0, quota: 10, quotaVisible: true, priceDouble: price,
       promotionId: name === "d" ? promotionId : null,
     }).returning();
     ids[name] = row.id;
@@ -125,8 +126,8 @@ test("R18: automationLog lists automatic retirements and quota changes of the la
 
 test("R1/R3: listPromotions returns every catalog promotion (assigned or not) in consistent order", async () => {
   const [black, early] = await conn().insert(promotions).values([
-    { label: "Black Friday", color: "#111111", startsOn: "2027-11-20", endsOn: "2027-11-30" },
-    { label: "Verano", color: "#0099CC", startsOn: "2026-12-15", endsOn: "2027-01-10" },
+    { name: "Black Friday", label: "Black Friday", color: "#111111", startsOn: "2027-11-20", endsOn: "2027-11-30" },
+    { name: "Verano", label: "Verano", color: "#0099CC", startsOn: "2026-12-15", endsOn: "2027-01-10" },
   ]).returning();
   expect(await listPromotions()).toEqual([
     { id: black.id, label: "Black Friday", color: "#111111", startsOn: "2027-11-20", endsOn: "2027-11-30" },

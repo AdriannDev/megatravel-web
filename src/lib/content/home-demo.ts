@@ -80,20 +80,18 @@ export function homeDemoCatalog(raw: RawCatalogParams): CatalogPageResult {
   return filterCatalogSnapshot(snapshot, parseCatalogParams(raw));
 }
 
-const banner = (id: string, slot: "hero" | "inicio_grilla", title: string, file: string, width: number, height: number) => ({
-  id, slot, title, subtitle: null, eyebrow: null, buttonLabel: null, linkUrl: null, countdownEnabled: false, countdownEndsAt: null,
+const banner = (id: string, slot: "hero" | "fin_catalogo" | "fin_catalogo_contador", title: string, file: string, width: number, height: number) => ({
+  id, slot, alt: title, title, subtitle: null, eyebrow: null, buttonLabel: null, linkUrl: null, countdownEnabled: false, countdownEndsAt: null,
   startsOn: null, endsOn: null, position: 1, state: "publicado" as const, version: 1, updatedAt: new Date(0),
   media: { kind: "image" as const, url: `/demo/${file}`, alt: title, width, height }, mobileMedia: null,
   popupFormat: null, popupKind: null, popupFrequency: null, popupDelaySeconds: null, slides: [],
 });
 
-/** Hero and the start-of-grid pair (900x640 + 640x640) of the demo. */
+/** Hero and the end-of-catalog pair (900x640 + 640x640) of the demo. */
 export const homeDemoBanners = {
   hero: [banner("demo-hero", "hero", "Banner principal de muestra", "hero-1600x300.webp", 1600, 300)],
-  inicio_grilla: [
-    banner("demo-grilla-1", "inicio_grilla", "Banner rectangular de muestra", "final-rectangular-900x640.webp", 900, 640),
-    banner("demo-grilla-2", "inicio_grilla", "Banner cuadrado de muestra", "final-cuadrado-640x640.webp", 640, 640),
-  ],
+  fin_catalogo: [banner("demo-grilla-1", "fin_catalogo", "Banner rectangular de muestra", "final-rectangular-900x640.webp", 900, 640)],
+  fin_catalogo_contador: [banner("demo-grilla-2", "fin_catalogo_contador", "Banner cuadrado de muestra", "final-cuadrado-640x640.webp", 640, 640)],
 };
 
 const post = (guid: string, image: string, title: string, category: string, publishedAt: string | null) => ({
