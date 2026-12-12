@@ -1,210 +1,336 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+/**
+ * DeparturesCalendar — «Salidas» section: calendar and list of the chosen month (R6, R7, brechas D11, D11a, D11b).
+ * DepartureDateSummary — «N fechas de salida» accordion of the header (brechas D9).
+ *
+ * DeparturesCalendar props (renders the whole `<section id="salidas">`, placed by Task 3 after ProgramNav):
+ * - `code` (number), `title` (string): used in the WhatsApp quote message of each row.
+ * - `departures` (ProgramJson["departures"]): published departures; rows with `quota === 0` are left out.
+ * - `bookingUrl` (string | null): «Reservar» of each row, hidden without a safe HTTPS URL.
+ * - `whatsapp?` (string | null): «Cotizar ahora» of each row (with its date), hidden without a number.
+ *
+ * DepartureDateSummary props (Task 3 places it in the summary column of the header, under the flight panel):
+ * - `departures` (ProgramJson["departures"]).
+ *
+ * The calendar moves only between months with departures (arrows and month select), and the list shows the chosen
+ * month with a «Ver las N salidas» toggle. A row shows «N cupos disponibles» only when `quota` is not null and a
+ * «Disponible» or «Últimos cupos» badge, never «Agotado». A calendar day selects its departure; a summary chip
+ * (a `#salida-…` link) also changes the calendar month and focuses the row. Without JavaScript (and before
+ * hydration) the list shows every month, so all departures stay reachable.
+ */
+import { AlertTriangle, ArrowRight, CalendarDays, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Tag } from "lucide-react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ProgramJson } from "../../lib/content/export";
-import { formatMonthYear, formatShortDate, formatUsd, safeHttpsUrl, whatsappQuoteUrl } from "../../lib/content/format";
-import { formatMtpe } from "../../lib/content/mtpe";
+import { formatDepartureDate, formatMonthYear, formatUsd, safeHttpsUrl } from "../../lib/content/format";
+import { buttonOrange, buttonOutline, compactQuery, container, eyebrow, focusRing, iconButton, programQuoteUrl, scrollBehavior, useMediaQuery } from "./detail";
 
 type Departure = ProgramJson["departures"][number];
-type Props = Pick<ProgramJson, "code" | "title" | "bookingUrl"> & {
+type DeparturesCalendarProps = Pick<ProgramJson, "code" | "title" | "bookingUrl"> & {
   departures: readonly Departure[];
   whatsapp?: string | null;
 };
+type Row = Departure & { id: string; month: string };
 
-const weekdays = [
-  ["L", "Lunes"], ["M", "Martes"], ["X", "Miércoles"], ["J", "Jueves"],
-  ["V", "Viernes"], ["S", "Sábado"], ["D", "Domingo"],
-];
+const SELECT_EVENT = "megatravel:departure";
 const fullDate = new Intl.DateTimeFormat("es-PE", { dateStyle: "full", timeZone: "UTC" });
-const focus = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-web-focus";
-const link = `inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg px-4 text-sm font-semibold ${focus}`;
-const monthControl = `min-h-11 min-w-11 rounded-lg border border-web-border text-xl text-web-brand hover:bg-web-brand/10 print:hidden ${focus}`;
-const countLabel = (count: number) => count === 1 ? "1 salida" : `${count} salidas`;
-const editorialColor = /^#[0-9a-f]{6}$/i;
+const weekdays = ["L", "M", "X", "J", "V", "S", "D"];
+const monthNames = Array.from({ length: 12 }, (_, index) => formatMonthYear(`2000-${String(index + 1).padStart(2, "0")}-01`).split(" ")[0]);
+const monthName = (month: string) => monthNames[Number(month.slice(5, 7)) - 1];
+const dateLabel = (date: string) => fullDate.format(new Date(`${date}T00:00:00Z`));
+const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+const noSubscription = () => () => {};
 
-function DepartureRow({ departure, reserveUrl, quoteUrl }: {
-  departure: Departure;
-  reserveUrl: string | null;
-  quoteUrl: string | null;
+/** Visible departures in date order, each with a unique row id (`salida-YYYY-MM-DD`, then `-2`, `-3`… on shared dates). */
+function toRows(departures: readonly Departure[]): Row[] {
+  const seen = new Map<string, number>();
+  return departures.filter(({ quota }) => quota === null || quota > 0)
+    .toSorted((left, right) => left.date.localeCompare(right.date))
+    .map((departure) => {
+      const count = (seen.get(departure.date) ?? 0) + 1;
+      seen.set(departure.date, count);
+      return { ...departure, id: `salida-${departure.date}${count > 1 ? `-${count}` : ""}`, month: departure.date.slice(0, 7) };
+    });
+}
+
+const groupByMonth = (rows: Row[]) => Map.groupBy(rows, ({ month }) => month);
+const yearsOf = (rows: Row[]) => [...new Set(rows.map(({ date }) => date.slice(0, 4)))].join(" / ");
+
+function Calendar({ rows, months, month, selected, onMonth, onSelect }: {
+  rows: Row[];
+  months: string[];
+  month: string;
+  selected: Row | undefined;
+  onMonth: (month: string) => void;
+  onSelect: (row: Row) => void;
 }) {
-  const { date, returnDate, priceDouble, pricePrevious, quota, lastSeats, promotion } = departure;
+  const index = months.indexOf(month);
+  const previous = months[index - 1];
+  const next = months[index + 1];
+  const year = month.slice(0, 4);
+  const [yearNumber, monthNumber] = month.split("-").map(Number);
+  const blanks = (new Date(Date.UTC(yearNumber, monthNumber - 1, 1)).getUTCDay() + 6) % 7;
+  const days = new Date(Date.UTC(yearNumber, monthNumber, 0)).getUTCDate();
+  const otherYears = months.filter((value) => !value.startsWith(year));
+
   return (
-    <li className="flex break-inside-avoid flex-wrap items-center justify-between gap-4 rounded-lg border border-web-border p-4">
-      <div className="min-w-0">
-        <time dateTime={date} className="font-semibold">{formatShortDate(date)}</time>
-        <p className="text-sm text-web-muted">Regreso: <time dateTime={returnDate}>{formatShortDate(returnDate)}</time></p>
-        {quota !== null && quota > 0 && <p className="mt-2 text-sm text-web-muted">Disponibilidad: {quota}</p>}
-        {(lastSeats || promotion) && (
-          <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
-            {lastSeats && <span className="rounded-lg bg-web-warning/10 px-2 py-1 font-semibold text-web-warning">Últimas plazas</span>}
-            {promotion && (
-              <span className="rounded-lg border border-web-border px-2 py-1 wrap-anywhere"
-                style={{ borderColor: editorialColor.test(promotion.color) ? promotion.color : undefined }}>
-                {promotion.label}
-              </span>
-            )}
-          </div>
-        )}
+    <div className="rounded-[11px] border border-home-border bg-home-surface px-6 pb-5 pt-[23px] max-[1180px]:px-4 max-[370px]:px-[11px]">
+      <div className="flex items-center justify-between gap-[7px]">
+        <button type="button" aria-label="Mes anterior con salidas" disabled={previous === undefined} className={`${iconButton} print:hidden`}
+          onClick={previous === undefined ? undefined : () => onMonth(previous)}>
+          <ChevronLeft aria-hidden="true" size={20} />
+        </button>
+        <div className="flex min-w-0 items-center gap-2 text-[15px] font-bold text-home-ink">
+          <label className="relative inline-flex w-[132px] min-w-0 items-center">
+            <span className="sr-only">Mes de salida</span>
+            <select value={month} onChange={(event) => {
+              const value = event.currentTarget.value;
+              if (months.includes(value)) onMonth(value);
+            }} className={`min-h-11 w-full cursor-pointer appearance-none truncate rounded-home-sm border border-home-outline-border bg-home-surface pl-2.5 pr-7 font-bold text-inherit ${focusRing}`}>
+              {monthNames.map((name, position) => {
+                const value = `${year}-${String(position + 1).padStart(2, "0")}`;
+                const available = months.includes(value);
+                return (
+                  <option key={value} value={value} disabled={!available} aria-label={available ? undefined : `${name}, sin salidas`}>
+                    {available ? name : `${name} —`}
+                  </option>
+                );
+              })}
+              {otherYears.length > 0 && (
+                <optgroup label="Otros años">
+                  {otherYears.map((value) => <option key={value} value={value}>{monthName(value)} {value.slice(0, 4)}</option>)}
+                </optgroup>
+              )}
+            </select>
+            <ChevronDown aria-hidden="true" size={16} className="pointer-events-none absolute right-2 text-home-navy" />
+          </label>
+          <span className="inline-flex min-h-11 items-center rounded-home-sm border border-home-outline-border px-2.5 tabular-nums">{year}</span>
+        </div>
+        <button type="button" aria-label="Mes siguiente con salidas" disabled={next === undefined} className={`${iconButton} print:hidden`}
+          onClick={next === undefined ? undefined : () => onMonth(next)}>
+          <ChevronRight aria-hidden="true" size={20} />
+        </button>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        {pricePrevious !== null && pricePrevious > priceDouble && (
-          <span className="text-sm text-web-muted">
-            <span className="sr-only">Precio anterior </span><s>{formatUsd(pricePrevious)}</s>
-          </span>
-        )}
-        <span className="text-xl font-semibold">
-          <span className="sr-only">Precio vigente </span>{formatUsd(priceDouble)}
+      <div aria-hidden="true" className="mt-[5px] grid h-10 grid-cols-7 items-center text-center text-xs font-bold text-home-catalog-muted">
+        {weekdays.map((day, position) => <span key={position}>{day}</span>)}
+      </div>
+      <div role="group" aria-label={`${monthName(month)} ${year}`} className="grid auto-rows-[48px] grid-cols-7 place-items-center text-sm">
+        {Array.from({ length: blanks }, (_, position) => <span key={`blank-${position}`} aria-hidden="true" />)}
+        {Array.from({ length: days }, (_, position) => {
+          const day = position + 1;
+          const date = `${month}-${String(day).padStart(2, "0")}`;
+          const matches = rows.filter((row) => row.date === date);
+          if (!matches.length) return <span key={date} className="grid aspect-square w-[min(100%,44px)] place-items-center text-mt-secondary">{day}</span>;
+          const few = matches.some(({ lastSeats }) => lastSeats);
+          const pressed = selected?.date === date;
+          return (
+            <button key={date} type="button" aria-label={`${dateLabel(date)}, ${few ? "Últimos cupos" : "Disponible"}`} aria-pressed={pressed}
+              onClick={() => onSelect(matches[0])}
+              className={`grid aspect-square w-[min(100%,44px)] place-items-center rounded-full border p-0 font-bold tabular-nums transition-transform hover:scale-105 motion-reduce:transition-none
+                ${few ? "border-detail-last-seats-border bg-detail-last-seats-bg text-detail-last-seats-ink" : "border-home-blue bg-home-blue text-white"}
+                ${pressed ? "outline-2 outline-offset-2 outline-home-navy" : ""} ${focusRing}`}>
+              {day}
+            </button>
+          );
+        })}
+      </div>
+      <div className="mt-3.5 flex flex-wrap gap-x-4 gap-y-2.5 border-t border-home-border pt-3.5 text-[11px] leading-4 text-mt-secondary">
+        <span className="inline-flex items-center gap-1.5 whitespace-nowrap"><i aria-hidden="true" className="size-3 rounded-full bg-home-blue" />Disponible</span>
+        <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+          <i aria-hidden="true" className="size-3 rounded-full border border-detail-last-seats-border bg-detail-last-seats-bg" />Últimos cupos
         </span>
       </div>
+    </div>
+  );
+}
+
+function DepartureRow({ row, selected, reserveUrl, quoteUrl }: { row: Row; selected: boolean; reserveUrl: string | null; quoteUrl: string | null }) {
+  const { id, date, returnDate, priceDouble, quota, lastSeats, promotion } = row;
+  const badge = "inline-flex min-h-[26px] max-w-full items-center gap-[5px] rounded-home-sm border px-[7px] py-[3px] text-[11px] font-bold leading-[15px] wrap-anywhere";
+  return (
+    <article id={id} tabIndex={-1} aria-label={formatDepartureDate(date)} data-selected={selected || undefined}
+      className={`grid min-h-[75px] scroll-mt-24 grid-cols-[minmax(126px,1.1fr)_minmax(91px,.6fr)_minmax(110px,1.3fr)_auto] items-center gap-2.5 px-5 py-3 outline-none break-inside-avoid
+        [&+&]:border-t [&+&]:border-home-border focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-home-navy
+        max-[1180px]:grid-cols-[minmax(115px,1fr)_minmax(90px,.7fr)_minmax(0,1fr)] max-[1180px]:gap-x-2.5 max-[1180px]:gap-y-2
+        max-[760px]:grid-cols-[minmax(0,1fr)_min(40%,112px)] max-[760px]:items-start max-[760px]:gap-[9px] max-[760px]:rounded-home-lg max-[760px]:border max-[760px]:border-home-border max-[760px]:bg-home-surface max-[760px]:px-4 max-[760px]:py-3.5
+        ${selected ? "bg-detail-selected-row shadow-[inset_3px_0_var(--color-home-blue)] max-[760px]:border-home-blue max-[760px]:shadow-none" : ""}`}>
+      <div className="min-w-0 wrap-anywhere">
+        <strong className="text-[15px] leading-[18px] text-home-ink">{formatDepartureDate(date)}</strong>
+        <p className="mt-[3px] text-[11px] leading-4 text-home-catalog-muted">Regreso: {formatDepartureDate(returnDate)}</p>
+        {quota !== null && (
+          <p className="mt-[5px] w-fit max-w-full rounded-detail-sm bg-home-blue-soft px-1.5 py-0.5 text-xs font-bold text-home-blue">
+            {plural(quota, "cupo disponible", "cupos disponibles")}
+          </p>
+        )}
+      </div>
+      <p className="grid min-w-0 max-[760px]:justify-items-end max-[760px]:text-right">
+        <span className="text-[11px] leading-4 text-home-catalog-muted">Desde</span>
+        <strong className="text-lg leading-[21px] tracking-[-.45px] text-home-ink tabular-nums">{formatUsd(priceDouble)}</strong>
+      </p>
+      <div className="flex min-w-0 flex-wrap items-center gap-[5px] max-[760px]:col-span-2">
+        {lastSeats
+          ? <span className={`${badge} border-detail-last-seats-border bg-detail-last-seats-bg text-detail-last-seats-ink`}><AlertTriangle aria-hidden="true" size={13} />Últimos cupos</span>
+          : <span className={`${badge} border-detail-available-border bg-detail-available-bg text-detail-available-ink`}><CheckCircle2 aria-hidden="true" size={13} />Disponible</span>}
+        {promotion && (
+          <span className={`${badge} border-home-outline-border bg-home-outline-hover text-home-navy`}>
+            <Tag aria-hidden="true" size={13} /><span><span className="sr-only">Promoción </span>{promotion.label}</span>
+          </span>
+        )}
+      </div>
       {(reserveUrl || quoteUrl) && (
-        <div className="flex flex-wrap gap-2 print:hidden">
-          {reserveUrl && (
-            <a className={`${link} bg-web-reserve text-web-on-reserve hover:underline`} href={reserveUrl} target="_blank" rel="noopener noreferrer">
-              Reservar<span className="sr-only"> (Se abre en una pestaña nueva)</span>
-            </a>
-          )}
+        <div className="col-start-4 grid grid-cols-[92px_119px] justify-end gap-2 print:hidden max-[1180px]:col-span-full max-[1180px]:col-start-1 max-[760px]:grid-cols-2">
+          {reserveUrl && <a href={reserveUrl} className={`${buttonOrange} min-h-11 whitespace-nowrap px-[13px] py-2 text-[13px]`}>Reservar</a>}
           {quoteUrl && (
-            <a className={`${link} border border-web-brand text-web-brand hover:bg-web-brand/10`} href={quoteUrl}>
-              Cotizar ahora
+            <a href={quoteUrl} target="_blank" rel="noopener noreferrer" className={`${buttonOutline} col-start-2 min-h-11 whitespace-nowrap px-[13px] py-2 text-[13px] max-[760px]:whitespace-normal`}>
+              Cotizar ahora<span className="sr-only"> por WhatsApp (se abre en una pestaña nueva)</span>
             </a>
           )}
         </div>
       )}
-    </li>
+    </article>
   );
 }
 
-export function DeparturesCalendar({ code, title, departures, bookingUrl, whatsapp }: Props) {
-  const [displayedMonth, setDisplayedMonth] = useState<string | null>(null);
-  const [selectedDate, setSelectedDate] = useState<string | null>(null);
-  const calendar = useRef<HTMLDivElement>(null);
-  const dateToFocus = useRef<string | null>(null);
-  const visible = departures.filter(({ quota }) => quota === null || quota > 0)
-    .sort((left, right) => left.date.localeCompare(right.date));
-  const month = displayedMonth ?? visible[0]?.date.slice(0, 7);
-  const filteredDate = visible.some(({ date }) => date === selectedDate) ? selectedDate : null;
+export function DeparturesCalendar({ code, title, departures, bookingUrl, whatsapp }: DeparturesCalendarProps) {
+  const rows = toRows(departures);
+  const months = [...new Set(rows.map(({ month }) => month))];
+  const hydrated = useSyncExternalStore(noSubscription, () => true, () => false);
+  const [view, setView] = useState<{ month?: string; selectedId?: string; showAll: boolean }>({ showAll: false });
+  const focusRow = useRef<string | null>(null);
+  const month = view.month && months.includes(view.month) ? view.month : months[0];
+  const selected = rows.find(({ id }) => id === view.selectedId);
+  const ids = rows.map(({ id }) => id).join(" ");
 
   useEffect(() => {
-    const date = dateToFocus.current;
-    if (date) {
-      dateToFocus.current = null;
-      calendar.current?.querySelector<HTMLButtonElement>(`button[data-date="${date}"]`)?.focus();
+    function follow(event: Event) {
+      const row = ids.split(" ").find((id) => id === `salida-${(event as CustomEvent<string>).detail}`);
+      if (!row) return;
+      focusRow.current = row;
+      setView({ month: row.slice(7, 14), selectedId: row, showAll: false });
     }
-  }, [month, filteredDate]);
+    window.addEventListener(SELECT_EVENT, follow);
+    return () => window.removeEventListener(SELECT_EVENT, follow);
+  }, [ids]);
 
-  const heading = <h2 id="salidas-titulo" className="text-xl font-semibold">Elige tu fecha de salida</h2>;
-  if (!month || !visible.length) {
+  useEffect(() => {
+    const id = focusRow.current;
+    if (!id) return;
+    focusRow.current = null;
+    const target = document.getElementById(id);
+    target?.scrollIntoView({ block: "start", behavior: scrollBehavior() });
+    target?.focus({ preventScroll: true });
+  }, [view]);
+
+  const heading = (description?: string) => (
+    <header className="mb-8">
+      {rows.length > 0 && (
+        <p className={`${eyebrow} flex items-center gap-2.5 before:h-0.5 before:w-[18px] before:flex-none before:bg-home-accent`}>
+          Salidas {yearsOf(rows)} · {plural(rows.length, "fecha", "fechas")}
+        </p>
+      )}
+      <h2 id="salidas-titulo" className="mt-2 text-[clamp(28px,2.5vw,36px)] font-bold leading-[1.15] tracking-[-1.1px] text-home-ink text-balance">Elige tu fecha de salida</h2>
+      {description && <p className="mt-3 max-w-[65ch] text-[15px] leading-relaxed text-mt-secondary">{description}</p>}
+    </header>
+  );
+  const section = `scroll-mt-16 bg-home-bg py-20 font-home text-home-ink-body outline-none max-[760px]:py-12 ${focusRing}`;
+
+  if (!month) {
     return (
-      <section id="salidas" aria-labelledby="salidas-titulo" tabIndex={-1} className={`space-y-4 text-web-ink ${focus}`}>
-        {heading}
-        <p className="text-web-muted">No hay salidas disponibles</p>
+      <section id="salidas" aria-labelledby="salidas-titulo" tabIndex={-1} className={section}>
+        <div className={container}>
+          {heading()}
+          <p className="rounded-home-md bg-home-outline-hover px-4 py-3 text-sm text-home-navy">No hay salidas disponibles</p>
+        </div>
       </section>
     );
   }
 
-  const [year, monthNumber] = month.split("-").map(Number);
-  const monthIndex = monthNumber - 1;
-  const firstWeekday = (new Date(Date.UTC(year, monthIndex, 1)).getUTCDay() + 6) % 7;
-  const lastDay = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
-  const monthLabel = formatMonthYear(`${month}-01`);
+  const showAll = view.showAll || !hydrated;
+  const shown = showAll ? rows : rows.filter((row) => row.month === month);
   const reserveUrl = safeHttpsUrl(bookingUrl);
-  const results = filteredDate ? visible.filter(({ date }) => date === filteredDate) : visible;
-  const byMonth = new Map<string, Departure[]>();
-  for (const departure of results) {
-    const key = departure.date.slice(0, 7);
-    const group = byMonth.get(key);
-    if (group) group.push(departure);
-    else byMonth.set(key, [departure]);
-  }
-
-  function moveMonth(offset: number) {
-    setDisplayedMonth(new Date(Date.UTC(year, monthIndex + offset, 1)).toISOString().slice(0, 7));
-  }
-
-  function clearFilter(date: string) {
-    dateToFocus.current = date;
-    setDisplayedMonth(date.slice(0, 7));
-    setSelectedDate(null);
-  }
-
+  const description = (selected && shown.includes(selected) ? selected : shown[0]).priceCondition || "Precios por persona en habitación doble.";
   return (
-    <section id="salidas" aria-labelledby="salidas-titulo" tabIndex={-1} className={`space-y-4 bg-web-surface text-web-ink ${focus}`}>
-      <div className="space-y-2">
-        {heading}
-        <p className="text-sm text-web-muted">Por persona en habitación doble</p>
-      </div>
-      <div className="grid items-start gap-4 xl:grid-cols-[22rem_minmax(0,1fr)] print:grid-cols-1">
-        <div ref={calendar} className="w-full max-w-md space-y-4 rounded-lg border border-web-border py-4 sm:px-4">
-          <div className="flex items-center justify-between gap-2 px-2 sm:px-0">
-            <button type="button" aria-label="Mes anterior" className={monthControl}
-              onClick={() => moveMonth(-1)}>‹</button>
-            <p role="status" aria-atomic="true" className="text-center font-semibold">{monthLabel}</p>
-            <button type="button" aria-label="Mes siguiente" className={monthControl}
-              onClick={() => moveMonth(1)}>›</button>
+    <section id="salidas" aria-labelledby="salidas-titulo" tabIndex={-1} className={section}>
+      <div className={container}>
+        {heading(description)}
+        <div className="grid grid-cols-[minmax(265px,400fr)_minmax(0,888fr)] items-start gap-8 max-[960px]:gap-5 max-[760px]:grid-cols-1 max-[760px]:gap-6 print:block">
+          <div className="print:hidden">
+            <Calendar rows={rows} months={months} month={month} selected={selected}
+              onMonth={(value) => setView({ month: value, showAll: false })}
+              onSelect={(row) => setView({ month: row.month, selectedId: row.id, showAll: false })} />
           </div>
-          <div className="grid grid-cols-7 text-center text-sm">
-            {weekdays.map(([initial, label]) => (
-              <span key={label} className="pb-2 font-semibold text-web-muted">
-                <span className="sr-only">{label}</span><span aria-hidden="true">{initial}</span>
-              </span>
-            ))}
-            {Array.from({ length: firstWeekday }, (_, gap) => <span key={gap} aria-hidden="true" />)}
-            {Array.from({ length: lastDay }, (_, index) => {
-              const day = index + 1;
-              const date = `${month}-${String(day).padStart(2, "0")}`;
-              const matches = visible.filter((departure) => departure.date === date);
-              if (!matches.length) return <span key={date} className="grid min-h-11 place-items-center text-web-muted">{day}</span>;
-
-              const lastSeats = matches.some((departure) => departure.lastSeats);
-              const quotas = new Set(matches.flatMap(({ quota }) => quota === null ? [] : [`Disponibilidad: ${quota}`]));
-              const label = [
-                fullDate.format(new Date(Date.UTC(year, monthIndex, day))),
-                ...(quotas.size ? quotas : ["Disponible"]), ...(lastSeats ? ["Últimas plazas"] : []),
-              ].join(", ");
-              const selected = filteredDate === date;
-              return (
-                <button key={date} type="button" data-date={date} aria-label={label} aria-pressed={selected}
-                  onClick={() => setSelectedDate(date)} className={`grid min-h-11 min-w-11 place-items-center rounded-lg focus-visible:z-10 ${focus}`}>
-                  <span aria-hidden="true" className={`flex size-9 items-center justify-center gap-0.5 rounded-full font-semibold
-                    ${lastSeats ? "bg-web-warning/10 text-web-warning" : "bg-web-brand/10 text-web-brand"}
-                    ${selected ? "ring-2 ring-web-focus ring-inset" : ""}`}>
-                    {day}{lastSeats && <span className="text-xs">!</span>}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-          <ul className="flex flex-wrap gap-x-4 gap-y-2 border-t border-web-border px-2 pt-4 text-sm text-web-muted sm:px-0">
-            <li className="flex items-center gap-2">
-              <span aria-hidden="true" className="size-3 rounded-full bg-web-brand" />Disponible
-            </li>
-            <li className="flex items-center gap-2">
-              <span aria-hidden="true" className="font-bold text-web-warning">!</span>Últimas plazas
-            </li>
-          </ul>
-        </div>
-        <div className="min-w-0 space-y-4">
-          <p role="status" aria-atomic="true" className="sr-only">{countLabel(results.length)}</p>
-          {filteredDate && (
-            <button type="button" className={`${link} border border-web-brand text-web-brand hover:bg-web-brand/10 print:hidden`}
-              onClick={() => clearFilter(filteredDate)}>Ver todas las salidas</button>
-          )}
-          {Array.from(byMonth, ([key, group]) => (
-            <div key={key} className="space-y-2">
-              <h3 className="font-semibold">
-                {formatMonthYear(`${key}-01`)}
-                <span className="ml-2 text-sm font-normal text-web-muted">· {countLabel(group.length)}</span>
-              </h3>
-              <ul className="space-y-2">
-                {group.map((departure, index) => (
-                  <DepartureRow key={`${departure.date}-${index}`} departure={departure} reserveUrl={reserveUrl}
-                    quoteUrl={whatsappQuoteUrl(whatsapp, `Hola, quiero cotizar ${title} (${formatMtpe(code)}) con salida el ${formatShortDate(departure.date)}.`)} />
-                ))}
-              </ul>
+          <div className="grid min-w-0 gap-6">
+            <div id="lista-salidas" className="grid min-w-0 gap-6">
+              {Array.from(groupByMonth(shown), ([key, group]) => (
+                <div key={key}>
+                  <h3 className="mb-[9px] text-[17px] font-bold leading-[21px] text-home-ink">
+                    {formatMonthYear(`${key}-01`)} <span className="font-medium text-home-catalog-muted">· {plural(group.length, "salida", "salidas")}</span>
+                  </h3>
+                  <div className="overflow-clip rounded-home-card border border-home-border border-t-home-ink-body bg-home-surface max-[760px]:grid max-[760px]:gap-2 max-[760px]:overflow-visible max-[760px]:border-0 max-[760px]:bg-transparent">
+                    {group.map((row) => (
+                      <DepartureRow key={row.id} row={row} selected={row.id === selected?.id} reserveUrl={reserveUrl}
+                        quoteUrl={programQuoteUrl(whatsapp, title, code, row.date)} />
+                    ))}
+                  </div>
+                </div>
+              ))}
             </div>
-          ))}
+            {months.length > 1 && (
+              <button type="button" aria-controls="lista-salidas" aria-expanded={showAll}
+                onClick={() => setView((current) => ({ ...current, month, showAll: !showAll }))}
+                className={`inline-flex min-h-11 items-center gap-2 justify-self-start text-sm font-semibold text-home-blue underline-offset-4 hover:underline print:hidden ${focusRing}`}>
+                {showAll ? `Ver solo las salidas de ${monthName(month).toLowerCase()}` : `Ver las ${rows.length} salidas de ${yearsOf(rows)}`}
+                <ArrowRight aria-hidden="true" size={16} className={showAll ? "-rotate-90" : "rotate-90"} />
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </section>
+  );
+}
+
+export function DepartureDateSummary({ departures }: { departures: readonly Departure[] }) {
+  const rows = toRows(departures);
+  const compact = useMediaQuery(compactQuery);
+  const [opened, setOpened] = useState<boolean>();
+  const expanded = opened ?? !compact;
+  if (!rows.length) return null;
+  const firstYear = rows[0].date.slice(0, 4);
+  return (
+    <div className="overflow-hidden rounded-home-lg border border-home-navy print:hidden">
+      <button type="button" aria-controls="resumen-salidas" aria-expanded={expanded} onClick={() => setOpened(!expanded)}
+        className="flex min-h-[55px] w-full items-center gap-3 bg-home-outline-hover px-5 text-left text-[15px] font-bold text-home-navy focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-home-navy">
+        <CalendarDays aria-hidden="true" size={18} />{plural(rows.length, "fecha de salida", "fechas de salida")}
+        <ChevronDown aria-hidden="true" size={18} className={`ml-auto transition-transform motion-reduce:transition-none ${expanded ? "" : "-rotate-90"}`} />
+      </button>
+      {expanded && (
+        <div id="resumen-salidas" className="px-5 pb-4 pt-[15px]">
+          <p className={`${eyebrow} pb-2`}>Salidas {firstYear}</p>
+          {Array.from(groupByMonth(rows), ([month, group]) => (
+            <div key={month} className="grid min-h-[39px] grid-cols-[94px_minmax(0,1fr)] items-center border-t border-home-border py-1.5">
+              <strong className="text-[13px] font-semibold text-home-ink">{monthName(month)}{month.startsWith(firstYear) ? "" : ` ${month.slice(0, 4)}`}</strong>
+              <div className="flex flex-wrap gap-x-3 gap-y-[18px] py-1">
+                {group.map((row) => (
+                  <a key={row.id} href={`#${row.id}`} aria-label={row.lastSeats ? `${dateLabel(row.date)}, Últimos cupos` : dateLabel(row.date)}
+                    onClick={(event) => {
+                      event.preventDefault();
+                      window.dispatchEvent(new CustomEvent(SELECT_EVENT, { detail: row.date }));
+                    }}
+                    className={`relative inline-grid min-h-[26px] min-w-8 place-items-center rounded-home-sm border px-[5px] py-[3px] text-[12.5px] font-semibold leading-4 tabular-nums
+                      before:absolute before:inset-x-[-6px] before:inset-y-[-9px] before:content-[''] hover:border-home-navy ${focusRing}
+                      ${row.lastSeats ? "border-detail-last-seats-border bg-detail-last-seats-bg text-detail-last-seats-ink" : "border-home-outline-border bg-home-surface text-home-ink-body"}`}>
+                    {Number(row.date.slice(8))}
+                  </a>
+                ))}
+              </div>
+            </div>
+          ))}
+          <a href="#salidas" className={`mt-3 inline-flex min-h-11 items-center gap-2 text-[13px] font-semibold text-home-blue underline-offset-4 hover:underline ${focusRing}`}>
+            Ver salidas con precios<ArrowRight aria-hidden="true" size={15} />
+          </a>
+        </div>
+      )}
+    </div>
   );
 }
