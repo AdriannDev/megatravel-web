@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vit
 import { cacheLife, cacheTag } from "next/cache";
 import { readFileSync } from "node:fs";
 import { eq, sql } from "drizzle-orm";
-import { departures, mediaAssets, programMedia, programRelated, programs, programZones, settings, zones } from "../../db/schema";
+import { airlines, countries, departures, mediaAssets, optionalTours, programAirlines, programCountries, programMedia, programOptionalTours, programRelated, programs, programZones, settings, tourCatalog, zones } from "../../db/schema";
 import { getDb } from "../../db/client";
 import { registerTestSchema } from "../../db/test-schema";
 import { getAgencyConfig, getPublishedProgramDetail, parsePublicProgramCode } from "./public-detail";
@@ -47,9 +47,9 @@ const codesOf = async (code: number) => (await getPublishedProgramDetail(code))?
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: NOW });
   env();
-  await conn().execute(sql`truncate ${programs}, ${zones}, ${mediaAssets} cascade`);
-  await conn().update(settings).set({ timezone: "America/Lima", whatsapp: "+51 999 888 777", legalNotice: "  " });
-  const [orient, asia] = await conn().insert(zones).values([{ name: "Medio Oriente" }, { name: "Asia" }]).returning();
+  await conn().execute(sql`truncate ${programs}, ${zones}, ${mediaAssets}, ${countries}, ${airlines}, ${tourCatalog} cascade`);
+  await conn().update(settings).set({ timezone: "America/Lima", whatsapp: "+51 999 888 777", legalNotice: "  ", generalTermsUrl: null });
+  const [orient, asia, med] = await conn().insert(zones).values([{ name: "Medio Oriente" }, { name: "Asia" }, { name: "Mediterráneo" }]).returning();
   const common = { state: "publicado", days: 8, nights: 7 } as const;
   const rows = await conn().insert(programs).values([
     { ...common, mtpeCode: 10038, title: "Turquía y Grecia", origin: "Lima" },
@@ -68,8 +68,9 @@ beforeEach(async () => {
   ]).returning();
   const id = Object.fromEntries(rows.map((row) => [row.mtpeCode, row.id]));
   await conn().insert(programZones).values(rows.filter((row) => row.mtpeCode !== 20002).map((row) => ({
-    programId: row.id, zoneId: row.mtpeCode === 20001 ? asia.id : orient.id, position: 1,
+    programId: row.id, zoneId: row.mtpeCode === 20001 ? asia.id : row.mtpeCode === 10043 ? med.id : orient.id, position: 1,
   })));
+  await conn().insert(programZones).values({ programId: id[10038], zoneId: med.id, position: 2 });
   const sale = (code: number, date: string, quota = 10) =>
     ({ programId: id[code], date, priceDouble: "1000", retirementLeadDays: 2, quota, quotaVisible: true, state: "publicado" as const });
   await conn().insert(departures).values([
@@ -109,7 +110,7 @@ describe("getPublishedProgramDetail against PostgreSQL (R16, R18, R20, R22)", ()
   test("R16: a published program available today in the agency time zone loads without internal data", async () => {
     env({ NEXT_PUBLIC_SITE_URL: "https://bloqueosmegatravel.pe/" });
     const detail = await getPublishedProgramDetail(10038);
-    expect(detail?.program).toMatchObject({ code: 10038, title: "Turquía y Grecia", zones: ["Medio Oriente"], origin: "Lima" });
+    expect(detail?.program).toMatchObject({ code: 10038, title: "Turquía y Grecia", zones: ["Medio Oriente", "Mediterráneo"], origin: "Lima" });
     expect(detail?.program.departures.map((row) => row.date)).toEqual(["2027-03-13"]);
     expect(detail?.shareUrl).toBe("https://bloqueosmegatravel.pe/programas/10038");
     expect(JSON.stringify(detail)).not.toMatch(/"id"|"state"|"zoneId"|"position"|created_|updated_/);
@@ -125,17 +126,71 @@ describe("getPublishedProgramDetail against PostgreSQL (R16, R18, R20, R22)", ()
     expect(await codesOf(10040)).toEqual([]);
   });
 
-  test("R18: without manual rows, up to 4 of the same zone by next departure, then MTPE code", async () => {
+  test("017 R8: automatic related programs share any zone and sort by next departure, then MTPE code", async () => {
     const detail = await getPublishedProgramDetail(10038);
-    expect(detail?.relatedPrograms.map((card) => card.program.code)).toEqual([10040, 10041, 10039, 10042]);
+    expect(detail?.relatedPrograms.map((card) => card.program.code)).toEqual([10040, 10041, 10039, 10042, 10043]);
     expect(detail?.relatedPrograms[0]).toMatchObject({
       departuresHref: "/programas/10040#salidas", detailHref: "/programas/10040", image: null,
     });
   });
 
+  test("017 R8: both automatic and manual related programs stop after eight available cards", async () => {
+    const db = conn();
+    const [{ id: programId }] = await db.select({ id: programs.id }).from(programs).where(eq(programs.mtpeCode, 10038));
+    const [{ id: zoneId }] = await db.select({ id: zones.id }).from(zones).where(eq(zones.name, "Mediterráneo"));
+    const codes = Array.from({ length: 9 }, (_, index) => 11001 + index);
+    const peers = await db.insert(programs).values(codes.map((mtpeCode) => ({ mtpeCode, title: "Viaje", state: "publicado" as const, days: 5, nights: 4 }))).returning();
+    await db.insert(programZones).values(peers.map((peer) => ({ programId: peer.id, zoneId, position: 1 })));
+    await db.insert(departures).values(peers.map((peer) => ({ programId: peer.id, date: "2027-08-01", priceDouble: "1000", quota: 10, quotaVisible: false, state: "publicado" as const })));
+    expect(await codesOf(10038)).toEqual([10040, 10041, 10039, 10042, 10043, ...codes.slice(0, 3)]);
+    await db.insert(programRelated).values(peers.map((peer, index) => ({ programId, relatedId: peer.id, position: peers.length - index })));
+    expect(await codesOf(10038)).toEqual(codes.toReversed().slice(0, 8));
+  });
+
+  test("017 R8 and R9: detail adds linked flags, logos, tours and terms while retaining the legacy program", async () => {
+    const db = conn();
+    const [{ id: programId }] = await db.select({ id: programs.id }).from(programs).where(eq(programs.mtpeCode, 10038));
+    const flagKey = "develop/paises_banderas/tr.webp";
+    const logoKey = "develop/aerolineas/tk.webp";
+    const tourKey = "develop/tours_opcionales/bosforo.webp";
+    const [grecia, turquia] = await db.insert(countries).values([
+      { name: "Grecia", iso2: "GR" }, { name: "Turquía", iso2: "TR", flagKey },
+    ]).returning();
+    const [iberia, turkish] = await db.insert(airlines).values([
+      { name: "Iberia", iata: "IB" }, { name: "Turkish Airlines", iata: "TK", logoKey, logoBg: "#f8fafc" },
+    ]).returning();
+    const [photo] = await db.insert(mediaAssets).values({ folder: "tours_opcionales", kind: "image", source: "r2", objectKey: tourKey,
+      mimeType: "image/webp", bytes: 10, width: 10, height: 10, sha256: "b".repeat(64), title: "Tour", alt: "Bósforo" }).returning();
+    const [tour] = await db.insert(tourCatalog).values({ name: "Bósforo", body: "Paseo <b>en barco</b>", amount: "49.50", city: "Estambul", mediaAssetId: photo.id }).returning();
+    await db.insert(programCountries).values([turquia, grecia].map(({ id: targetId }) => ({ programId, targetId })));
+    await db.insert(programAirlines).values([turkish, iberia].map(({ id: targetId }) => ({ programId, targetId })));
+    await db.insert(programOptionalTours).values({ programId, tourId: tour.id, position: 1 });
+    await db.insert(optionalTours).values({ programId, name: "Visita guiada", body: "Casco antiguo", position: 2 });
+    const generalTermsUrl = "https://example.com/terminos";
+    await db.update(settings).set({ generalTermsUrl });
+
+    const detail = await getPublishedProgramDetail(10038);
+    expect(detail?.countries).toStrictEqual([
+      { name: "Grecia", iso2: "GR", flagUrl: null }, { name: "Turquía", iso2: "TR", flagUrl: `https://media.test/${flagKey}` },
+    ]);
+    expect(detail?.airlines).toStrictEqual([
+      { name: "Iberia", iata: "IB", logoUrl: null, logoBg: null },
+      { name: "Turkish Airlines", iata: "TK", logoUrl: `https://media.test/${logoKey}`, logoBg: "#f8fafc" },
+    ]);
+    const legacyTours = [{ name: "Bósforo", body: "Paseo en barco", amount: 49.5 }, { name: "Visita guiada", body: "Casco antiguo", amount: null }];
+    expect(detail?.optionalTours).toStrictEqual([
+      { ...legacyTours[0], city: "Estambul", imageUrl: `https://media.test/${tourKey}` },
+      { ...legacyTours[1], city: null, imageUrl: null },
+    ]);
+    expect(detail?.generalTermsUrl).toBe(generalTermsUrl);
+    expect(detail?.program).toMatchObject({ countries: ["Grecia", "Turquía"], airlines: ["Iberia", "Turkish Airlines"], optionalTours: legacyTours });
+    expect(detail?.program.optionalTours).toStrictEqual(legacyTours);
+    expect((await getPublishedProgramDetail(10039))?.airlines).toStrictEqual([]);
+  });
+
   test("R13: related cards carry their real card image from the snapshot, or null for the brand fallback", async () => {
     const cards = (await getPublishedProgramDetail(10038))?.relatedPrograms;
-    expect(cards?.map((card) => [card.program.code, card.image])).toEqual([[10040, null], [10041, img("card")], [10039, null], [10042, null]]);
+    expect(cards?.map((card) => [card.program.code, card.image])).toEqual([[10040, null], [10041, img("card")], [10039, null], [10042, null], [10043, null]]);
   });
 
   test("R14: a published program loads its media by slot and order, without internal ids", async () => {
@@ -178,7 +233,7 @@ describe("getPublishedProgramDetail against PostgreSQL (R16, R18, R20, R22)", ()
       queries.mockRestore();
       return calls;
     };
-    expect(await count(10038)).toBe(await count(20001)); // 4 related vs. none
+    expect(await count(10038)).toBe(await count(20001));
   });
 
   test("R20: cached under the catalog and program tags for at most 60 seconds", async () => {

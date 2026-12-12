@@ -2,7 +2,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
 import type { ProgramJson } from "../../lib/content/export";
-import { ProgramDetail, type AgencyContact, type PassengerPhoto, type ProgramDetailMedia, type ProgramDownloads } from "./program-detail";
+import { ProgramDetail, type ProgramDetailProps } from "./program-detail";
 
 const minimal: ProgramJson = {
   code: 10038, title: "Islas del Egeo", days: 8, nights: 7,
@@ -17,78 +17,196 @@ const departure = { date: "2027-01-14", returnDate: "2027-01-21", priceDouble: 1
   priceCondition: "Por persona en habitación doble", priority: null, retirementDate: "2026-12-15", quota: 4, lastSeats: true, promotion: null };
 const photo = { url: "https://media.example/egeo.jpg", alt: "Casas frente al mar" };
 const booking = "https://reservas.example/egeo";
-
-test("renders the hero from the first visible departure at the quoted price", () => {
-  const program = { ...minimal, zones: ["Europa", "Mediterráneo"], category: "Islas", cruiseLine: "MSC",
-    countries: ["Grecia"], cities: ["Atenas", "Rodas"], flightLabel: "Vuelo incluido", airRoute: "Lima – Atenas",
-    airlines: ["Aerolínea de prueba"], fromPrice: 1499, bookingUrl: booking,
-    departures: [{ ...departure, date: "2027-02-04", pricePrevious: 1899 },
-      { ...departure, date: "2026-12-12", pricePrevious: 1999, quota: 0 }, departure] };
-  const html = renderToStaticMarkup(<ProgramDetail program={program} contact={{ whatsapp: "+51 999 000 111" }}
-    media={{ heroImage: photo, gallery: [{ ...photo, alt: "Puerto de Rodas" }] }} />);
-  const hero = html.slice(0, html.indexOf("</header>"));
-  for (const text of ["Europa", "Islas", "Crucero", "MTPE-10038", "Islas del Egeo", "días", "noches", "países",
-    "ciudades", "Países", "Grecia", "Ciudades", "Atenas · Rodas", "Vuelo incluido", "Lima – Atenas", "Aerolínea de prueba",
-    "Enero 2027", "Febrero 2027", "Casas frente al mar", "Puerto de Rodas", "Ver salidas con precios", "Imprimir"]) {
-    expect(hero).toContain(text);
-  }
-  expect(hero).toMatch(/<del[^>]*>.*USD 1,699<\/del>.*Precio vigente .*USD 1,499/);
-  expect(hero).not.toMatch(/1,899|1,999|Diciembre 2026|Mediterráneo/);
-  expect(hero).toContain('href="#salidas"');
-  expect(hero).toContain(`href="${booking}" target="_blank" rel="noopener noreferrer"`);
-  expect(hero).toContain(`href="https://wa.me/51999000111?text=${encodeURIComponent("Hola, quiero cotizar Islas del Egeo (MTPE-10038).")}"`);
-  expect(html).toContain('id="salidas"');
-  expect(html).toContain("Disponibilidad: 4");
+const days = Array.from({ length: 6 }, (_, index) => ({ day: index + 1, title: `Día ${index + 1} en ruta`, body: `Visita número ${index + 1}` }));
+const card = (code: number) => ({
+  program: { ...minimal, code, title: `Relacionado ${code}`, cities: ["Atenas", "Rodas"], fromPrice: 999 },
+  departuresHref: `/programas/${code}#salidas`, detailHref: `/programas/${code}`, image: { ...photo, alt: `Portada ${code}` },
 });
 
-test.each([1499, 1400, null])("hides a previous price of %s that does not exceed the current price", (pricePrevious) => {
-  const html = renderToStaticMarkup(<ProgramDetail program={{ ...minimal, fromPrice: 1499,
-    departures: [{ ...departure, pricePrevious }] }} />);
-  expect(html).not.toContain("Precio anterior");
-});
-
-test("retains identification and the empty calendar while omitting unused sections and unsafe links", () => {
-  const html = renderToStaticMarkup(<ProgramDetail program={{ ...minimal, bookingUrl: "javascript:alert(1)", embedUrl: "data:text/html,unsafe" }}
-    contact={{ email: "ventas@example.com?bcc=otro@example.com", phone: "javascript:1" }}
-    downloads={{ conditionsUrl: "data:text/html,unsafe", wordUrl: "javascript:alert(1)" }} />);
-  for (const text of ["MTPE-10038", "Precio no disponible", 'id="salidas"', "No hay salidas disponibles"]) expect(html).toContain(text);
-  for (const text of ["Reservar ahora", "Contactar asesor", "Ver salidas con precios", "El viaje incluye", "El viaje no incluye",
-    "Requisitos del viaje", "Día a día del programa", "Hoteles previstos", "Ten en cuenta", "Tours opcionales",
-    "Experiencias de pasajeros", "Programas relacionados", "Condiciones del programa", "Contacto comercial",
-    "<img", "<iframe", "javascript:", "data:text/html"]) expect(html).not.toContain(text);
-});
-
-test("renders a responsive passenger collage with captions inside each figure", () => {
-  const html = renderToStaticMarkup(<ProgramDetail program={minimal}
-    passengerPhotos={[{ ...photo, caption: "Viajeros en Rodas" }]} />);
-  const collage = html.slice(html.indexOf("Experiencias de pasajeros"));
-
-  expect(collage).toContain('class="grid gap-4 md:grid-cols-2 xl:grid-cols-3"');
-  expect(collage).toContain('sizes="(min-width: 1280px) 405px, (min-width: 768px) 50vw, calc(100vw - 2rem)"');
-  expect(collage).toMatch(/<figure[^>]*><img[^>]*alt="Casas frente al mar"[^>]*\/><figcaption[^>]*>Viajeros en Rodas<\/figcaption><\/figure>/);
-});
-
-test("renders the editorial sections, formatted tables, related cards and contact channels", () => {
-  const program = { ...minimal, embedUrl: "https://youtu.be/abc", includes: ["Desayuno"], excludes: ["Propinas"],
-    requirements: ["Pasaporte"], itinerary: [{ day: 2, title: "Rodas", body: "Paseo" }, { day: 1, title: "Atenas", body: "<b>Llegada</b>" }],
+const complete: ProgramDetailProps = {
+  program: {
+    ...minimal, zones: ["Europa", "Mediterráneo"], countries: ["Grecia", "Turquía", "Chipre"], cities: ["Atenas", "Rodas"],
+    flightLabel: "Vuelo incluido", airRoute: "Lima – Atenas", airlines: ["Aegean", "Iberia"], fromPrice: 1499, bookingUrl: booking,
+    descriptionUrl: "https://docs.example/descriptivo.pdf",
+    departures: [departure, { ...departure, date: "2027-02-04", quota: null, lastSeats: false, pricePrevious: null }],
+    includes: ["Desayuno"], excludes: ["Propinas"], requirements: ["Pasaporte"], itinerary: days,
     hotels: [{ country: "Grecia", city: "Atenas", hotel: "Hotel Ática", category: "4 estrellas" }],
-    rates: [{ label: "Doble", amount: 1499.5 }], supplements: [{ label: "Individual", amount: 320 }],
-    optionalTours: [{ name: "Acrópolis", body: "Visita guiada", amount: 95 }, { name: "Mercado", body: "Paseo libre", amount: null }],
-    conditions: ["Reserva con depósito", "Revisar plazos"], hotelNotes: ["Sujeto a cambios"], legalNotice: "Aviso del programa" };
-  const media: ProgramDetailMedia = { itineraryPhotos: [{ ...photo, caption: "Atenas al anochecer" }] };
-  const passengerPhotos: PassengerPhoto[] = [{ ...photo, caption: "Viajeros en Rodas" }];
-  const contact: AgencyContact = { email: "ventas@example.com", phone: "+51 (1) 400-5000", whatsapp: "51999000111" };
-  const downloads: ProgramDownloads = { conditionsUrl: "https://docs.example/condiciones.pdf" };
-  const html = renderToStaticMarkup(<ProgramDetail program={program} embedsAllowed={false} media={media} passengerPhotos={passengerPhotos}
-    relatedPrograms={[{ program: { ...minimal, title: "Cícladas", bookingUrl: booking }, departuresHref: "/programas/10039#salidas", detailHref: "/programas/10039" }]}
-    contact={contact} downloads={downloads} />);
-  for (const text of ["Desayuno", "Propinas", "Pasaporte", "acepta las cookies de terceros", "Atenas al anochecer", "Hotel Ática",
-    "4 estrellas", "USD 1,499.50", "USD 320", "Ten en cuenta", "Sujeto a cambios", "USD 95", "Mercado", "Viajeros en Rodas",
-    "Cícladas", "Ver salidas", "Ver descriptivo", "Reserva con depósito", "Revisar plazos", "Aviso del programa",
-    'href="https://docs.example/condiciones.pdf"', 'href="mailto:ventas@example.com"', 'href="tel:+5114005000"', "WhatsApp"]) {
+    rates: [{ label: "Doble", amount: 1499.5 }],
+    supplements: [{ label: "Temporada alta", amount: 320 }, { label: "Provincias", amount: 180 }, { label: "Seguro premium", amount: 95 }],
+    conditions: ["Reserva con depósito"], hotelNotes: ["Hoteles similares"], rateNotes: ["Tarifas en USD"], supplementNotes: ["Se pagan al reservar"],
+    legalNotice: "Precios sujetos a cambio", relatedSubtitle: "Más rutas por el Mediterráneo",
+  },
+  contact: { whatsapp: "+51 999 000 111", email: "ventas@example.com", phone: "+51 1 400 5000" },
+  shareUrl: "https://agencia.example/programas/10038",
+  media: {
+    heroImage: photo, gallery: [{ ...photo, alt: "Puerto de Rodas" }], visualImage: { ...photo, alt: "Mapa del viaje" },
+    itineraryPhotos: [{ ...photo, alt: "Atenas de noche", caption: "Atenas al anochecer" }],
+  },
+  passengerPhotos: [{ ...photo, alt: "Grupo", caption: "Viajeros en Rodas" }],
+  relatedPrograms: Array.from({ length: 10 }, (_, index) => card(20000 + index)),
+  countries: [
+    { name: "Grecia", iso2: "GR", flagUrl: "https://media.example/paises_banderas/gr.svg" },
+    { name: "Turquía", iso2: "TR", flagUrl: null },
+    { name: "Chipre", iso2: null, flagUrl: null },
+  ],
+  airlines: [
+    { name: "Aegean", iata: "A3", logoUrl: "https://media.example/aerolineas/a3.png", logoBg: "#ffffff" },
+    { name: "Iberia", iata: "IB", logoUrl: null, logoBg: null },
+  ],
+  optionalTours: [
+    { name: "Acrópolis", body: "Visita guiada", amount: 95, city: "Atenas", imageUrl: "https://media.example/tours/acropolis.webp" },
+    { name: "Mercado", body: "Paseo libre", amount: null, city: null, imageUrl: null },
+  ],
+  generalTermsUrl: "https://docs.example/terminos.pdf",
+};
+
+// Class lists may span lines in the source; collapse them so `.` patterns read the markup as one line.
+const markup = (element: React.ReactElement) => renderToStaticMarkup(element).replace(/\s*\n\s*/g, " ");
+const render = (props: Partial<ProgramDetailProps> = {}) => markup(<ProgramDetail {...complete} {...props} />);
+const between = (html: string, from: string, to: string) => html.slice(html.indexOf(from), html.indexOf(to, html.indexOf(from)));
+
+test("renders the spec §3 sections in the prototype order", () => {
+  const html = render();
+  const marks = ['aria-label="Ruta de navegación"', 'id="detalle-programa"', 'aria-label="Secciones del programa"', 'id="salidas"',
+    'id="incluye"', 'id="itinerario"', 'id="tarifas"', 'id="opcionales"', 'id="experiencias"', 'id="relacionados"',
+    'id="condiciones"', 'aria-label="Tarifa y reserva"'];
+  const positions = marks.map((mark) => html.indexOf(mark));
+  expect(positions).not.toContain(-1);
+  expect(positions).toEqual([...positions].sort((a, b) => a - b));
+  expect(html).toMatch(/<div id="descriptivo"[^>]*>.*id="incluye".*id="condiciones"/);
+  const nav = between(html, 'aria-label="Secciones del programa"', "</nav>");
+  expect([...nav.matchAll(/href="#([a-z]+)"/g)].map(([, id]) => id))
+    .toEqual(["salidas", "incluye", "itinerario", "tarifas", "opcionales", "experiencias", "relacionados"]);
+});
+
+test("renders the presentation: eyebrow, code, actions, stats, price, flight and date summary", () => {
+  const html = render();
+  const header = html.slice(0, html.indexOf('aria-label="Secciones del programa"'));
+  expect(header).toMatch(/Europa · Mediterráneo.*MTPE-10038.*<h1 id="detalle-programa" tabindex="-1"[^>]*>Islas del Egeo<\/h1>/);
+  expect(header).toContain(`href="${booking}"`);
+  expect(header).toMatch(/>Reservar ahora</);
+  expect(header).toMatch(/<button[^>]*>Contactar asesor<\/button>/);
+  expect(header).toMatch(/<strong[^>]*>8<\/strong><span[^>]*>días<\/span>.*<strong[^>]*>7<\/strong><span[^>]*>noches<\/span>.*<strong[^>]*>3<\/strong><span[^>]*>países<\/span>.*<strong[^>]*>2<\/strong><span[^>]*>ciudades<\/span>/);
+  expect(header).toMatch(/<del[^>]*>.*USD 1,699<\/del>.*USD 1,499/);
+  expect(header).toContain("Por persona en habitación doble");
+  expect(header).toMatch(/Vuelo incluido.*Lima – Atenas/);
+  expect(header).toMatch(/Ciudades:<\/strong> Atenas - Rodas/);
+  expect(header).toContain("2 fechas de salida");
+  expect(header).toContain("Imprimir");
+  expect(header).toMatch(/<img[^>]*alt="Casas frente al mar"/);
+  expect(html).not.toContain("Contacto comercial");
+});
+
+test("shows each country flag from the catalog, else the iso2 emoji, else only the name", () => {
+  const countries = between(render(), "Países", "Ciudades:");
+  expect(countries).toMatch(/<li[^>]*><img(?=[^>]*alt="")[^>]*src="https:\/\/media\.example\/paises_banderas\/gr\.svg"[^>]*\/>Grecia<\/li>/);
+  expect(countries).toMatch(/<li[^>]*><span aria-hidden="true"[^>]*>🇹🇷<\/span>Turquía<\/li>/);
+  expect(countries).toMatch(/<li[^>]*>Chipre<\/li>/);
+});
+
+test("shows every airline logo with its background, or the airline name without a logo", () => {
+  const flight = between(render(), "Vuelo incluido", "fechas de salida");
+  expect(flight).toMatch(/style="background-color:#ffffff"[^>]*><img[^>]*alt="Aegean"[^>]*src="https:\/\/media\.example\/aerolineas\/a3\.png"|style="background-color:#ffffff"[^>]*><img[^>]*src="https:\/\/media\.example\/aerolineas\/a3\.png"[^>]*alt="Aegean"/);
+  expect(flight).toMatch(/<span[^>]*>Iberia<\/span>/);
+});
+
+test("titles the flight panel with the first airline when the program has no flight label", () => {
+  const html = render({ program: { ...complete.program, flightLabel: null, airRoute: null } });
+  expect(between(html, "Ciudades", "fechas de salida")).toMatch(/<strong[^>]*>Aegean<\/strong>/);
+  expect(render({ program: { ...complete.program, flightLabel: null, airRoute: null }, airlines: [] })).not.toContain("Vuelo incluido");
+});
+
+test("shows the quota number only for departures with a visible quota", () => {
+  const html = between(render(), 'id="salidas"', 'id="incluye"');
+  expect(html.match(/cupos disponibles/g)).toHaveLength(1);
+  expect(html).toContain("4 cupos disponibles");
+  expect(html).not.toMatch(/Agotado|Disponibilidad:/);
+});
+
+test("renders includes, excludes, requirements, the original description link and the reel card", () => {
+  const html = between(render(), 'id="incluye"', 'id="itinerario"');
+  expect(html).toMatch(/El viaje incluye.*Desayuno.*El viaje no incluye.*Propinas.*Requisitos del viaje.*Pasaporte/);
+  expect(html).toMatch(/href="https:\/\/docs\.example\/descriptivo\.pdf"[^>]*>Ver descriptivo original/);
+  expect(html).toMatch(/Mega Travel.*<img[^>]*alt="Mapa del viaje"/);
+});
+
+test("previews three itinerary days with the rest reachable without JavaScript and in print", () => {
+  const html = between(render(), 'id="itinerario"', 'id="tarifas"');
+  expect(html).toContain("Itinerario · 8 días / 7 noches");
+  expect(html).toContain("3 días más");
+  expect(html).toMatch(/<button[^>]*>.*Ver itinerario completo<\/button>/);
+  const full = html.slice(html.indexOf("noscript:block"));
+  expect(full).toMatch(/Día 1 en ruta.*Día 6 en ruta/);
+  expect(html).toMatch(/<img[^>]*alt="Atenas de noche".*Atenas al anochecer/);
+});
+
+test("lists hotels, rates with notes and two supplements with the rest reachable without JavaScript", () => {
+  const html = between(render(), 'id="tarifas"', 'id="opcionales"');
+  expect(html).toMatch(/Hotel Ática.*4 estrellas.*Hoteles similares/);
+  expect(html).toMatch(/Doble.*USD 1,499\.50.*Tarifas en USD/);
+  expect(html).toMatch(/Temporada alta.*USD 320.*Provincias.*USD 180/);
+  expect(html).toMatch(/<tr class="[^"]*hidden[^"]*noscript:table-row[^"]*print:table-row[^"]*"><td[^>]*>Seguro premium/);
+  expect(html).toMatch(/Ver suplementos completos.*Se pagan al reservar/);
+});
+
+test("hides the supplements dialog button with two supplements or fewer", () => {
+  const program = { ...complete.program, supplements: complete.program.supplements.slice(0, 2) };
+  expect(render({ program })).not.toContain("Ver suplementos completos");
+});
+
+test("renders optional tours with the catalog image and city, or a styled placeholder without a sample photo", () => {
+  const html = between(render(), 'id="opcionales"', 'id="experiencias"');
+  expect(html).toMatch(/<img[^>]*tours%2Facropolis\.webp.*Atenas.*Acrópolis.*USD 95.*por persona/);
+  const placeholder = html.slice(html.indexOf("Mercado") - 1200, html.indexOf("Mercado"));
+  expect(placeholder).not.toContain("<img");
+  expect(placeholder).toContain("Imagen no disponible");
+});
+
+test("shows at most 8 related programs, each with a page link and the details dialog", () => {
+  const html = between(render(), 'id="relacionados"', 'id="condiciones"');
+  expect(html).toContain("Más rutas por el Mediterráneo");
+  expect(html.match(/<article/g)).toHaveLength(8);
+  expect(html).toContain('href="/programas/20007"');
+  expect(html).not.toContain("20008");
+  expect(html.match(/aria-label="Ver detalles de Relacionado/g)).toHaveLength(8);
+  expect(html).toMatch(/Atenas · Rodas/);
+});
+
+test("renders the conditions, the general terms button and the legal notice", () => {
+  const html = render().slice(render().indexOf('id="condiciones"'));
+  expect(html).toMatch(/Condiciones del programa.*href="https:\/\/docs\.example\/terminos\.pdf"[^>]*>.*Ver términos y condiciones generales.*Reserva con depósito.*Precios sujetos a cambio/);
+});
+
+test("hides the general terms button without a URL", () => {
+  const html = render({ generalTermsUrl: null });
+  expect(html).toContain("Condiciones del programa");
+  expect(html).not.toContain("términos y condiciones generales");
+});
+
+test("hides every empty section of a minimal program and never shows example content", () => {
+  const html = markup(<ProgramDetail program={{ ...minimal, bookingUrl: "javascript:alert(1)", embedUrl: "data:text/html,unsafe" }} />);
+  for (const text of ["MTPE-10038", "Islas del Egeo", 'id="salidas"', "No hay salidas disponibles", "Galería en preparación"]) {
     expect(html).toContain(text);
   }
-  expect(html).toMatch(/Día 1 · Atenas.*&lt;b&gt;Llegada&lt;\/b&gt;.*Día 2 · Rodas/);
-  expect(html).toMatch(/<h3[^>]*>Mercado<\/h3><p[^>]*>Paseo libre<\/p><\/li>/);
-  expect(html).not.toContain("<iframe");
+  for (const text of ['id="incluye"', 'id="itinerario"', 'id="tarifas"', 'id="opcionales"', 'id="experiencias"',
+    'id="relacionados"', 'id="condiciones"', "Contactar asesor", "Contacto comercial", "Vuelo", "Países", "<img",
+    "<iframe", "javascript:", "data:text/html", "Imagen referencial", "Ejemplo"]) {
+    expect(html).not.toContain(text);
+  }
+  const nav = between(html, 'aria-label="Secciones del programa"', "</nav>");
+  expect([...nav.matchAll(/href="#([a-z]+)"/g)].map(([, id]) => id)).toEqual(["salidas"]);
+  expect(html).toMatch(/>8<\/strong><span[^>]*>días<\/span>.*>7<\/strong><span[^>]*>noches<\/span>/);
+  expect(html).not.toMatch(/>0<\/strong><span[^>]*>(países|ciudades)</);
 });
+
+test("does not render the old home program card on the program page", () => {
+  expect(render()).not.toMatch(/Ver salidas<\/a>|bg-web-reserve/);
+});
+
+test.each(["https://youtu.be/abc", "https://cdn.example.com/viaje.mp4", "https://cdn.example.com/viaje.WebM?v=1", "javascript:alert(1)"])(
+  "leaves %s out of the photo gallery", (url) => {
+    const html = render({ media: { heroImage: { url, alt: "Vídeo" }, gallery: [photo] } });
+    expect(html).not.toMatch(/youtu\.be|viaje\.(mp4|WebM)|javascript:|alt="Vídeo"/);
+    expect(html).toMatch(/<img[^>]*alt="Casas frente al mar"/);
+  },
+);

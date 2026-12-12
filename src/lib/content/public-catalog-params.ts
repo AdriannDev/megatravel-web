@@ -1,15 +1,10 @@
 import type { ProgramCardImage } from "../../components/programs/program-card";
 import type { ProgramJson, PromotionStyle } from "./export";
-import { addDays } from "./time";
 
 // Spec 003 Parte 2 §6 and spec 013 R4 (api.md §2): URL contract of the public catalog `/`. Pure, no database: Client
 // Components may import it.
 
 export const CATALOG_PAGE_SIZE = 12;
-
-/** Inclusive day bounds of each duration range (R11). */
-export const CATALOG_DURATIONS = { "1-7": [1, 7], "8-14": [8, 14], "15+": [15, Infinity] } as const;
-export type CatalogDurationRange = keyof typeof CATALOG_DURATIONS;
 
 const SORTS = ["destacados", "proxima", "precio_asc", "precio_desc", "duracion_asc"] as const;
 export type CatalogSort = (typeof SORTS)[number];
@@ -31,32 +26,25 @@ export const isReservedPromotion = (value: string) =>
 
 /**
  * Multi-select groups: OR within a group, AND between groups. Keys are the URL parameters, in the order of the canonical
- * URL; the groups of 003 keep their relative order so their URLs come back unchanged.
+ * URL (017 D1).
  */
 const CATALOG_LISTS = [
-  "pais", "zona", "mes", "duracion", "categoria", "promocion", "categoria_hotel", "aerolinea", "naviera", "destino",
+  "zona", "pais", "mes", "aerolinea", "categoria_hotel", "promocion", "naviera",
 ] as const;
 export type CatalogListKey = (typeof CATALOG_LISTS)[number];
 
 export type CatalogQuery = {
   q: string;
-  /** "YYYY-MM-DD", inclusive, over available departures. */
-  desde: string | null;
-  hasta: string | null;
-  pais: string[];
   zona: string[];
+  pais: string[];
   /** "YYYY-MM" */
   mes: string[];
-  duracion: CatalogDurationRange[];
-  /** 003 URL compatibility only: matches `program.category`. */
-  categoria: string[];
-  /** "nuevo", "activas" (003) or the exact label of a promotion active today. */
-  promocion: string[];
+  aerolinea: string[];
   /** `program.hotels[].category`. */
   categoria_hotel: string[];
-  aerolinea: string[];
+  /** "nuevo", "activas" (003) or the exact label of a promotion active today. */
+  promocion: string[];
   naviera: string[];
-  destino: string[];
   /** 003 URL compatibility only: matches programs with a cruise line. */
   crucero: boolean;
   orden: CatalogSort;
@@ -66,18 +54,15 @@ export type CatalogQuery = {
 };
 
 export type CatalogFacetOptions = {
-  countries: string[];
   zones: { name: string; count: number }[];
-  hotelCategories: string[];
-  airlines: string[];
-  /** Starts with `{ value: "nuevo", label: "Nuevo producto", style: "nuevo" }` when a program has a current «Nuevo» badge. */
-  promotions: { value: string; label: string; style: PromotionStyle | "nuevo" }[];
+  countries: string[];
   /** "YYYY-MM", ascending. */
   months: string[];
-  durations: CatalogDurationRange[];
+  airlines: string[];
+  hotelCategories: string[];
+  /** Starts with `{ value: "nuevo", label: "Nuevo producto", style: "nuevo" }` when a program has a current «Nuevo» badge. */
+  promotions: { value: string; label: string; style: PromotionStyle | "nuevo" }[];
   cruiseLines: string[];
-  /** Unique cities, sorted in Spanish. */
-  destinations: string[];
 };
 
 export type CatalogPageResult = {
@@ -103,21 +88,12 @@ const Q_MAX = 120;
 const VALUE_MAX = 80;
 const LIST_MAX = 20;
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const PAGE = /^\d+$/;
 
 /** R11, R18: a filter value the parser accepts; facets offer only these, so no option is dropped on the way back. */
 export const isCatalogValue = (value: string) => value !== "" && value === value.trim() && [...value].length <= VALUE_MAX;
 
 const isOneOf = <T extends string>(values: readonly T[], value: string): value is T => (values as readonly string[]).includes(value);
-const isDuration = (value: string): value is CatalogDurationRange => Object.hasOwn(CATALOG_DURATIONS, value);
-const isDate = (value: string) => DATE.test(value) && addDays(value, 0) === value;
-
-const VALID: Record<CatalogListKey, (value: string) => boolean> = {
-  pais: isCatalogValue, zona: isCatalogValue, categoria: isCatalogValue, promocion: isCatalogValue,
-  categoria_hotel: isCatalogValue, aerolinea: isCatalogValue, naviera: isCatalogValue, destino: isCatalogValue,
-  mes: (value) => MONTH.test(value), duracion: isDuration,
-};
 
 /** R12, R18 (003) and 013 R4: validates and bounds every parameter; malformed values are dropped one by one. */
 export function parseCatalogParams(raw: RawCatalogParams): CatalogQuery {
@@ -126,27 +102,21 @@ export function parseCatalogParams(raw: RawCatalogParams): CatalogQuery {
     return (Array.isArray(value) ? value : value === undefined ? [] : [value]).map((item) => item.trim());
   };
   const read = (key: string) => all(key)[0] ?? "";
-  const list = <K extends CatalogListKey>(key: K) =>
-    [...new Set(all(key).filter(VALID[key]))].slice(0, LIST_MAX) as CatalogQuery[K];
-  const date = (key: string) => (isDate(read(key)) ? read(key) : null);
+  const list = (key: CatalogListKey) =>
+    [...new Set(all(key).filter(key === "mes" ? (value) => MONTH.test(value) : isCatalogValue))].slice(0, LIST_MAX);
   const orden = read("orden");
   const vista = read("vista");
   const pagina = read("pagina");
   return {
     // Cut by code points and drop lone surrogates, so the same q comes back after URL encoding.
     q: [...read("q").toWellFormed()].slice(0, Q_MAX).join("").trim(),
-    desde: date("desde"),
-    hasta: date("hasta"),
-    pais: list("pais"),
     zona: list("zona"),
+    pais: list("pais"),
     mes: list("mes"),
-    duracion: list("duracion"),
-    categoria: list("categoria"),
-    promocion: list("promocion"),
-    categoria_hotel: list("categoria_hotel"),
     aerolinea: list("aerolinea"),
+    categoria_hotel: list("categoria_hotel"),
+    promocion: list("promocion"),
     naviera: list("naviera"),
-    destino: list("destino"),
     crucero: ["1", "true"].includes(read("crucero")),
     orden: isOneOf(SORTS, orden) ? orden : "destacados",
     vista: isOneOf(VIEWS, vista) ? vista : "tarjetas",
@@ -166,8 +136,6 @@ export function buildCatalogHref(query: CatalogQuery, changes: Partial<CatalogQu
     if (value) params.set(key, value);
   };
   put("q", next.q);
-  put("desde", next.desde);
-  put("hasta", next.hasta);
   for (const key of CATALOG_LISTS) {
     for (const value of next[key]) params.append(key, value);
   }

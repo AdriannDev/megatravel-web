@@ -11,7 +11,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 const facets: CatalogFacetOptions = {
   countries: ["Turquía", "Grecia"], zones: [{ name: "Europa", count: 3 }], hotelCategories: ["Superior"], airlines: ["Iberia"],
   promotions: [{ value: "nuevo", label: "Nuevo producto", style: "nuevo" }, { value: "FLASH SALE", label: "FLASH SALE", style: "flash_sale" }],
-  months: ["2027-01"], durations: ["15+"], cruiseLines: ["MSC"], destinations: ["Estambul"],
+  months: ["2027-01"], cruiseLines: ["MSC"],
 };
 const raw = {
   q: "Estambul hotel", desde: "2027-01-05", hasta: "2027-01-31", pais: ["Turquía", "Grecia"], zona: "Europa", mes: "2027-01",
@@ -19,28 +19,33 @@ const raw = {
   naviera: "MSC", destino: "Estambul", crucero: "1", orden: "precio_asc", vista: "lista", pagina: "2",
 };
 
-function render(params: RawCatalogParams, total = 25, page = 2) {
-  return renderToStaticMarkup(<CatalogFilters query={parseCatalogParams(params)} facets={facets}
+function render(params: RawCatalogParams, total = 25, page = 2, banner?: React.ReactNode) {
+  return renderToStaticMarkup(<CatalogFilters query={parseCatalogParams(params)} facets={facets} banner={banner}
     total={total} catalogTotal={25} page={page} totalPages={Math.ceil(total / CATALOG_PAGE_SIZE)}><article>Viaje</article></CatalogFilters>);
 }
 
-test("restores the nine groups, dates, legacy filters, view and order in the native GET panel", () => {
+const pageLinks = (html: string) => [...html.matchAll(/<(a|span)\b[^>]*aria-label="(Página[^"]*)"([^>]*)>/g)]
+  .map(([, tag, label, rest]) => `${tag}:${label}${/aria-current="page"/.test(rest) ? ":current" : ""}${/aria-disabled="true"/.test(rest) ? ":disabled" : ""}`);
+
+test("restores the seven ordered groups, cruise toggle, view and order in the native GET panel", () => {
   const html = render(raw);
   expect(html).toMatch(/<form\b(?=[^>]*action="\/")(?=[^>]*method="get")(?=[^>]*role="search")/);
   expect(html).toMatch(/<input\b(?=[^>]*name="q")(?=[^>]*maxLength="120")(?=[^>]*value="Estambul hotel")/);
   const panel = html.match(/<summary\b[^>]*>Filtros<\/summary>(<form\b[^>]*method="get".*?<\/form>)/)?.[1] ?? "";
   expect(panel).toMatch(/<button\b[^>]*type="submit"[^>]*>Aplicar filtros<\/button>/);
   expect(panel).not.toMatch(/Buscar ciudad|Origen|name="pagina"/);
+  const groups = ["zona", "pais", "mes", "aerolinea", "categoria_hotel", "promocion", "naviera"] as const;
+  const names = [...panel.matchAll(/<input\b(?=[^>]*type="checkbox")(?=[^>]*name="([^"]+)")/g)].map(([, name]) => name);
+  expect([...new Set(names)]).toStrictEqual(groups);
   const query = parseCatalogParams(raw);
-  for (const name of ["pais", "zona", "mes", "duracion", "promocion", "categoria_hotel", "aerolinea", "naviera", "destino"] as const) {
+  for (const name of groups) {
     for (const value of query[name]) {
       expect(panel).toMatch(new RegExp(`<input\\b(?=[^>]*name="${name}")(?=[^>]*type="checkbox")(?=[^>]*value="${value.replace("+", "\\+")}")(?=[^>]*checked="")`));
     }
   }
   expect(html).toMatch(/<select name="orden"[^>]*>(?:(?!<\/select>).)*value="precio_asc" selected=""/);
-  expect(html).toMatch(/<input\b(?=[^>]*type="date")(?=[^>]*name="desde")(?=[^>]*value="2027-01-05")/);
-  expect(html).toMatch(/<input\b(?=[^>]*type="date")(?=[^>]*name="hasta")(?=[^>]*value="2027-01-31")/);
-  for (const [name, value] of [["categoria", "Clásico"], ["crucero", "1"], ["vista", "lista"], ["orden", "precio_asc"], ["q", "Estambul hotel"]]) {
+  expect(panel).not.toMatch(/name="(?:desde|hasta|destino|duracion|categoria)"/);
+  for (const [name, value] of [ ["crucero", "1"], ["vista", "lista"], ["orden", "precio_asc"], ["q", "Estambul hotel"]]) {
     expect(panel).toContain(`<input type="hidden" name="${name}" value="${value}"/>`);
   }
   expect(html).toMatch(/>Europa<\/span><small[^>]*>3<\/small><\/label>/);
@@ -54,25 +59,45 @@ test("builds chip and page links from the same query with accessible names and c
   const withoutPromotion = buildCatalogHref(query, { promocion: ["nuevo"] });
   expect(html).toContain(`href="${withoutPromotion}"><span class="min-w-0">Promoción: FLASH SALE`);
   expect(html).toContain(`href="${buildCatalogHref(query, { pais: ["Grecia"] })}"><span class="min-w-0">País: Turquía`);
-  for (const text of ["Solo cruceros", "Categoría: Clásico", "Promoción: Nuevo producto", "Naviera: MSC"]) {
+  for (const text of ["Solo cruceros", "Categoría: Superior", "Promoción: Nuevo producto", "Naviera: MSC"]) {
     expect(html).toContain(`aria-label="Quitar filtro: ${text}"`);
   }
-  expect(html).toContain('aria-label="Quitar fecha: Desde: 2027-01-05"');
   expect(html).toMatch(/href="\/">Limpiar filtros/);
   expect(html).toMatch(/id="catalog-results" tabindex="-1".*role="status"[^>]*><strong[^>]*>25<\/strong> programas encontrados.*<article>Viaje<\/article>.*Páginas de resultados/);
-  expect(html).toContain(`href="${buildCatalogHref(query, { pagina: 1 })}">Página anterior`);
-  expect(html).toContain('aria-current="page">Página 2 de 3');
-  expect(html).toContain(`href="${buildCatalogHref(query, { pagina: 3 })}">Página siguiente`);
+  expect(html).toMatch(new RegExp(`<a\\b(?=[^>]*href="${buildCatalogHref(query, { pagina: 1 }).replace(/[?+]/g, "\\$&")}")(?=[^>]*aria-label="Página anterior")`));
+  expect(html).toMatch(new RegExp(`<a\\b(?=[^>]*href="${buildCatalogHref(query, { pagina: 3 }).replace(/[?+]/g, "\\$&")}")(?=[^>]*aria-label="Página siguiente")`));
+  expect(pageLinks(html)).toStrictEqual(["a:Página anterior", "a:Página 1", "a:Página 2:current", "a:Página 3", "a:Página siguiente"]);
   const views = [...html.matchAll(/<a\b[^>]*aria-label="Ver en (tarjetas|lista)"[^>]*>/g)].map(([tag]) => tag);
   expect(views[0]).toContain(`href="${buildCatalogHref(query, { vista: "tarjetas" })}"`);
   expect(views[1]).toMatch(/aria-current="true"/);
 });
 
-test("omits out-of-range links and hides pagination for one page", () => {
-  expect(render({}, 25, 1)).not.toContain(">Página anterior<");
-  expect(render({}, 25, 3)).not.toContain(">Página siguiente<");
+test("numbers the pages with ellipses and disables the arrows at both ends", () => {
+  const many = (page: number) => pageLinks(render({}, 120, page));
+  expect(many(1)).toStrictEqual(["span:Página anterior:disabled", "a:Página 1:current", "a:Página 2", "a:Página 10", "a:Página siguiente"]);
+  expect(many(5)).toStrictEqual(["a:Página anterior", "a:Página 1", "a:Página 4", "a:Página 5:current", "a:Página 6", "a:Página 10", "a:Página siguiente"]);
+  expect(many(10)).toStrictEqual(["a:Página anterior", "a:Página 1", "a:Página 9", "a:Página 10:current", "span:Página siguiente:disabled"]);
+  expect(render({}, 120, 5).match(/>…</g)).toHaveLength(2);
+  expect(render({}, 120, 5)).toMatch(/<a\b(?=[^>]*size-11)(?=[^>]*aria-label="Página 4")/);
   expect(render({}, 12, 1)).not.toContain("Páginas de resultados");
   expect(render({}, 1, 1)).toMatch(/role="status"[^>]*><strong[^>]*>1<\/strong> programa encontrado</);
+});
+
+test("uses the prototype heading, tabs and counter", () => {
+  const html = render({});
+  expect(html).toContain("Una salida, una oportunidad. Encuentra la ideal para tu cliente.");
+  expect(html).toMatch(/<svg[^>]*lucide-plane[^>]*>.*?<\/svg>25 programas para descubrir/);
+  expect(html).toMatch(/aria-label="Promociones".*>Todas las salidas<\/a>/);
+  expect(html).not.toContain("Todos los programas");
+  expect(html).toMatch(/<details\b[^>]*open=""[^>]*><summary[^>]*>.*?Promoción/);
+});
+
+test("keeps the end-of-catalog banners and the legal note visible with filters and without results", () => {
+  const banner = <aside>Banner final</aside>;
+  for (const html of [render(raw, 25, 2, banner), render(raw, 0, 1, banner), render({}, 25, 1, banner)]) {
+    expect(html).toContain("Banner final");
+    expect(html).toContain("Tarifas sujetas a disponibilidad");
+  }
 });
 
 test("escapes unmatched values and retains them through a native form submission", () => {
