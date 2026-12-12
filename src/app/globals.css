@@ -1,1 +1,224 @@
 @import "tailwindcss";
+
+/* CMS 009 reutiliza font-sans, text-sm/base/xl, la escala de --spacing y rounded-lg.
+   En controles usa focus-visible:outline-2 focus-visible:outline-offset-2
+   focus-visible:outline-cms-focus. */
+@theme inline {
+  --color-cms-page: var(--color-slate-50);
+  --color-cms-surface: var(--color-white);
+  --color-cms-ink: var(--color-slate-900);
+  --color-cms-muted: var(--color-slate-600);
+  --color-cms-border: var(--color-slate-500);
+
+  --color-cms-primary: var(--color-blue-800);
+  --color-cms-on-primary: var(--color-white);
+  --color-cms-danger: var(--color-red-800);
+  --color-cms-on-danger: var(--color-white);
+  --color-cms-success: var(--color-green-800);
+  --color-cms-warning: var(--color-amber-800);
+  --color-cms-focus: var(--color-blue-700);
+}
+
+/* Web pública 003 y 004: catálogo y detalle del programa. */
+@theme inline {
+  --color-web-surface: var(--color-white);
+  --color-web-ink: var(--color-slate-900);
+  --color-web-muted: var(--color-slate-600);
+  --color-web-border: var(--color-slate-500);
+
+  --color-web-brand: var(--color-blue-800);
+  --color-web-on-brand: var(--color-white);
+  --color-web-reserve: var(--color-orange-700);
+  --color-web-on-reserve: var(--color-white);
+  --color-web-warning: var(--color-amber-800);
+  --color-web-focus: var(--color-blue-700);
+}
+
+/* Home pública 013. */
+@theme inline static {
+  --font-home: var(--font-inter), Arial, sans-serif;
+
+  --color-home-navy: #063b80;
+  --color-home-navy-hover: #052f65;
+  --color-home-navy-dark: #072d5b;
+  --color-home-blue: #0049fc;
+  --color-home-blue-hover: #0039c7;
+  --color-home-blue-soft: #eaf1ff;
+  --color-home-orange: #ff7420;
+  --color-home-orange-hover: #e8620f;
+  --color-home-orange-active: #cc540c;
+  --color-home-accent: #ed7424;
+
+  --color-home-surface: #ffffff;
+  --color-home-bg: #f6f8fb;
+  --color-home-ink: #051d2e;
+  --color-home-ink-body: #152d49;
+  --color-home-muted: #52677f;
+  --color-home-nav-muted: #65758a;
+  --color-home-contact-hover: #f5f8fd;
+  --color-home-eyebrow: #6f8198;
+  --color-home-benefit: #203b56;
+  --color-home-benefit-tools: #64748b;
+  --color-home-benefit-scrollbar: #b9c9db;
+  --color-home-border: #e0e7ef;
+  --color-home-border-subtle: #edf0f5;
+  --color-home-border-strong: #cfdae8;
+  --color-home-chip-bg: #eaf1fa;
+  --color-home-help-icon-bg: #f0f5fb;
+  --color-home-backdrop: #031a39;
+
+  --color-home-flash-from: #ff5420;
+  --color-home-flash-to: #ff4b1e;
+  --color-home-flash-highlight: #ffd43b;
+  --color-home-flash-highlight-hover: #ffdf6b;
+  --color-home-flash-highlight-active: #f2c62e;
+  --color-home-new-bg: #b61022;
+  --color-home-new-ink: #ffd43b;
+  --color-home-promo-bg: #fff0e3;
+  --color-home-promo-border: #fbe0c9;
+  --color-home-promo-ink: #ab490e;
+  --color-home-last-seats-bg: #ffeded;
+  --color-home-last-seats-ink: #c8102e;
+  --color-home-counter-dot: #3d9a7b;
+  --color-home-whatsapp: #25d366;
+  --color-home-whatsapp-hover: #20bd5a;
+
+  --radius-home-sm: 5px;
+  --radius-home-md: 7px;
+  --radius-home-card: 9px;
+  --radius-home-lg: 10px;
+  --radius-home-xl: 12px;
+
+  --shadow-home-search: 0 5px 20px #063b8008;
+  --shadow-home-card: 0 2px 4px #102b4e03;
+  --shadow-home-card-hover: 0 8px 22px #102b4e0c;
+  --shadow-home-flash: 0 8px 26px #ff742073, 0 3px 9px #ff742042;
+  --shadow-home-banner: 0 3px 12px #051d2e12;
+  --shadow-home-modal: 0 20px 100px #00133050;
+  --shadow-home-whatsapp: 0 8px 24px #25d36659, 0 2px 8px #051d2e1f;
+
+  /* Catálogo de la home (sección 3 del prototipo): encabezado, filtros, barra y tarjetas. */
+  --color-home-catalog-line: #eaf0f5;
+  --color-home-eyebrow: #6f8198;
+  --color-home-catalog-muted: #64748b;
+  --color-home-counter-border: #dfe7f0;
+  --color-home-counter-ink: #63748c;
+  --color-home-tab-border: #dce5ef;
+  --color-home-tab-ink: #687b91;
+  --color-home-panel-border: #e2e8f0;
+  --color-home-filter-clear: #69809b;
+  --color-home-filter-label: #6c7d92;
+  --color-home-filter-input: #dce4ed;
+  --color-home-filter-value: #3c536d;
+  --color-home-filter-help: #8190a3;
+  --color-home-filter-marker: #99a9bc;
+  --color-home-filter-count: #edf3fb;
+  --color-home-filter-option: #60728a;
+  --color-home-checkbox: #ccd7e5;
+  --color-home-option-count: #8c9bb0;
+  --color-home-toolbar-ink: #63748b;
+  --color-home-toolbar-hint: #91a0b2;
+  --color-home-sort-label: #7c8da2;
+  --color-home-sort-ink: #3d5571;
+  --color-home-toggle-ink: #526981;
+  --color-home-toggle-hover: #f2f5f9;
+  --color-home-chip-border: #cfdced;
+  --color-home-region: #7a8ba0;
+  --color-home-code: #8391a5;
+  --color-home-route: #6c7c91;
+  --color-home-route-list: #5d7189;
+  --color-home-route-icon: #7d8ea3;
+  --color-home-divider: #eef1f5;
+  --color-home-price-from: #7f8ea2;
+  --color-home-condition: #8090a5;
+  --color-home-condition-list: #718399;
+  --color-home-media: #e8eef5;
+  --color-home-last-seats-copy: #795842;
+
+  --shadow-home-flash-hover: 0 12px 30px #ff74208c, 0 4px 12px #ff74205c;
+  --shadow-home-grid-banner: 0 4px 16px #051d2e17;
+
+  --color-home-blog-muted: #60738a;
+  --color-home-blog-border: #dce5ef;
+  --color-home-blog-image: #eaf2f8;
+  --color-home-blog-scrollbar: #b9c9db;
+  --shadow-home-blog-card: 0 4px 18px #051d2e0d;
+  --shadow-home-blog-card-hover: 0 12px 26px #051d2e1a;
+
+  --color-home-help-muted: #7c8ca1;
+  --color-home-outline-border: #d4dfec;
+  --color-home-outline-hover: #edf3fa;
+  --color-home-outline-hover-border: #9ab2d0;
+  --color-home-footer-hover: #ffd3b6;
+
+  --animate-home-ribbon-shine: home-ribbon-shine 3.2s ease-in-out infinite;
+  @keyframes home-ribbon-shine {
+    0%, 10% { translate: -140%; }
+    40%, 60% { translate: 140%; }
+    90%, 100% { translate: -140%; }
+  }
+}
+
+/* Marco del CMS 014 (cms-prototipo/src/theme.css). Las pantallas internas siguen con --color-cms-* hasta la spec 018.
+   src/app/admin/layout.tsx carga DM Sans y Manrope con next/font y redefine --font-admin-body y --font-heading. */
+@theme static {
+  --font-admin-body: "DM Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-heading: "Manrope", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --color-mt-blue: #0049fc;
+  --color-mt-blue-dark: #063b80;
+  --color-mt-blue-soft: #edf3fa;
+  --color-mt-blue-selected: #dce8fb;
+  --color-mt-orange: #ff7420;
+  --color-mt-orange-hover: #f46613;
+  --color-mt-orange-ink: #ab490e;
+  --color-mt-orange-soft: #fff0e3;
+  --color-mt-canvas: #f6f8fb;
+  --color-mt-ink: #152d49;
+  --color-mt-ink-strong: #051d2e;
+  --color-mt-secondary: #475569;
+  --color-mt-muted: #64748b;
+  --color-mt-border: #e0e7ef;
+  --color-mt-border-strong: #d4dfec;
+}
+
+:root {
+  --mt-sidebar-width: 252px;
+  --mt-sidebar-collapsed-width: 74px;
+}
+
+/* Solo con sesión: el marco existe cuando el layout pinta el menú (#menu-admin); /admin/login queda igual. */
+@layer base {
+  .mt-cms:has(#menu-admin) {
+    --font-sans: var(--font-admin-body);
+    font-family: var(--font-admin-body);
+    font-size: 16px;
+    line-height: 1.5;
+  }
+
+  .mt-cms:has(#menu-admin) :is(h1, h2, h3, h4, .font-heading) {
+    font-family: var(--font-heading);
+    letter-spacing: -0.025em;
+  }
+
+  .mt-cms:has(#menu-admin) :focus-visible {
+    outline: 2px solid var(--color-mt-blue);
+    outline-offset: 2px;
+  }
+}
+
+.mt-cms:has(#menu-admin) ::-webkit-scrollbar { width: 7px; height: 7px; }
+.mt-cms:has(#menu-admin) ::-webkit-scrollbar-track { background: transparent; }
+.mt-cms:has(#menu-admin) ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+.mt-cms:has(#menu-admin) ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+/* Menú plegado (UX-2): data-sidebar="collapsed", o "auto" por debajo de 640 px hasta que el cliente decide. */
+@custom-variant mt-folded {
+  &:where([data-sidebar="collapsed"], [data-sidebar="collapsed"] *) {
+    @slot;
+  }
+  @media (width < 40rem) {
+    &:where([data-sidebar="auto"], [data-sidebar="auto"] *) {
+      @slot;
+    }
+  }
+}

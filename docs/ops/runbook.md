@@ -1,6 +1,6 @@
 # Runbook
 
-Lo mantiene DevOps. Solo pasos verificados.
+Solo pasos verificados.
 
 ## Entornos
 | Entorno | URL | Cómo se despliega | Quién lo aprueba |
@@ -12,6 +12,22 @@ Lo mantiene DevOps. Solo pasos verificados.
 1. Integra la ola aprobada y pasa la CI completa antes del push a `develop`.
 2. En Railway, abre `mega-landing` → `develop` → `megatravel-web-develop` → Deployments. Comprueba que el SHA coincide y que el despliegue completó el pre-deploy y el healthcheck.
 3. Ejecuta `curl -i https://megatravel-web-develop-develop.up.railway.app/api/health`. Debe devolver 200. Comprueba que `curl -i https://megatravel-web-develop-develop.up.railway.app/` devuelve 200 sin `Set-Cookie`.
+
+### Evidencia de la publicación 005 en `develop`
+
+El 7 de diciembre de 2026 a las 03:03:46 UTC, `git push origin windows/continuidad:develop` avanzó de `28be6f8` a `96775bcbe84d9e66fa5d1363b762f984eaa5352d`. Antes del push, la preflight de R2 devolvió `204` y permitió el origen de la app, `PUT`, `content-type` e `if-none-match`. Queda pendiente comprobar la respuesta `412` en el cliente.
+
+El despliegue web `2c0c6765-aaeb-4080-8ebf-0b8e71a6cc3d` terminó en `SUCCESS` con ese SHA. A las 03:05:01 UTC, `npm run db:migrate` registró `migrations applied successfully!` tras incorporar `0005_media` y `0006_media_video_uploads`. A las 03:05:36 UTC, `/api/health` y `/` devolvieron `200`, y `/` respondió sin `Set-Cookie`.
+
+El 7 de diciembre de 2026 a las 06:43:49 UTC, el push de los ajustes de la spec 005 avanzó `develop` por fast-forward de `96775bc` a `a3e360b521c83abe771a823e8c589ebf331caf3b`. Railway creó el despliegue `09b4a6e0-2d62-4e49-bb1c-4b319adb827d` a las 06:43:50 UTC y se observó `SUCCESS` a las 06:44:48 UTC. El pre-deploy terminó a las 06:44:40 UTC sin migraciones nuevas, con `0006_media_video_uploads` ya aplicada. A las 06:45:01 UTC, `/api/health` devolvió `200`. A las 06:45:02 UTC, `/` devolvió `200` sin `Set-Cookie`.
+
+#### Montaje público y retirada de la vista previa
+
+El 7 de diciembre de 2026 a las 15:34:19 UTC, `git push origin windows/continuidad:develop` avanzó `develop` por fast-forward de `a3e360b` a `e20ec4159871a9b497f963f9b004800d1149ea02`. Railway creó el despliegue `744c058f-e572-4ae2-ba87-880ff6f38abe` a las 15:34:21 UTC. A las 15:35:22 UTC se confirmó `SUCCESS` con el SHA publicado.
+
+El pre-deploy `npm run db:migrate` registró `migrations applied successfully!` a las 15:35:15 UTC. El diff de `drizzle/` frente al despliegue anterior quedó vacío. `0006_media_video_uploads` era la última migración aplicada. A las 15:35:37 UTC, `GET /api/health` devolvió `200`. A las 15:35:38 UTC, `GET /` devolvió `200` sin `Set-Cookie`.
+
+El manifiesto del build `.next/server/app-paths-manifest.json` confirma que se retiró `/admin/programas/[id]/vista-previa`. A las 15:35:38 UTC, un `GET` a esa ruta con un UUID de prueba y sin sesión devolvió `307` hacia `/admin/login`. El CMS rechazó el inicio de sesión, por lo que quedó pendiente medir el `404` autenticado. El coordinador autorizó usar el manifiesto y el `307` como evidencia para esta publicación.
 
 ## Rollback
 1. Si falla el pre-deploy, revisa su log y confirma que el despliegue activo anterior sigue sirviendo en `/api/health`.
@@ -25,6 +41,24 @@ Lo mantiene DevOps. Solo pasos verificados.
 Ver `.env.example`: nombre, formato y si es obligatoria.
 
 En Railway, configura `DATABASE_URL` como referencia al Postgres del mismo entorno, por ejemplo `${{Postgres.DATABASE_URL}}`. El servidor comprueba que la variable existe y que Node ofrece `crypto.argon2` al arrancar.
+
+Las variables `*_ENDPOINT` de R2 apuntan a la raíz HTTPS del servicio S3 de la cuenta, con formato `https://<cuenta>.r2.cloudflarestorage.com`. Omite la ruta, el nombre del bucket y la barra final. Configura el bucket en su variable `*_BUCKET`.
+
+| Variables del servicio web | Configuración |
+|---|---|
+| `R2_ENDPOINT` | Endpoint S3 HTTPS de la cuenta de los buckets de medios y adjuntos |
+| `R2_PRIVATE_BUCKET` | Bucket privado de adjuntos de Operaciones, sin dominio público |
+| `R2_PRIVATE_ACCESS_KEY_ID`, `R2_PRIVATE_SECRET_ACCESS_KEY` | Credencial **Object Read & Write** limitada al bucket de adjuntos |
+
+La cobertura del bucket de adjuntos por `media-backup` queda pendiente.
+
+## Base de datos de pruebas (develop)
+
+- Servicio `Postgres-iSEH` en `mega-landing` → `develop`: Postgres 18 **solo para tests**, separado de `Postgres` (la base de la app). Tiene proxy TCP público para correr los tests desde un equipo local o un worker.
+- Los tests crean y borran su propio esquema (`megatravel_test_schema_*`), así que varios procesos pueden usarla a la vez.
+- Ejecuta cualquier comando con `TEST_DATABASE_URL` apuntando a esa base mediante `scripts/with-test-db.sh` (requiere la CLI de Railway autenticada). El script arma la URL dentro del proceso hijo y no la imprime:
+  `bash scripts/with-test-db.sh npx vitest run src/app --hookTimeout=60000 --testTimeout=60000`
+- Por la latencia con Railway, usa `--hookTimeout=60000 --testTimeout=60000` en local (con el límite por defecto de 5 s, unos 8 tests de BD se agotan). La CI no lo necesita: usa su propio Postgres temporal.
 
 ## Backup diario de PostgreSQL (R14)
 
@@ -71,3 +105,98 @@ En **Cron**, verifica la siguiente ejecución. En **Deployments**, conserva el I
 - La ejecución manual del 30 de noviembre de 2026 a las 19:16:28 UTC subió `develop/20261130T191627Z-XXjOibgO.dump` en 1 s. A las 20:05:10 UTC se verificó su SHA-256 y se restauró en 30 ms. Los conteos coincidieron con el origen (`users` 0→0, `sessions` 0→0). [Backup manual](https://railway.com/project/080ae9b6-c4e6-4589-85af-56ec26c11b89/service/338afa53-8842-4023-97c9-103d1451e90a?id=1c6e4e35-7660-44c8-96aa-f6fea060de1b&environmentId=d4e411ed-627f-4943-9b9c-06d0ab01681f) · [Restauración](https://railway.com/project/080ae9b6-c4e6-4589-85af-56ec26c11b89/service/338afa53-8842-4023-97c9-103d1451e90a?id=cb0e48a9-77b5-473a-83a0-b475df409830&environmentId=d4e411ed-627f-4943-9b9c-06d0ab01681f)
 - El cron horario de prueba `c0bdecd5-4438-439e-8249-28622f689838` registró `backup_ok` el 30 de noviembre de 2026 a las 20:04:45 UTC. Subió `develop/20261130T200443Z-XXLfMGgG.dump` en 1 s, con SHA-256 `777f4b1f99d4c55c596bbdb16235856e1eec82469000c4ce161fc8be4812f3df`. [Backup programado](https://railway.com/project/080ae9b6-c4e6-4589-85af-56ec26c11b89/service/338afa53-8842-4023-97c9-103d1451e90a?id=a1b8d211-8439-4285-9372-f7ea92cb3eed&environmentId=d4e411ed-627f-4943-9b9c-06d0ab01681f)
 - A las 20:06:05 UTC se descargó ese mismo objeto de R2, se verificó su SHA-256 y se restauró en un PostgreSQL 18 temporal, accesible solo por un socket privado del contenedor. `pg_restore` tardó 20 ms. Los conteos del snapshot y de la restauración coincidieron (`users` 0→0, `sessions` 0→0). [Restauración del objeto programado](https://railway.com/project/080ae9b6-c4e6-4589-85af-56ec26c11b89/service/338afa53-8842-4023-97c9-103d1451e90a?id=4b625a9c-0916-43c3-b354-4d719391b043&environmentId=d4e411ed-627f-4943-9b9c-06d0ab01681f)
+
+## Cron de Mega Blog (R6, P3)
+
+Tras la autorización del Board, crea el servicio privado `sync-mega-blog` en `mega-landing` → `develop`, separado de `retire-departures`. Usa el mismo repositorio, rama y SHA que la web, con Railpack y `npm run sync:blog` como **Start Command**. Aplica las migraciones desde el servicio web antes del primer cron. Configura una réplica, **Restart Policy** `Never` y **Cron Schedule** `15 5 * * *` UTC (00:15 Lima). [Cron de Railway](https://docs.railway.com/cron-jobs)
+
+- Configura `DATABASE_URL` como `${{Postgres.DATABASE_URL}}`, las cuatro variables `R2_ENDPOINT`, `R2_BUCKET`, `R2_ACCESS_KEY_ID` y `R2_SECRET_ACCESS_KEY` con acceso de escritura al bucket de medios para guardar miniaturas, y `MEGA_BLOG_URL` con la URL HTTPS del blog en `www.megatravel.pe`. Railway define `RAILWAY_ENVIRONMENT_NAME` para las claves de miniaturas.
+- La guarda usa el último éxito en `blog_sync_runs`. Si tiene menos de 120 horas, `sync:blog status=skipped items=0` termina con código 0. Un éxito registra `sync:blog status=ok items=N` y reemplaza los artículos. Un fallo de descarga o extracción, incluido obtener cero artículos válidos, conserva los artículos, registra el fallo y sale con código 1. Habilita las notificaciones de `Deployment.crashed` y revisa **Cron Runs** y **Deployments** ante un fallo. [Acciones de despliegue](https://docs.railway.com/deployments/deployment-actions)
+- Lanza una ejecución manual con `railway cron run --project 080ae9b6-c4e6-4589-85af-56ec26c11b89 --environment develop --service sync-mega-blog --yes`. El disparo manual usa el Start Command configurado y aplica la guarda. Para saltarla, cambia temporalmente el Start Command a `npm run sync:blog -- --force`, despliega el mismo SHA y dispara una vez fuera del horario del cron y sin ejecuciones activas. Restablece `npm run sync:blog` y verifica el siguiente horario. [CLI de cron](https://docs.railway.com/cli/cron)
+
+### Evidencia del cron y de la guarda en `develop`
+
+Railpack desplegó `96775bcbe84d9e66fa5d1363b762f984eaa5352d` en el servicio privado, con una réplica, horario `15 5 * * *` UTC y reinicio `Never`. Ambas ejecuciones del 7 de diciembre de 2026 terminaron en `EXITED`.
+
+| Hora UTC de inicio | Despliegue | ID de cron | Resultado |
+|---|---|---|---|
+| 03:09:16 | `907cd48c-a9d5-4f1b-bdaa-460f0b44211b` | `d214e823-f5cd-4476-b1de-2fd12d3ee7c6` | `sync:blog status=ok items=6` con el comando forzado. |
+| 03:14:50 | `3ab72392-3912-4bf4-888e-d0bb2d200a53` | `e5c9dd35-0c64-455c-829d-50b5fd3f4c4c` | `sync:blog status=skipped items=0`, tras restablecer `npm run sync:blog`. |
+
+La usuaria confirmó que recibió por correo la alerta `Deployment.crashed`.
+
+## Backup de medios (R11, P4)
+
+El Board mantuvo `media-backup` como herramienta bajo demanda el 7 de diciembre de 2026 (enmienda R11). Las fotos y los vídeos cuentan con el respaldo de la biblioteca de Marketing.
+
+En `mega-landing` → `develop`, usa el servicio privado `media-backup`, con raíz `/ops/media-backup` y su `Dockerfile`. Mantén una réplica, **Restart Policy** `Never` y **Cron Schedule** vacío. [Dockerfiles en Railway](https://docs.railway.com/builds/dockerfiles)
+
+| Variables del contenedor | Configuración |
+|---|---|
+| `R2_ENDPOINT`, `R2_BUCKET` | Endpoint S3 HTTPS sin ruta ni bucket, y nombre del bucket de medios del entorno |
+| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Credencial **Object Read Only** limitada al bucket de medios |
+| `BACKUP_R2_ENDPOINT`, `BACKUP_R2_BUCKET` | Endpoint S3 HTTPS sin ruta ni bucket, y nombre del bucket privado de backups |
+| `BACKUP_R2_ACCESS_KEY_ID`, `BACKUP_R2_SECRET_ACCESS_KEY` | Credencial distinta con **Object Read & Write** limitada al bucket de backups |
+| `R2_SESSION_TOKEN`, `BACKUP_R2_SESSION_TOKEN` | Solo para credenciales temporales |
+| `RAILWAY_ENVIRONMENT_NAME` | Automática en Railway. Define `media/develop/` en `develop` |
+| `DATABASE_URL` | Solo para el informe manual. Usa una conexión de lectura al PostgreSQL del mismo entorno |
+
+En una copia manual, el contenedor conserva la clave completa del origen tras `media/{env}/`. Por ejemplo, `develop/banners/a.webp` queda en `media/develop/develop/banners/a.webp`. Guarda el SHA-256 en `x-amz-meta-sha256`, junto con `Content-Type` y `Cache-Control` cuando el origen los informa. Omite los objetos con metadato SHA-256 válido.
+
+### Ejecutar manualmente en Railway
+
+1. En **Settings** → **Deploy** → **Custom Start Command**, elige `/usr/local/bin/megatravel-media-backup --dry-run` para simular la copia o `/usr/local/bin/megatravel-media-backup --orphans-report` para generar el informe. Configura el acceso R2 de origen y destino para `--dry-run`, o el acceso R2 de origen y PostgreSQL para `--orphans-report`. El comando sin argumentos realiza una copia. [Comando de arranque en Railway](https://docs.railway.com/deployments/start-command)
+2. Aplica los cambios del servicio para iniciar un despliegue sin horario. Para repetir el mismo modo con la misma configuración, usa **Redeploy** sobre ese despliegue. Revisa el estado y los logs en **Deployments** y registra el ID y el resultado. [Acciones de despliegue](https://docs.railway.com/deployments/deployment-actions)
+3. `--dry-run` comprueba el listado y el acceso al bucket privado de destino sin escribir en los buckets. En los logs, `media_backup_dry_run would_copy=N` cuenta los objetos faltantes y `media_backup_ok copied=0 skipped=M` registra los omitidos.
+4. Tras un informe, vuelve a configurar el comando con `--dry-run`. Mantén pulsada la tecla **Alt** al hacer clic en **Deploy** para guardar el cambio sin iniciar otro despliegue. [Cambios pendientes en Railway](https://docs.railway.com/deployments/staged-changes)
+
+### Leer el informe de huérfanos
+
+Para `--orphans-report`, configura las cuatro variables `R2_*` de origen y `DATABASE_URL` con acceso de lectura a PostgreSQL. Cada `media_orphan key=...` identifica una clave codificada para URL sin fila en `media_assets`, miniatura vigente en `blog_posts` ni ticket de vídeo sin expirar. `media_orphans count=N` es el total. El informe solo lee R2 y PostgreSQL.
+
+Contrasta las claves con los logs privados que contienen `media_r2_delete_orphan` y revisa la edad del objeto. Una subida o sincronización en curso puede aparecer antes de registrar su fila. Repite el informe tras finalizar esas operaciones antes de clasificar un candidato.
+
+### Evidencia de copia, informe y restauración en `develop`
+
+Railway construyó el Dockerfile en `/ops/media-backup` para `96775bcbe84d9e66fa5d1363b762f984eaa5352d`, con una réplica y reinicio `Never`. El ensayo del 7 de diciembre de 2026 a las 03:09:16 UTC usó el despliegue `45bbfd74-68e5-4bb4-92ab-18763c87329f` y el cron `cacd1f28-d523-409d-9ccc-42bd8e0d2eac`. Terminó en `CRASHED` con `media_backup_error Endpoint R2 inválido`. Se retiró el horario `0 9 * * *` y el despliegue pasó al historial. `railway cron list` confirmó que el servicio quedó sin cron.
+
+Al guardar `DATABASE_URL`, Railway desplegó de nuevo el mismo SHA sin horario (`4601b99f-fcf7-48b2-bb8d-c6f18f0e5243`). El 7 de diciembre de 2026 a las 03:54:20 UTC, ese ensayo volvió a registrar `media_backup_error Endpoint R2 inválido`. El despliegue pasó al historial. Una comprobación local con `railway run` confirmó que las dos variables de endpoint que inyectó la CLI pasaban la validación de formato del script.
+
+Tras una actualización de `R2_ENDPOINT`, Railway desplegó sin horario `3f0b40cc-eff1-4ba0-a055-5e769ec8d795` en el mismo SHA. A las 03:59:09 UTC, el ensayo registró `media_backup_dry_run would_copy=6` y `media_backup_ok copied=0 skipped=0`. El ensayo manual del despliegue `15b53abe-ffd8-45d0-ad2e-7411e00432be` confirmó el mismo resultado a las 04:03:03 UTC. El diagnóstico confirmó que el endpoint de origen del backup y el de la web tenían el mismo host. El de la web incluía una ruta.
+
+La primera copia manual, disparada bajo la instrucción anterior a la comunicación de la decisión del Board, registró `media_backup_ok copied=6 skipped=0` a las 04:04:24 UTC. El cron `12f24c36-9731-4961-a21f-c806a07bf3e6` del despliegue `ad235182-41c2-4c69-a5a7-f05e5840dfd2` terminó en `EXITED`. Al recibir la decisión del Board se retiró el horario y ese despliegue pasó al historial. Se conservan los seis objetos de la copia manual.
+
+El despliegue manual `e230de9d-cb9d-4742-a8be-72151f72d2e2` ejecutó una vez `--orphans-report` sin horario. A las 04:05:26 UTC registró `media_orphans count=6`. Las seis claves correspondían a miniaturas `.webp` de Mega Blog. La configuración del servicio quedó sin horario y en modo `--dry-run`. [Informe de huérfanos](https://railway.com/project/080ae9b6-c4e6-4589-85af-56ec26c11b89/service/b153ff45-e18f-40be-ba3c-f69c12524b8b?id=e230de9d-cb9d-4742-a8be-72151f72d2e2&environmentId=d4e411ed-627f-4943-9b9c-06d0ab01681f)
+
+### Corrección de R2_ENDPOINT en `develop`
+
+La corrección en `megatravel-web-develop` se aplicó el 7 de diciembre de 2026 a las 04:16:10 UTC. Los despliegues de esta comprobación usaron el SHA publicado `96775bcbe84d9e66fa5d1363b762f984eaa5352d`.
+
+| Verificación | Hora UTC | Evidencia |
+|---|---|---|
+| Formato y coincidencia | 04:21:37 | `railway run` confirmó HTTPS, sufijo `.r2.cloudflarestorage.com` e igualdad en la web y `sync-mega-blog`. Ruta, barra final, espacios y mayúsculas dieron `false` en ambos servicios. |
+| Web | 04:16:58, 04:19:56–57 | El despliegue `b25f3f77-fe80-421d-b13a-2e24e12f9da3` alcanzó `SUCCESS` tras el cambio. `/api/health` y `/` devolvieron `200`, y `/` respondió sin `Set-Cookie`. |
+| Sincronización forzada | 04:21:51–55 | El cron `5a7f1392-be07-4743-b0cb-d9584d0a75a4` del despliegue `abc1b11d-62d1-4243-8d46-440b16b586f3` terminó en `EXITED` y registró `sync:blog status=ok items=6`. |
+| Programación de Mega Blog | 04:22:39 | El despliegue `04ffe138-0a0d-4f37-9f49-d045c6df1769` alcanzó `SUCCESS` con `npm run sync:blog` y `15 5 * * *`. |
+| Inventario R2 | 04:22:20 | `ListObjectsV2` con la credencial de solo lectura de `media-backup` devolvió seis miniaturas actualizadas durante la sincronización en `develop/mega-blog/` y seis antiguas en `<bucket>/develop/mega-blog/`. |
+| Informe de huérfanos | 04:22:58, 04:23:38 | El despliegue manual `5279a049-bef8-41a8-a144-ee1b012995b1` ejecutó `--orphans-report` una vez, sin cron, y registró `media_orphans count=6`. Se verificó la vuelta a `--dry-run` sin horario. [Informe de huérfanos](https://railway.com/project/080ae9b6-c4e6-4589-85af-56ec26c11b89/service/b153ff45-e18f-40be-ba3c-f69c12524b8b?id=5279a049-bef8-41a8-a144-ee1b012995b1&environmentId=d4e411ed-627f-4943-9b9c-06d0ab01681f) |
+
+El informe identificó como huérfanas las seis claves antiguas del inventario. En las claves siguientes, `<bucket>` oculta el nombre del bucket configurado.
+
+- `<bucket>/develop/mega-blog/7d5e9740df74046ec3da0320beced208.webp`
+- `<bucket>/develop/mega-blog/93724c4a7aa4221c5b4ddf74d77f1a4d.webp`
+- `<bucket>/develop/mega-blog/be688022bdfa13190bae8bee0d78b8d7.webp`
+- `<bucket>/develop/mega-blog/dc2f7b59f7f2b847ec02fa34e5cfe072.webp`
+- `<bucket>/develop/mega-blog/e531d0abea0ed9b0729416c5bbea62ae.webp`
+- `<bucket>/develop/mega-blog/eaa6e2dc4dea7f1fe61f11e739caf29c.webp`
+
+#### Limpieza de miniaturas huérfanas en `develop`
+
+El 7 de diciembre de 2026 se borraron las seis claves autorizadas por el Board en el bucket de medios de `develop`.
+
+| Paso | Hora UTC | Evidencia |
+|---|---|---|
+| Comprobación y borrado | 04:35:38–41 | El script temporal ejecutado con `railway run --environment develop --service sync-mega-blog` comprobó la lista de seis claves y el prefijo `<bucket>/develop/mega-blog/`. Las seis devolvieron `HEAD 200` antes del borrado y `DeleteObject 204`. |
+| Verificación en R2 | 04:35:43–45 | Las seis claves borradas devolvieron `HEAD 404`. Las seis miniaturas vigentes bajo `develop/mega-blog/` devolvieron `HEAD 200`. |
+| Informe de huérfanos | 04:36:29 | Una ejecución manual de `--orphans-report` sin cron registró `media_orphans count=0`. El despliegue `d9612b22-46dd-458f-953d-df343160b3f8` terminó en `SUCCESS`. [Informe de huérfanos](https://railway.com/project/080ae9b6-c4e6-4589-85af-56ec26c11b89/service/b153ff45-e18f-40be-ba3c-f69c12524b8b?id=d9612b22-46dd-458f-953d-df343160b3f8&environmentId=d4e411ed-627f-4943-9b9c-06d0ab01681f) |
+| Restablecimiento de `media-backup` | 04:36:55 | Se confirmó `--dry-run` sin horario ni despliegue adicional. |

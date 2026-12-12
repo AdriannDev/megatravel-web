@@ -1,0 +1,49 @@
+"use client";
+
+import { usePathname } from "next/navigation";
+import { useEffect, useRef } from "react";
+import type { Role } from "@/lib/auth/session";
+import AdminTopbar from "./admin-topbar";
+import { CMS_FOOTER_LINKS, CMS_NAVIGATION, cmsTrail, focusContent } from "./navigation";
+import Sidebar from "./sidebar";
+import TopBar from "./top-bar";
+
+// Spec 014 R7: the prototype frame (sidebar + top bar); the page content stays in #contenido-admin (layout.tsx).
+export default function CmsShell({
+  canCreate,
+  retirementCount,
+  user,
+}: {
+  canCreate: boolean;
+  retirementCount: Promise<number | null>;
+  user: { email: string; role: Role };
+}) {
+  const pathname = usePathname();
+  const previousPathname = useRef(pathname);
+  const { trail, page } = cmsTrail(pathname);
+
+  useEffect(() => {
+    if (previousPathname.current === pathname) return;
+    previousPathname.current = pathname;
+    focusContent();
+  }, [pathname]);
+
+  return (
+    <>
+      <div className="absolute z-50">
+        <a
+          href="#contenido-admin"
+          className="sr-only min-h-11 min-w-11 rounded-lg bg-white p-4 font-semibold text-mt-blue underline focus:not-sr-only focus:inline-flex focus:items-center"
+          onClick={(event) => {
+            event.preventDefault();
+            focusContent();
+          }}
+        >
+          Saltar al contenido
+        </a>
+      </div>
+      <Sidebar groups={CMS_NAVIGATION} footerLinks={CMS_FOOTER_LINKS} user={user} retirementCount={retirementCount} />
+      <AdminTopbar trail={trail} page={page} user={user} actions={<TopBar canCreate={canCreate} />} />
+    </>
+  );
+}

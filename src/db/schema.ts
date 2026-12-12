@@ -12,7 +12,7 @@ import {
 
 const timestamptz = (name: string) => timestamp(name, { withTimezone: true });
 
-export const userRole = pgEnum("user_role", ["marketing", "producto", "administrador"]);
+export const userRole = pgEnum("user_role", ["marketing", "producto", "administrador", "ventas", "reservas"]);
 
 export const users = pgTable(
   "users",
@@ -59,3 +59,5 @@ export const sessions = pgTable(
 
 export * from "./schema/catalog.ts";
 export * from "./schema/taxonomy.ts";
+export * from "./schema/media.ts";
+export * from "./schema/operations.ts";

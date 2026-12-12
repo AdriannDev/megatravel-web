@@ -7,6 +7,8 @@ import { login } from "./actions";
 import LoginForm from "./login-form";
 import LoginPage from "./page";
 
+vi.mock("next/font/google", () => ({ DM_Sans: () => ({ variable: "" }), Manrope: () => ({ variable: "" }) }));
+
 const getCookie = vi.fn();
 
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: getCookie }) }));

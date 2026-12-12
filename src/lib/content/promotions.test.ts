@@ -1,18 +1,16 @@
 import { eq, sql } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
-import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
-import { assignPromotion, upsertPromotion } from "../../app/admin/promociones/actions";
+import { beforeEach, expect, test, vi } from "vitest";
+import { upsertPromotion } from "../../app/admin/promociones/actions";
+import { assignPromotionAction } from "../../app/admin/salidas/actions";
 import { getDb } from "../../db/client";
+import { registerTestSchema } from "../../db/test-schema";
 import { departures, programs, promotions, users } from "../../db/schema";
 import type { Role } from "../auth/session";
+import { listPromotions } from "./promotions";
 import { isPromotionActive } from "./rules";
 
-const base = process.env.TEST_DATABASE_URL;
-if (!base) throw new Error("TEST_DATABASE_URL is required for database tests");
-// Separate database per file (parallel files truncate users in a shared one). Real requireRole; only the session is stubbed.
-const testDb = `megatravel_test_promotions_${process.pid}`;
-const root = drizzle({ connection: base });
+registerTestSchema();
+// Real requireRole; only the session is stubbed.
 const lookup = vi.hoisted(() => vi.fn());
 vi.mock("next/headers", async () => {
   const { SESSION_COOKIE } = await vi.importActual<typeof import("../auth/session")>("../auth/session");
@@ -21,7 +19,7 @@ vi.mock("next/headers", async () => {
 vi.mock(import("../auth/session"), async (load) => ({ ...(await load()), validateSessionToken: lookup }));
 
 const ARGON = `$argon2id$v=19$m=19456,t=2,p=1$${"C".repeat(21)}A$${"C".repeat(42)}A`;
-const SUMMER = { label: "Verano", color: "#FF6600", startsOn: "2027-01-01", endsOn: "2027-01-31" };
+const SUMMER = { name: "Campana de verano", label: "Verano", color: "#FF6600", startsOn: "2027-01-01", endsOn: "2027-01-31" };
 const MISSING = "00000000-0000-4000-8000-000000000000";
 const people: Partial<Record<Role, string>> = {};
 let trips: string[] = [];
@@ -30,42 +28,53 @@ const login = (role: Role) => lookup.mockResolvedValue({ userId: people[role]!, 
 const trip = () => conn().select().from(departures).orderBy(departures.date);
 const promotion = async () => ((await upsertPromotion(null, SUMMER)) as { id: string }).id;
 
-beforeAll(async () => {
-  await root.execute(sql.raw(`drop database if exists "${testDb}"`));
-  await root.execute(sql.raw(`create database "${testDb}"`));
-  vi.stubEnv("DATABASE_URL", Object.assign(new URL(base), { pathname: `/${testDb}` }).href);
-  await migrate(conn(), { migrationsFolder: "./drizzle" });
-});
-
 beforeEach(async () => {
   await conn().execute(sql`truncate ${programs}, ${promotions}, ${users} cascade`);
   const staff = (["marketing", "producto", "administrador"] as const).map((role) => ({ email: `${role}@p.test`, passwordHash: ARGON, role }));
   (await conn().insert(users).values(staff).returning()).forEach((user) => (people[user.role] = user.id));
-  const [program] = await conn().insert(programs).values({ title: "Caribe", days: 6, nights: 5 }).returning();
+  const [program] = await conn().insert(programs).values({ mtpeCode: 10001, title: "Caribe", days: 6, nights: 5 }).returning();
   const rows = ["2027-01-10", "2027-02-10", "2027-03-10"].map((date) => ({ programId: program.id, date, quotaVisible: true, priceDouble: "999.00" }));
   trips = (await conn().insert(departures).values(rows).returning()).map((row) => row.id);
   login("marketing");
 });
 
-afterAll(async () => {
-  await conn().$client.end();
-  await root.execute(sql.raw(`drop database "${testDb}"`));
-  await root.$client.end();
-  vi.unstubAllEnvs();
-});
-
-test("upsertPromotion creates and then replaces label, color and range; a missing id is a conflict", async () => {
+test("upsertPromotion creates at version 1, then replaces fields and style only with the current version (ADR-005)", async () => {
   const id = await promotion();
-  expect(await upsertPromotion(id, { ...SUMMER, label: " Invierno ", endsOn: "2027-02-28" })).toEqual({ id });
-  const replaced = { label: "Invierno", color: "#FF6600", startsOn: "2027-01-01", endsOn: "2027-02-28", createdBy: people.marketing };
+  expect(await upsertPromotion(id, { ...SUMMER, label: " Invierno ", endsOn: "2027-02-28", style: "flash_sale" }, 1)).toEqual({ id, version: 2 });
+  const replaced = { label: "Invierno", color: "#FF6600", startsOn: "2027-01-01", endsOn: "2027-02-28", style: "flash_sale", version: 2, createdBy: people.marketing };
   expect(await conn().select().from(promotions)).toMatchObject([replaced]);
-  expect(await upsertPromotion(MISSING, SUMMER)).toEqual({ error: "conflict" });
+  // A second editor still holding version 1 changes nothing; a missing id is also a conflict.
+  expect(await upsertPromotion(id, { ...SUMMER, style: "cinta" }, 1)).toEqual({ error: "conflict" });
+  expect(await upsertPromotion(MISSING, SUMMER, 1)).toEqual({ error: "conflict" });
+  expect(await conn().select().from(promotions)).toMatchObject([replaced]);
 });
 
-test("upsertPromotion rejects short color, missing field, impossible date, inverted range, unknown field; writes nothing", async () => {
-  const bad = [{ color: "#F60" }, { label: undefined }, { endsOn: "2027-02-30" }, { startsOn: "2027-02-01" }, { extra: 1 }];
+test("upsertPromotion rejects bad fields, unknown style, and an edit without a valid version (or a create with one); writes nothing", async () => {
+  const bad = [{ name: " " }, { color: "#F60" }, { label: undefined }, { endsOn: "2027-02-30" }, { startsOn: "2027-02-01" }, { extra: 1 }, { style: "oferta" }, { style: null }];
   for (const change of bad) expect(await upsertPromotion(null, { ...SUMMER, ...change })).toEqual({ error: "validation" });
+  expect(await upsertPromotion(null, SUMMER, 1)).toEqual({ error: "validation" });
   expect(await conn().$count(promotions)).toBe(0);
+  const id = await promotion();
+  for (const version of [undefined, 0, 1.5, "1"]) expect(await upsertPromotion(id, SUMMER, version)).toEqual({ error: "validation" });
+  expect(await conn().select().from(promotions)).toMatchObject([{ style: "estandar", version: 1 }]);
+});
+
+test("listPromotions returns every promotion with style and version, latest start first, then label", async () => {
+  for (const [label, startsOn] of [["B", "2027-01-01"], ["A", "2027-01-01"], ["C", "2027-03-01"]]) await upsertPromotion(null, { ...SUMMER, label, startsOn, endsOn: "2027-03-31" });
+  const rows = await listPromotions();
+  expect(rows.map((row) => row.label)).toEqual(["C", "A", "B"]);
+  expect(Object.keys(rows[0]).sort()).toEqual(["color", "endsOn", "id", "label", "name", "startsOn", "style", "updatedAt", "version"]);
+  expect(rows[0]).toMatchObject({ style: "estandar", version: 1 });
+});
+
+test("upsertPromotion rejects a reserved label of the catalog filter (013 api.md §2), in any case and with spaces", async () => {
+  for (const label of ["nuevo", "Nuevo", " NUEVO ", "activas", "  Activas"]) {
+    expect(await upsertPromotion(null, { ...SUMMER, label })).toEqual({ error: "validation" });
+  }
+  const id = await promotion();
+  expect(await upsertPromotion(id, { ...SUMMER, label: "Nuevo" }, 1)).toEqual({ error: "validation" });
+  expect(await conn().select({ label: promotions.label }).from(promotions)).toEqual([{ label: "Verano" }]);
+  expect(await upsertPromotion(null, { ...SUMMER, label: "Nuevos destinos" })).toHaveProperty("id");
 });
 
 test("a saved range is shown on its first and last day only (isPromotionActive, agency zone)", async () => {
@@ -75,37 +84,38 @@ test("a saved range is shown on its first and last day only (isPromotionActive, 
   expect(edges.map(at)).toEqual([false, true, true, false]);
 });
 
+test("015 R3: a promotion saved without either date is always active", async () => {
+  const { name, label, color } = SUMMER;
+  expect(await upsertPromotion(null, { name, label, color })).toHaveProperty("id");
+  const [row] = await conn().select().from(promotions);
+  expect(row).toMatchObject({ name, label, startsOn: null, endsOn: null });
+  for (const iso of ["2000-01-01T04:59:00Z", "2100-12-31T05:00:00Z"]) {
+    expect(isPromotionActive(row, { timezone: "America/Lima", now: new Date(iso) })).toBe(true);
+  }
+});
+
 const v1 = (...ids: string[]) => ids.map((id) => ({ id, version: 1 }));
 
-test("assignPromotion sets 1 departure, or several in one action, and bumps their version", async () => {
+test("assignPromotionAction sets 1 departure, or several in one action, and bumps their version", async () => {
   const id = await promotion();
-  expect(await assignPromotion(v1(trips[0]), id)).toEqual({ departures: [{ id: trips[0], version: 2 }] });
-  expect(await assignPromotion(v1(trips[1], trips[2]), id)).toMatchObject({ departures: { length: 2 } });
-  expect((await trip()).map((row) => [row.promotionId, row.updatedBy])).toEqual(Array(3).fill([id, people.marketing]));
-  await assignPromotion(trips.map((trip) => ({ id: trip, version: 2 })), null);
+  login("producto");
+  expect(await assignPromotionAction(v1(trips[0]), id)).toEqual({ departures: [{ id: trips[0], version: 2 }] });
+  expect(await assignPromotionAction(v1(trips[1], trips[2]), id)).toMatchObject({ departures: { length: 2 } });
+  expect((await trip()).map((row) => [row.promotionId, row.updatedBy])).toEqual(Array(3).fill([id, people.producto]));
+  await assignPromotionAction(trips.map((trip) => ({ id: trip, version: 2 })), null);
   expect((await trip()).map((row) => row.promotionId)).toEqual([null, null, null]);
 });
 
-test("assignPromotion is all or nothing; a stale version (ADR-005) or missing departure is conflict; bad input is validation", async () => {
+test("assignPromotionAction is all or nothing; a stale version (ADR-005) or missing departure is conflict; bad input is validation", async () => {
   const [id, other] = [await promotion(), await promotion()];
-  expect(await assignPromotion(v1(trips[0]), id)).toMatchObject({ departures: [{ version: 2 }] });
+  login("administrador");
+  expect(await assignPromotionAction(v1(trips[0]), id)).toMatchObject({ departures: [{ version: 2 }] });
   const before = await trip();
   // A second editor still holding version 1 of trips[0] must not overwrite the first assignment.
-  expect(await assignPromotion(v1(...trips), other)).toEqual({ error: "conflict" });
-  expect(await assignPromotion(v1(trips[1], MISSING), id)).toEqual({ error: "conflict" });
-  expect(await assignPromotion(v1(trips[1]), MISSING)).toEqual({ error: "validation" });
+  expect(await assignPromotionAction(v1(...trips), other)).toEqual({ error: "conflict" });
+  expect(await assignPromotionAction(v1(trips[1], MISSING), id)).toEqual({ error: "conflict" });
+  expect(await assignPromotionAction(v1(trips[1]), MISSING)).toEqual({ error: "validation" });
   for (const bad of [[], v1("x"), v1(trips[1], trips[1]), [{ id: trips[1] }], [trips[1]]])
-    expect(await assignPromotion(bad, null)).toEqual({ error: "validation" });
+    expect(await assignPromotionAction(bad, null)).toEqual({ error: "validation" });
   expect(await trip()).toEqual(before);
-});
-
-test("producto and administrador may manage promotions; any other role is forbidden", async () => {
-  for (const role of ["producto", "administrador"] as const) {
-    login(role);
-    await promotion();
-  }
-  lookup.mockResolvedValue({ userId: people.marketing!, role: "otro" });
-  expect(await upsertPromotion(null, SUMMER)).toEqual({ error: "forbidden" });
-  expect(await assignPromotion(v1(...trips), null)).toEqual({ error: "forbidden" });
-  expect(await conn().$count(promotions)).toBe(2);
 });

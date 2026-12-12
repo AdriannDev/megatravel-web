@@ -1,0 +1,138 @@
+import { sql } from "drizzle-orm";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { getDb } from "../../db/client";
+import { registerTestSchema } from "../../db/test-schema";
+import {
+  countries, departures, itineraryDays, programCountries, programListItems, programRates, programZones, programs, settings, zones,
+} from "../../db/schema";
+import { completeness, type CompletenessInput } from "./completeness";
+import { getProgramForEditor, listPrograms, searchPrograms } from "./editor";
+
+registerTestSchema();
+const conn = () => getDb();
+const NOW = new Date("2027-01-10T15:00:00Z");
+
+// A program with every block that can be ready; each R9 case breaks one block.
+const full = (): CompletenessInput => ({
+  program: { title: "Perú Mágico", days: 8, nights: 7, cities: ["Cusco"], useGlobalConditions: false },
+  countries: [{ id: "pe" }],
+  zones: ["z"],
+  departures: [{ state: "borrador" }],
+  listItems: [{ kind: "incluye" }, { kind: "condicion" }],
+  itinerary: [{ day: 1 }],
+  rates: [{ label: "Niño" }],
+});
+
+describe("completeness (R9)", () => {
+  test("a complete program has 7/9: blocks 3 and 8 are never ready (P3)", () => {
+    expect(completeness(full())).toEqual({ blocks: [true, true, false, true, true, true, true, false, true], ready: 7 });
+  });
+
+  const broken: [number, (input: CompletenessInput) => void][] = [
+    [1, (input) => { input.program.cities = []; }],
+    [1, (input) => { input.program.title = "  "; }],
+    [1, (input) => { input.zones = []; }],
+    [1, (input) => { input.countries = []; }],
+    [2, (input) => { input.departures = [{ state: "retirado" }]; }],
+    [4, (input) => { input.listItems = [{ kind: "no_incluye" }, { kind: "condicion" }]; }],
+    [5, (input) => { input.itinerary = []; }],
+    [6, (input) => { input.rates = []; }],
+    [9, (input) => { input.listItems = [{ kind: "incluye" }]; }],
+  ];
+  test.each(broken)("block %i is not ready when its data is missing", (block, breakIt) => {
+    const input = full();
+    breakIt(input);
+    const result = completeness(input);
+    expect(result.blocks[block - 1]).toBe(false);
+    expect(result.ready).toBe(6);
+  });
+
+  test("block 7 is ready without optional tours; blocks 3 and 8 stay off for an empty program", () => {
+    const empty = completeness({
+      program: { title: "", days: 0, nights: 0, cities: [], useGlobalConditions: false },
+      countries: [], zones: [], departures: [], listItems: [], itinerary: [], rates: [],
+    });
+    expect(empty).toEqual({ blocks: [false, false, false, false, false, false, true, false, false], ready: 1 });
+  });
+});
+
+afterEach(() => vi.useRealTimers());
+// Close the pool before dropping: no database is left behind per run.
+
+let peru = "";
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: NOW });
+  await conn().execute(sql`truncate ${programs}, ${zones}, ${countries} cascade`);
+  await conn().update(settings).set({ timezone: "America/Lima" });
+  const [sudamerica, europe] = await conn().insert(zones).values([{ name: "Sudamérica" }, { name: "Europa" }]).returning();
+  const [pe] = await conn().insert(countries).values({ name: "Perú" }).returning();
+  const rows = await conn().insert(programs).values([
+    { mtpeCode: 10038, title: "Perú Mágico", days: 8, nights: 7, cities: ["Cusco", "Lima"],
+      useGlobalConditions: false },
+    { mtpeCode: 20001, state: "publicado", title: "Europa Clásica", days: 15, nights: 14, cities: ["París"] },
+    // Traps for the code search: a title holding the code and a code that contains it.
+    { mtpeCode: 20002, title: "Viaje 10038", days: 3, nights: 2, cities: ["Roma"] },
+    { mtpeCode: 110038, title: "Asia Express", days: 9, nights: 8, cities: ["Tokio"] },
+  ]).returning({ id: programs.id });
+  peru = rows[0].id;
+  await conn().insert(programZones).values(rows.map(({ id }, i) => ({ programId: id, zoneId: i === 0 ? sudamerica.id : europe.id, position: 1 })).concat({ programId: peru, zoneId: europe.id, position: 2 }));
+  await conn().insert(programCountries).values({ programId: peru, targetId: pe.id });
+  await conn().insert(programListItems).values([
+    { programId: peru, kind: "incluye", body: "Vuelos", position: 0 },
+    { programId: peru, kind: "condicion", body: "No reembolsable.", position: 1 },
+  ]);
+  await conn().insert(itineraryDays).values({ programId: peru, day: 1, title: "Lima", body: "Llegada." });
+  await conn().insert(programRates).values({ programId: peru, label: "Niño", amount: "900", position: 0 });
+  const departure = { quota: 10, quotaVisible: true } as const;
+  await conn().insert(departures).values([
+    { ...departure, programId: peru, date: "2027-01-10", priceDouble: "2500", state: "borrador" },
+    { ...departure, programId: peru, date: "2027-01-14", retirementLeadDays: 4, priceDouble: "2300", state: "publicado" },
+    { ...departure, programId: peru, date: "2027-05-01", priceDouble: "1000", state: "retirado" },
+  ]);
+});
+
+describe("getProgramForEditor", () => {
+  test("loads every departure, including drafts and retired ones, with taxonomy ids", async () => {
+    const program = await getProgramForEditor(peru);
+    expect(program?.departures.map((row) => row.state)).toEqual(["borrador", "publicado", "retirado"]);
+    expect(program?.countries).toEqual([{ id: expect.any(String), name: "Perú" }]);
+    expect(program && completeness(program).ready).toBe(7);
+  });
+});
+
+describe("listPrograms (R9)", () => {
+  test("gives completeness, active departures and lowest price per program", async () => {
+    const list = await listPrograms();
+    expect(list.map(({ mtpeCode, completeness: { ready }, activeDepartures, minPrice }) =>
+      ({ mtpeCode, ready, activeDepartures, minPrice }))).toEqual([
+      { mtpeCode: 10038, ready: 7, activeDepartures: 1, minPrice: 2300 },
+      { mtpeCode: 20001, ready: 1, activeDepartures: 0, minPrice: null },
+      { mtpeCode: 20002, ready: 1, activeDepartures: 0, minPrice: null },
+      { mtpeCode: 110038, ready: 1, activeDepartures: 0, minPrice: null },
+    ]);
+  });
+});
+
+describe("searchPrograms (R14)", () => {
+  const codes = async (q: string) => (await searchPrograms(q)).map((row) => row.mtpeCode);
+  test.each([
+    ["code with prefix", "mtpe-10038", [10038, 20002]],
+    ["code alone", " 10038 ", [10038, 20002]],
+    ["full code only, not a code containing it", "MTPE-110038", [110038]],
+    ["title, any case and accents", "PERU MAGICO", [10038]],
+    ["zone", "sudamerica", [10038]],
+    ["city", "paris", [20001]],
+    ["no match", "Oceanía", []],
+    ["blank", "  ", []],
+  ])("by %s", async (_, q, expected) => {
+    expect(await codes(q)).toEqual(expected);
+  });
+
+  test("MTPE-10038 and 10038 give the same programs", async () => {
+    expect(await searchPrograms("MTPE-10038")).toEqual(await searchPrograms("10038"));
+  });
+
+  test("finds a program by a secondary zone", async () => {
+    expect(await codes("Europa")).toContain(10038);
+  });
+});

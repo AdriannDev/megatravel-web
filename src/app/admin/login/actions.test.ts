@@ -1,21 +1,15 @@
 import { createHash } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
-import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { getDb } from "../../../db/client";
+import { registerTestSchema } from "../../../db/test-schema";
 import { sessions, users } from "../../../db/schema";
 import { ForbiddenError, requireRole, verifySession } from "../../../lib/auth/dal";
 import { hashPassword } from "../../../lib/auth/password";
 import * as auth from "../../../lib/auth/session";
 import { login, logout } from "./actions";
 
-const baseUrl = process.env.TEST_DATABASE_URL;
-if (!baseUrl) throw new Error("TEST_DATABASE_URL is required for database tests");
-
-// Own database for R4–R10: Vitest runs test files in parallel and schema.test.ts truncates the shared one.
-const dbName = `megatravel_test_auth_${process.pid}`;
-const maintenance = drizzle({ connection: baseUrl });
+registerTestSchema();
 
 const jar = new Map<string, { value: string; [attribute: string]: unknown }>();
 vi.mock("next/headers", () => ({
@@ -55,10 +49,6 @@ async function signIn(role: (typeof users.$inferSelect)["role"]) {
 
 beforeAll(async () => {
   passwordHash = await hashPassword(PASSWORD);
-  await maintenance.execute(sql`drop database if exists ${sql.identifier(dbName)}`);
-  await maintenance.execute(sql`create database ${sql.identifier(dbName)}`);
-  vi.stubEnv("DATABASE_URL", Object.assign(new URL(baseUrl), { pathname: `/${dbName}` }).href);
-  await migrate(getDb(), { migrationsFolder: "./drizzle" });
 });
 
 beforeEach(async () => {
@@ -67,13 +57,6 @@ beforeEach(async () => {
   vi.restoreAllMocks();
   await getDb().execute(sql`truncate ${users} cascade`);
   await getDb().insert(users).values({ email: EMAIL, passwordHash, role: "marketing" });
-});
-
-afterAll(async () => {
-  await getDb().$client.end();
-  await maintenance.execute(sql`drop database ${sql.identifier(dbName)}`);
-  await maintenance.$client.end();
-  vi.unstubAllEnvs();
 });
 
 test("R4: correct credentials create an 8 h session, set the __Host- cookie and go to /admin", async () => {

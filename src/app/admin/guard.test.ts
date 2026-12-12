@@ -4,8 +4,21 @@ import { fileURLToPath } from "node:url";
 import { NextRequest } from "next/server";
 import ts from "typescript";
 import { beforeEach, expect, test, vi } from "vitest";
+import { requireRole } from "../../lib/auth/dal";
 import { SESSION_COOKIE, validateSessionToken } from "../../lib/auth/session";
+import { searchPrograms } from "../../lib/content/editor";
 import { proxy } from "../../proxy";
+import { searchProgramsAction, updateQuota } from "./programas/actions";
+import { updateQuotasAction } from "./salidas/actions";
+
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => ({ value: "session-token" }) }) }));
+vi.mock(import("../../lib/auth/dal"), async (importOriginal) => {
+  const dal = await importOriginal();
+  return { ...dal, requireRole: vi.fn(dal.requireRole) };
+});
+vi.mock(import("../../lib/content/editor"), async (importOriginal) => ({
+  ...(await importOriginal()), searchPrograms: vi.fn(),
+}));
 
 vi.mock(import("../../lib/auth/session"), async (importOriginal) => ({
   ...(await importOriginal()),
@@ -13,6 +26,7 @@ vi.mock(import("../../lib/auth/session"), async (importOriginal) => ({
 }));
 
 beforeEach(() => {
+  vi.clearAllMocks();
   vi.mocked(validateSessionToken).mockReset();
 });
 
@@ -28,14 +42,14 @@ function hasSessionCheck(node: ts.Node): boolean {
   if (
     ts.isCallExpression(node) &&
     ts.isIdentifier(node.expression) &&
-    (node.expression.text === "verifySession" || node.expression.text === "requireRole")
+    ["verifySession", "requireRole", "assertCan"].includes(node.expression.text)
   ) {
     return true;
   }
   return ts.forEachChild(node, hasSessionCheck) ?? false;
 }
 
-test("CMS pages and server action files call verifySession or requireRole", () => {
+test("CMS pages and server action files check the session or a permission", () => {
   const root = fileURLToPath(new URL(".", import.meta.url));
   const unguarded: string[] = [];
 
@@ -53,6 +67,31 @@ test("CMS pages and server action files call verifySession or requireRole", () =
   }
 
   expect(unguarded.sort()).toEqual([]);
+});
+
+const actionFiles = import.meta.glob<Record<string, () => Promise<unknown>>>(["./**/actions.ts", "!./login/**"], { eager: true });
+const writeActions = Object.entries(actionFiles).flatMap(([file, actions]) =>
+  Object.entries(actions).filter(([, action]) => action !== searchProgramsAction)
+    .map(([name, action]) => ({ name: `${file} ${name}`, action })),
+);
+
+test.each(writeActions)("$name checks the role before accepting writes", async ({ action }) => {
+  for (const role of ["ventas", "reservas"] as const) {
+    vi.mocked(requireRole).mockClear();
+    vi.mocked(validateSessionToken).mockResolvedValue({ userId: "user-id", role });
+    const canMoveQuota = role === "reservas" && (action === updateQuota || action === updateQuotasAction);
+    await expect(action()).resolves.toEqual({ error: canMoveQuota ? "validation" : "forbidden" });
+    expect(requireRole).toHaveBeenCalled();
+  }
+});
+
+test.each(["administrador", "producto", "marketing", "ventas", "reservas"] as const)("%s can read global search results", async (role) => {
+  const rows = [{ id: "program", mtpeCode: 10038, title: "Circuito Perú", cities: [], zone: null, retirementLeadDays: 0 }];
+  vi.mocked(validateSessionToken).mockResolvedValue({ userId: "user-id", role });
+  vi.mocked(searchPrograms).mockResolvedValue(rows);
+  await expect(searchProgramsAction("MTPE-10038")).resolves.toEqual(rows);
+  expect(validateSessionToken).toHaveBeenCalledExactlyOnceWith("session-token");
+  expect(searchPrograms).toHaveBeenCalledExactlyOnceWith("MTPE-10038");
 });
 
 test.each([

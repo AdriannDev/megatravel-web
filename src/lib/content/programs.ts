@@ -1,6 +1,8 @@
 import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "../../db/client";
-import { programs, settings, stateChanges } from "../../db/schema";
+import { categories, cruiseLines, destinations, programListItems, programs, settings, stateChanges } from "../../db/schema";
+import { safeHttpsUrl } from "./format";
+import { addDays } from "./time";
 
 // Server-only. Spec 002 R6, R9 (ADR-005) and R13. Callers check permissions first (permissions.ts).
 
@@ -11,44 +13,99 @@ const CONFLICT: ContentError = { error: "conflict" };
 type ProgramRow = typeof programs.$inferInsert;
 type Editable = Pick<
   ProgramRow,
-  | "title" | "days" | "nights" | "retirementLeadDays" | "zoneId" | "cities" | "isCruise" | "flightLabel"
-  | "airRoute" | "meganetUrl" | "cafeUrl" | "featuredLabel" | "notesKeepInMind" | "notesConditions" | "embedUrl"
+  | "title" | "days" | "nights" | "destinationId" | "categoryId" | "cities" | "flightLabel" | "airRoute"
+  | "bookingUrl" | "descriptionUrl" | "reelUrl" | "reelCaption" | "hotelNotes" | "rateNotes" | "supplementNotes"
+  | "useGlobalConditions" | "legalNotice" | "relatedSubtitle" | "embedUrl" | "origin" | "cruiseLineId"
+  | "newBadgeEnabled" | "newBadgeLabel" | "newBadgeEndsOn"
 >;
 export type ProgramInput = Partial<Editable>;
-export type NewProgram = ProgramInput & Pick<Editable, "title" | "days" | "nights">;
+export type NewProgram = Omit<ProgramRow, "id" | "state" | "version" | "createdAt" | "updatedAt" | "createdBy" | "updatedBy">;
+type DbTx = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
+/** R13: the MTPE code given on create is already used by another program; nothing is written. */
+const DUPLICATE_CODE = { error: "DUPLICATE_CODE" } as const;
 
 const INVALID = Symbol("invalid");
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const integer = (min: number) => (value: unknown) => // max: PostgreSQL integer (columns and version), else 22003
   Number.isInteger(value) && (value as number) >= min && (value as number) <= 2_147_483_647 ? (value as number) : INVALID;
-const text = (value: unknown) => (typeof value === "string" ? value : INVALID);
 const nonEmpty = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : INVALID);
 // Optional labels and URLs: null, or a string where blank means null.
 const optional = (value: unknown) =>
   value === null ? null : typeof value === "string" ? value.trim() || null : INVALID;
 
+/** A real calendar day as `YYYY-MM-DD` (2027-02-30 is not one). */
+export const isDate = (value: unknown): value is string =>
+  typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && addDays(value, 0) === value;
+
+/**
+ * Spec 013 R2: «Nuevo» end date, a real `YYYY-MM-DD` from 2000-01-01 to 2100-12-31 (Orquestador decision, T3a).
+ * Checked with integer arithmetic: `Date` maps years 0–99 to 1900–1999.
+ */
+const isBadgeEndDate = (value: unknown): value is string => {
+  const match = typeof value === "string" ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(value) : null;
+  if (!match) return false;
+  const [year, month, day] = match.slice(1).map(Number);
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  return year >= 2000 && year <= 2100 && daysInMonth !== undefined && day >= 1 && day <= daysInMonth;
+};
+
+const nullableId = (value: unknown) => (value === null || (typeof value === "string" && UUID.test(value)) ? value : INVALID);
+
+/** Ordered text rows from the editor, trimmed and nonempty. */
+export function textList(value: unknown): string[] | null {
+  if (!Array.isArray(value) || Array.from(value).some((line) => nonEmpty(line) === INVALID)) return null;
+  return value.map((line: string) => line.trim());
+}
+
+const list = (value: unknown) => textList(value) ?? INVALID;
+const flag = (value: unknown) => typeof value === "boolean" ? value : INVALID;
+const href = (value: unknown) => {
+  const url = optional(value);
+  return typeof url === "string" ? safeHttpsUrl(url) ? url : INVALID : url;
+};
+
 const FIELDS: { [K in keyof Editable]-?: (value: unknown) => Editable[K] | typeof INVALID } = {
   title: nonEmpty,
   days: integer(1),
   nights: integer(0),
-  retirementLeadDays: integer(0),
-  zoneId: (value) => (value === null || (typeof value === "string" && UUID.test(value)) ? value : INVALID),
-  cities: (value) =>
-    Array.isArray(value) && value.every((city) => nonEmpty(city) !== INVALID) ? value.map((city: string) => city.trim()) : INVALID,
-  isCruise: (value) => (typeof value === "boolean" ? value : INVALID),
+  destinationId: nullableId,
+  categoryId: nullableId,
+  cities: list,
   flightLabel: optional,
   airRoute: optional,
-  meganetUrl: optional,
-  cafeUrl: optional,
-  featuredLabel: optional,
-  notesKeepInMind: text,
-  notesConditions: text,
+  bookingUrl: href,
+  descriptionUrl: href,
+  reelUrl: href,
+  reelCaption: optional,
+  hotelNotes: list,
+  rateNotes: list,
+  supplementNotes: list,
+  useGlobalConditions: flag,
+  legalNotice: optional,
+  relatedSubtitle: optional,
   embedUrl: optional,
+  origin: optional,
+  cruiseLineId: nullableId,
+  newBadgeEnabled: flag,
+  newBadgeLabel: (value) => {
+    const label = optional(value);
+    return label !== INVALID && label !== null && label.length > 30 ? INVALID : label;
+  },
+  newBadgeEndsOn: (value) => (value === null || isBadgeEndDate(value) ? value : INVALID),
 };
-const REQUIRED_ON_CREATE = ["title", "days", "nights"] as const;
-// On create the notes come from the global templates (R13).
-const TEMPLATE_FIELDS = ["notesKeepInMind", "notesConditions"];
+const CREATE_FIELDS = { ...FIELDS, mtpeCode: integer(1) };
+const REQUIRED_ON_CREATE = ["mtpeCode", "title", "days", "nights"] as const;
+
+async function missingTaxonomy(tx: DbTx, { cruiseLineId, destinationId, categoryId }: ProgramInput) {
+  for (const [table, id] of [[cruiseLines, cruiseLineId], [destinations, destinationId], [categories, categoryId]] as const) {
+    if (!id) continue;
+    const [found] = await tx.select({ id: table.id }).from(table).where(eq(table.id, id)).for("key share");
+    if (!found) return true;
+  }
+  return false;
+}
 
 export const isId = (value: unknown): value is string => typeof value === "string" && UUID.test(value);
 export const isVersion = (value: unknown): value is number => integer(1)(value) !== INVALID;
@@ -59,9 +116,10 @@ export function parseProgramInput(raw: unknown, mode: "update"): ProgramInput | 
 export function parseProgramInput(raw: unknown, mode: "create" | "update"): ProgramInput | null {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
   const input: Record<string, unknown> = {};
+  const fields: Record<string, (value: unknown) => unknown> = mode === "create" ? CREATE_FIELDS : FIELDS;
   for (const [key, value] of Object.entries(raw)) {
-    if (!Object.hasOwn(FIELDS, key) || (mode === "create" && TEMPLATE_FIELDS.includes(key))) return null;
-    const parsed = FIELDS[key as keyof Editable](value);
+    if (!Object.hasOwn(fields, key)) return null;
+    const parsed = fields[key](value);
     if (parsed === INVALID) return null;
     input[key] = parsed;
   }
@@ -69,36 +127,56 @@ export function parseProgramInput(raw: unknown, mode: "create" | "update"): Prog
   return input;
 }
 
-/** Next MTPE code from mtpe_code_seq (gaps allowed, Board P3) and notes copied from the current templates. */
-export function createProgram(input: NewProgram, actor: string) {
-  return getDb().transaction(async (tx) => {
-    const [templates] = await tx
-      .select({ keepInMind: settings.notesKeepInMindTemplate, conditions: settings.notesConditionsTemplate })
-      .from(settings)
-      .where(eq(settings.id, 1));
-    if (!templates) throw new Error("createProgram: settings row is missing");
+/** Creates the draft with snapshots of the current default notes and conditions (015 R4). */
+export function createProgram(input: NewProgram, actor: string, options?: { tx?: DbTx; preserveNotes?: boolean }) {
+  const run = async (tx: DbTx) => {
+    if (await missingTaxonomy(tx, input)) return VALIDATION;
+    let notes: Pick<ProgramRow, "hotelNotes" | "rateNotes" | "supplementNotes"> = {};
+    let conditions: string[] = [];
+    if (!options?.preserveNotes) {
+      const [templates] = await tx.select({
+        hotelNotes: settings.defaultHotelNotes,
+        rateNotes: settings.defaultRateNotes,
+        supplementNotes: settings.defaultSupplementNotes,
+        conditions: settings.defaultConditions,
+      }).from(settings).where(eq(settings.id, 1));
+      if (!templates) throw new Error("createProgram: settings row is missing");
+      ({ conditions, ...notes } = templates);
+    }
     const [created] = await tx
       .insert(programs)
       .values({
+        ...notes,
         ...input,
-        notesKeepInMind: templates.keepInMind,
-        notesConditions: templates.conditions,
+        state: "borrador",
+        version: 1,
         createdBy: actor,
         updatedBy: actor,
       })
+      .onConflictDoNothing({ target: programs.mtpeCode })
       .returning({ id: programs.id, mtpeCode: programs.mtpeCode, version: programs.version });
+    if (!created) return DUPLICATE_CODE;
+    if (conditions.length > 0) {
+      await tx.insert(programListItems).values(conditions.map((body, position) => ({
+        programId: created.id, kind: "condicion" as const, body, position, createdBy: actor, updatedBy: actor,
+      })));
+    }
     return created;
-  });
+  };
+  return options?.tx ? run(options.tx) : getDb().transaction(run);
 }
 
 /** ADR-005: writes only if `version` is still current; otherwise nothing changes and the result is a conflict. */
-export async function updateProgram(id: string, version: number, input: ProgramInput, actor: string) {
-  const [updated] = await getDb()
-    .update(programs)
-    .set({ ...input, updatedBy: actor, version: sql`${programs.version} + 1` })
-    .where(and(eq(programs.id, id), eq(programs.version, version)))
-    .returning({ version: programs.version });
-  return updated ?? CONFLICT;
+export function updateProgram(id: string, version: number, input: ProgramInput, actor: string) {
+  return getDb().transaction(async (tx) => {
+    if (await missingTaxonomy(tx, input)) return VALIDATION;
+    const [updated] = await tx
+      .update(programs)
+      .set({ ...input, updatedBy: actor, version: sql`${programs.version} + 1` })
+      .where(and(eq(programs.id, id), eq(programs.version, version)))
+      .returning({ version: programs.version });
+    return updated ?? CONFLICT;
+  });
 }
 
 export const MANUAL_STATES = ["publicado", "retirado"] as const;
