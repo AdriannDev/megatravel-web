@@ -9,22 +9,24 @@ import { can } from "../../../../lib/content/permissions";
 import Departures from "./_editor/departures";
 import Editor from "./_editor/editor";
 
-type Props = { params: Promise<{ id: string }> };
-export default function EditorPage({ params }: Props) {
-  return <main className="grid min-w-0 gap-4 p-4">
-    <Suspense fallback={<p role="status" className="min-h-24 rounded-lg bg-cms-surface p-4">Cargando</p>}>
-      <ProgramEditor params={params} />
+type Props = { params: Promise<{ id: string }>; searchParams?: Promise<{ seccion?: string | string[] }> };
+export default function EditorPage({ params, searchParams }: Props) {
+  return <main className="grid min-w-0 gap-4 px-4 sm:px-6">
+    <Suspense fallback={<p role="status" className="mt-4 min-h-24 rounded-2xl border border-mt-border bg-white p-4 text-sm text-mt-secondary">Cargando</p>}>
+      <ProgramEditor params={params} searchParams={searchParams} />
     </Suspense>
   </main>;
 }
 
-async function ProgramEditor({ params }: Props) {
+async function ProgramEditor({ params, searchParams }: Props) {
   const { role } = await verifySession();
   const { id } = await params;
-  const failure = <p role="status">No se pudo cargar esta sección <a className="underline" href={`/admin/programas/${encodeURIComponent(id)}`}>Reintentar</a></p>;
+  const { seccion } = await searchParams ?? {};
+  const failure = <p role="status" className="mt-4 text-sm text-mt-secondary">No se pudo cargar esta sección <a className="inline-flex min-h-11 items-center font-bold text-mt-blue underline" href={`/admin/programas/${encodeURIComponent(id)}`}>Reintentar</a></p>;
   const data = await getProgramForEditor(id).catch(() => undefined);
   if (data === undefined) return failure;
-  if (!data) return <><h1>No encontramos este programa</h1><Link className="min-h-11 underline" href="/admin/programas">Volver a Programas</Link></>;
+  if (!data) return <div className="mt-4 grid justify-items-start gap-2"><h1 className="text-lg font-extrabold text-mt-ink">No encontramos este programa</h1>
+    <Link className="inline-flex min-h-11 items-center font-bold text-mt-blue underline" href="/admin/programas">Volver a Programas</Link></div>;
   const canEdit = can("programs.write", role);
   const canAssign = can("promotions.assign", role);
   const { program, zones, cruiseLine, countries, destination, category, airlines, cardPromotions, defaultConditions } = data;
@@ -69,9 +71,12 @@ async function ProgramEditor({ params }: Props) {
       programs: data.related.map(({ id, mtpeCode, title }) => ({ id, mtpeCode, title })),
     },
   };
-  return <Editor key={program.id} general={general} canEdit={canEdit} canDelete={role === "administrador"}
+  const canDelete = role === "administrador";
+  const departureCan = { edit: can("departures.write", role), quota: can("operations.movements", role), promote: canAssign,
+    publish: can("departures.state", role), remove: canDelete };
+  return <Editor key={program.id} general={general} canEdit={canEdit} canDelete={canDelete} section={typeof seccion === "string" ? seccion : undefined}
     progress={completeness(data)} catalogs={catalogs} content={content}>
     <Departures rows={rows.filter((row) => row.program.id === program.id)} program={program}
-      canEdit={canEdit} promotions={promotions.map(({ id, label }) => [id, label])} />
+      can={departureCan} promotions={promotions.map(({ id, label }) => [id, label])} />
   </Editor>;
 }

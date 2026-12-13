@@ -1,7 +1,9 @@
 import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
 import { verifySession } from "../../../../../lib/auth/dal";
+import { listDepartures, type BoardRow } from "../../../../../lib/content/board";
 import { completeness } from "../../../../../lib/content/completeness";
+import { formatShortDate } from "../../../../../lib/content/format";
 import { getProgramForEditor } from "../../../../../lib/content/editor";
 import { submitProgram } from "../../_programas/new";
 import { cloneProgramAction, saveBlockAction, setProgramState, updateProgram } from "../../actions";
@@ -10,8 +12,9 @@ import { errors, refreshCurrentData, saveEditor } from "./editor";
 import General, { validateGeneralField } from "./general";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({}) }));
+vi.mock("../../../salidas/actions", () => ({}));
 vi.mock("../../../../../lib/auth/dal", () => ({ verifySession: vi.fn() }));
-vi.mock("../../../../../lib/content/board", () => ({ listDepartures: async () => [], listPromotions: async () => [] }));
+vi.mock("../../../../../lib/content/board", () => ({ listDepartures: vi.fn(async () => []), listPromotions: async () => [] }));
 vi.mock("../../../../../lib/content/catalogs", () => ({ listCatalogItems: async () => [] }));
 vi.mock("../../../../../lib/content/editor", () => ({ getProgramForEditor: vi.fn() }));
 vi.mock("../../actions", () => ({ cloneProgramAction: vi.fn(),
@@ -27,30 +30,46 @@ const general = { ...program, ...badge, destination: "Perú", category: null, cr
 const progress = completeness({ program: { ...program, ...badge, useGlobalConditions: false }, countries: general.countries,
   departures: [], rates: [], listItems: [], itinerary: [], hotels: [], supplements: [], optionalTours: [], sharedTours: [] });
 
+const departure: BoardRow = {
+  id: "salida", version: 3, date: "2027-03-13", retirementDate: "2027-02-11", retirementLeadDays: 30, state: "publicado",
+  priceCondition: "Por persona en habitación doble", priority: 2, quota: 12, quotaVisible: true, initialQuota: 12, guaranteed: 10,
+  lastSeats: false, lastSeatsSource: null, lastSeatsThreshold: 3, opState: null, priceDouble: 1500, pricePrevious: 1700, promotion: null,
+  program: { id: program.id, mtpeCode: 10038, title: program.title, zoneId: null, zone: null, destination: null, days: 2, nights: 1 },
+};
+const loaded = (state: "borrador" | "publicado" = "borrador") => ({
+  program: { ...program, ...badge, state }, zone: "Perú", destination: general.destination, category: general.category, cruiseLine: general.cruiseLine, countries: general.countries,
+  zones: [], cardPromotions: [], defaultConditions: [], sharedTours: [], airlines: [], departures: [], rates: [], supplements: [], itinerary: [], listItems: [], hotels: [], optionalTours: [], related: [],
+});
+async function renderPage(role: "administrador" | "producto" | "marketing" | "reservas" | "ventas", seccion?: string, state?: "borrador" | "publicado") {
+  vi.mocked(verifySession).mockResolvedValue({ userId: "user", role });
+  vi.mocked(getProgramForEditor).mockResolvedValue(loaded(state));
+  vi.mocked(listDepartures).mockResolvedValue([departure]);
+  const stream = await renderToReadableStream(<EditorPage params={Promise.resolve({ id: program.id })}
+    searchParams={Promise.resolve(seccion ? { seccion } : {})} />);
+  await stream.allReady;
+  return new Response(stream).text();
+}
+const section = (html: string, key: string) => html.match(new RegExp(`<section[^>]*data-section="${key}"[^>]*>`))?.[0] ?? "";
+
 test.each([
   ["administrador", true], ["producto", true], ["marketing", false], ["ventas", false], ["reservas", false],
 ] as const)("shows saved completeness and actions for %s", async (role, canEdit) => {
-  vi.mocked(verifySession).mockResolvedValue({ userId: "user", role });
-  vi.mocked(getProgramForEditor).mockResolvedValue({
-    program: { ...program, ...badge }, zone: "Perú", destination: general.destination, category: general.category, cruiseLine: general.cruiseLine, countries: general.countries,
-    zones: [], cardPromotions: [], defaultConditions: [], sharedTours: [], airlines: [], departures: [], rates: [], supplements: [], itinerary: [], listItems: [], hotels: [], optionalTours: [], related: [],
-  });
-  const stream = await renderToReadableStream(<EditorPage params={Promise.resolve({ id: program.id })} />);
-  await stream.allReady;
-  const html = await new Response(stream).text();
+  const html = await renderPage(role);
   expect(html).toContain("MTPE-10038");
-  expect(html).toMatch(new RegExp(`${progress.ready}(?:<!-- -->)?/9 bloques listos`));
+  expect(html).toMatch(new RegExp(`${progress.ready}(?:<!-- -->)?/(?:<!-- -->)?9(?:<!-- -->)? secciones completas`));
   expect(html).not.toContain("Vista previa");
   expect(html.includes('aria-label="Eliminar Circuito Perú"')).toBe(role === "administrador");
-  expect(/<(form|input|button)\b/.test(html)).toBe(canEdit);
+  expect(html.includes("Clonar")).toBe(canEdit);
+  expect(html.includes(">Publicar programa<")).toBe(canEdit);
   expect(html.includes('id="editor-general" noValidate=""')).toBe(canEdit);
+  expect(html.includes("Solo lectura")).toBe(!canEdit);
   expect(html).toContain("Se usa también para el enlace «Ver descriptivo» en la portada pública.");
+  expect(html).not.toContain("Ver ficha pública");
   if (!canEdit) {
-    expect(html).toContain("Solo lectura");
-    expect(html).toContain("Activar distintivo Nuevo</dt><dd>Sí</dd>");
-    expect(html).toContain("Texto del distintivo</dt><dd>Recién llegado</dd>");
-    expect(html).toContain("Vigente hasta</dt><dd>2028-02-29</dd>");
-    expect(html).toContain("Usar condiciones globales</dt><dd>No</dd>");
+    expect(html).toMatch(/Activar distintivo Nuevo<\/dt><dd[^>]*>Sí/);
+    expect(html).toMatch(/Texto del distintivo<\/dt><dd[^>]*>Recién llegado/);
+    expect(html).toMatch(/Vigente hasta<\/dt><dd[^>]*>2028-02-29/);
+    expect(html).toMatch(/Usar condiciones globales<\/dt><dd[^>]*>No/);
   } else {
     const checkbox = html.match(/<input[^>]*\btype="checkbox"[^>]*\bname="newBadgeEnabled"[^>]*>/)?.[0];
     expect(checkbox).toContain('checked=""');
@@ -59,12 +78,45 @@ test.each([
     expect(html).toMatch(/<input[^>]*\btype="date"[^>]*\bname="newBadgeEndsOn"[^>]*\bvalue="2028-02-29"/);
     expect(html).toMatch(/<input[^>]*\btype="checkbox"[^>]*\bname="useGlobalConditions"/);
     expect(html).toMatch(/<input[^>]*\baria-describedby="help-descriptionUrl"[^>]*\bname="descriptionUrl"/);
+    expect(html).toMatch(/<input[^>]*\bform="editor-general"[^>]*\bname="reelUrl"/);
   }
+});
+
+test.each([
+  ["administrador", { edit: true, quota: true, remove: true }], ["producto", { edit: true, quota: true, remove: false }],
+  ["reservas", { edit: false, quota: true, remove: false }], ["marketing", { edit: false, quota: false, remove: false }],
+  ["ventas", { edit: false, quota: false, remove: false }],
+] as const)("shows the departures grid controls allowed to %s", async (role, allowed) => {
+  const html = await renderPage(role, "departures");
+  const name = `MTPE-10038, ${formatShortDate(departure.date)}`;
+  expect(section(html, "departures")).not.toContain("hidden");
+  expect(section(html, "general")).toContain("hidden");
+  expect(html).toContain('aria-label="Tabla de salidas del programa"');
+  for (const column of ["Condición", "Prioridad", "Días ret."]) expect(html).toContain(`>${column}</th>`);
+  expect(html).not.toContain(">Origen</th>");
+  expect(html.includes(`aria-label="Editar Cupos, ${name}"`)).toBe(allowed.quota);
+  expect(html.includes(`aria-label="Editar Precio USD, ${name}"`)).toBe(allowed.edit);
+  expect(html.includes(`aria-label="Editar Condición, ${name}"`)).toBe(allowed.edit);
+  expect(html.includes("Añadir salida rápida")).toBe(allowed.edit);
+  expect(html.includes(`aria-label="Quitar salida ${name}"`)).toBe(allowed.remove);
+});
+
+test("opens the section of ?seccion=, falls back to general and links the public page once published", async () => {
+  const media = await renderPage("producto", "media-resources", "publicado");
+  expect(section(media, "media-resources")).not.toContain("hidden");
+  expect(media).toMatch(/<a[^>]*aria-current="page"[^>]*href="\?seccion=media-resources"|<a[^>]*href="\?seccion=media-resources"[^>]*aria-current="page"/);
+  expect(media).toContain('href="/programas/10038"');
+  expect(media).toContain(">Retirar<");
+  expect(media).not.toContain(">Publicar programa<");
+  expect(media).toContain("Guardar cambios");
+  const unknown = await renderPage("producto", "otra");
+  expect(section(unknown, "general")).not.toContain("hidden");
+  for (const group of ["Datos comerciales", "Contenido del viaje", "Contenido complementario"]) expect(unknown).toContain(`label="${group}"`);
 });
 
 test("shows the default badge label for an enabled badge without a saved label", () => {
   const html = renderToStaticMarkup(<General data={{ ...general, newBadgeLabel: null }} />);
-  expect(html).toContain("Texto del distintivo</dt><dd>NUEVO</dd>");
+  expect(html).toMatch(/Texto del distintivo<\/dt><dd[^>]*>NUEVO/);
 });
 
 test("saves prototype program links and the conditions override", async () => {
