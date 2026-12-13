@@ -1,4 +1,4 @@
-import { general } from "./editor-fixtures";
+import { emptyProgress, general } from "./editor-fixtures";
 import { Children, isValidElement, useEffect, useRef, useState, useTransition, type ComponentPropsWithRef, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -109,7 +109,7 @@ test("refreshes the editor when its first write is forbidden", async () => {
   const start = vi.fn((run: Parameters<ReturnType<typeof useTransition>[1]>[0]) => run());
   vi.mocked(useTransition).mockReturnValue([false, start]);
 
-  const tree = Editor({ general, canEdit: true, canDelete: false, catalogs: {}, progress: { blocks: [], ready: 0 }, children: null });
+  const tree = Editor({ general, canEdit: true, canDelete: false, catalogs: {}, progress: emptyProgress, children: null });
   const form = editorForm(tree);
   if (!form?.onSubmit || !form.ref || typeof form.ref === "function") throw new Error("Missing editor form");
   form.ref.current = {} as HTMLFormElement;
@@ -123,14 +123,14 @@ test("refreshes the editor when its first write is forbidden", async () => {
 
 test("shows hotel category options and rejects a pasted category outside the catalog", () => {
   const dialog = vi.spyOn(itineraryComponents, "PasteDialog");
-  const editing = { blocked: false, failed: undefined, stage: vi.fn(), save: vi.fn(), isDirty: () => false };
+  const editing = { blocked: false, failed: undefined, stage: vi.fn(), save: vi.fn(), isDirty: () => false, draft: () => undefined };
   const markup = renderToStaticMarkup(<Block6
     data={{ hotels, rates: [], supplements: [], hotelNotes: [], rateNotes: [], supplementNotes: [], categories: ["4 estrellas", "5 estrellas"] }} editing={editing} />);
   expect(markup.match(/<select[^>]*>.*?<\/select>/)?.[0]).toMatch(/<option[^>]*>4 estrellas<\/option><option[^>]*>5 estrellas<\/option>/);
 
   const [paste] = dialog.mock.calls[0];
   const text = "Perú\tCusco\tHotel Ejemplo\tCategoría ajena";
-  vi.mocked(useState).mockReturnValueOnce([text, vi.fn()]).mockReturnValueOnce([paste.parse(text), vi.fn()]);
+  vi.mocked(useState).mockReturnValueOnce([text, vi.fn()]).mockReturnValueOnce([paste.parse(text), vi.fn()]).mockReturnValueOnce([true, vi.fn()]);
   const preview = renderToStaticMarkup(<itineraryComponents.PasteDialog {...paste} />);
   expect(preview).toContain("Elige una categoría del catálogo");
   expect(preview).toMatch(/<button[^>]+disabled=""[^>]*>Usar filas<\/button>/);
@@ -151,7 +151,8 @@ test("shows saved block content without write controls in read-only mode", () =>
     <Block6 data={{ hotels, rates: [{ label: "Habitación doble", amount: "99.50" }], supplements: [],
       hotelNotes: ["Consulta la disponibilidad"], rateNotes: ["Tarifa referencial"], supplementNotes: ["Sujeto a temporada"], categories: ["4 estrellas"] }} />
   </>);
-  for (const text of ["Traslados", "Pago anticipado", "Sujeto a disponibilidad", "Llegada a Cusco", "Casa Andina", "99.50",
-    "Consulta la disponibilidad", "Tarifa referencial", "Sujeto a temporada"]) expect(markup).toContain(text);
+  for (const text of ["Traslados", "El viaje incluye (1)", "Llegada a Cusco", "Casa Andina", "USD 99.50", "Tabla de hoteles previstos",
+    "Consulta la disponibilidad", "Tarifa referencial", "Sujeto a temporada", "Carrusel de fotos del itinerario"]) expect(markup).toContain(text);
+  for (const text of ["Pago anticipado", "Sujeto a disponibilidad"]) expect(markup).not.toContain(text);
   expect(markup).not.toMatch(/<(button|input|select|textarea)\b/);
 });

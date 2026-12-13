@@ -26,7 +26,8 @@ beforeAll(() => {
 
 beforeEach(async () => {
   await db().execute(sql`truncate ${s.banners}, ${s.mediaAssets}, ${s.users} cascade`);
-  await db().update(s.settings).set({ timezone: "America/Lima" });
+  await db().insert(s.settings).values({ timezone: "America/Lima" })
+    .onConflictDoUpdate({ target: s.settings.id, set: { timezone: "America/Lima" } });
   const hash = `$argon2id$v=19$m=19456,t=2,p=1$${"C".repeat(21)}A$${"C".repeat(42)}A`;
   [{ id: actor }] = await db().insert(s.users).values({ role: "marketing", email: "marketing@banners.test", passwordHash: hash }).returning();
   [{ id: asset.wide }, { id: asset.square }] = await db().insert(s.mediaAssets).values([image("wide", 1200, 675), image("square", 800, 800)]).returning();
@@ -45,7 +46,7 @@ test.each([
   ["startsOn after endsOn", { startsOn: "2026-12-10", endsOn: "2026-12-09" }],
   ["impossible date", { startsOn: "2026-02-30" }],
   ["countdown outside fin_catalogo_contador", { countdownEndsAt: "2026-12-10T05:00:00Z" }],
-  ["countdown without offset", { slot: "fin_catalogo_contador", countdownEndsAt: "2026-12-10T05:00:00" }],
+  ["invalid local countdown time", { slot: "fin_catalogo_contador", countdownEndsAt: "2026-12-10T24:00" }],
   ["non-ISO countdown", { slot: "fin_catalogo_contador", countdownEndsAt: "December 10, 2026 00:00:00Z" }],
   ["impossible countdown date", { slot: "fin_catalogo_contador", countdownEndsAt: "2026-02-30T00:00:00Z" }],
   ["countdown offset out of range", { slot: "fin_catalogo_contador", countdownEndsAt: "2026-12-10T00:00:00+24:00" }],
@@ -73,6 +74,22 @@ test("R5: accepts safe links and the countdown of fin_catalogo_contador", () => 
   for (const countdownEndsAt of ["2026-12-10T00:00:00-05:00", "2026-12-10T05:00Z", "2026-12-10T10:30:00.000+05:30"])
     expect(input({ slot: "fin_catalogo_contador", countdownEndsAt }).countdownEndsAt).toEqual(new Date("2026-12-10T05:00:00Z"));
   expect(parseReorderItems([{ id: asset.wide, version: 1, position: 1 }, { id: asset.wide, version: 1, position: 2 }])).toBeNull();
+});
+
+test("018 B6: a local countdown round-trips in the configured time zone while public data uses the instant", async () => {
+  const { id, version } = await create({ slot: "fin_catalogo_contador", countdownEndsAt: "2026-12-10T23:45" });
+  expect((await listBannersForAdmin())[0].countdownEndsAt).toBe("2026-12-10T23:45:00.000");
+  const [row] = await db().select().from(s.banners);
+  expect(row.countdownEndsAt).toEqual(new Date("2026-12-11T04:45:00.000Z"));
+
+  await db().update(s.settings).set({ timezone: "America/Phoenix" });
+  expect(await updateBanner(id, version, input({ slot: "fin_catalogo_contador", countdownEndsAt: "2026-12-12T01:15:23.123" }), actor))
+    .toEqual({ id, version: 2 });
+  await setBannerState(id, 2, "publicado", actor);
+  const active = await getActiveBanners(new Date("2026-12-11T12:00:00.000Z"));
+  expect(active.fin_catalogo_contador[0].countdownEndsAt).toEqual(new Date("2026-12-12T08:15:23.123Z"));
+  await db().update(s.settings).set({ timezone: "America/Lima" });
+  expect((await listBannersForAdmin())[0].countdownEndsAt).toBe("2026-12-12T03:15:23.123");
 });
 
 test("013 R2: popup defaults, and an omitted countdownEnabled follows countdownEndsAt (005)", () => {

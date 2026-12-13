@@ -1,151 +1,182 @@
-import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
-import { beforeEach, expect, test, vi } from "vitest";
+import { renderToReadableStream } from "react-dom/server";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { verifySession } from "../../../lib/auth/dal";
-import { listBannerMediaOptions } from "../../../lib/media/banners";
+import { listCatalogItems, type CatalogKind } from "../../../lib/content/catalogs";
 import { getContentSettings } from "../../../lib/content/settings";
-import { listCatalogItems } from "../../../lib/content/catalogs";
-import { confirmDelete, previewDelete } from "../programas/actions";
-import { CatalogAlert, removeCatalogItem, saveCatalog } from "./_catalogos/editor";
+import { listBannerMediaOptions } from "../../../lib/media/banners";
+import { byName, findAll, mountHooks, queryByName } from "../../../components/programs/detail/hook-harness";
+import { MediaPicker } from "../_picker/media-picker";
+import { queuedTransitions } from "../_picker/queued-transitions";
+import { ConfirmDelete } from "../_ui/confirm-delete";
+import { useToast } from "../_ui/toast";
+import { CatalogEditor, flagOf, ItemForm, saveCatalog, SimpleCatalogList } from "./_catalogos/editor";
 import CatalogPage from "./[tipo]/page";
 import { upsertCatalogItemAction } from "./actions";
 
+const refresh = vi.fn();
+const toast = vi.fn();
+vi.mock("react", { spy: true });
 vi.mock("../../../lib/auth/dal", () => ({ verifySession: vi.fn() }));
 vi.mock("../../../lib/content/catalogs", () => ({ listCatalogItems: vi.fn() }));
 vi.mock("../../../lib/media/banners", () => ({ listBannerMediaOptions: vi.fn() }));
+vi.mock("../../../lib/media/picker-actions", () => ({ listPickerMediaAction: vi.fn() }));
 vi.mock("../../../lib/content/settings", () => ({ getContentSettings: vi.fn() }));
+vi.mock("../_ui/toast", () => ({ useToast: vi.fn() }));
 vi.mock("./actions", () => ({ upsertCatalogItemAction: vi.fn(), updateContentSettingsAction: vi.fn() }));
 vi.mock("../programas/actions", () => ({ previewDelete: vi.fn(), confirmDelete: vi.fn() }));
 vi.mock("next/navigation", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("next/navigation")>()), useRouter: () => ({ refresh: vi.fn() }),
+  ...(await importOriginal<typeof import("next/navigation")>()), useRouter: () => ({ refresh }),
 }));
 
-const country = { id: "pa", name: "Perú", iso2: "PE", flagKey: null, cities: ["Cusco", "Arequipa"] };
-const page = (tipo: string) => CatalogPage({ params: Promise.resolve({ tipo }) });
-const html = async (tipo: string) => new Response(await renderToReadableStream(await page(tipo))).text();
+const rows: Record<CatalogKind, object[]> = {
+  country: [{ id: "pa", name: "Perú", iso2: "PE", flagKey: null, cities: ["Cusco", "Arequipa"] }],
+  airline: [{ id: "ae", name: "Aerolínea", iata: "L8", color: "#142536", logoKey: null, logoBg: "#abcdef" }],
+  tour: [{ id: "to", name: "Visita", body: "Recorrido", amount: "45.00", city: "Cusco", mediaAssetId: "img" }],
+  destination: [{ id: "de", name: "Europa" }], zone: [{ id: "zo", name: "Sudamérica" }, { id: "z2", name: "Asia" }],
+  hotelCategory: [{ id: "ho", name: "Superior" }], category: [{ id: "ca", name: "Aventura" }],
+  origin: [{ id: "or", name: "Lima" }], cruiseLine: [{ id: "na", name: "Pacífico" }],
+};
+const settings = { contactLabel: "Escríbenos", legalNotice: "Aviso", generalTermsUrl: null, defaultConditions: ["Uno"], defaultHotelNotes: [],
+  defaultRateNotes: [], defaultSupplementNotes: [] };
+const html = async (tipo: string, role: Awaited<ReturnType<typeof verifySession>>["role"] = "marketing") => {
+  vi.mocked(verifySession).mockResolvedValue({ userId: "user", role });
+  vi.mocked(useToast).mockReturnValue({ toast, dismiss: vi.fn() });
+  return new Response(await renderToReadableStream(await CatalogPage({ params: Promise.resolve({ tipo }) }))).text();
+};
+let settle: () => Promise<void>;
 
 beforeEach(() => {
-  vi.resetAllMocks();
-  vi.mocked(verifySession).mockResolvedValue({ userId: "user", role: "marketing" });
-  vi.mocked(listCatalogItems).mockResolvedValue([country]);
-  vi.mocked(listBannerMediaOptions).mockResolvedValue([]);
+  vi.mocked(listCatalogItems).mockImplementation(async (kind) => rows[kind] as never);
+  vi.mocked(listBannerMediaOptions).mockResolvedValue([{ id: "img", title: "Foto", folder: "tours_opcionales", kind: "image", url: "https://media.test/img.webp", alt: "", width: 1, height: 1 }]);
+  vi.mocked(getContentSettings).mockResolvedValue(settings as never);
+  vi.mocked(useToast).mockReturnValue({ toast, dismiss: vi.fn() });
 });
+afterEach(() => vi.resetAllMocks());
 
 test.each([
-  ["paises", "country", country, ["Perú", "PE", "Cusco", "Arequipa"]],
-  ["aerolineas", "airline", { id: "ae", name: "Aerolínea", iata: "L8", color: "#142536", logoKey: null, logoBg: "#abcdef" }, ["L8", "background-color:#142536", "background-color:#abcdef"]],
-  ["tours-opcionales", "tour", { id: "to", name: "Visita", body: "Recorrido", amount: "0.00", city: "Cusco", mediaAssetId: null }, ["Visita", "Recorrido", "0.00", "Cusco"]],
-  ["destinos", "destination", { id: "de", name: "Europa" }, ["Europa"]],
-  ["zonas", "zone", { id: "zo", name: "Sudamérica" }, ["Sudamérica"]],
-  ["categorias-de-hotel", "hotelCategory", { id: "ho", name: "Superior" }, ["Superior"]],
-  ["categorias", "category", { id: "ca", name: "Aventura" }, ["Aventura"]],
-  ["origenes", "origin", { id: "or", name: "Lima" }, ["Lima"]],
-  ["navieras", "cruiseLine", { id: "na", name: "Pacífico" }, ["Pacífico"]],
-] as const)("renders %s from its matching catalog", async (slug, kind, item, details) => {
-  vi.mocked(listCatalogItems).mockResolvedValueOnce([item]);
+  ["paises", "Países y Ciudades", ["Perú", "PE", "🇵🇪", "Cusco", "Arequipa"]],
+  ["aerolineas", "Aerolíneas", ["L8", "background-color:#abcdef", "color:#142536"]],
+  ["tours-opcionales", "Tours Opcionales", ["Visita", "Recorrido", "USD 45", "Cusco", "https://media.test/img.webp"]],
+  ["destinos", "Destinos y Zonas", ["Europa", "Sudamérica", "Asia"]],
+  ["zonas", "Destinos y Zonas", ["Europa", "Sudamérica"]],
+  ["origenes", "Orígenes", ["Lima"]],
+  ["navieras", "Navieras", ["Pacífico"]],
+  ["categorias-de-hotel", "Categorías de hotel", ["Superior"]],
+  ["categorias", "Categorías", ["Aventura"]],
+] as const)("renders %s in the prototype tabs with counts", async (slug, tab, details) => {
   const markup = await html(slug);
-  expect(listCatalogItems).toHaveBeenCalledExactlyOnceWith(kind);
-  for (const text of details) expect(markup).toContain(text);
-  expect(markup).toMatch(new RegExp(`<a aria-current="page"[^>]*href="/admin/catalogos/${slug}"`));
-  for (const host of ["flag" + "cdn", "kiwi" + ".com"]) expect(markup).not.toContain(host);
+  for (const text of ["Datos Reutilizables del CMS", "Catálogos Maestros", ...details]) expect(markup).toContain(text);
+  expect(markup).toMatch(new RegExp(`aria-current="page"[^>]*>.*?<span>${tab}</span>`));
+  expect(markup).toMatch(/<span>Destinos y Zonas<\/span><span[^>]*><span class="sr-only">\(<\/span>3</);
+  expect(markup).toMatch(/^<main class="grid gap-5 p-4 pb-12 sm:p-6">/);
+  expect(markup).not.toContain("bg-white/20");
+  expect(markup).toContain("group-aria-[current=page]:bg-mt-blue-dark");
+  expect(listCatalogItems).toHaveBeenCalledTimes(9);
+  expect(listBannerMediaOptions).toHaveBeenCalledTimes(slug === "tours-opcionales" ? 1 : 0);
 });
 
 test.each([
-  ["marketing", true, false, false],
-  ["ventas", true, false, false],
-  ["reservas", true, false, false],
-  ["producto", false, true, false],
-  ["administrador", false, true, true],
-] as const)("renders the allowed controls for %s", async (role, readOnly, canWrite, canDelete) => {
-  vi.mocked(verifySession).mockResolvedValueOnce({ userId: "user", role });
-  const markup = await html("paises");
-  expect(markup.includes("Solo lectura")).toBe(readOnly);
-  expect(markup.includes(">Añadir</button>")).toBe(canWrite);
-  expect(markup.includes('aria-label="Editar Perú"')).toBe(canWrite);
-  expect(markup.includes('aria-label="Eliminar Perú"')).toBe(canDelete);
+  ["marketing", false, false], ["ventas", false, false], ["reservas", false, false], ["producto", true, false], ["administrador", true, true],
+] as const)("R2 %s sees only the catalog controls it may use", async (role, canWrite, canDelete) => {
+  for (const slug of ["paises", "destinos"]) {
+    const markup = await html(slug, role);
+    expect(markup.includes("Solo lectura")).toBe(!canWrite);
+    expect(markup.includes(slug === "paises" ? "Nuevo país" : 'aria-label="Nombre de destino"')).toBe(canWrite);
+    expect(markup.includes(slug === "paises" ? 'aria-label="Editar Perú"' : 'aria-label="Editar Europa"')).toBe(canWrite);
+    expect(markup.includes(slug === "paises" ? 'aria-label="Eliminar Perú"' : 'aria-label="Eliminar Europa (destino)"')).toBe(canDelete);
+    if (slug === "paises") expect(markup.includes('aria-label="Quitar Cusco de Perú"')).toBe(canWrite);
+  }
 });
 
-test.each(["administrador", "producto", "marketing", "ventas", "reservas"] as const)(
-  "restricts global settings writes for %s", async (role) => {
-    vi.mocked(verifySession).mockResolvedValueOnce({ userId: "user", role });
-    vi.mocked(getContentSettings).mockResolvedValueOnce({
-      id: 1, timezone: "America/Lima", whatsapp: "", generalTermsUrl: "https://example.com/terminos",
-      createdAt: new Date(0), updatedAt: new Date(0), createdBy: null, updatedBy: null,
-      contactLabel: "Atención al cliente", legalNotice: "Aplican restricciones", defaultConditions: ["Consulta la vigencia"],
-      defaultHotelNotes: ["Sujeto a disponibilidad"], defaultRateNotes: ["Precio referencial"], defaultSupplementNotes: ["Aplica por persona"],
-    });
-    const markup = await html("configuracion");
-    for (const text of ["Atención al cliente", "Aplican restricciones", "Consulta la vigencia", "URL de términos generales", "https://example.com/terminos",
-      "Sujeto a disponibilidad", "Precio referencial", "Aplica por persona"]) expect(markup).toContain(text);
-    expect(markup.includes("Guardar cambios")).toBe(role === "administrador");
-    expect(markup.match(/<input(?=[^>]*type="url")(?=[^>]*name="generalTermsUrl")[^>]*>/) !== null).toBe(role === "administrador");
-    expect(markup.includes("Solo lectura")).toBe(role !== "administrador");
-  },
-);
-
-test("distinguishes invalid types, empty rows and failed reads", async () => {
-  await expect(page("desconocido")).rejects.toMatchObject({ digest: expect.stringContaining("404") });
-  expect(listCatalogItems).not.toHaveBeenCalled();
-  vi.mocked(listCatalogItems).mockResolvedValueOnce([]).mockRejectedValueOnce(new Error());
-  expect(await html("paises")).toContain("Este catálogo está vacío");
-  expect(await html("paises")).toMatch(/No se pudo cargar esta sección[\s\S]*Reintentar/);
+test("C12 Configuración keeps its texts without «Vigencia de cupos» and is read-only except for the Administrador", async () => {
+  const readOnly = await html("configuracion", "producto");
+  expect(readOnly).toContain("Escríbenos");
+  expect(readOnly).toContain("Solo lectura");
+  expect(readOnly).not.toContain("<textarea");
+  const editable = await html("configuracion", "administrador");
+  expect(editable).toContain('name="legalNotice"');
+  expect(editable).not.toMatch(/vigencia/i);
 });
 
-test("sends catalog creation and editing fields to the server action", async () => {
-  vi.mocked(upsertCatalogItemAction).mockResolvedValue({ id: "to" });
+test("distinguishes unknown types and failed reads", async () => {
+  await expect(html("otro")).rejects.toThrow();
+  vi.mocked(listCatalogItems).mockRejectedValue(new Error("db"));
+  expect(await html("paises")).toContain("No se pudo cargar esta sección.");
+});
+
+test("sends the fields of each catalog to the server action", async () => {
+  vi.mocked(upsertCatalogItemAction).mockResolvedValue({ id: "x" } as never);
   const form = new FormData();
-  form.set("name", " Visita ");
-  form.set("body", "Recorrido");
-  form.set("amount", "0.00");
-  form.set("city", " Cusco ");
-  form.set("mediaAssetId", "media-tour");
-  await saveCatalog("tour", null, form);
-  expect(upsertCatalogItemAction).toHaveBeenLastCalledWith("tour", null, { name: "Visita", body: "Recorrido", amount: "0.00", city: "Cusco", mediaAssetId: "media-tour" });
-  form.set("amount", "");
-  form.set("mediaAssetId", "");
+  for (const [key, value] of Object.entries({ name: " Chile ", iso2: "cl", iata: "la", color: "#111111", logoBg: "", body: "Texto", amount: "10.5", city: "", mediaAssetId: "img" })) form.set(key, value);
+  await saveCatalog("country", null, form, { cities: [] });
+  await saveCatalog("airline", "ae", form);
   await saveCatalog("tour", "to", form);
-  expect(upsertCatalogItemAction).toHaveBeenLastCalledWith("tour", "to", { name: "Visita", body: "Recorrido", amount: null, city: "Cusco", mediaAssetId: null });
+  await saveCatalog("zone", "zo", form);
+  expect(vi.mocked(upsertCatalogItemAction).mock.calls).toEqual([
+    ["country", null, { name: "Chile", iso2: "CL", cities: [] }],
+    ["airline", "ae", { name: "Chile", iata: "LA", color: "#111111", logoBg: null }],
+    ["tour", "to", { name: "Chile", body: "Texto", amount: "10.5", city: null, mediaAssetId: "img" }],
+    ["zone", "zo", { name: "Chile" }],
+  ]);
 });
 
-test("shows the in-use alert from a deletion preview and leaves deletion unavailable", async () => {
-  vi.mocked(previewDelete).mockResolvedValueOnce({ error: "conflict" });
+function hooks() {
+  settle = queuedTransitions();
+  vi.mocked(useToast).mockReturnValue({ toast, dismiss: vi.fn() });
+}
+const country = rows.country[0] as { id: string; name: string; iso2: string; cities: string[] };
 
-  const preview = await removeCatalogItem("country", country.id);
-
-  expect(preview).toMatchObject({ confirmation: null });
-  if (!("error" in preview)) throw new Error("Expected a blocked deletion preview");
-  expect(renderToStaticMarkup(<CatalogAlert {...preview.error} />)).toContain(
-    'role="alert" class="text-cms-danger">Este elemento está en uso. Quita sus referencias antes de eliminarlo',
-  );
-  expect(previewDelete).toHaveBeenCalledExactlyOnceWith("country", country.id);
-  expect(confirmDelete).not.toHaveBeenCalled();
+test("adds and removes cities of a country as chips through `cities`", async () => {
+  hooks();
+  vi.mocked(upsertCatalogItemAction).mockResolvedValue({ id: "pa" } as never);
+  const harness = mountHooks(CatalogEditor, { kind: "country", label: "Países", items: [country], images: {}, canWrite: true, canDelete: false },
+    undefined, ["Cards", "Cities", "Chip", "CardActions", "Alert"]);
+  harness.act(() => (byName(harness.tree, "Quitar Cusco de Perú").props.onClick as () => void)());
+  await settle();
+  expect(upsertCatalogItemAction).toHaveBeenLastCalledWith("country", "pa", { name: "Perú", iso2: "PE", cities: ["Arequipa"] });
+  const input = findAll(harness.tree, (element) => element.props["aria-label"] === "Ciudad de Perú")[0];
+  harness.act(() => (input.props.onChange as (event: object) => void)({ currentTarget: { value: " Puno " } }));
+  const form = findAll(harness.tree, (element) => element.type === "form" && String(element.props.className ?? "").includes("flex-wrap"))[0];
+  harness.act(() => (form.props.onSubmit as (event: object) => void)({ preventDefault: vi.fn() }));
+  await settle();
+  expect(upsertCatalogItemAction).toHaveBeenLastCalledWith("country", "pa", { name: "Perú", iso2: "PE", cities: ["Cusco", "Arequipa", "Puno"] });
+  expect(toast).toHaveBeenLastCalledWith("Puno añadida");
+  expect(refresh).toHaveBeenCalledTimes(2);
 });
 
-test("uses the latest counts and token only after reconfirming a deletion conflict", async () => {
-  const counts = { countries: 1 };
-  const first = { counts, token: "first-token" };
-  const latest = { counts, token: "latest-token" };
-  vi.mocked(previewDelete).mockResolvedValueOnce(first).mockResolvedValueOnce(latest);
-  vi.mocked(confirmDelete).mockResolvedValueOnce({ error: "conflict" }).mockResolvedValueOnce({ deleted: counts });
-
-  expect(await removeCatalogItem("country", country.id)).toMatchObject({ confirmation: first });
-  expect(confirmDelete).not.toHaveBeenCalled();
-  const retry = await removeCatalogItem("country", country.id, first);
-  if (!("confirmation" in retry) || !retry.confirmation) throw new Error("Expected a fresh deletion preview");
-  expect(retry.confirmation).toEqual(latest);
-  expect(renderToStaticMarkup(<CatalogAlert {...retry.error} />)).toContain(
-    'role="alert" class="text-cms-danger">Los datos cambiaron. Revisa la versión actual antes de guardar',
-  );
-  expect(previewDelete).toHaveBeenCalledTimes(2);
-  expect(confirmDelete).toHaveBeenCalledExactlyOnceWith("country", country.id, { counts, token: first.token });
-
-  expect(await removeCatalogItem("country", country.id, retry.confirmation)).toEqual({ deleted: true });
-  expect(confirmDelete).toHaveBeenNthCalledWith(2, "country", country.id, { counts, token: latest.token });
+test("C8 deletes only through ConfirmDelete and a conflict while saving is a toast and a refresh", async () => {
+  hooks();
+  vi.mocked(upsertCatalogItemAction).mockResolvedValue({ error: "conflict" });
+  const harness = mountHooks(SimpleCatalogList, { kind: "zone", title: "Zonas", noun: "zona", items: rows.zone as never, images: {}, canWrite: true, canDelete: true },
+    undefined, ["Chip", "Alert"]);
+  harness.act(() => (byName(harness.tree, "Eliminar Asia (zona)").props.onClick as () => void)());
+  expect(findAll(harness.tree, (element) => element.type === ConfirmDelete)[0].props.title).toBe("Eliminar Asia");
+  const input = findAll(harness.tree, (element) => element.props["aria-label"] === "Nombre de zona")[0];
+  harness.act(() => (input.props.onChange as (event: object) => void)({ currentTarget: { value: "Oceanía" } }));
+  harness.act(() => (findAll(harness.tree, (element) => element.type === "form")[0].props.onSubmit as (event: object) => void)({ preventDefault: vi.fn() }));
+  await settle();
+  expect(upsertCatalogItemAction).toHaveBeenCalledExactlyOnceWith("zone", null, { name: "Oceanía" });
+  expect(toast).toHaveBeenCalledWith("Los datos cambiaron. Se cargó la versión actual.", "warning");
+  expect(refresh).toHaveBeenCalledOnce();
 });
 
-test.each([
-  ["validation", false, "Revisa los campos indicados antes de guardar"],
-  ["conflict", false, "Los datos cambiaron. Revisa la versión actual antes de guardar"],
-  ["conflict", true, "Este elemento está en uso. Quita sus referencias antes de eliminarlo"],
-] as const)("announces %s with the message for the operation", (code, removing, message) => {
-  expect(renderToStaticMarkup(<CatalogAlert code={code} removing={removing} />)).toContain(`role="alert" class="text-cms-danger">${message}`);
+test("D2 and R7 a tour picks its image from the tours library", () => {
+  hooks();
+  const harness = mountHooks(ItemForm, { kind: "tour", item: rows.tour[0] as never, images: { img: "https://media.test/img.webp" }, title: "Editar Visita", onDone: vi.fn() },
+    undefined, ["Fields"]);
+  const hidden = () => findAll(harness.tree, (element) => element.props.name === "mediaAssetId")[0].props.value;
+  expect(hidden()).toBe("img");
+  harness.act(() => (byName(harness.tree, "Cambiar imagen", "button").props.onClick as () => void)());
+  const picker = findAll(harness.tree, (element) => element.type === MediaPicker)[0];
+  expect(picker.props.context).toBe("tours");
+  harness.act(() => (picker.props.onSelect as (image: object) => void)({ id: "nueva", title: "Nueva", url: null }));
+  expect(hidden()).toBe("nueva");
+  harness.act(() => (byName(harness.tree, "Quitar imagen", "button").props.onClick as () => void)());
+  expect(hidden()).toBe("");
+  expect(queryByName(harness.tree, "Quitar imagen", "button")).toBeUndefined();
+});
+
+test("D4 computes the flag from the ISO code", () => {
+  expect(flagOf("pe")).toBe("🇵🇪");
+  expect(flagOf(null)).toBe("🏳️");
 });

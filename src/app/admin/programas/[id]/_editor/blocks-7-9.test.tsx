@@ -1,17 +1,20 @@
-import { general } from "./editor-fixtures";
-import { Children, isValidElement, useId, useRef, useState, useTransition, type ReactNode } from "react";
+import { emptyProgress, general } from "./editor-fixtures";
+import { Children, isValidElement, useEffect, useId, useRef, useState, useTransition, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, test, vi } from "vitest";
-import { saveBlockAction, searchProgramsAction } from "../../actions";
-import { BlockField } from "./block-5";
+import { saveBlockAction, searchProgramsAction, updateProgram } from "../../actions";
+import { upsertCatalogItemAction } from "../../../catalogos/actions";
+import Block4, { stageLists } from "./block-4";
+import { BlockField, SaveButton } from "./block-5";
+import Block6 from "./block-6";
 import Block7 from "./block-7";
 import Block9 from "./block-9";
-import OrderedSelection from "./ordered-selection";
 import Editor, { saveEditor, type BlockEditing } from "./editor";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("react", { spy: true });
 vi.mock("../../actions", () => ({ saveBlockAction: vi.fn(), searchProgramsAction: vi.fn(), updateProgram: vi.fn() }));
+vi.mock("../../../catalogos/actions", () => ({ upsertCatalogItemAction: vi.fn() }));
 
 afterEach(() => {
   vi.resetAllMocks();
@@ -19,17 +22,26 @@ afterEach(() => {
 });
 
 const related = { programs: [{ id: "valle", mtpeCode: 10039, title: "Valle Sagrado" }] };
+const museo = { id: "museo", name: "Museo", city: "Cusco", body: "Entrada incluida", amount: "35.50", mediaAssetId: "foto" };
 const tours = {
   saved: [{ name: "City tour", body: "Visita guiada", amount: null }],
-  catalog: [{ id: "museo", name: "Museo" }, { id: "mercado", name: "Mercado" }],
-  shared: [{ id: "museo", name: "Museo", city: "Cusco", body: "Entrada incluida", amount: "35.50" }],
+  catalog: [museo, { id: "mercado", name: "Mercado", city: "Pisac", body: "Artesanía", amount: null, mediaAssetId: null }],
+  shared: [museo], images: { foto: "https://media.example.test/museo.jpg" }, canCreate: true,
 };
+const includes = { items: [{ kind: "incluye" as const, body: "Traslados" }, { kind: "condicion" as const, body: "Pago anticipado" }],
+  embedUrl: null, defaultConditions: ["Sujeto a disponibilidad"], useGlobalConditions: true };
 
 type Control = {
   children?: ReactNode;
+  footer?: ReactNode;
   label?: string;
   "aria-label"?: string;
+  className?: string;
   "data-editor-group"?: string;
+  group?: string;
+  tour?: { id: string };
+  toggle?: () => void;
+  editing?: BlockEditing;
   disabled?: boolean;
   change?: (value: string) => void;
   changed?: (ids: string[]) => void;
@@ -38,9 +50,16 @@ type Control = {
   onSubmit?: (event: { preventDefault: () => void }) => void;
 };
 
+// Local sub-components rendered in place, so their controls take part in the search (hooks keep their call order).
+const expanded = new Set(["ManualSelection", "CreateTour", "Notes", "RowTable", "ListEditor", "ResourceEditor"]);
+const text = (children: ReactNode) => Children.toArray(children).filter((child) => typeof child === "string" || typeof child === "number").join("");
 function elements(node: ReactNode): { type: unknown; props: Control }[] {
-  return Children.toArray(node).flatMap((child) => isValidElement<Control>(child)
-    ? [child, ...elements(child.props.children)] : []);
+  return Children.toArray(node).flatMap((child) => {
+    if (!isValidElement<Control>(child)) return [];
+    const { type } = child;
+    const inner = typeof type === "function" && expanded.has(type.name) ? (type as (props: Control) => ReactNode)(child.props) : child.props.children;
+    return [child, ...elements(inner), ...elements(child.props.footer)];
+  });
 }
 
 function edit(render: (editing: BlockEditing) => ReactNode) {
@@ -55,6 +74,7 @@ function edit(render: (editing: BlockEditing) => ReactNode) {
   });
   vi.mocked(useRef).mockImplementation((current) => refs[refIndex++] ??= { current });
   vi.mocked(useId).mockReturnValue("block");
+  vi.mocked(useEffect).mockImplementation(() => {});
   const start = vi.fn<ReturnType<typeof useTransition>[1]>((run) => run());
   vi.mocked(useTransition).mockReturnValue([false, start]);
   vi.stubGlobal("requestAnimationFrame", vi.fn());
@@ -65,6 +85,7 @@ function edit(render: (editing: BlockEditing) => ReactNode) {
     blocked: false, failed: undefined, save,
     isDirty: (group) => Object.hasOwn(drafts, group),
     stage: (group, draft) => { drafts[group] = draft; },
+    draft: (group) => drafts[group],
   };
   const get = (type: unknown, label?: string, group?: string) => {
     stateIndex = 0;
@@ -72,26 +93,34 @@ function edit(render: (editing: BlockEditing) => ReactNode) {
     const tree = elements(render(editing));
     const scope = group ? elements(tree.find(({ props }) => props["data-editor-group"] === group)?.props.children) : tree;
     const control = scope.find((element) => element.type === type &&
-      (label === undefined || [element.props.label, element.props["aria-label"], Children.toArray(element.props.children).join("")].includes(label)));
+      (label === undefined || [element.props.label, element.props["aria-label"], text(element.props.children)].includes(label)));
     if (!control) throw new Error(`Missing control: ${label ?? String(type)}`);
     return control.props;
   };
-  return { get, save, start };
+  const find = (match: (props: Control) => boolean) => {
+    stateIndex = 0;
+    refIndex = 0;
+    const found = elements(render(editing)).find(({ props }) => match(props));
+    if (!found) throw new Error("Missing element");
+    return found.props;
+  };
+  const saveGroup = (group: string) => find((props) => props.group === group && Boolean(props.editing)).editing!.save(group as never);
+  return { get, find, save, saveGroup, start, drafts };
 }
 
 test("saves ordered shared tour references and keeps own tours separate", async () => {
   vi.mocked(saveBlockAction).mockResolvedValue({ version: 8 });
-  const { get, save } = edit((editing) => Block7({ data: tours, editing }));
+  const { get, find, save, saveGroup } = edit((editing) => Block7({ data: tours, editing }));
 
-  expect(get("button", "Guardar cambios", "sharedTours").disabled).toBe(true);
-  get(OrderedSelection).changed?.(["mercado", "museo"]);
-  get("button", "Guardar cambios", "sharedTours").onClick?.();
+  find((props) => props.tour?.id === "mercado" && Boolean(props.toggle)).toggle?.();
+  get("button", "Subir Mercado", "sharedTours").onClick?.();
+  saveGroup("sharedTours");
   await save.mock.results[0]?.value;
 
   get(BlockField, "Nombre", "tours").change?.("  Caminata  ");
   get(BlockField, "Descripción", "tours").change?.("Guía local");
   get(BlockField, "Importe (opcional)", "tours").change?.("25,50");
-  get("button", "Guardar cambios", "tours").onClick?.();
+  saveGroup("tours");
   await save.mock.results[1]?.value;
 
   expect(saveBlockAction).toHaveBeenNthCalledWith(1, general.id, 7, "sharedTours", ["mercado", "museo"]);
@@ -105,14 +134,14 @@ test("adds a program found by MTPE and saves the reordered related collection", 
   vi.mocked(searchProgramsAction).mockResolvedValue([
     { id: "lago", mtpeCode: 10040, title: "Lago Titicaca", zone: null, cities: [] },
   ]);
-  const { get, save, start } = edit((editing) => Block9({ data: related, owner: general.id, editing }));
+  const { get, save, saveGroup, start } = edit((editing) => Block9({ data: related, includes, general, owner: general.id, editing, changed: vi.fn() }));
 
   get("input").onChange?.({ target: { value: "10040" } });
   get("form").onSubmit?.({ preventDefault: vi.fn() });
   await start.mock.results[0]?.value;
   get("button", "Añadir MTPE-10040 · Lago Titicaca").onClick?.();
   get("button", "Subir MTPE-10040").onClick?.();
-  get("button", "Guardar cambios", "related").onClick?.();
+  saveGroup("related");
   await save.mock.results[0]?.value;
 
   expect(searchProgramsAction).toHaveBeenCalledExactlyOnceWith("MTPE-10040");
@@ -122,22 +151,105 @@ test("adds a program found by MTPE and saves the reordered related collection", 
 test("shows saved tours and related content without editing controls in read-only mode", () => {
   const markup = renderToStaticMarkup(<>
     <Block7 data={tours} />
-    <Block9 data={related} owner={general.id} />
+    <Block9 data={related} includes={includes} general={{ ...general, legalNotice: "Aviso de prueba", relatedSubtitle: "Más viajes", useGlobalConditions: true }}
+      owner={general.id} />
   </>);
 
-  for (const value of ["City tour", "Visita guiada", "MTPE-10039", "Valle Sagrado", "Museo", "Entrada incluida", "Cusco"]) expect(markup).toContain(value);
+  for (const value of ["City tour", "Visita guiada", "MTPE-10039", "Valle Sagrado", "Museo", "Entrada incluida", "Cusco", "USD 35.50",
+    "https://media.example.test/museo.jpg", "Selección manual", "Más viajes", "Sujeto a disponibilidad", "Pago anticipado", "Aviso de prueba"]) expect(markup).toContain(value);
+  expect(markup).not.toContain("Traslados");
   expect(markup).not.toContain("Mercado");
   expect(markup).not.toMatch(/<(button|input|select|textarea)\b/);
+  // E-02: secondary text reaches AA on every card background.
+  expect(markup).toMatch(/<span class="[^"]*text-mt-secondary">por persona<\/span>/);
+});
+
+test("E-02 the linked tour line reaches AA and its thumbnail is decorative", () => {
+  const { find } = edit((editing) => Block7({ data: tours, editing }));
+  const line = find((props) => typeof props.className === "string" && props.className.startsWith("truncate text-xs"));
+  expect(line.className).toContain("text-mt-secondary");
+  expect(line.className).not.toContain("text-mt-muted");
 });
 
 test.each([true, false])("shows the passenger experiences notice with canEdit=%s", (canEdit) => {
-  const markup = renderToStaticMarkup(<Editor general={general} canEdit={canEdit} canDelete={false} catalogs={{}} progress={{ blocks: [], ready: 0 }}
+  const markup = renderToStaticMarkup(<Editor general={general} canEdit={canEdit} canDelete={false} catalogs={{}} progress={emptyProgress}
     content={{ tours, related, includes: { items: [], embedUrl: null, defaultConditions: [], useGlobalConditions: false }, itinerary: [],
       prices: { hotels: [], rates: [], supplements: [], hotelNotes: [], rateNotes: [], supplementNotes: [], categories: [] } }}>{null}</Editor>);
-  const block = markup.match(/id="bloque-8"[^>]*>[^]*?<\/section>/)?.[0];
+  const block = markup.match(/data-section="passengers"[^>]*>[^]*?<\/section>/)?.[0];
 
   expect(block).toContain("Experiencias de pasajeros");
-  expect(block).toContain("Incompleto");
   expect(block).toContain("Llega con la Biblioteca Visual");
   expect(block).not.toMatch(/<(button|input|select|textarea)\b/);
+});
+
+test("stages the lists of sections 4 and 9 together and splits pasted lines", () => {
+  const { find, drafts } = edit((editing) => <>{Block4({ data: includes, editing })}{Block9({ data: related, includes, general, owner: general.id, editing, changed: vi.fn() })}</>);
+  find((props) => (props as { kind?: string }).kind === "condicion" && Boolean(props.change)).change?.(["Pago anticipado", "Seguro obligatorio"] as never);
+  const input = find((props) => (props as { placeholder?: string }).placeholder === "Ej. Propinas y gastos personales…") as Control & {
+    onPaste: (event: unknown) => void };
+  const preventDefault = vi.fn();
+  input.onPaste({ preventDefault, clipboardData: { getData: () => "Propinas\r\nVisados\n\n" } });
+
+  expect(preventDefault).toHaveBeenCalledOnce();
+  expect(drafts.lists).toEqual({ rows: [{ kind: "incluye", body: "Traslados" }, { kind: "no_incluye", body: "Propinas" },
+    { kind: "no_incluye", body: "Visados" }, { kind: "condicion", body: "Pago anticipado" }, { kind: "condicion", body: "Seguro obligatorio" }] });
+});
+
+test("E-01/E-03 lists stack full width with wrapping item fields and the resource modes stay on one row", () => {
+  const { find, drafts } = edit((editing) => Block4({ data: includes, editing }));
+  const item = find((props) => (props as { value?: string }).value === "Traslados") as Control & {
+    rows: number; className: string; onChange: (event: unknown) => void };
+  expect(item.rows).toBe(1);
+  expect(item.className).toContain("field-sizing-content");
+  item.onChange({ target: { value: "Traslados\ny guía" } });
+  expect(drafts.lists).toEqual({ rows: [{ kind: "incluye", body: "Traslados y guía" }, { kind: "condicion", body: "Pago anticipado" }] });
+  expect(find((props) => props["aria-label"] === "Tipo de recurso").className).not.toContain("flex-wrap");
+  expect(find((props) => typeof props.className === "string" && props.className.includes("@min-[40rem]:grid-cols-")).className)
+    .toContain("@min-[40rem]:grid-cols-[minmax(0,1fr)_20rem]");
+  expect(() => find((props) => typeof props.className === "string" && props.className.includes("md:grid-cols-2"))).toThrow();
+});
+
+test("keeps the other kinds of a staged list when one section changes", () => {
+  const drafts: Record<string, unknown> = {};
+  const editing = { blocked: false, failed: undefined, save: vi.fn(), isDirty: () => false,
+    stage: (group: string, draft: unknown) => { drafts[group] = draft; }, draft: (group: string) => drafts[group] } as unknown as BlockEditing;
+  stageLists(editing, includes.items, { condicion: [] });
+  stageLists(editing, includes.items, { incluye: ["Guía"] });
+  expect(drafts.lists).toEqual({ rows: [{ kind: "incluye", body: "Guía" }] });
+});
+
+test("restores the global «Ten en cuenta» notes from Configuración", () => {
+  const defaults = { hotelNotes: ["Hoteles similares"], rateNotes: ["Precio por persona"], supplementNotes: [] };
+  const { get, drafts } = edit((editing) => Block6({ editing, data: { hotels: [], rates: [], supplements: [], categories: [],
+    hotelNotes: ["Nota propia"], rateNotes: [], supplementNotes: [], defaults } }));
+  get("button", "Restaurar plantilla global", "hotelNotes").onClick?.();
+  expect(drafts.hotelNotes).toEqual({ value: ["Hoteles similares"] });
+});
+
+test("creates a reusable tour in the catalog and links it to the program", async () => {
+  vi.mocked(upsertCatalogItemAction).mockResolvedValue({ id: "nuevo" });
+  const { get, find, start, drafts } = edit((editing) => Block7({ data: tours, editing }));
+  get("button", "Crear opcional reutilizable").onClick?.();
+  for (const [label, value] of [["Título", "Valle de Lares"], ["Ciudad", "Cusco"], ["Precio USD por persona (opcional)", "40"], ["Descripción", "Termas y textiles"]]) {
+    get(BlockField, label).change?.(value);
+  }
+  find((props) => text(props.children) === "Guardar y vincular").onClick?.();
+  await start.mock.results[0]?.value;
+
+  expect(upsertCatalogItemAction).toHaveBeenCalledExactlyOnceWith("tour", null,
+    { name: "Valle de Lares", body: "Termas y textiles", city: "Cusco", amount: "40", mediaAssetId: null });
+  expect(drafts.sharedTours).toEqual({ rows: ["museo", "nuevo"] });
+});
+
+test("switches related programs to the automatic rule and clears the manual selection", () => {
+  const { get, drafts } = edit((editing) => Block9({ data: related, includes, general, owner: general.id, editing, changed: vi.fn() }));
+  get("button", "Automático por zona").onClick?.();
+  expect(drafts.related).toEqual({ rows: [] });
+  expect(updateProgram).not.toHaveBeenCalled();
+});
+
+test("hides the reusable tour action without taxonomies.write", () => {
+  const { get } = edit((editing) => Block7({ data: { ...tours, canCreate: false }, editing }));
+  expect(() => get("button", "Crear opcional reutilizable")).toThrow("Missing control");
+  expect(SaveButton).toBeTypeOf("function");
 });

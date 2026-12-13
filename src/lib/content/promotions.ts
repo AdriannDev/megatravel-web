@@ -51,10 +51,12 @@ export async function upsertPromotion(id: string | null, input: PromotionInput, 
 
 /** Spec 013 R2: every promotion for /admin/promociones, latest start first. */
 export function listPromotions() {
-  return getDb()
+  const db = getDb();
+  return db
     .select({
       id: promotions.id, name: promotions.name, label: promotions.label, color: promotions.color, style: promotions.style, startsOn: promotions.startsOn,
       endsOn: promotions.endsOn, version: promotions.version, updatedAt: promotions.updatedAt,
+      linkedDepartures: db.$count(departures, eq(departures.promotionId, promotions.id)),
     })
     .from(promotions)
     .orderBy(desc(promotions.startsOn), asc(promotions.label));

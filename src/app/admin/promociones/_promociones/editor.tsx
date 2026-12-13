@@ -1,212 +1,156 @@
 "use client";
 
+import { Calendar, Edit3, Plus, Tag, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { type FormEvent, useEffect, useRef, useState, useTransition } from "react";
-import type { Confirmation } from "../../../../lib/content/delete";
+import { type FormEvent, useState, useTransition } from "react";
+import { formatShortDate } from "../../../../lib/content/format";
 import type { listPromotions } from "../../../../lib/content/promotions";
 import { isReservedPromotion } from "../../../../lib/content/public-catalog-params";
 import { confirmDelete, previewDelete } from "../../programas/actions";
+import { AdminDialog } from "../../_ui/dialog";
+import { ConfirmDelete } from "../../_ui/confirm-delete";
+import { buttonPrimary, buttonSecondary, field } from "../../_ui/styles";
+import { useToast } from "../../_ui/toast";
 import { upsertPromotion } from "../actions";
 
 type Promotion = Awaited<ReturnType<typeof listPromotions>>[number];
-type Removal = { kind: "delete"; item: Promotion; preview: Confirmation | "loading" | null; error?: string };
-type Operation = Removal | { kind: "save"; item: Promotion | null; error?: string };
 
 const styles = { estandar: "Estándar", flash_sale: "Flash Sale", cinta: "Cinta" } satisfies Record<Promotion["style"], string>;
-const swatches = { estandar: "rounded-full", flash_sale: "-skew-x-12 rounded-sm", cinta: "[clip-path:polygon(0_0,70%_0,100%_50%,70%_100%,0_100%)]" };
-const control = "inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg px-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cms-focus";
-const field = `${control} w-full border border-cms-border bg-cms-surface`;
-const loadFailure = "No se pudo cargar esta sección";
 const writeFailure = "No pudimos confirmar el cambio. Revisa los datos actuales antes de reintentar.";
-const saveConflict = "Los datos cambiaron. Revisa la versión actual antes de guardar.";
-const deleteConflict = "Los datos cambiaron. Revisa la versión actual antes de eliminar.";
-const errors = {
-  conflict: "Esta promoción está en uso en una o más salidas. Quita su asignación antes de eliminarla.",
+const errors: Record<string, string> = {
+  conflict: "Los datos cambiaron. Se cargó la versión actual.",
   forbidden: "Tu rol no permite realizar esta acción.",
   validation: "Revisa los campos indicados antes de guardar.",
 };
+const label = "grid gap-1 text-xs font-bold text-mt-secondary";
 
-function PromotionFields({ item }: { item: Promotion | null }) {
-  const [startsOn, setStartsOn] = useState(item?.startsOn ?? "");
-  const [invalid, setInvalid] = useState<Record<string, string>>({});
-  const messages: Record<string, string> = {
-    name: "Escribe un nombre interno.", label: "Escribe una etiqueta.", color: "Introduce un color con el formato #RRGGBB.",
-    startsOn: "Elige una fecha válida.", endsOn: "Elige una fecha igual o posterior a la de inicio.",
-  };
-  function validate(event: FormEvent<HTMLDivElement>) {
-    const input = event.target;
-    if (!(input instanceof HTMLInputElement)) return;
-    if (input.name === "label") {
-      input.setCustomValidity(isReservedPromotion(input.value) ? "«Nuevo» y «Activas» son etiquetas reservadas." : "");
-    }
-    if (event.type !== "input" || invalid[input.name]) {
-      const message = input.validity.customError ? input.validationMessage : messages[input.name];
-      setInvalid((current) => ({ ...current, [input.name]: input.validity.valid ? "" : message }));
-    }
-  }
-  return (
-    <div className="grid gap-2" onBlur={validate} onInvalid={validate} onInput={validate}>
-      {([
-        { name: "name", label: "Nombre interno", defaultValue: item?.name, pattern: ".*\\S.*" },
-        { name: "label", label: "Etiqueta", defaultValue: item?.label, pattern: ".*\\S.*" },
-        { name: "color", label: "Color", defaultValue: item?.color, pattern: "#[0-9A-Fa-f]{6}", placeholder: "#RRGGBB" },
-        { name: "startsOn", label: "Desde", type: "date", value: startsOn, onChange: (event: FormEvent<HTMLInputElement>) => setStartsOn(event.currentTarget.value) },
-        { name: "endsOn", label: "Hasta", type: "date", defaultValue: item?.endsOn ?? undefined, min: startsOn || undefined },
-      ]).map(({ name, label, ...props }) => (
-        <div key={name}>
-          <label htmlFor={`promotion-${name}`}>{label}</label>
-          <input id={`promotion-${name}`} name={name} className={field} required={props.type !== "date"} {...props}
-            aria-invalid={!!invalid[name] || undefined} aria-describedby={invalid[name] ? `promotion-error-${name}` : undefined} />
-          {invalid[name] && <p id={`promotion-error-${name}`} role="alert" className="text-sm text-cms-danger">{invalid[name]}</p>}
-        </div>
-      ))}
-      <label htmlFor="promotion-style">Estilo</label>
-      <select id="promotion-style" name="style" className={field} defaultValue={item?.style ?? "estandar"}>
-        {Object.entries(styles).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-      </select>
-    </div>
-  );
+/** Prototype `promotionDates`. */
+export function promotionDates({ startsOn, endsOn }: Pick<Promotion, "startsOn" | "endsOn">) {
+  if (startsOn && endsOn) return `${formatShortDate(startsOn)} al ${formatShortDate(endsOn)}`;
+  if (startsOn) return `Desde ${formatShortDate(startsOn)}`;
+  if (endsOn) return `Hasta ${formatShortDate(endsOn)}`;
+  return "Sin vigencia definida";
 }
 
-export default function PromotionEditor({ items, canWrite, canDelete }: {
-  items: Promotion[] | null; canWrite: boolean; canDelete: boolean;
+/** White or ink text over the promotion color, whichever reaches AA (UX7). */
+export function labelInk(color: string) {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = parseInt(color.slice(i, i + 2), 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return 1.05 / (luminance + 0.05) >= 4.5 ? "#ffffff" : "#0f172a";
+}
+
+function PromotionForm({ item, pending, error, onSubmit, onClose }: {
+  item: Promotion | null; pending: boolean; error: string; onSubmit: (event: FormEvent<HTMLFormElement>) => void; onClose: () => void;
 }) {
+  const [startsOn, setStartsOn] = useState(item?.startsOn ?? "");
+  return <AdminDialog title={item ? "Editar promoción" : "Nueva promoción"} description="Las fechas son opcionales y se pueden añadir más adelante."
+    onClose={onClose} busy={pending} footer={<>
+      <button type="button" className={buttonSecondary} disabled={pending} onClick={onClose}>Cancelar</button>
+      <button type="submit" form="promotion-form" className={buttonPrimary} disabled={pending}>{pending ? "Guardando…" : item ? "Guardar" : "Crear"}</button>
+    </>}>
+    <form id="promotion-form" onSubmit={onSubmit} className="grid gap-3 sm:grid-cols-2"
+      onInput={(event) => {
+        const input = event.target;
+        if (input instanceof HTMLInputElement && input.name === "label") input.setCustomValidity(isReservedPromotion(input.value) ? "«Nuevo» y «Activas» son etiquetas reservadas." : "");
+      }}>
+      <label className={label}>Nombre interno
+        <input data-initial-focus name="name" required pattern=".*\S.*" maxLength={120} className={field} placeholder="Ej. Cyber Travel 2027" defaultValue={item?.name} /></label>
+      <label className={label}>Etiqueta pública
+        <input name="label" required pattern=".*\S.*" maxLength={40} className={`${field} uppercase`} placeholder="Ej. CYBER" defaultValue={item?.label} /></label>
+      <label className={label}>Desde
+        <input name="startsOn" type="date" max="9999-12-31" className={field} value={startsOn} onChange={(event) => setStartsOn(event.currentTarget.value)} /></label>
+      <label className={label}>Hasta
+        <input name="endsOn" type="date" max="9999-12-31" min={startsOn || undefined} className={field} defaultValue={item?.endsOn ?? ""} /></label>
+      <label className={label}>Estilo
+        <select name="style" className={field} defaultValue={item?.style ?? "estandar"}>
+          {Object.entries(styles).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
+        </select></label>
+      <label className={label}>Color de etiqueta
+        <input name="color" type="color" className="h-11 w-full cursor-pointer rounded-xl border border-mt-border-strong bg-white p-1" defaultValue={item?.color ?? "#c2410c"} /></label>
+      {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800 sm:col-span-2">{error}</p>}
+    </form>
+  </AdminDialog>;
+}
+
+export default function PromotionEditor({ items, canWrite, canDelete }: { items: Promotion[]; canWrite: boolean; canDelete: boolean }) {
   const router = useRouter();
-  const dialog = useRef<HTMLDialogElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const [operation, setOperation] = useState<Operation | null>(null);
+  const { toast } = useToast();
+  const [editing, setEditing] = useState<Promotion | null>();
+  const [deleting, setDeleting] = useState<Promotion>();
+  const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
-  const [notice, setNotice] = useState("");
-  const removal = operation?.kind === "delete" ? operation : null;
-  const confirmation = removal?.preview === "loading" ? null : removal?.preview;
-  const blockedSave = [saveConflict, writeFailure, errors.forbidden].includes(operation?.error ?? "");
 
-  useEffect(() => {
-    if (!operation || !dialog.current || dialog.current.open) return;
-    dialog.current.showModal();
-    dialog.current.querySelector<HTMLElement>(operation.kind === "delete" ? "[data-cancel]" : "input")?.focus();
-  }, [operation]);
-
-  function close(removed = false) {
-    dialog.current?.close();
-    (removed ? document.getElementById("titulo-promociones") : trigger.current)?.focus();
-    setOperation(null);
-  }
-
-  async function loadPreview(next: Removal) {
-    setOperation(next);
-    const result = await previewDelete("promotion", next.item.id).catch(() => null);
-    setOperation((current) => {
-      if (current !== next) return current;
-      if (!result) return { ...next, preview: null, error: loadFailure };
-      if ("error" in result) return { ...next, preview: null, error: errors[result.error] };
-      return { ...next, preview: result };
-    });
-  }
-
-  function open(next: Operation, button: HTMLButtonElement) {
-    trigger.current = button;
-    setNotice("");
-    if (next.kind === "delete") void loadPreview(next);
-    else setOperation(next);
+  function close() {
+    setEditing(undefined);
+    setError("");
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!operation || pending) return;
-    if (operation.kind === "delete") {
-      if (!canDelete || !confirmation) return;
-      startTransition(async () => {
-        const result = await confirmDelete("promotion", operation.item.id, confirmation).catch(() => null);
-        if (!result || "error" in result) {
-          if (result?.error === "conflict") {
-            await loadPreview({ ...operation, preview: "loading", error: deleteConflict });
-            router.refresh();
-          } else {
-            setOperation({ ...operation, preview: null, error: result ? errors[result.error] : writeFailure });
-          }
-          return;
-        }
-        close(true);
-        setNotice("Promoción eliminada");
-        router.refresh();
-      });
-      return;
-    }
-    if (!canWrite || blockedSave) return;
+    if (pending || editing === undefined) return;
     const form = new FormData(event.currentTarget);
     const data = {
-      name: String(form.get("name") ?? "").trim(),
-      label: String(form.get("label") ?? "").trim(), color: form.get("color"), style: form.get("style"),
-      startsOn: form.get("startsOn") || null, endsOn: form.get("endsOn") || null,
+      name: String(form.get("name") ?? "").trim(), label: String(form.get("label") ?? "").trim(),
+      color: form.get("color"), style: form.get("style"), startsOn: form.get("startsOn") || null, endsOn: form.get("endsOn") || null,
     };
+    setError("");
     startTransition(async () => {
-      const result = await upsertPromotion(operation.item?.id ?? null, data, operation.item?.version).catch(() => null);
-      if (!result || "error" in result) {
-        const error = !result ? writeFailure : result.error === "conflict" ? saveConflict : errors[result.error];
-        setOperation({ ...operation, error });
-        if (result?.error === "conflict") router.refresh();
-        return;
+      const result = await upsertPromotion(editing?.id ?? null, data, editing?.version).catch(() => null);
+      if (!result) setError(writeFailure);
+      else if ("error" in result) {
+        if (result.error === "conflict") {
+          toast(errors.conflict, "warning");
+          close();
+          router.refresh();
+        } else setError(errors[result.error] ?? writeFailure);
+      } else {
+        toast(editing ? "Promoción guardada" : "Promoción creada");
+        close();
+        router.refresh();
       }
-      close();
-      setNotice("Promoción guardada");
-      router.refresh();
     });
   }
 
-  return (
-    <section aria-label="Listado de promociones" className="grid gap-4">
-      {!canWrite && <p className="text-sm text-cms-muted">Solo lectura</p>}
-      {items && canWrite && <button type="button" className={`${control} justify-self-start bg-cms-primary text-cms-on-primary`}
-        onClick={(event) => open({ kind: "save", item: null }, event.currentTarget)}>Crear promoción</button>}
-      {!items ? <div className="rounded-lg bg-cms-surface p-4">
-        <p role="alert">{loadFailure}</p>
-        <button type="button" className={control} disabled={pending} onClick={() => startTransition(() => router.refresh())}>{pending ? "Cargando" : "Reintentar"}</button>
-      </div> : !items.length ? <p role="status">Aún no hay promociones.</p> : (
-        <ul className="grid gap-4 md:grid-cols-2">
-          {items.map((item) => <li key={item.id} className="grid min-w-0 gap-2 rounded-lg border border-cms-border bg-cms-surface p-4">
-            <h2 className="font-semibold wrap-anywhere">{item.label}</h2>
-            <p className="text-sm wrap-anywhere">Nombre interno · {item.name}</p>
-            <p className="inline-flex w-fit items-center gap-2 rounded-lg border border-cms-border bg-cms-page px-2 text-sm font-semibold">
-              <span aria-hidden="true" className={`size-4 border border-cms-border ${swatches[item.style]}`} style={{ backgroundColor: item.color }} />
-              {styles[item.style]}
-            </p>
-            <p className="text-sm text-cms-muted">{item.startsOn && item.endsOn ? `${item.startsOn} a ${item.endsOn}`
-              : item.startsOn ? `Desde ${item.startsOn}` : item.endsOn ? `Hasta ${item.endsOn}` : "Sin límite de vigencia"}</p>
-            {(canWrite || canDelete) && <div className="flex flex-wrap gap-2">
-              {canWrite && <button type="button" className={control} aria-label={`Editar ${item.label}`}
-                onClick={(event) => open({ kind: "save", item }, event.currentTarget)}>Editar</button>}
-              {canDelete && <button type="button" className={`${control} text-cms-danger`} aria-label={`Eliminar ${item.label}`}
-                onClick={(event) => open({ kind: "delete", item, preview: "loading" }, event.currentTarget)}>Eliminar</button>}
-            </div>}
-          </li>)}
-        </ul>
-      )}
-      <p role="status" className="text-cms-success">{notice}</p>
-      {operation && <dialog ref={dialog} aria-labelledby="promotion-operation" className="m-auto w-full max-w-md overflow-y-auto rounded-lg border border-cms-border bg-cms-surface p-4 text-cms-ink backdrop:bg-cms-ink/40"
-        onCancel={(event) => { event.preventDefault(); if (!pending) close(); }}>
-        <form onSubmit={submit} className="grid gap-4">
-          <h2 id="promotion-operation" className="text-xl font-semibold wrap-anywhere">
-            {removal ? `Eliminar ${removal.item.label}` : operation.item ? `Editar ${operation.item.label}` : "Crear promoción"}</h2>
-          {removal ? <div>
-            <p>Esta eliminación es permanente</p>
-            {removal.preview === "loading" && <p role="status">Cargando</p>}
-            {confirmation && <p>Promociones · {confirmation.counts.promotions}</p>}
-          </div> : <PromotionFields item={operation.item} />}
-          {operation.error && <p role="alert" className="text-cms-danger">{operation.error}</p>}
-          {operation.error === writeFailure && <button type="button" className={`${control} justify-self-start`}
-            onClick={() => { close(); router.refresh(); }}>Ver datos actuales</button>}
-          <div className="flex flex-wrap gap-2">
-            <button type="button" data-cancel className={control} disabled={pending} onClick={() => close()}>Cancelar</button>
-            <button type="submit" className={`${control} ${removal ? "bg-cms-danger text-cms-on-danger" : "bg-cms-primary text-cms-on-primary"} disabled:opacity-60`}
-              disabled={pending || (removal ? !confirmation : blockedSave)}>
-              {removal ? (pending ? "Eliminando…" : "Eliminar") : (pending ? "Guardando…" : "Guardar")}
-            </button>
-            {removal && removal.preview === null && removal.error !== errors.forbidden && removal.error !== writeFailure && <button type="button" className={control} disabled={pending}
-              onClick={() => void loadPreview({ ...removal, preview: "loading", error: undefined })}>Reintentar</button>}
+  return <>
+    {canWrite && <div className="flex justify-end">
+      <button type="button" className={buttonPrimary} onClick={() => { setError(""); setEditing(null); }}>
+        <Plus className="size-4" aria-hidden="true" />Nueva promoción</button>
+    </div>}
+    {!items.length ? <p className="rounded-xl border border-dashed border-mt-border-strong bg-white px-4 py-6 text-center text-sm text-mt-muted">Aún no hay promociones.</p>
+      : <ul aria-label="Promociones" className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        {items.map((item) => <li key={item.id} className="flex items-center justify-between gap-4 rounded-2xl border border-mt-border bg-white p-5">
+          <div className="min-w-0 space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1 rounded-md px-2.5 py-0.5 text-xs font-extrabold uppercase" style={{ backgroundColor: item.color, color: labelInk(item.color) }}>
+                <Tag className="size-3" aria-hidden="true" />{item.label}</span>
+              <h2 className="text-sm font-bold wrap-anywhere text-mt-ink">{item.name}</h2>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-mt-muted">
+              <span className="inline-flex items-center gap-1"><Calendar className="size-3.5" aria-hidden="true" />{promotionDates(item)}</span>
+              <span>Estilo: {styles[item.style]}</span>
+              <span className="font-bold text-mt-blue">{item.linkedDepartures === 1 ? "1 salida vinculada" : `${item.linkedDepartures} salidas vinculadas`}</span>
+            </div>
           </div>
-        </form>
-      </dialog>}
-    </section>
-  );
+          {(canWrite || canDelete) && <div className="flex shrink-0 items-center gap-1">
+            {canWrite && <button type="button" aria-label={`Editar ${item.name}`} onClick={() => { setError(""); setEditing(item); }}
+              className="grid size-11 place-items-center rounded-lg text-mt-blue hover:bg-mt-blue-soft"><Edit3 className="size-4" aria-hidden="true" /></button>}
+            {canDelete && <button type="button" aria-label={`Eliminar ${item.name}`} onClick={() => setDeleting(item)}
+              className="grid size-11 place-items-center rounded-lg text-rose-700 hover:bg-rose-50"><Trash2 className="size-4" aria-hidden="true" /></button>}
+          </div>}
+        </li>)}
+      </ul>}
+    {canWrite && editing !== undefined && <PromotionForm key={editing?.id ?? "new"} item={editing} pending={pending} error={error} onSubmit={submit} onClose={close} />}
+    {canDelete && deleting && <ConfirmDelete title={`Eliminar ${deleting.name}`}
+      description={deleting.linkedDepartures ? `Tiene ${deleting.linkedDepartures} salidas vinculadas: quita su asignación antes de eliminarla.` : "Esta eliminación es permanente."}
+      preview={() => previewDelete("promotion", deleting.id)} confirm={(confirmation) => confirmDelete("promotion", deleting.id, confirmation)}
+      onClose={() => setDeleting(undefined)} onDeleted={() => {
+        setDeleting(undefined);
+        toast("Promoción eliminada");
+        document.getElementById("titulo-promociones")?.focus();
+        router.refresh();
+      }} />}
+  </>;
 }

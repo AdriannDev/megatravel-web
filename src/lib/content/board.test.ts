@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeEach, expect, test, vi } from "vitest";
 import { getDb } from "../../db/client";
 import { registerTestSchema } from "../../db/test-schema";
-import { departures, programs, promotions, programZones, quotaHistory, settings, stateChanges, users, zones } from "../../db/schema";
+import { departureOperations, departures, destinations, programs, promotions, programZones, quotaHistory, quotaMovements, settings, stateChanges, users, zones } from "../../db/schema";
 import { automationLog, indicators, listDepartures, listPromotions, retiringSoonCount, TABS, type Tab, userEmail } from "./board";
 
 registerTestSchema();
@@ -28,13 +28,13 @@ const FIXTURE = {
   g: ["lima", "2027-01-12", "retirado"],
 } as const;
 const EXPECTED: Record<Tab, string> = {
-  publicadas: "abcde", proximas: "abd", borradores: "f", retiradas: "g", todas: "abcdefg",
+  publicadas: "abcde", proximas: "abd", borradores: "f", retiradas: "g", agotadas: "", todas: "abcdefg",
 };
 const names = (rows: { id: string }[]) => rows.map((row) => Object.keys(ids).find((key) => ids[key] === row.id)).sort().join("");
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: NOW });
-  await conn().execute(sql`truncate ${programs}, ${promotions}, ${zones}, ${stateChanges} cascade`);
+  await conn().execute(sql`truncate ${programs}, ${promotions}, ${zones}, ${destinations}, ${stateChanges} cascade`);
   await conn().update(settings).set({ timezone: "America/Lima" });
   [{ id: zoneId }] = await conn().insert(zones).values({ name: "Sudamérica" }).returning();
   [{ id: promotionId }] = await conn().insert(promotions).values({ name: "Verano", label: "Verano", color: "#FF6600", startsOn: "2027-01-01", endsOn: "2027-01-31" }).returning();
@@ -61,12 +61,44 @@ test("R1/R5: with a fixed clock, each departure falls in its tabs using the agen
   expect(a).toMatchObject({ id: ids.a, retirementDate: "2027-01-09", initialQuota: 10, priceDouble: expect.any(Number) });
 });
 
-test("R1: the indicators match the rows of their tabs; programs counts every program", async () => {
-  const rows = async (tab: Tab) => (await listDepartures({ tab })).length;
-  expect(await indicators()).toEqual({
-    programs: 2, published: await rows("publicadas"), retiringSoon: await rows("proximas"),
+test("018 B1: sold-out departures keep their tabs and the indicators count published programs", async () => {
+  await conn().update(programs).set({ state: "publicado" }).where(sql`${programs.id} = ${program.lima.id}`);
+  await conn().update(departures).set({ quota: 0 }).where(sql`${departures.id} = ${ids.a}`);
+  expect(names(await listDepartures({ tab: "agotadas" }))).toBe("a");
+  expect(names(await listDepartures({ tab: "proximas" }))).toBe("abd");
+  expect(await indicators()).toMatchObject({
+    programs: 2, publishedPrograms: 1, published: 5, retiringSoon: 3, soldOut: 1,
+    tabCounts: { publicadas: 5, proximas: 3, borradores: 1, retiradas: 1, agotadas: 1, todas: 7 },
   });
-  expect(await indicators()).toEqual({ programs: 2, published: 5, retiringSoon: 3 });
+});
+
+test("018 B1: destination, duration and Operations settings drive the board rows", async () => {
+  const [destination] = await conn().insert(destinations).values({ name: "Andes" }).returning();
+  await conn().update(programs).set({ destinationId: destination.id }).where(sql`${programs.id} = ${program.lima.id}`);
+  await conn().update(departures).set({ quota: 5 }).where(sql`${departures.id} = ${ids.a}`);
+  await conn().update(departures).set({ lastSeats: true }).where(sql`${departures.id} = ${ids.b}`);
+  await conn().insert(departureOperations).values({ departureId: ids.a, type: "bloqueo", opState: "reduccion", initialQuota: 20, lastSeatsThreshold: 5 });
+  const filtered = await listDepartures({ tab: "publicadas", destinationId: destination.id, q: "andes" });
+  expect(names(filtered)).toBe("abc");
+  expect(filtered).toMatchObject([
+    { program: { destination: { id: destination.id, name: "Andes" }, days: 4, nights: 3 }, quota: 5,
+      initialQuota: 20, opState: "reduccion", lastSeats: true, lastSeatsSource: "automatic", lastSeatsThreshold: 5 },
+    { lastSeats: true, lastSeatsSource: "forced", opState: null },
+    { lastSeats: false, lastSeatsSource: null },
+  ]);
+  expect(await listDepartures({ tab: "todas", destinationId: destination.id, zoneId })).toEqual([]);
+});
+
+test("018 UX4: guaranteed seats are the initial quota plus every quota movement (016 D3)", async () => {
+  await conn().insert(departureOperations).values({ departureId: ids.a, type: "bloqueo", opState: "abierta", initialQuota: 20 });
+  await conn().insert(quotaMovements).values([
+    { departureId: ids.a, kind: "ampliacion", delta: 4, reason: "Amplía la aerolínea", origin: "cms" },
+    { departureId: ids.a, kind: "devuelto", delta: -1, reason: "Devolución", origin: "cms" },
+    { departureId: ids.a, kind: "no_devuelto", delta: 0, reason: "Sin cambio", origin: "cms" },
+  ]);
+  const rows = await listDepartures({ tab: "todas" });
+  expect(rows.find((row) => row.id === ids.a)).toMatchObject({ initialQuota: 20, guaranteed: 23 });
+  expect(rows.find((row) => row.id === ids.b)).toMatchObject({ initialQuota: 10, guaranteed: 10 });
 });
 
 test("R18: the menu badge equals the «Próximas a retirarse» tab, also after the agency day changes", async () => {

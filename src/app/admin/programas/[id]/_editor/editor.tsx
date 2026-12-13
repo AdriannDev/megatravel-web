@@ -1,5 +1,7 @@
 "use client";
 
+import { ArrowLeft, CheckCircle2, ExternalLink, Save, Undo2 } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import type { Block } from "../../../../../lib/content/blocks";
@@ -7,6 +9,10 @@ import type { Completeness } from "../../../../../lib/content/completeness";
 import { formatMtpe } from "../../../../../lib/content/mtpe";
 import DeleteProgram from "../../_programas/delete";
 import NewProgram from "../../_programas/new";
+import { RetireDialog, report } from "../../../_inicio/edicion";
+import { AdminDialog } from "../../../_ui/dialog";
+import { StatePill } from "../../../_ui/state-pill";
+import { buttonPrimary, buttonSecondary } from "../../../_ui/styles";
 import { saveBlockAction, setProgramState, updateProgram } from "../../actions";
 import Block4, { type IncludesData } from "./block-4";
 import Block5 from "./block-5";
@@ -14,11 +20,10 @@ import Block6, { type PricesData } from "./block-6";
 import Block7, { type ToursData } from "./block-7";
 import Block8 from "./block-8";
 import Block9, { type RelatedData } from "./block-9";
-import General, { collections, control, orderedCollections, validateGeneral, validateGeneralField, type Catalogs, type GeneralData, type GeneralErrors } from "./general";
+import General, { collections, mediaFields, orderedCollections, validateGeneral, validateGeneralField, type Catalogs, type GeneralData, type GeneralErrors } from "./general";
+import Media from "./media";
+import { SECTIONS, SectionCard, SectionNav, isSectionKey, sectionHref, type SectionKey } from "./sections";
 import type { PastedDay } from "../../../../../lib/content/paste";
-const titles = ["General, ruta y vuelo", "Salidas y fechas", "Galería y recursos", "Incluye, no incluye y recurso visual",
-  "Itinerario día a día", "Hoteles, tarifas y suplementos", "Tours opcionales", "Experiencias de pasajeros", "Relacionados"];
-const states = { borrador: "Borrador", publicado: "Publicado", retirado: "Retirado" };
 export const errors = { conflict: "Los datos cambiaron. Revisa la versión actual antes de guardar",
   forbidden: "Tu rol no permite realizar esta acción", validation: "Revisa los campos indicados antes de guardar",
   connection: "No pudimos confirmar el guardado. Revisa los datos actuales antes de reintentar" };
@@ -33,8 +38,10 @@ export type BlockEditing = {
   blocked: boolean;
   failed: DraftGroup | undefined;
   stage: (group: DraftGroup, write: Write | null | undefined) => void;
-  save: (group: DraftGroup) => void;
-  isDirty: (group: DraftGroup) => boolean;
+  save: (group: Group) => void;
+  isDirty: (group: Group) => boolean;
+  /** The staged write of a group, so two sections sharing one group (lists: 4 and 9) build on each other's edits. */
+  draft: (group: DraftGroup) => Write | null | undefined;
 };
 type Content = { includes: IncludesData; itinerary: PastedDay[]; prices: PricesData; tours: ToursData; related: RelatedData };
 const positions: Partial<Record<DraftGroup, number>> = {
@@ -42,13 +49,15 @@ const positions: Partial<Record<DraftGroup, number>> = {
   tours: 6, sharedTours: 6, related: 8,
 };
 
-function ContentBlock({ content, position, owner, editing }: { content: Content; position: number; owner: string; editing?: BlockEditing }) {
+function ContentBlock({ content, position, owner, editing, general, changed }: {
+  content: Content; position: number; owner: string; editing?: BlockEditing; general: GeneralData; changed?: () => void;
+}) {
   if (position === 3) return <Block4 data={content.includes} editing={editing} />;
   if (position === 4) return <Block5 itinerary={content.itinerary} editing={editing} />;
   if (position === 5) return <Block6 data={content.prices} editing={editing} />;
   if (position === 6) return <Block7 data={content.tours} editing={editing} />;
   if (position === 7) return <Block8 />;
-  return <Block9 data={content.related} owner={owner} editing={editing} />;
+  return <Block9 data={content.related} includes={content.includes} general={general} owner={owner} editing={editing} changed={changed} />;
 }
 
 export function refreshCurrentData(open: boolean, refresh: () => void) {
@@ -100,8 +109,17 @@ export async function saveEditor(id: string, version: number, data: FormData, di
   }
 }
 
-export default function Editor({ general, canEdit, canDelete, progress, catalogs, content, children }: {
-  general: GeneralData; canEdit: boolean; canDelete: boolean; progress: Completeness; catalogs: Catalogs; content?: Content; children: ReactNode;
+export type Progress = Pick<Completeness, "sections" | "percentage" | "ready">;
+const outline = "rounded-xl border border-mt-border bg-white";
+
+/**
+ * Program editor frame (spec 018 §2, brechas §1.3): sticky header with state and completeness, grouped section menu and
+ * one visible section at a time (`?seccion=<key>`, keys in `sections.tsx`). Hidden sections stay mounted so the general form
+ * keeps unsaved fields while the user moves between sections; saving stays sequential with `version` (`saveEditor`).
+ */
+export default function Editor({ general, canEdit, canDelete, progress, catalogs, content, section, children }: {
+  general: GeneralData; canEdit: boolean; canDelete: boolean; progress: Progress; catalogs: Catalogs; content?: Content;
+  section?: string; children: ReactNode;
 }) {
   const { id, title, mtpeCode, state } = general;
   const router = useRouter();
@@ -114,7 +132,9 @@ export default function Editor({ general, canEdit, canDelete, progress, catalogs
   const [failed, setFailed] = useState<DraftGroup>();
   const [status, setStatus] = useState("");
   const [reset, setReset] = useState(general.version);
-  const leave = useRef<HTMLDialogElement>(null);
+  const [active, setActive] = useState<SectionKey>(isSectionKey(section) ? section : "general");
+  const [leaving, setLeaving] = useState(false);
+  const [retiring, setRetiring] = useState(false);
   const form = useRef<HTMLFormElement>(null);
   const focusField = useRef<string>(undefined);
   const destination = useRef("");
@@ -122,11 +142,24 @@ export default function Editor({ general, canEdit, canDelete, progress, catalogs
   const [refreshing, startRefresh] = useTransition();
   const review = error === "conflict" || error === "connection";
   const mark = (group: Group) => setDirty((previous) => previous.includes(group) ? previous : [...previous, group]);
+  const go = (key: SectionKey, focus: boolean) => {
+    setActive(key);
+    if (new URLSearchParams(location.search).get("seccion") !== key) history.pushState(null, "", `${location.pathname}${sectionHref(key)}`);
+    if (focus) requestAnimationFrame(() => document.getElementById(`seccion-${key}`)?.focus());
+  };
+  useEffect(() => {
+    const scope = new AbortController();
+    window.addEventListener("popstate", () => {
+      const key = new URLSearchParams(location.search).get("seccion");
+      setActive(isSectionKey(key) ? key : "general");
+    }, { signal: scope.signal });
+    return () => scope.abort();
+  }, []);
   useEffect(() => {
     const name = focusField.current;
     if (pending) return;
     if (name) {
-      form.current?.querySelector<HTMLElement>(`[name="${name}"]`)?.focus();
+      document.querySelector<HTMLElement>(`#editor-general [name="${name}"], [form="editor-general"][name="${name}"]`)?.focus();
       focusField.current = undefined;
     } else if (failed && error === "validation") {
       const group = document.querySelector<HTMLElement>(`[data-editor-group="${failed}"]`);
@@ -142,7 +175,7 @@ export default function Editor({ general, canEdit, canDelete, progress, catalogs
         event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || link.pathname === location.pathname) return;
       event.preventDefault();
       destination.current = `${link.pathname}${link.search}${link.hash}`;
-      leave.current?.showModal();
+      setLeaving(true);
     };
     window.addEventListener("beforeunload", (event) => event.preventDefault(), { signal: scope.signal });
     document.addEventListener("click", follow, { capture: true, signal: scope.signal });
@@ -165,7 +198,11 @@ export default function Editor({ general, canEdit, canDelete, progress, catalogs
       version.current = result.version;
       for (const group of result.saved) if (Object.hasOwn(drafts.current, group)) delete drafts.current[group as DraftGroup];
       setDirty((previous) => previous.filter((group) => !result.saved.includes(group)));
-      focusField.current = Object.keys(result.fieldErrors ?? {})[0];
+      const firstField = Object.keys(result.fieldErrors ?? {})[0];
+      focusField.current = firstField;
+      if (firstField) setActive(mediaFields.some((key) => key === firstField) ? "media-resources" : "general");
+      const failedPosition = result.failed ? positions[result.failed] : undefined;
+      if (failedPosition !== undefined && result.error === "validation") setActive(SECTIONS[failedPosition].key);
       if (result.fieldErrors || result.saved.includes("general")) setFieldErrors(result.fieldErrors ?? {});
       setError(result.error);
       setFailed(result.failed);
@@ -190,54 +227,79 @@ export default function Editor({ general, canEdit, canDelete, progress, catalogs
     },
     save: submit,
     isDirty: (group) => dirty.includes(group),
+    draft: (group) => drafts.current[group],
   } : undefined;
   const recoveryPosition = failed ? positions[failed] : undefined;
-  const index = <ol>{titles.map((title, position) => <li key={title}>
-    <a href={`#bloque-${position + 1}`} className={`${control} flex items-center border-transparent hover:underline`} onClick={(event) => {
-      event.currentTarget.closest("details")?.removeAttribute("open");
-      document.getElementById(`bloque-${position + 1}`)?.focus();
-    }}>{position + 1}. {title} · {progress.blocks[position] ? "Listo" : "Incompleto"}</a>
-  </li>)}</ol>;
-  return <>
-    {canEdit && <dialog ref={leave} aria-labelledby="titulo-salir" className="m-auto max-h-full w-full max-w-md overflow-auto rounded-lg border border-cms-border bg-cms-surface p-4 text-cms-ink">
-      <h2 id="titulo-salir" className="mb-4 text-xl font-semibold">¿Salir sin guardar los cambios?</h2>
-      <button className={`${control} mr-2`} onClick={() => leave.current?.close()}>Seguir editando</button>
-      <button className={`${control} bg-cms-primary text-cms-on-primary`} onClick={() => { leave.current?.close(); setDirty([]); router.push(destination.current); }}>Salir sin guardar</button>
-    </dialog>}
-    <header className="grid gap-2 wrap-anywhere">
-      <p className="font-semibold">{formatMtpe(mtpeCode)}</p><h1 tabIndex={-1} className="text-xl font-semibold">{title}</h1>
-      <p>{states[state]} · {progress.ready}/9 bloques listos{!canEdit && " · Solo lectura"}</p>
-      {canEdit && <fieldset disabled={pending} className="grid gap-2 md:flex md:flex-wrap">
-        <button form="editor-general" className={control} disabled={review || !dirty.length}>{state === "publicado" ? "Guardar cambios" : "Guardar borrador"}</button>
-        {state !== "publicado" && <button form="editor-general" name="group" value="publish" disabled={review}
-          className={`${control} bg-cms-primary text-cms-on-primary`}>Publicar</button>}
-        <NewProgram cloneId={id} returnHref="/admin/programas" />
-        {canDelete && <DeleteProgram program={general} returnHref="/admin/programas" />}
-      </fieldset>}
-      {canEdit && <p role="status">{pending ? "Guardando…" : refreshing ? "Cargando" : [dirty.length ? "Cambios sin guardar" : "", status].filter(Boolean).join(" · ")}</p>}
-      {error && <p role="alert" className="text-cms-danger">{errors[error]}</p>}
-      {review && <details className="min-w-0" key={failed}><summary className={control} onClick={(event) =>
+  const complete = progress.ready === SECTIONS.length;
+  const note = pending ? "Guardando…" : refreshing ? "Cargando" : [dirty.length ? "Cambios sin guardar" : "", status].filter(Boolean).join(" · ");
+  return <div className="grid min-w-0 gap-6 pb-16">
+    {leaving && <AdminDialog title="¿Salir sin guardar los cambios?" description="Los cambios sin guardar de esta ficha se perderán."
+      onClose={() => setLeaving(false)} footer={<>
+        <button type="button" data-initial-focus className={buttonSecondary} onClick={() => setLeaving(false)}>Seguir editando</button>
+        <button type="button" className={buttonPrimary} onClick={() => { setLeaving(false); setDirty([]); router.push(destination.current); }}>Salir sin guardar</button>
+      </>} />}
+    {retiring && <RetireDialog title="Retirar programa" description={`${formatMtpe(mtpeCode)} · ${title}`} busy={pending}
+      close={() => setRetiring(false)} save={(reason) => start(async () => {
+        const result = await setProgramState(id, "retirado", reason).catch(() => ({ error: "connection" }));
+        if (report(result, () => router.refresh(), "Programa retirado")) setRetiring(false);
+      })} />}
+    <header className="-mx-4 grid gap-3 border-b border-mt-border bg-white/95 px-4 py-3.5 shadow-xs backdrop-blur md:sticky md:top-16 md:z-20 sm:-mx-6 sm:px-6 lg:flex lg:flex-wrap lg:items-center lg:justify-between">
+      <div className="flex min-w-0 items-center gap-3">
+        <Link href="/admin/programas" aria-label="Volver a programas"
+          className={`${outline} grid min-h-11 min-w-11 shrink-0 place-items-center text-mt-secondary transition-colors hover:bg-mt-canvas hover:text-mt-blue`}>
+          <ArrowLeft className="size-4" aria-hidden="true" /></Link>
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded bg-mt-blue px-2 py-0.5 font-mono text-xs font-bold text-white">{formatMtpe(mtpeCode)}</span>
+            <h1 tabIndex={-1} className="font-heading text-base font-extrabold wrap-anywhere text-mt-ink sm:text-lg">{title}</h1>
+            <StatePill state={state} />
+            {!canEdit && <span className="rounded-full border border-mt-border-strong bg-white px-2.5 py-0.5 text-xs font-bold text-mt-secondary">Solo lectura</span>}
+          </div>
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+            <div className="h-1.5 w-36 overflow-hidden rounded-full bg-mt-border" role="progressbar" aria-label="Secciones completas"
+              aria-valuemin={0} aria-valuemax={SECTIONS.length} aria-valuenow={progress.ready}>
+              <div className={`h-full rounded-full ${complete ? "bg-emerald-500" : "bg-mt-orange"}`} style={{ width: `${progress.percentage}%` }} />
+            </div>
+            <span className="text-xs font-bold text-mt-muted">{progress.ready}/{SECTIONS.length} secciones completas</span>
+            {canEdit && <span role="status" className="text-xs font-semibold text-mt-orange-ink">{note}</span>}
+          </div>
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        {state === "publicado" && <a href={`/programas/${mtpeCode}`}
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-mt-border bg-white px-3 text-xs font-bold text-mt-blue transition-colors hover:bg-mt-blue-soft">
+          <ExternalLink className="size-3.5" aria-hidden="true" />Ver ficha pública</a>}
+        {canEdit && <fieldset disabled={pending} className="contents">
+          <span className={outline}><NewProgram cloneId={id} returnHref="/admin/programas" /></span>
+          {canDelete && <span className="rounded-xl border border-rose-200 bg-white"><DeleteProgram program={general} returnHref="/admin/programas" /></span>}
+          {state === "publicado" && <button type="button" className={buttonSecondary} onClick={() => setRetiring(true)}>
+            <Undo2 className="size-3.5" aria-hidden="true" />Retirar</button>}
+          <button form="editor-general" className={state === "publicado" ? buttonPrimary : buttonSecondary} disabled={review || !dirty.length}>
+            <Save className="size-3.5" aria-hidden="true" />{state === "borrador" ? "Guardar borrador" : "Guardar cambios"}</button>
+          {state !== "publicado" && <button form="editor-general" name="group" value="publish" disabled={review} className={buttonPrimary}>
+            <CheckCircle2 className="size-3.5" aria-hidden="true" />Publicar programa</button>}
+        </fieldset>}
+      </div>
+      {error && <p role="alert" className="basis-full rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-700">{errors[error]}</p>}
+      {review && <details className="min-w-0 basis-full" key={failed}><summary className={`${buttonSecondary} w-fit list-none`} onClick={(event) =>
         refreshCurrentData(event.currentTarget.closest("details")?.open ?? false, () => startRefresh(() => router.refresh()))
       }>Ver datos actuales</summary>
-        {refreshing ? <p role="status">Cargando</p> : recoveryPosition !== undefined && content ?
-          <ContentBlock content={content} position={recoveryPosition} owner={id} /> : <General data={general} />}
-        <button type="button" disabled={pending || refreshing} className={control} onClick={(event) => {
-          event.currentTarget.closest("details")?.removeAttribute("open");
-          version.current = general.version; drafts.current = {}; setDirty([]); setFieldErrors({});
-          setError(undefined); setFailed(undefined); setReset(reset + 1);
-          document.getElementById(`bloque-${(recoveryPosition ?? 0) + 1}`)?.focus();
-        }}>Volver a editar</button>
+        <div className="mt-3 grid max-h-[60vh] gap-3 overflow-auto rounded-2xl border border-mt-border bg-white p-4">
+          {refreshing ? <p role="status">Cargando</p> : recoveryPosition !== undefined && content ?
+            <ContentBlock content={content} position={recoveryPosition} owner={id} general={general} /> : <General data={general} />}
+          <button type="button" disabled={pending || refreshing} className={`${buttonPrimary} justify-self-start`} onClick={(event) => {
+            event.currentTarget.closest("details")?.removeAttribute("open");
+            version.current = general.version; drafts.current = {}; setDirty([]); setFieldErrors({});
+            setError(undefined); setFailed(undefined); setReset(reset + 1);
+            go(SECTIONS[recoveryPosition ?? 0].key, true);
+          }}>Volver a editar</button>
+        </div>
       </details>}
     </header>
-    <div className="grid gap-4 xl:grid-cols-[auto_minmax(0,1fr)]">
-      <nav aria-label="Bloques del programa" className="max-w-full rounded-lg bg-cms-surface p-4 xl:self-start">
-        <details className="md:hidden"><summary className={`${control} cursor-pointer py-2`}>Ir al bloque</summary>{index}</details>
-        <div className="hidden md:block">{index}</div>
-      </nav>
-      <div className="grid min-w-0 gap-4">{titles.map((title, position) => <section key={title} className="grid min-w-0 gap-2 rounded-lg border border-cms-border bg-cms-surface p-4">
-        <h2 id={`bloque-${position + 1}`} tabIndex={-1} className="text-xl font-semibold focus-visible:outline-2 focus-visible:outline-cms-focus">{position + 1}. {title}</h2>
-        <p>{progress.blocks[position] ? "Listo" : "Incompleto"}</p>
-        {position === 0 && (canEdit ? <form id="editor-general" ref={form} key={reset} noValidate onBlur={(event) => {
+    <div className="grid min-w-0 items-start gap-6 lg:grid-cols-12">
+      <div className="lg:col-span-3"><SectionNav active={active} sections={progress.sections} go={go} /></div>
+      <div className="grid min-w-0 gap-5 lg:col-span-9">{SECTIONS.map(({ key }, position) => <SectionCard key={key} sectionKey={key} hidden={key !== active}>
+        {key === "general" && (canEdit ? <form id="editor-general" ref={form} key={reset} noValidate onBlur={(event) => {
           const field = event.target;
           if (field instanceof HTMLInputElement) {
             const error = validateGeneralField(field.name, field.value, field.validity.badInput);
@@ -253,17 +315,16 @@ export default function Editor({ general, canEdit, canDelete, progress, catalogs
           const target = ((event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value;
           submit((target || undefined) as Group | "publish" | undefined);
         }}>
-          <fieldset disabled={pending} className="grid gap-4"><General data={general} catalogs={catalogs} blocked={review}
+          <fieldset disabled={pending} className="grid min-w-0 gap-4"><General data={general} catalogs={catalogs} blocked={review}
             errors={fieldErrors} changed={() => mark("general")} changedCollection={mark} /></fieldset>
         </form> : <General data={general} />)}
-        {position === 1 && children}
-        {position === 2 && <ul>{["Imagen principal", "Galería", "Recursos descargables"].map((item) =>
-          <li key={item}>{item} · Llega con la Biblioteca Visual</li>)}<li>Los documentos estarán disponibles con las descargas</li></ul>}
+        {key === "departures" && children}
+        {key === "media-resources" && <Media key={reset} data={general} errors={fieldErrors} changed={canEdit ? () => mark("general") : undefined} />}
         {content && position >= 3 && (canEdit ?
           <fieldset key={reset} disabled={pending} className="grid min-w-0 gap-4">
-            <ContentBlock content={content} position={position} owner={id} editing={editing} />
-          </fieldset> : <ContentBlock content={content} position={position} owner={id} />)}
-      </section>)}</div>
+            <ContentBlock content={content} position={position} owner={id} editing={editing} general={general} changed={() => mark("general")} />
+          </fieldset> : <ContentBlock content={content} position={position} owner={id} general={general} />)}
+      </SectionCard>)}</div>
     </div>
-  </>;
+  </div>;
 }

@@ -1,8 +1,11 @@
 "use client";
 
+import { Copy, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useState, useTransition } from "react";
 import { parseMtpe } from "../../../../lib/content/mtpe";
+import { AdminDialog } from "../../_ui/dialog";
+import { buttonPrimary, buttonSecondary, field } from "../../_ui/styles";
 import { cloneProgramAction, createProgram } from "../actions";
 
 const DUPLICATE_CODE = "El código MTPE ya existe. Introduce otro código";
@@ -12,7 +15,8 @@ const fields = [
   { name: "mtpeCode", label: "Código MTPE" }, { name: "title", label: "Título" },
   { name: "days", label: "Días", min: 1 }, { name: "nights", label: "Noches", min: 0 },
 ] as const;
-const control = "min-h-11 min-w-11 rounded-lg px-2 focus-visible:outline-2 focus-visible:outline-cms-focus";
+/** Quiet card action (prototype «Word», «Clonar»), at 44 px. */
+export const cardAction = "inline-flex min-h-11 items-center gap-1 rounded-lg px-2.5 text-xs font-semibold transition-colors cursor-pointer";
 
 export async function submitProgram(data: FormData, openEditor: (href: string) => void, cloneId?: string) {
   const code = String(data.get("mtpeCode") ?? "");
@@ -38,66 +42,73 @@ export async function submitProgram(data: FormData, openEditor: (href: string) =
   return { message: result.error === "forbidden" ? "Tu rol no permite realizar esta acción" : "Revisa los campos indicados antes de guardar" };
 }
 
-export default function NewProgram({ returnHref, cloneId }: { returnHref: string; cloneId?: string }) {
+/** «Nuevo Programa» (no `cloneId`) or «Clonar»: a trigger plus the dialog that asks the MTPE code (spec 018, brechas C6). */
+export default function NewProgram({ cloneId, programTitle, returnHref = "/admin/programas" }: {
+  cloneId?: string; programTitle?: string; returnHref?: string;
+}) {
   const router = useRouter();
-  const dialog = useRef<HTMLDialogElement>(null);
+  const formId = useId();
+  const [open, setOpen] = useState(false);
   const [error, setError] = useState<Awaited<ReturnType<typeof submitProgram>>>(null);
   const [pending, startTransition] = useTransition();
   const uncertain = error?.message === connectionError;
-  useEffect(() => { if (!cloneId && !dialog.current?.open) dialog.current?.showModal(); }, [cloneId]);
   useEffect(() => {
     if (error?.field) document.getElementById(`alta-${error.field}`)?.focus();
   }, [error]);
 
-  function cancel() {
-    dialog.current?.close();
-    if (cloneId) return setError(null);
-    if (document.activeElement === document.body) document.getElementById("nuevo-programa")?.focus();
-    router.replace(returnHref, { scroll: false });
+  function close() {
+    setOpen(false);
+    setError(null);
   }
 
-  const form = (
-    <dialog ref={dialog} aria-labelledby="titulo-alta" onCancel={(event) => { event.preventDefault(); if (!pending) cancel(); }}
-      className="[&:not(:modal)]:static m-auto max-h-full w-full max-w-md overflow-y-auto rounded-lg border border-cms-border bg-cms-surface p-4 text-cms-ink">
-      <h2 id="titulo-alta" className="text-xl font-semibold">{cloneId ? "Clonar programa" : "Nuevo programa"}</h2>
-      <form noValidate className="mt-4 grid gap-4" onSubmit={(event) => {
-        event.preventDefault();
-        if (pending || uncertain) return;
-        const data = new FormData(event.currentTarget);
-        setError(null);
-        startTransition(async () => {
-          setError(await submitProgram(data, (href) => {
-            dialog.current?.close();
-            router.replace(href);
-          }, cloneId));
-        });
-      }}>
-        {(cloneId ? fields.slice(0, 1) : fields).map(({ name, label, ...range }) => (
-          <div key={name} className="grid gap-2">
-            <label htmlFor={`alta-${name}`}>{label}</label>
-            <input id={`alta-${name}`} name={name} required type={"min" in range ? "number" : "text"} {...range}
-              max={"min" in range ? maxDuration : undefined} aria-invalid={error?.field === name || undefined}
-              aria-describedby={error?.field === name ? "error-alta" : undefined}
-              className={`${control} w-full border border-cms-border`} />
-            {error?.field === name && <p id="error-alta" role="alert" className="text-sm text-cms-danger">{error.message}</p>}
-          </div>
-        ))}
-        {error && !error.field && <p role="alert" className="text-sm text-cms-danger">{error.message}</p>}
-        <div className="flex flex-wrap gap-2">
-          <button type="button" disabled={pending} className={`${control} border border-cms-border`} onClick={cancel}>Cancelar</button>
-          {uncertain && <button type="button" disabled={pending} className={`${control} bg-cms-surface text-cms-ink`} onClick={() => {
-            if (cloneId) return router.push(returnHref);
-            dialog.current?.close();
-            dialog.current?.show();
-            document.getElementById("titulo-programas")?.focus();
-            startTransition(() => router.refresh());
+  return (
+    <>
+      {cloneId
+        ? <button type="button" aria-label={programTitle && `Clonar ${programTitle}`} className={`${cardAction} text-mt-secondary hover:bg-mt-blue-soft hover:text-mt-blue`} onClick={() => setOpen(true)}>
+          <Copy className="size-3.5" aria-hidden="true" />Clonar</button>
+        : <button type="button" id="nuevo-programa" className={buttonPrimary} onClick={() => setOpen(true)}>
+          <Plus className="size-4" aria-hidden="true" />Nuevo Programa</button>}
+      {open && (
+        <AdminDialog title={cloneId ? "Clonar programa" : "Nuevo programa"} busy={pending} onClose={close}
+          description={cloneId ? "La copia se crea como borrador con el código MTPE que indiques." : "Se crea como borrador; el código MTPE no se puede cambiar después."}
+          footer={<>
+            <button type="button" className={buttonSecondary} disabled={pending} onClick={close}>Cancelar</button>
+            {uncertain && <button type="button" className={buttonSecondary} disabled={pending} onClick={() => {
+              close();
+              if (cloneId) return router.push(returnHref);
+              startTransition(() => router.refresh());
+            }}>Ver datos actuales</button>}
+            <button type="submit" form={formId} className={buttonPrimary} disabled={pending || uncertain}>
+              {pending ? "Guardando…" : cloneId ? "Clonar" : "Guardar borrador"}</button>
+          </>}>
+          <form id={formId} noValidate className="grid gap-4" onSubmit={(event) => {
+            event.preventDefault();
+            if (pending || uncertain) return;
+            const data = new FormData(event.currentTarget);
             setError(null);
-          }}>Ver datos actuales</button>}
-          <button disabled={pending || uncertain} className={`${control} bg-cms-primary text-cms-on-primary`}>{pending ? "Guardando…" : cloneId ? "Clonar" : "Guardar borrador"}</button>
-        </div>
-      </form>
-    </dialog>
+            startTransition(async () => {
+              setError(await submitProgram(data, (href) => {
+                setOpen(false);
+                router.replace(href);
+              }, cloneId));
+            });
+          }}>
+            {(cloneId ? fields.slice(0, 1) : fields).map(({ name, label, ...range }, index) => (
+              <div key={name} className="grid gap-1.5">
+                <label htmlFor={`alta-${name}`} className="text-xs font-bold text-mt-secondary">{label}</label>
+                <input id={`alta-${name}`} name={name} required type={"min" in range ? "number" : "text"} {...range}
+                  max={"min" in range ? maxDuration : undefined} data-initial-focus={index === 0 || undefined}
+                  placeholder={name === "mtpeCode" ? "MTPE-10038" : undefined}
+                  aria-invalid={error?.field === name || undefined}
+                  aria-describedby={error?.field === name ? "error-alta" : undefined}
+                  className={`${field} ${name === "mtpeCode" ? "font-mono" : ""}`} />
+                {error?.field === name && <p id="error-alta" role="alert" className="text-xs font-semibold text-rose-700">{error.message}</p>}
+              </div>
+            ))}
+            {error && !error.field && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">{error.message}</p>}
+          </form>
+        </AdminDialog>
+      )}
+    </>
   );
-  return cloneId ? <><button type="button" className={`${control} border border-cms-border`}
-    onClick={() => dialog.current?.showModal()}>Clonar</button>{form}</> : form;
 }

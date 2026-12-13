@@ -1,92 +1,106 @@
+import { ArrowDown, ArrowUp, Images, Plus, Save, Sparkles, Trash2 } from "lucide-react";
 import { useId, useRef, useState, type ReactNode } from "react";
 import { splitItinerary, type InvalidLine, type PastedDay } from "../../../../../lib/content/paste";
+import { AdminDialog } from "../../../_ui/dialog";
+import { buttonPrimary, buttonSecondary, field } from "../../../_ui/styles";
 import type { BlockEditing } from "./editor";
-import { control } from "./general";
+import { Placeholder } from "./media";
 
-export const blockInput = `${control} w-full min-w-0 bg-cms-surface`;
+export const blockInput = field;
 export const requiredText = "Completa este campo";
+/** 44 px icon button (arrows, trash) of the editor sections; it always carries an `aria-label`. */
+export const iconButton = "grid min-h-11 min-w-11 shrink-0 place-items-center rounded-lg text-mt-secondary transition-colors hover:bg-mt-blue-soft hover:text-mt-blue disabled:cursor-not-allowed disabled:opacity-40";
+/** Soft orange call to action of the prototype («Pegar y dividir», «Pegar desde Excel»). */
+export const buttonSoft = "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-orange-200 bg-mt-orange-soft px-3.5 py-2 text-xs font-bold text-mt-orange-ink transition-colors hover:bg-orange-100 disabled:cursor-not-allowed disabled:opacity-50";
+/** Sub-panel of a section (prototype `rounded-2xl border p-5`). */
+export const panel = "grid min-w-0 content-start gap-4 rounded-2xl border border-mt-border bg-white p-4 sm:p-5";
+export const heading = "text-sm font-extrabold text-mt-ink";
+export const hint = "mt-0.5 text-xs text-mt-muted";
 
-export function BlockField({ label, value, change, error, showError, multiline, choices, decimal, id, tableLabel, readOnly }: {
+export function SaveButton({ group, editing, label = "Guardar cambios" }: { group: Parameters<BlockEditing["save"]>[0]; editing: BlockEditing; label?: string }) {
+  return <button type="button" className={buttonPrimary} disabled={editing.blocked || !editing.isDirty(group)} onClick={() => editing.save(group)}>
+    <Save className="size-3.5" aria-hidden="true" />{label}</button>;
+}
+
+export function BlockField({ label, value, change, error, showError, multiline, choices, decimal, id, hiddenLabel, readOnly, className, placeholder }: {
   label: string; value: string; change: (value: string) => void; error?: string; showError?: boolean;
-  multiline?: boolean; choices?: readonly string[]; decimal?: boolean; id?: string; tableLabel?: boolean; readOnly?: boolean;
+  multiline?: boolean; choices?: readonly string[]; decimal?: boolean; id?: string; hiddenLabel?: boolean; readOnly?: boolean;
+  className?: string; placeholder?: string;
 }) {
   const fieldId = useId();
   const [touched, setTouched] = useState(false);
   const message = (touched || showError) && error;
   const props = {
-    id: id ?? fieldId, value, onBlur: () => setTouched(true), className: blockInput,
+    id: id ?? fieldId, value, onBlur: () => setTouched(true), className: className ?? blockInput, placeholder,
     "aria-invalid": message ? true : undefined, "aria-describedby": message ? `${fieldId}-error` : undefined,
     onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => change(event.target.value),
   };
-  return <label className="grid min-w-0 gap-2">{tableLabel ? <span className="md:sr-only">{label}</span> : label}
+  return <label className="grid min-w-0 content-start gap-1.5 text-xs font-bold text-mt-secondary">{hiddenLabel ? <span className="sr-only">{label}</span> : label}
     {choices && !readOnly ? <select {...props}><option value="">Seleccionar</option>
       {value && !choices.includes(value) && <option value={value}>{value}</option>}
       {choices.map((choice) => <option key={choice}>{choice}</option>)}
     </select> : multiline ? <textarea {...props} readOnly={readOnly} rows={3} /> :
       <input {...props} readOnly={readOnly} inputMode={decimal ? "decimal" : undefined} />}
-    {message && <span id={`${fieldId}-error`} className="text-cms-danger">{message}</span>}
+    {message && <span id={`${fieldId}-error`} className="font-semibold text-rose-700">{message}</span>}
   </label>;
 }
 
 export type PasteRows<Row> = { rows: { line: number; row: Row }[]; invalid: InvalidLine[] };
 
-export function PasteDialog<Row>({ title, reviewLabel, applyLabel, help, parse, invalid, renderRow, apply }: {
-  title: string; reviewLabel: string; applyLabel: string; help: string; parse: (text: string) => PasteRows<Row>;
+/** «Pegado inteligente» and «Pegar desde Excel»: paste, review each line in the dialog and only then apply the rows. */
+export function PasteDialog<Row>({ label, title, reviewLabel, applyLabel, help, parse, invalid, renderRow, apply }: {
+  label: string; title: string; reviewLabel: string; applyLabel: string; help: string; parse: (text: string) => PasteRows<Row>;
   invalid: (row: Row, index: number, rows: Row[]) => boolean;
   renderRow: (row: Row, change: (row: Row) => void, invalid: boolean) => ReactNode;
   apply: (rows: Row[]) => void;
 }) {
-  const id = useId();
-  const dialog = useRef<HTMLDialogElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
   const summary = useRef<HTMLParagraphElement>(null);
   const [text, setText] = useState("");
   const [preview, setPreview] = useState<PasteRows<Row>>();
+  const [open, setOpen] = useState(false);
   const rows = preview?.rows.map(({ row }) => row) ?? [];
   const rowErrors = rows.map((row, index) => invalid(row, index, rows));
   const errorCount = (preview?.invalid.length ?? 0) + rowErrors.filter(Boolean).length;
   const canApply = rows.length > 0 && errorCount === 0;
+  const close = () => { setOpen(false); setText(""); setPreview(undefined); };
   return <>
-    <button type="button" ref={trigger} className={control} onClick={() => dialog.current?.showModal()}>{title}</button>
-    <dialog ref={dialog} aria-labelledby={id} className="m-auto max-h-full w-full max-w-xl overflow-auto rounded-lg border border-cms-border bg-cms-surface p-4 text-cms-ink"
-      onClose={() => { setText(""); setPreview(undefined); trigger.current?.focus(); }}>
-      <div className="grid gap-4">
-        <h3 id={id} className="text-xl font-semibold">{title}</h3>
-        <p id={`${id}-help`}>{help}</p>
-        <label className="grid gap-2">Texto pegado
-          <textarea value={text} rows={4} className={blockInput} aria-describedby={`${id}-help`}
-            onChange={(event) => { setText(event.target.value); setPreview(undefined); }} />
-        </label>
-        <button type="button" className={control} disabled={!text.trim()} onClick={() => {
+    <button type="button" className={buttonSoft} onClick={() => setOpen(true)}><Sparkles className="size-3.5" aria-hidden="true" />{label}</button>
+    {open && <AdminDialog title={title} description={help} size="lg" onClose={close} footer={<>
+      <button type="button" className={buttonSecondary} onClick={close}>Cancelar</button>
+      {preview ? <button type="button" className={buttonPrimary} disabled={!canApply}
+        onClick={() => { if (canApply) { apply(rows); close(); } }}>{applyLabel}</button> :
+        <button type="button" className={buttonPrimary} disabled={!text.trim()} onClick={() => {
           setPreview(parse(text));
           requestAnimationFrame(() => summary.current?.focus());
-        }}>{reviewLabel}</button>
+        }}>{reviewLabel}</button>}
+    </>}>
+      <div className="grid gap-4">
+        <label className="grid gap-1.5 text-xs font-bold text-mt-secondary">Texto pegado
+          <textarea data-initial-focus value={text} rows={6} className={`${blockInput} font-mono text-xs`}
+            onChange={(event) => { setText(event.target.value); setPreview(undefined); }} />
+        </label>
         {preview && <>
-          <p ref={summary} tabIndex={-1} role="status" className="focus-visible:outline-2 focus-visible:outline-cms-focus">
-            {errorCount ? `Líneas con errores: ${errorCount}` : rows.length ? "Revisa los datos antes de continuar" : "No hay filas para revisar"}
+          <p ref={summary} tabIndex={-1} role="status" className={`rounded-xl px-3 py-2 text-xs font-bold ${errorCount ? "bg-rose-50 text-rose-700" : "bg-emerald-50 text-emerald-800"}`}>
+            {errorCount ? `Líneas con errores: ${errorCount}` : rows.length ? `${rows.length} filas listas. Revisa los datos antes de continuar` : "No hay filas para revisar"}
           </p>
           <ol className="grid gap-2">{[
             ...preview.invalid.map(({ line, text }) => ({ line, text })),
             ...preview.rows.map(({ line, row }, index) => ({ line, row, index })),
           ].sort((a, b) => a.line - b.line).map((entry) => {
             const error = `Línea ${entry.line}: revisa los datos antes de guardar`;
-            return <li key={entry.line} className="min-w-0 rounded-lg border border-cms-border p-4">
-              {"text" in entry ? <><p className="text-cms-danger">{error}</p><p className="wrap-anywhere">{entry.text}</p></> :
-                <fieldset className="grid min-w-0 gap-2"><legend className="font-semibold">Línea {entry.line}</legend>
-                  {rowErrors[entry.index] && <p className="text-cms-danger">{error}</p>}
+            const wrong = "text" in entry || rowErrors[entry.index];
+            return <li key={entry.line} className={`min-w-0 rounded-xl border p-3 ${wrong ? "border-rose-200 bg-rose-50/50" : "border-mt-border bg-mt-canvas"}`}>
+              {"text" in entry ? <><p className="text-xs font-semibold text-rose-700">{error}</p><p className="mt-1 text-sm wrap-anywhere text-mt-ink">{entry.text}</p></> :
+                <fieldset className="grid min-w-0 gap-2"><legend className="text-xs font-extrabold text-mt-blue">Línea {entry.line}</legend>
+                  {rowErrors[entry.index] && <p className="text-xs font-semibold text-rose-700">{error}</p>}
                   {renderRow(entry.row, (row) => setPreview({ ...preview, rows: preview.rows.map((item) =>
                     item.line === entry.line ? { ...item, row } : item) }), rowErrors[entry.index])}
                 </fieldset>}
             </li>;
           })}</ol>
         </>}
-        <div className="grid gap-2 md:flex">
-          <button type="button" className={control} onClick={() => dialog.current?.close()}>Cancelar</button>
-          {preview && <button type="button" className={`${control} bg-cms-primary text-cms-on-primary`} disabled={!canApply}
-            onClick={() => { if (canApply) { apply(rows); dialog.current?.close(); } }}>{applyLabel}</button>}
-        </div>
       </div>
-    </dialog>
+    </AdminDialog>}
   </>;
 }
 
@@ -105,11 +119,15 @@ export function moveDay<T extends PastedDay>(days: T[], index: number, offset: n
   return next;
 }
 
+const dayNumber = (day: number) => String(day).padStart(2, "0");
+const dayBadge = "grid size-8 shrink-0 place-items-center rounded-full bg-mt-blue text-xs font-extrabold text-white";
+
+/** Section 5 «Itinerario día a día» (brechas §1.3): day cards ordered with arrows and «Pegado inteligente»; photos wait for 010. */
 export default function Block5({ itinerary, editing }: { itinerary: PastedDay[]; editing?: BlockEditing }) {
   const [days, setDays] = useState(() => itinerary.map(({ day, title, body }, key) => ({ day, title, body, key })));
   const nextKey = useRef(days.length);
   const id = useId();
-  const focus = (key?: number) => requestAnimationFrame(() => document.getElementById(`${id}-${key ?? "add"}`)?.focus());
+  const focus = (key?: number | string) => requestAnimationFrame(() => document.getElementById(`${id}-${key ?? "add"}`)?.focus());
   const showError = editing?.failed === "itinerary";
   const stage = (next: typeof days) => {
     setDays(next);
@@ -119,54 +137,72 @@ export default function Block5({ itinerary, editing }: { itinerary: PastedDay[];
   const highestDay = days.at(-1)?.day ?? 0;
   const add = highestDay < 366 ? highestDay + 1 :
     Array.from({ length: 366 }, (_, index) => index + 1).find((day) => !days.some((row) => row.day === day));
-  return <>
-    <p>Fotos del itinerario · Llega con la Biblioteca Visual</p>
-    {!editing ? itinerary.length ? <ol className="grid gap-2">{itinerary.map(({ day, title, body }) => <li key={day} className="wrap-anywhere">
-      <h3 className="font-semibold">Día {day} · {title}</h3><p className="whitespace-pre-wrap">{body}</p>
-    </li>)}</ol> : <p>Sin datos</p> :
-      <div data-editor-group="itinerary" tabIndex={-1} className="grid gap-2">
-        {days.map((row, index) => {
-          const change = (field: "title" | "body", value: string) => stage(days.map((day) => day.key === row.key ? { ...day, [field]: value } : day));
-          return <fieldset key={row.key} className="grid min-w-0 gap-2 rounded-lg border border-cms-border p-4">
-            <legend className="font-semibold">Día {row.day}</legend>
-            <BlockField id={`${id}-${row.key}`} label="Título" value={row.title} readOnly={editing.blocked} change={(title) => change("title", title)}
-              error={row.title.trim() ? undefined : requiredText} showError={showError} />
-            <BlockField label="Descripción" value={row.body} multiline readOnly={editing.blocked} change={(body) => change("body", body)} />
-            <fieldset disabled={editing.blocked} className="flex flex-wrap gap-2">
-              {([-1, 1] as const).map((offset) => <button type="button" key={offset} className={control}
-                aria-label={`${offset < 0 ? "Subir" : "Bajar"} día ${row.day}`}
-                disabled={index + offset < 0 || index + offset >= days.length} onClick={() => {
-                  stage(moveDay(days, index, offset)); focus(row.key);
-                }}>{offset < 0 ? "Subir" : "Bajar"}</button>)}
-              <button type="button" className={control} aria-label={`Quitar día ${row.day}`} onClick={() => {
-                stage(days.filter((day) => day.key !== row.key)); focus((days[index + 1] ?? days[index - 1])?.key);
-              }}>Quitar</button>
-            </fieldset>
-          </fieldset>;
-        })}
-        <fieldset disabled={editing.blocked} className="grid gap-2 md:flex md:flex-wrap">
-          <button type="button" id={`${id}-add`} className={control} disabled={add === undefined} onClick={() => {
-            if (add === undefined) return;
-            const key = nextKey.current++;
-            stage([...days, { day: add, title: "", body: "", key }].sort((a, b) => a.day - b.day)); focus(key);
-          }}>Añadir día</button>
-          <PasteDialog title="Pegar itinerario" reviewLabel="Dividir por días" applyLabel="Usar días"
+  const count = (editing ? days : itinerary).length;
+  return <div className="grid min-w-0 gap-5">
+    <div className={panel}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div><h3 className={heading}>Días del viaje ({count} {count === 1 ? "día cargado" : "días cargados"})</h3>
+          {editing && <p className={hint}>Pega el itinerario completo desde Word y el sistema lo separará en tarjetas ordenables por día.</p>}</div>
+        {editing && <fieldset disabled={editing.blocked} className="flex flex-wrap gap-2">
+          <PasteDialog label="Pegar y dividir por días" title="Pegado inteligente" reviewLabel="Dividir por días" applyLabel="Usar días"
             help="Empieza cada día con «Día N» y su título. Los días revisados reemplazarán el itinerario al guardar."
             parse={reviewItinerary} invalid={(row, index, rows) => !row.title.trim() || !validDay(row.day) ||
               rows.some((other, otherIndex) => otherIndex !== index && row.day === other.day)}
-            renderRow={(row, change, invalid) => <>
+            renderRow={(row, change, invalid) => <div className="grid gap-2 sm:grid-cols-[6rem_minmax(0,1fr)]">
               <BlockField label="Día" value={Number.isNaN(row.day) ? "" : String(row.day)}
                 change={(value) => change({ ...row, day: value.trim() ? Number(value) : NaN })}
                 error={!validDay(row.day) ? "Introduce un día del 1 al 366" : undefined} showError={invalid} />
               <BlockField label="Título" value={row.title} change={(title) => change({ ...row, title })}
                 error={row.title.trim() ? undefined : requiredText} showError={invalid} />
-              <BlockField label="Descripción" value={row.body} multiline change={(body) => change({ ...row, body })} />
-            </>} apply={(rows) => stage(rows.map((row) => ({ ...row, key: nextKey.current++ })).sort((a, b) => a.day - b.day))} />
-          <button type="button" className={control} disabled={!editing.isDirty("itinerary")}
-            onClick={() => editing.save("itinerary")}>Guardar cambios</button>
-        </fieldset>
-      </div>}
-  </>;
+              <div className="sm:col-span-2"><BlockField label="Descripción" value={row.body} multiline change={(body) => change({ ...row, body })} /></div>
+            </div>} apply={(rows) => stage(rows.map((row) => ({ ...row, key: nextKey.current++ })).sort((a, b) => a.day - b.day))} />
+          <button type="button" id={`${id}-add`} className={buttonSecondary} disabled={add === undefined} onClick={() => {
+            if (add === undefined) return;
+            const key = nextKey.current++;
+            stage([...days, { day: add, title: "", body: "", key }].sort((a, b) => a.day - b.day)); focus(key);
+          }}><Plus className="size-3.5" aria-hidden="true" />Añadir día</button>
+        </fieldset>}
+      </div>
+      {!editing ? itinerary.length ? <ol className="grid gap-3">{itinerary.map(({ day, title, body }) => <li key={day}
+        className="flex min-w-0 gap-3 rounded-xl border border-mt-border bg-mt-canvas p-4 wrap-anywhere">
+        <span className={dayBadge} aria-hidden="true">{dayNumber(day)}</span>
+        <div className="min-w-0"><h4 className="text-sm font-bold text-mt-ink">Día {day} · {title}</h4>
+          {body && <p className="mt-1 text-sm whitespace-pre-wrap text-mt-secondary">{body}</p>}</div>
+      </li>)}</ol> : <p className="text-sm text-mt-muted">Sin días cargados.</p> :
+        <div data-editor-group="itinerary" tabIndex={-1} className="grid gap-3">
+          {!days.length && <p className="text-sm text-mt-muted">Sin días cargados. Añade un día o pega el itinerario.</p>}
+          {days.map((row, index) => {
+            const change = (field: "title" | "body", value: string) => stage(days.map((day) => day.key === row.key ? { ...day, [field]: value } : day));
+            return <fieldset key={row.key} className="grid min-w-0 gap-2.5 rounded-xl border border-mt-border bg-mt-canvas p-4">
+              <legend className="sr-only">Día {row.day}</legend>
+              <div className="flex min-w-0 flex-wrap items-start gap-2.5 sm:flex-nowrap">
+                <span className={`${dayBadge} mt-1.5`} aria-hidden="true">{dayNumber(row.day)}</span>
+                <div className="min-w-0 flex-1"><BlockField id={`${id}-${row.key}`} label={`Título del día ${row.day}`} hiddenLabel value={row.title}
+                  readOnly={editing.blocked} placeholder="Ej. Estambul - Capadocia" className={`${blockInput} font-bold`}
+                  change={(title) => change("title", title)} error={row.title.trim() ? undefined : requiredText} showError={showError} /></div>
+                <fieldset disabled={editing.blocked} className="flex items-center">
+                  {([-1, 1] as const).map((offset) => {
+                    const Icon = offset < 0 ? ArrowUp : ArrowDown;
+                    return <button type="button" key={offset} className={iconButton} aria-label={`${offset < 0 ? "Subir" : "Bajar"} día ${row.day}`}
+                      disabled={index + offset < 0 || index + offset >= days.length} onClick={() => {
+                        stage(moveDay(days, index, offset)); focus(row.key);
+                      }}><Icon className="size-4" aria-hidden="true" /></button>;
+                  })}
+                  <button type="button" className={`${iconButton} hover:bg-rose-50 hover:text-rose-700`} aria-label={`Quitar día ${row.day}`} onClick={() => {
+                    stage(days.filter((day) => day.key !== row.key)); focus((days[index + 1] ?? days[index - 1])?.key);
+                  }}><Trash2 className="size-4" aria-hidden="true" /></button>
+                </fieldset>
+              </div>
+              <BlockField label={`Descripción del día ${row.day}`} hiddenLabel value={row.body} multiline readOnly={editing.blocked}
+                placeholder="Describe las actividades del día…" change={(body) => change("body", body)} />
+            </fieldset>;
+          })}
+          <div className="flex justify-end"><SaveButton group="itinerary" editing={editing} /></div>
+        </div>}
+    </div>
+    <Placeholder icon={<Images className="size-4" aria-hidden="true" />} title="Carrusel de fotos del itinerario"
+      text="Se elige con la Biblioteca Visual (spec 010) y se muestra junto al día a día." />
+  </div>;
 }
 
 function validDay(day: number) {

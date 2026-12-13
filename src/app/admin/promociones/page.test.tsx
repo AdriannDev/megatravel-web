@@ -1,164 +1,119 @@
-import { Children, isValidElement, useRef, useState, useTransition, type FormEvent, type MouseEvent, type ReactNode } from "react";
-import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
+import { renderToReadableStream } from "react-dom/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { verifySession } from "../../../lib/auth/dal";
 import { listPromotions } from "../../../lib/content/promotions";
+import { byName, findAll, mountHooks } from "../../../components/programs/detail/hook-harness";
 import { confirmDelete, previewDelete } from "../programas/actions";
-import PromotionEditor from "./_promociones/editor";
+import { queuedTransitions } from "../_picker/queued-transitions";
+import { ConfirmDelete } from "../_ui/confirm-delete";
+import { useToast } from "../_ui/toast";
+import PromotionEditor, { labelInk, promotionDates } from "./_promociones/editor";
 import { upsertPromotion } from "./actions";
 import PromotionsPage from "./page";
 
+vi.mock("../../../lib/auth/dal", () => ({ verifySession: vi.fn() }));
+vi.mock("react", { spy: true });
+const toast = vi.fn();
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
-vi.mock("react", async (original) => {
-  const react = await original<typeof import("react")>();
-  return { ...react, useEffect: vi.fn(), useRef: vi.fn(react.useRef),
-    useState: vi.fn(react.useState), useTransition: vi.fn(react.useTransition) };
-});
-vi.mock("../../../lib/auth/dal", () => ({ verifySession: vi.fn() }));
 vi.mock("../../../lib/content/promotions", () => ({ listPromotions: vi.fn() }));
 vi.mock("../programas/actions", () => ({ previewDelete: vi.fn(), confirmDelete: vi.fn() }));
+vi.mock("../_ui/toast", () => ({ useToast: vi.fn() }));
 vi.mock("./actions", () => ({ upsertPromotion: vi.fn() }));
 
 const promotion = {
   id: "promo", name: "Campaña de verano", label: "Verano", style: "flash_sale", color: "#243649", startsOn: "2026-12-01",
-  endsOn: "2026-12-30", version: 3, updatedAt: new Date("2026-12-06"),
+  endsOn: "2026-12-30", version: 3, updatedAt: new Date("2026-12-06"), linkedDepartures: 4,
 } as const;
-const confirmation = { counts: { promotions: 1 }, token: "signed-count" };
-const start = vi.fn((run: Parameters<ReturnType<typeof useTransition>[1]>[0]) => run());
+let settle: () => Promise<void>;
 
 beforeEach(() => {
-  vi.resetAllMocks();
   vi.mocked(listPromotions).mockResolvedValue([promotion]);
+  vi.mocked(useToast).mockReturnValue({ toast, dismiss: vi.fn() });
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.resetAllMocks();
+  vi.unstubAllGlobals();
+});
 
 test.each([
   ["producto", false], ["marketing", true], ["administrador", true], ["ventas", false], ["reservas", false],
-] as const)("R6 shows the controls for %s", async (role, canWrite) => {
+] as const)("R2 %s sees the prototype list with its controls", async (role, canWrite) => {
   vi.mocked(verifySession).mockResolvedValue({ userId: "user", role });
-  const stream = await renderToReadableStream(<PromotionsPage />);
-  await stream.allReady;
-  const html = await new Response(stream).text();
-  expect(verifySession).toHaveBeenCalledBefore(vi.mocked(listPromotions));
-  expect(html).toContain("Verano");
-  expect(html).toContain("Campaña de verano");
-  expect(html).toContain("background-color:#243649");
-  expect(html).toContain("Flash Sale");
-  expect(html).toMatch(/2026-12-01.*2026-12-30/);
-  expect(html.includes("Crear promoción")).toBe(canWrite);
-  expect(html.includes('aria-label="Editar Verano"')).toBe(canWrite);
-  expect(html.includes('aria-label="Eliminar Verano"')).toBe(role === "administrador");
+  vi.mocked(useToast).mockReturnValue({ toast, dismiss: vi.fn() });
+  const html = await new Response(await renderToReadableStream(await PromotionsPage())).text();
+  expect(html).toMatch(/^<main class="grid gap-5 p-4 pb-12 sm:p-6">/);
+  for (const text of ["Campañas Comerciales", "Campaña de verano", "Verano", "background-color:#243649", "Flash Sale",
+    "1 dic. 2026 al 30 dic. 2026", "4 salidas vinculadas"]) expect(html).toContain(text);
+  expect(html.includes("Nueva promoción")).toBe(canWrite);
+  expect(html.includes('aria-label="Editar Campaña de verano"')).toBe(canWrite);
+  expect(html.includes('aria-label="Eliminar Campaña de verano"')).toBe(role === "administrador");
   expect(html.includes("Solo lectura")).toBe(!canWrite);
+  expect(html).not.toContain("<form id=\"promotion-form\"");
 });
 
-type Control = {
-  children?: ReactNode; "aria-label"?: string; disabled?: boolean;
-  onClick?: (event: MouseEvent<HTMLButtonElement>) => void;
-  onSubmit?: (event: FormEvent<HTMLFormElement>) => void;
-};
-
-function controls(node: ReactNode, type: string): Control[] {
-  return Children.toArray(node).flatMap((child) => isValidElement<Control>(child)
-    ? child.type === type ? [child.props] : controls(child.props.children, type) : []);
-}
-
-function runEditor(canDelete: boolean) {
-  let operation: unknown = null;
-  const focus = vi.fn();
-  const close = vi.fn();
-  const trigger = { current: null as HTMLButtonElement | null };
-  vi.stubGlobal("document", { getElementById: () => ({ focus }) });
-  const render = () => {
-    vi.mocked(useRef).mockReturnValueOnce({ current: { close } }).mockReturnValueOnce(trigger);
-    vi.mocked(useState).mockReturnValueOnce([operation, (next: unknown) => {
-      operation = typeof next === "function" ? next(operation) : next;
-    }]).mockReturnValueOnce(["", vi.fn()]);
-    vi.mocked(useTransition).mockReturnValueOnce([false, start]);
-    return PromotionEditor({ items: [promotion], canWrite: true, canDelete });
-  };
-  return {
-    render, focus, close,
-    click(label: string) {
-      const button = controls(render(), "button").find((entry) => (entry["aria-label"] ?? entry.children) === label);
-      button!.onClick!({ currentTarget: { focus } } as unknown as MouseEvent<HTMLButtonElement>);
-    },
-    async submit() {
-      controls(render(), "form")[0].onSubmit?.({ preventDefault: vi.fn() } as unknown as FormEvent<HTMLFormElement>);
-      await start.mock.results.at(-1)?.value;
-    },
-  };
-}
-
-test.each(["marketing", "administrador"] as const)("R6 sends style on create and the loaded version on edit as %s", async (role) => {
-  const editor = runEditor(role === "administrador");
-  const { name, label, color, startsOn, endsOn } = promotion;
-  const data = { name, label, color, startsOn, endsOn, style: "cinta" };
-  const form = new FormData();
-  for (const [key, value] of Object.entries(data)) form.set(key, value);
-  vi.stubGlobal("FormData", vi.fn(function () { return form; }));
-  vi.mocked(upsertPromotion).mockResolvedValueOnce({ id: "new", version: 1 }).mockResolvedValueOnce({ id: promotion.id, version: 4 });
-  form.set("startsOn", "");
-  form.set("endsOn", "");
-  editor.click("Crear promoción");
-  expect(renderToStaticMarkup(editor.render())).toContain('<option value="estandar" selected="">Estándar</option>');
-  await editor.submit();
-  form.set("startsOn", startsOn);
-  form.set("endsOn", endsOn);
-  editor.click("Editar Verano");
-  expect(renderToStaticMarkup(editor.render())).toContain('<option value="flash_sale" selected="">Flash Sale</option>');
-  await editor.submit();
-  expect(vi.mocked(upsertPromotion).mock.calls).toEqual([[null, { ...data, startsOn: null, endsOn: null }, undefined], [promotion.id, data, 3]]);
-  vi.mocked(upsertPromotion).mockResolvedValueOnce({ error: "conflict" });
-  editor.click("Editar Verano");
-  await editor.submit();
-  expect(renderToStaticMarkup(editor.render())).toMatch(/role="alert"[^>]*>Los datos cambiaron\. Revisa la versión actual antes de guardar\./);
-  expect(renderToStaticMarkup(editor.render())).toMatch(/disabled=""[^>]*>Guardar<\/button>/);
+test("B5 dates and label ink follow the prototype and AA", () => {
+  expect(promotionDates({ startsOn: null, endsOn: null })).toBe("Sin vigencia definida");
+  expect(promotionDates({ startsOn: "2027-01-01", endsOn: null })).toBe("Desde 1 ene. 2027");
+  expect(promotionDates({ startsOn: null, endsOn: "2027-01-02" })).toBe("Hasta 2 ene. 2027");
+  expect(labelInk("#243649")).toBe("#ffffff");
+  expect(labelInk("#fbbf24")).toBe("#0f172a");
 });
 
-test("R6 previews the signed count and deletes only after confirmation", async () => {
-  const editor = runEditor(true);
-  vi.mocked(previewDelete).mockResolvedValue(confirmation);
-  vi.mocked(confirmDelete).mockResolvedValue({ deleted: confirmation.counts });
-  editor.click("Eliminar Verano");
-  expect(renderToStaticMarkup(editor.render())).toMatch(/disabled=""[^>]*>Eliminar<\/button>/);
-  await vi.waitFor(() => expect(renderToStaticMarkup(editor.render())).toMatch(/Promociones · 1/));
-  expect(previewDelete).toHaveBeenCalledExactlyOnceWith("promotion", promotion.id);
-  expect(confirmDelete).not.toHaveBeenCalled();
-  await editor.submit();
-  expect(confirmDelete).toHaveBeenCalledExactlyOnceWith("promotion", promotion.id, confirmation);
-  expect(editor.close).toHaveBeenCalledBefore(editor.focus);
+function editor(canDelete = false) {
+  settle = queuedTransitions();
+  vi.mocked(useToast).mockReturnValue({ toast, dismiss: vi.fn() });
+  return mountHooks(PromotionEditor, { items: [promotion], canWrite: true, canDelete }, undefined, ["PromotionForm"]);
+}
+const data = { name: "Cyber", label: "CYBER", color: "#123456", style: "cinta", startsOn: "", endsOn: "2027-02-01" };
+function submit(harness: ReturnType<typeof editor>) {
+  vi.stubGlobal("FormData", class { get(name: keyof typeof data) { return data[name]; } });
+  const form = findAll(harness.tree, (element) => element.type === "form")[0];
+  harness.act(() => (form.props.onSubmit as (event: object) => void)({ preventDefault: vi.fn(), currentTarget: {} }));
+}
+
+test("R2 sends the style on create and the loaded version on edit", async () => {
+  vi.mocked(upsertPromotion).mockResolvedValue({ id: "promo", version: 4 });
+  const harness = editor();
+  harness.act(() => (byName(harness.tree, /Nueva promoción/, "button").props.onClick as () => void)());
+  submit(harness);
+  await settle();
+  harness.render();
+  expect(upsertPromotion).toHaveBeenLastCalledWith(null, { ...data, startsOn: null }, undefined);
+  expect(toast).toHaveBeenCalledWith("Promoción creada");
+  expect(findAll(harness.tree, (element) => element.type === "form")).toHaveLength(0);
+  harness.act(() => (byName(harness.tree, "Editar Campaña de verano").props.onClick as () => void)());
+  expect(findAll(harness.tree, (element) => element.props.name === "style")[0].props.defaultValue).toBe("flash_sale");
+  submit(harness);
+  await settle();
+  expect(upsertPromotion).toHaveBeenLastCalledWith("promo", { ...data, startsOn: null }, 3);
+  expect(refresh).toHaveBeenCalledTimes(2);
+});
+
+test("C15 a stale version is a toast and a refresh; validation stays in the dialog", async () => {
+  vi.mocked(upsertPromotion).mockResolvedValueOnce({ error: "validation" }).mockResolvedValueOnce({ error: "conflict" });
+  const harness = editor();
+  harness.act(() => (byName(harness.tree, "Editar Campaña de verano").props.onClick as () => void)());
+  submit(harness);
+  await settle();
+  harness.render();
+  expect(findAll(harness.tree, (element) => element.props.role === "alert")[0].props.children).toBe("Revisa los campos indicados antes de guardar.");
+  submit(harness);
+  await settle();
+  harness.render();
+  expect(toast).toHaveBeenCalledWith("Los datos cambiaron. Se cargó la versión actual.", "warning");
+  expect(findAll(harness.tree, (element) => element.type === "form")).toHaveLength(0);
   expect(refresh).toHaveBeenCalledOnce();
 });
 
-test.each(["preview", "confirmation"])("R6 blocks deletion on an in-use conflict during %s", async (step) => {
-  const editor = runEditor(true);
-  vi.mocked(previewDelete).mockResolvedValue({ error: "conflict" });
-  vi.mocked(confirmDelete).mockResolvedValue({ error: "conflict" });
-  if (step === "confirmation") vi.mocked(previewDelete).mockResolvedValueOnce(confirmation);
-  editor.click("Eliminar Verano");
-  if (step === "confirmation") {
-    await vi.waitFor(() => expect(renderToStaticMarkup(editor.render())).toMatch(/Promociones · 1/));
-    await editor.submit();
-  }
-  const alert = /role="alert"[^>]*>Esta promoción está en uso en una o más salidas\. Quita su asignación antes de eliminarla\./;
-  await vi.waitFor(() => expect(renderToStaticMarkup(editor.render())).toMatch(alert));
-  expect(renderToStaticMarkup(editor.render())).toMatch(/disabled=""[^>]*>Eliminar<\/button>/);
-  await editor.submit();
-  expect(confirmDelete).toHaveBeenCalledTimes(step === "confirmation" ? 1 : 0);
-  expect(editor.close).not.toHaveBeenCalled();
-});
-
-test("R6 requests a fresh confirmation after the promotion changes", async () => {
-  const editor = runEditor(true);
-  const renewed = { ...confirmation, token: "new-signed-count" };
-  vi.mocked(previewDelete).mockResolvedValueOnce(confirmation).mockResolvedValueOnce(renewed);
-  vi.mocked(confirmDelete).mockResolvedValueOnce({ error: "conflict" }).mockResolvedValueOnce({ deleted: confirmation.counts });
-  editor.click("Eliminar Verano");
-  await vi.waitFor(() => expect(renderToStaticMarkup(editor.render())).toMatch(/Promociones · 1/));
-  await editor.submit();
-  expect(renderToStaticMarkup(editor.render())).toMatch(/role="alert"[^>]*>Los datos cambiaron\. Revisa la versión actual antes de eliminar\./);
-  expect(confirmDelete).toHaveBeenCalledExactlyOnceWith("promotion", promotion.id, confirmation);
-  await editor.submit();
-  expect(confirmDelete).toHaveBeenLastCalledWith("promotion", promotion.id, renewed);
+test("C8 the Administrador deletes through the two-step ConfirmDelete", async () => {
+  const harness = editor(true);
+  harness.act(() => (byName(harness.tree, "Eliminar Campaña de verano").props.onClick as () => void)());
+  const dialog = findAll(harness.tree, (element) => element.type === ConfirmDelete)[0].props;
+  expect(dialog.description).toContain("4 salidas vinculadas");
+  await (dialog.preview as () => Promise<unknown>)();
+  expect(previewDelete).toHaveBeenCalledExactlyOnceWith("promotion", "promo");
+  const confirmation = { counts: { promotions: 1 }, token: "t" };
+  await (dialog.confirm as (c: object) => Promise<unknown>)(confirmation);
+  expect(confirmDelete).toHaveBeenCalledExactlyOnceWith("promotion", "promo", confirmation);
 });

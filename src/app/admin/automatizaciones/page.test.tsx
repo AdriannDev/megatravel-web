@@ -11,9 +11,9 @@ vi.mock("../../../lib/content/board", () => ({ automationLog: vi.fn(), listDepar
 const departure: BoardRow = {
   id: "salida", version: 1, date: "2027-03-13", retirementDate: "2027-03-06", retirementLeadDays: 7, state: "publicado",
   priceCondition: "Por persona en habitación doble", priority: 2,
-  quota: 12, quotaVisible: true, initialQuota: 12, lastSeats: false,
+  quota: 12, quotaVisible: true, initialQuota: 12, guaranteed: 12, lastSeats: false, lastSeatsSource: null, lastSeatsThreshold: 3, opState: null,
   priceDouble: 1500, pricePrevious: null, promotion: null,
-  program: { id: "programa", mtpeCode: 10038, title: "Circuito", zoneId: "zone", zone: "Perú" },
+  program: { id: "programa", mtpeCode: 10038, title: "Circuito", zoneId: "zone", zone: "Perú", destination: null, days: 8, nights: 7 },
 };
 type Log = Awaited<ReturnType<typeof automationLog>>;
 const newestQuota: Log["quotas"][number] = {
@@ -84,6 +84,7 @@ test.each([
   expect(markup).toContain("sheet-sync");
   expect(markup).toContain("MTPE-10039");
   expect(markup.includes("Solo lectura")).toBe(readOnly);
+  expect(markup).toMatch(/^<main class="grid min-w-0 gap-5 p-4 pb-12 sm:p-6">/);
 });
 
 test("redirects unauthenticated visitors before loading either history", async () => {

@@ -1,237 +1,285 @@
 "use client";
 
+/**
+ * InlineEdit — editable cell of the «estilo Excel» departures grid (spec 018 UX3, UX4, R3, R4, R9).
+ * Used by Salidas y cupos (`/admin`) and by section 2 of the program editor.
+ *
+ * Props:
+ * - `row` (BoardRow): the departure; its `version` is sent with every save (ADR-005).
+ * - `field`: "priceDouble" | "pricePrevious" | "retirementLeadDays" | "priceCondition" | "priority"
+ *   | "promotion" | "state" | "quota" | "lastSeats".
+ * - `label` (string): column name; the cell is announced as «Editar {label}, {name}».
+ * - `name` (string): the departure, e.g. «MTPE-10038, 13 mar 2027».
+ * - `children`: the value shown in the cell.
+ * - `options?` ([value, label][]): promotions for "promotion", states for "state".
+ *
+ * The cell is a real `<button class="mt-excel-cell">`. Text, number and select fields open inside the cell:
+ * Enter or leaving the field saves, Escape cancels. "quota" opens «Cupos disponibles» + «Motivo» (≤ 380) with the
+ * help «Garantizadas: N» and saves an Operations movement (`updateQuota`, R3). Choosing «Retirado» asks for a reason.
+ * "lastSeats" is the «Últimos cupos» flame toggle (forced). Results go to toasts; a `conflict` refreshes the data (R4).
+ * `report`, `parseCell`, `QuotaDialog`, `RetireDialog` and `MESSAGES` are shared with the batch bar and the quick add.
+ */
+import { Flame } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useId, useLayoutEffect, useRef, useState, useTransition, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import type { BoardRow } from "../../../lib/content/board";
 import { MAX_RETIREMENT_LEAD_DAYS } from "../../../lib/content/rules";
+import { AdminDialog } from "../_ui/dialog";
+import { buttonDanger, buttonPrimary, buttonSecondary, field as fieldClass } from "../_ui/styles";
+// The toast store is a plain module API (see _ui/toast.tsx), so it is called from handlers too.
+import { useToast as toasts } from "../_ui/toast";
 import { updateDeparture, updateQuota } from "../programas/actions";
 import { assignPromotionAction, setDepartureStateAction } from "../salidas/actions";
 
-export const control = "min-h-11 min-w-11 max-w-full rounded-lg border border-cms-border px-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cms-focus";
-export const secondary = `${control} bg-cms-surface text-cms-ink`;
-export const modal = "m-auto max-h-full w-full max-w-md overflow-auto rounded-lg border border-cms-border bg-cms-surface p-4 text-cms-ink";
-export const errors = {
-  conflict: "Los datos cambiaron. Revisa la versión actual antes de guardar",
-  forbidden: "Tu rol no permite realizar esta acción",
-  validation: "Revisa los campos indicados antes de guardar",
-  connection: "No pudimos confirmar el guardado. Revisa los datos actuales antes de reintentar",
-};
+export type InlineField = "priceDouble" | "pricePrevious" | "retirementLeadDays" | "priceCondition" | "priority"
+  | "promotion" | "state" | "quota" | "lastSeats";
 
-type Field = "priceDouble" | "pricePrevious" | "quota" | "lastSeats" | "promotion" | "state" | "retirementLeadDays" | "priceCondition" | "priority";
-export const reasons = ["Sin stock", "Solicitud del área", "Cambio de precio", "Otro"];
+export const MESSAGES = {
+  conflict: "Los datos cambiaron. Actualizamos la tabla con la versión actual",
+  forbidden: "Tu rol no permite realizar esta acción",
+  validation: "Revisa los datos antes de guardar",
+  connection: "No pudimos confirmar el guardado. Revisa los datos actuales",
+};
+const RETIRE_REASONS = ["Sin stock", "Solicitud del área", "Cambio de precio", "Otro"];
+const PUBLISH_REASON = "Publicación desde el CMS";
+const NUMBER = /^\d+(?:[.,]\d{1,2})?$/;
+
+/** Shows the result of a write as a toast and refreshes; returns true when it saved. A `conflict` is a warning (R4). */
+export function report(result: unknown, refresh: () => void, success: string): boolean {
+  const { toast } = toasts();
+  if (result && typeof result === "object" && "error" in result) {
+    const { error, message } = result as { error: keyof typeof MESSAGES; message?: string };
+    toast(message ?? MESSAGES[error] ?? MESSAGES.validation, error === "conflict" ? "warning" : "error");
+    if (error === "conflict") refresh();
+    return false;
+  }
+  toast(success);
+  refresh();
+  return true;
+}
+
+/** Client check of one cell value; `value` is what the action receives. */
+export function parseCell(field: InlineField, raw: string): { value: string | number | null } | { problem: string } {
+  const text = raw.trim();
+  if (field === "priceCondition") return text ? { value: text } : { problem: "Completa este campo" };
+  if (!text) {
+    if (field === "pricePrevious" || field === "priority") return { value: null };
+    return { problem: "Completa este campo" };
+  }
+  if (field === "priceDouble" || field === "pricePrevious") {
+    const amount = Number(text.replace(",", "."));
+    return NUMBER.test(text) && amount <= 99_999_999.99 ? { value: amount } : { problem: "Introduce un importe en USD, por ejemplo 1595 o 1595,50" };
+  }
+  const [minimum, maximum] = field === "quota" ? [0, 9999] : field === "retirementLeadDays" ? [0, MAX_RETIREMENT_LEAD_DAYS] : [1, 2_147_483_647];
+  const amount = Number(text);
+  return /^\d+$/.test(text) && amount >= minimum && amount <= maximum
+    ? { value: amount } : { problem: `Introduce un número entero entre ${minimum} y ${maximum}` };
+}
+
+const inputClass = "min-h-11 w-full min-w-28 rounded-md border border-mt-blue bg-white px-2 text-sm font-bold text-mt-ink";
 
 export function InlineEdit({ row, field, label, name, children, options = [] }: {
-  row: BoardRow; field: Field; label: string; name: string; children: ReactNode; options?: [string, string][];
+  row: BoardRow; field: InlineField; label: string; name: string; children: ReactNode; options?: [string, string][];
 }) {
   const router = useRouter();
-  const feedbackId = useId();
+  const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
-  const input = useRef<HTMLInputElement | HTMLSelectElement>(null);
-  const dialog = useRef<HTMLDialogElement>(null);
-  const details = useRef<HTMLInputElement>(null);
-  const restoreFocus = useRef(false);
-  const submitting = useRef(false);
-  const [edit, setEdit] = useState<{ value: string; version: number; state: BoardRow["state"]; reason: string; detail: string } | null>(null);
-  const [error, setError] = useState("");
-  const [status, setStatus] = useState("");
-  const [uncertain, setUncertain] = useState(false);
-  const [pending, startTransition] = useTransition();
-  const isEditing = edit !== null;
-  const quota = field === "quota";
-  const lastSeats = field === "lastSeats";
-  const promotion = field === "promotion";
-  const state = field === "state";
-  const leadDays = field === "retirementLeadDays";
-  const integer = quota || leadDays || field === "priority";
-  const text = field === "priceCondition";
-  const retiring = state && edit?.value === "retirado" && edit.state !== "retirado";
-  const required = field === "priceDouble" || quota || leadDays || text;
-  const disabled = lastSeats && row.quota === 0;
-  const description = error ? feedbackId : disabled ? `${feedbackId}-help` : undefined;
+  const [draft, setDraft] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<"quota" | "retire" | null>(null);
+  const [problem, setProblem] = useState("");
+  const [busy, setBusy] = useState(false);
+  // Enter/Escape unmount the field, which can still fire its blur with the old draft: only the first ending counts.
+  const open = useRef(false);
+  const closed = row.opState === "cerrada" || row.opState === "anulada";
+  const initial = field === "promotion" ? row.promotion?.id ?? "" : field === "state" ? row.state
+    : field === "lastSeats" ? String(row.lastSeatsSource === "forced") : String(row[field] ?? "");
+  const target = [{ id: row.id, version: row.version }];
 
-  useLayoutEffect(() => {
-    if (retiring && dialog.current && !dialog.current.open) dialog.current.showModal();
-    if (!pending && isEditing) input.current?.focus();
-    if (!pending && !isEditing && restoreFocus.current) {
-      trigger.current?.focus();
-      restoreFocus.current = false;
+  async function run(write: () => Promise<unknown>, success: string) {
+    setBusy(true);
+    try {
+      return report(await write(), () => router.refresh(), success);
+    } catch {
+      toasts().toast(MESSAGES.connection, "error");
+      router.refresh();
+      return false;
+    } finally {
+      setBusy(false);
     }
-    const control = input.current ?? trigger.current;
-    const panel = control?.closest<HTMLElement>("#salidas-panel");
-    return () => {
-      if (restoreFocus.current || control === document.activeElement) requestAnimationFrame(() => {
-        if (document.activeElement === document.body) panel?.focus();
-      });
-    };
-  }, [isEditing, pending, retiring]);
-
-  function close() {
-    restoreFocus.current = true;
-    setEdit(null);
   }
 
-  function validate(value: string) {
-    if (retiring) {
-      if (!edit?.reason) return "Completa este campo";
-      return edit.reason === "Otro" && !edit.detail.trim() ? "Escribe el motivo de la retirada" : "";
-    }
-    if (required && !value.trim()) return "Completa este campo";
-    if (lastSeats || promotion || state || text || !value) return "";
-    const amount = Number(value.replace(",", "."));
-    const maximum = quota ? 9999 : leadDays ? MAX_RETIREMENT_LEAD_DAYS : 2_147_483_647;
-    if (integer && (!/^\d+$/.test(value) || amount > maximum || (field === "priority" && amount < 1))) {
-      return `Introduce un número entero entre ${field === "priority" ? 1 : 0} y ${maximum}`;
-    }
-    if (!integer && (!/^\d+(?:[.,]\d{1,2})?$/.test(value) || amount > 99_999_999.99)) return errors.validation;
-    return "";
+  function start(value: string) {
+    open.current = true;
+    setDraft(value);
   }
 
-  function submit() {
-    if (!edit || pending || submitting.current || uncertain || disabled) return;
-    const { value, version } = edit;
-    if (state && value === edit.state) return;
-    const problem = validate(value);
-    setStatus("");
-    if (problem) {
-      setError(problem);
-      (retiring ? details.current ?? input.current : input.current)?.focus();
-      return;
-    }
-    if (quota && !edit.detail.trim()) {
-      setError("Escribe el motivo del cambio de cupo");
-      details.current?.focus();
-      return;
-    }
-    setError("");
-    const amount = value ? Number(value.replace(",", ".")) : null;
-    const { id } = row;
-    const reason = retiring ? (edit.reason === "Otro" ? edit.detail.trim() : edit.reason) : "Publicación desde el CMS";
-    submitting.current = true;
-    startTransition(async () => {
-      try {
-        const result = quota ? await updateQuota(id, version, amount, edit.detail.trim())
-          : promotion ? await assignPromotionAction([{ id, version }], value || null)
-          : state ? await setDepartureStateAction(id, version, value, reason)
-          : await updateDeparture(id, version, { [field]: lastSeats ? value === "true" : text ? value.trim() : amount });
-        if ("error" in result) {
-          setError("message" in result ? result.message : errors[result.error]);
-          if (result.error !== "validation") {
-            close();
-            router.refresh();
-          }
-          return;
-        }
-        close();
-        setStatus("Cambios guardados");
-        router.refresh();
-      } catch {
-        setError(errors.connection);
-        setUncertain(true);
-        close();
-      } finally {
-        submitting.current = false;
+  function stop(keyboard: boolean) {
+    open.current = false;
+    setDraft(null);
+    setProblem("");
+    if (keyboard) requestAnimationFrame(() => trigger.current?.focus());
+  }
+
+  async function commit(keyboard: boolean) {
+    if (draft === null || busy || !open.current) return;
+    if (draft === initial) return stop(keyboard);
+    if (field === "state") {
+      if (draft === "retirado") {
+        stop(false);
+        setDialog("retire");
+        return;
       }
-    });
+      stop(keyboard);
+      await run(() => setDepartureStateAction(row.id, row.version, draft, PUBLISH_REASON), "Salida publicada");
+      return;
+    }
+    if (field === "promotion") {
+      stop(keyboard);
+      await run(() => assignPromotionAction(target, draft || null), draft ? "Promoción aplicada" : "Promoción quitada");
+      return;
+    }
+    const parsed = parseCell(field, draft);
+    if ("problem" in parsed) return setProblem(parsed.problem);
+    stop(keyboard);
+    await run(() => updateDeparture(row.id, row.version, { [field]: parsed.value }), "Cambios guardados");
   }
 
-  function cancel() {
-    if (pending || submitting.current) return;
-    setError("");
-    close();
+  if (field === "lastSeats") {
+    const forced = row.lastSeatsSource === "forced";
+    const off = row.quota === 0;
+    return <>
+      <button type="button" aria-pressed={forced} aria-label={`Forzar Últimos cupos, ${name}`} disabled={busy || off}
+        aria-describedby={off ? `${id}-help` : undefined}
+        onClick={() => run(() => updateDeparture(row.id, row.version, { lastSeats: !forced }), forced ? "Últimos cupos desactivado" : "Últimos cupos activado")}
+        className={`inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-xs font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
+          row.lastSeats ? "border-orange-300 bg-mt-orange-soft text-mt-orange-ink" : "border-mt-border bg-white text-mt-muted hover:border-mt-border-strong"}`}>
+        <Flame className="size-3.5" aria-hidden="true" />
+        {forced ? "Activo" : row.lastSeats ? "Auto" : "Off"}
+      </button>
+      {off && <span id={`${id}-help`} className="sr-only">Últimos cupos requiere un cupo mayor que cero</span>}
+    </>;
   }
 
-  const editingProps = {
-    "aria-label": label, "aria-describedby": description, "aria-invalid": Boolean(error),
-    className: `w-full ${control}`, disabled: pending || disabled, value: edit?.value ?? "",
-    onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-      if (edit) setEdit({ ...edit, value: event.currentTarget.value });
-      setError("");
+  const editing = draft !== null;
+  const control = {
+    "aria-label": `${label}, ${name}`, "aria-invalid": Boolean(problem) || undefined,
+    "aria-describedby": problem ? `${id}-problem` : undefined, autoFocus: true, value: draft ?? "", className: inputClass,
+    onChange: (event: { currentTarget: { value: string } }) => { setDraft(event.currentTarget.value); setProblem(""); },
+    onBlur: () => void commit(false),
+    onKeyDown: (event: { key: string; preventDefault: () => void; nativeEvent?: { isComposing?: boolean } }) => {
+      if (event.key === "Escape") { event.preventDefault(); stop(true); }
+      if (event.key === "Enter" && !event.nativeEvent?.isComposing) { event.preventDefault(); void commit(true); }
     },
-    onBlur: () => { if (edit && !pending) setError(validate(edit.value)); },
   };
+  const choices = field === "state"
+    ? options.filter(([value]) => value === row.state || (value === "publicado" ? !closed : value !== "borrador"))
+    : [["", "Sin promoción"] as [string, string], ...options];
 
-  const form = edit && (
-    <form className="grid w-full min-w-0 gap-2" noValidate
-      onSubmit={(event) => { event.preventDefault(); submit(); }}
-      onKeyDown={(event) => {
-        if (event.key === "Escape") { event.preventDefault(); cancel(); }
-        if (event.key === "Enter" && event.target === input.current && !event.nativeEvent.isComposing) {
-          event.preventDefault();
-          submit();
-        }
-      }}>
-      {retiring ? (
-        <>
-          <h2 id={`${feedbackId}-title`} className="text-xl font-semibold">Retirar salidas</h2>
-          <p>{name}</p>
-          <label className="grid gap-2">Motivo de retirada
-            <select ref={(element) => { input.current = element; }} className={`w-full ${control}`}
-              required disabled={pending} aria-describedby={description} aria-invalid={Boolean(error) && edit.reason !== "Otro"} value={edit.reason}
-              onChange={(event) => { setEdit({ ...edit, reason: event.currentTarget.value }); setError(""); }}>
-              <option value="" disabled>Elige un motivo</option>
-              {reasons.map((reason) => <option key={reason}>{reason}</option>)}
-            </select>
-          </label>
-          {edit.reason === "Otro" && <label className="grid gap-2">Describe el motivo
-            <input ref={details} className={`w-full ${control}`} required disabled={pending}
-              aria-describedby={description} aria-invalid={Boolean(error)} value={edit.detail}
-              onChange={(event) => { setEdit({ ...edit, detail: event.currentTarget.value }); setError(""); }} />
-          </label>}
-          {error && <p id={feedbackId} role="alert" className="text-cms-danger">{error}</p>}
-          {pending && <span role="status" className="sr-only">Guardando…</span>}
-        </>
-      ) : lastSeats || promotion || state ? (
-        <select ref={(element) => { input.current = element; }} {...editingProps}>
-          {lastSeats && <><option value="true">Sí</option><option value="false">No</option></>}
-          {promotion && <option value="">Sin promoción</option>}
-          {options.filter(([value]) => value !== "borrador" || !state || edit.state === value)
-            .map(([value, label]) => <option key={value} value={value} disabled={state && edit.state === value}>{label}</option>)}
-        </select>
-      ) : (
-        <input ref={(element) => { input.current = element; }} {...editingProps}
-          {...(leadDays && { type: "number", min: 0, max: MAX_RETIREMENT_LEAD_DAYS })}
-          inputMode={text ? "text" : integer ? "numeric" : "decimal"} required={required} />
-      )}
-      {quota && <label className="grid gap-2">Motivo del cambio de cupo
-        <input ref={details} className={`w-full ${control}`} required maxLength={380} disabled={pending}
-          aria-describedby={description} value={edit.detail}
-          onChange={(event) => { setEdit({ ...edit, detail: event.currentTarget.value }); setError(""); }} />
+  return <>
+    {editing ? <div className="p-1">
+      {field === "state" || field === "promotion"
+        ? <select {...control}>{choices.map(([value, text]) => <option key={value} value={value}>{text}</option>)}</select>
+        : <input {...control} inputMode={field === "priceCondition" ? "text" : field.startsWith("price") ? "decimal" : "numeric"} />}
+      {problem && <p id={`${id}-problem`} role="alert" className="mt-1 max-w-56 text-xs font-semibold whitespace-normal text-rose-700">{problem}</p>}
+    </div> : (
+      <button ref={trigger} type="button" className="mt-excel-cell" aria-label={`Editar ${label}, ${name}`} aria-busy={busy || undefined}
+        onClick={() => { if (!busy) { if (field === "quota") setDialog("quota"); else start(initial); } }}>
+        {children}
+      </button>
+    )}
+    {dialog === "quota" && <QuotaDialog title="Editar cupos" description={name} initial={String(row.quota)} guaranteed={row.guaranteed}
+      busy={busy} close={() => setDialog(null)}
+      save={async (quota, reason) => {
+        if (await run(() => updateQuota(row.id, row.version, quota, reason), "Cupo actualizado")) setDialog(null);
+      }} />}
+    {dialog === "retire" && <RetireDialog title="Retirar salida" description={name} busy={busy} close={() => setDialog(null)}
+      save={async (reason) => {
+        const saved = await run(() => setDepartureStateAction(row.id, row.version, "retirado", reason), "Salida retirada");
+        if (saved) setDialog(null);
+      }} />}
+  </>;
+}
+
+/**
+ * Quota form shared by the cell and the batch bar (UX4, R3): «Cupos disponibles» (or the batch amount), «Motivo» (≤ 380),
+ * the help «Garantizadas: N» for one departure and, in batch, «Activar también etiqueta Últimos cupos».
+ */
+export function QuotaDialog({ title, description, initial = "", guaranteed, batch = false, busy, close, save }: {
+  title: string; description: string; initial?: string; guaranteed?: number; batch?: boolean; busy: boolean;
+  close: () => void; save: (quota: number, reason: string, lastSeats?: true) => void;
+}) {
+  const form = useId();
+  const [quota, setQuota] = useState(initial);
+  const [reason, setReason] = useState("");
+  const [lastSeats, setLastSeats] = useState(false);
+  const [problem, setProblem] = useState("");
+  const label = "grid gap-1.5 text-xs font-bold text-mt-secondary";
+  return <AdminDialog title={title} description={description} busy={busy} onClose={close}
+    footer={<>
+      <button type="button" className={buttonSecondary} disabled={busy} onClick={close}>Cancelar</button>
+      <button type="submit" form={form} className={buttonPrimary} disabled={busy}>{busy ? "Guardando…" : batch ? `Aplicar a ${description}` : "Guardar cupo"}</button>
+    </>}>
+    <form id={form} noValidate className="grid gap-4" onSubmit={(event) => {
+      event.preventDefault();
+      const parsed = parseCell("quota", quota);
+      if ("problem" in parsed) return setProblem(parsed.problem);
+      if (!reason.trim()) return setProblem("Escribe el motivo del cambio de cupo");
+      save(Number(parsed.value), reason.trim(), lastSeats && parsed.value !== 0 ? true : undefined);
+    }}>
+      <label className={label}>
+        {batch ? `Nueva cantidad de cupos (${description})` : "Cupos disponibles"}
+        <input data-initial-focus className={fieldClass} inputMode="numeric" value={quota} aria-describedby={`${form}-help`}
+          onChange={(event) => { setQuota(event.currentTarget.value); setProblem(""); }} />
+      </label>
+      <p id={`${form}-help`} className="-mt-2 text-xs text-mt-muted">
+        {guaranteed !== undefined && <>Garantizadas: <strong className="text-mt-ink">{guaranteed}</strong> · </>}
+        Cada cambio queda como movimiento de Operaciones con este motivo.
+      </p>
+      <label className={label}>
+        Motivo
+        <input className={fieldClass} maxLength={380} value={reason} required
+          onChange={(event) => { setReason(event.currentTarget.value); setProblem(""); }} />
+      </label>
+      {batch && <label className="flex min-h-11 cursor-pointer items-center gap-2 text-xs font-medium text-mt-secondary">
+        <input type="checkbox" className="size-4 accent-mt-blue" checked={lastSeats} onChange={(event) => setLastSeats(event.currentTarget.checked)} />
+        Activar también etiqueta «Últimos cupos»
       </label>}
-      <button type="submit" className={`${control} ${retiring ? "bg-cms-danger text-cms-on-danger" : "bg-cms-primary text-cms-on-primary"}`}
-        disabled={pending || disabled || (state && edit.value === edit.state)}>
-        {retiring ? "Confirmar retirada" : state ? "Publicar" : "Guardar"}</button>
-      <button type="button" className={secondary} disabled={pending} onClick={cancel}>Cancelar</button>
+      {problem && <p role="alert" className="text-sm font-semibold text-rose-700">{problem}</p>}
     </form>
-  );
-  return (
-    <div className="grid min-w-0 justify-items-start gap-2">
-      {retiring ? (
-        <dialog ref={dialog} aria-labelledby={`${feedbackId}-title`}
-          onCancel={(event) => { event.preventDefault(); cancel(); }}
-          className={modal}>
-          {form}
-        </dialog>
-      ) : form ?? (
-        <button ref={trigger} type="button" className={`${secondary} wrap-anywhere text-left`}
-          aria-label={`Editar ${label}, ${name}`} aria-describedby={description}
-          disabled={disabled || pending || uncertain} onClick={() => {
-            setError("");
-            setStatus("");
-            setEdit({ value: String(promotion ? row.promotion?.id ?? "" : row[field] ?? ""),
-              version: row.version, state: row.state, reason: "", detail: "" });
-          }}>
-          {children}
-        </button>
-      )}
-      {disabled && <span id={`${feedbackId}-help`} className="text-cms-muted">Últimas plazas requiere un cupo mayor que cero</span>}
-      {!retiring && error && <p id={feedbackId} role="alert" className="text-cms-danger">{error}</p>}
-      {uncertain && <button type="button" className={secondary} disabled={pending} onClick={() => {
-        restoreFocus.current = true;
-        startTransition(() => router.refresh());
-        setUncertain(false);
-        setError("");
-      }}>Ver datos actuales</button>}
-      {!retiring && <span role="status" className="sr-only">{pending ? "Guardando…" : status}</span>}
-    </div>
-  );
+  </AdminDialog>;
+}
+
+/** Reason picker for retiring one or more departures («Otro» asks for the text). */
+export function RetireDialog({ title, description, busy, close, save }: {
+  title: string; description: ReactNode; busy: boolean; close: () => void; save: (reason: string) => void;
+}) {
+  const form = useId();
+  const [choice, setChoice] = useState("");
+  const [detail, setDetail] = useState("");
+  const [problem, setProblem] = useState("");
+  return <AdminDialog title={title} description={description} busy={busy} onClose={close}
+    footer={<>
+      <button type="button" className={buttonSecondary} disabled={busy} onClick={close}>Cancelar</button>
+      <button type="submit" form={form} className={buttonDanger} disabled={busy}>{busy ? "Guardando…" : "Confirmar retiro"}</button>
+    </>}>
+    <form id={form} noValidate className="grid gap-4" onSubmit={(event) => {
+      event.preventDefault();
+      const reason = choice === "Otro" ? detail.trim() : choice;
+      if (!reason) return setProblem(choice === "Otro" ? "Escribe el motivo del retiro" : "Elige un motivo");
+      save(reason);
+    }}>
+      <label className="grid gap-1.5 text-xs font-bold text-mt-secondary">
+        Motivo de retiro
+        <select data-initial-focus className={fieldClass} value={choice} onChange={(event) => { setChoice(event.currentTarget.value); setProblem(""); }}>
+          <option value="">Elige un motivo</option>
+          {RETIRE_REASONS.map((reason) => <option key={reason}>{reason}</option>)}
+        </select>
+      </label>
+      {choice === "Otro" && <label className="grid gap-1.5 text-xs font-bold text-mt-secondary">
+        Describe el motivo
+        <input className={fieldClass} maxLength={380} value={detail} onChange={(event) => { setDetail(event.currentTarget.value); setProblem(""); }} />
+      </label>}
+      {problem && <p role="alert" className="text-sm font-semibold text-rose-700">{problem}</p>}
+    </form>
+  </AdminDialog>;
 }
