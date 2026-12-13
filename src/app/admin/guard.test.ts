@@ -7,8 +7,10 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { requireRole } from "../../lib/auth/dal";
 import { SESSION_COOKIE, validateSessionToken } from "../../lib/auth/session";
 import { searchPrograms } from "../../lib/content/editor";
+import { PERMISSIONS } from "../../lib/content/permissions";
 import { proxy } from "../../proxy";
 import { searchProgramsAction, updateQuota } from "./programas/actions";
+import { markAlertsReadAction } from "./operaciones/actions";
 import { updateQuotasAction } from "./salidas/actions";
 
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => ({ value: "session-token" }) }) }));
@@ -71,7 +73,7 @@ test("CMS pages and server action files check the session or a permission", () =
 
 const actionFiles = import.meta.glob<Record<string, () => Promise<unknown>>>(["./**/actions.ts", "!./login/**"], { eager: true });
 const writeActions = Object.entries(actionFiles).flatMap(([file, actions]) =>
-  Object.entries(actions).filter(([, action]) => action !== searchProgramsAction)
+  Object.entries(actions).filter(([, action]) => action !== searchProgramsAction && action !== markAlertsReadAction)
     .map(([name, action]) => ({ name: `${file} ${name}`, action })),
 );
 
@@ -83,6 +85,13 @@ test.each(writeActions)("$name checks the role before accepting writes", async (
     await expect(action()).resolves.toEqual({ error: canMoveQuota ? "validation" : "forbidden" });
     expect(requireRole).toHaveBeenCalled();
   }
+});
+
+// Spec 019 R8: every role marks its own notices read, so the role check passes and the missing keys are a validation error.
+test.each(["administrador", "producto", "marketing", "ventas", "reservas"] as const)("%s reaches markAlertsReadAction through requireRole", async (role) => {
+  vi.mocked(validateSessionToken).mockResolvedValue({ userId: "user-id", role });
+  await expect((markAlertsReadAction as () => Promise<unknown>)()).resolves.toEqual({ error: "validation" });
+  expect(requireRole).toHaveBeenCalledWith(...PERMISSIONS["operations.alerts.read"]);
 });
 
 test.each(["administrador", "producto", "marketing", "ventas", "reservas"] as const)("%s can read global search results", async (role) => {

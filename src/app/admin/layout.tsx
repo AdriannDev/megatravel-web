@@ -22,11 +22,20 @@ async function SessionShell() {
   if (!session) return null;
 
   const { retiringSoonCount, userEmail } = await import("@/lib/content/board");
+  const { PERMISSIONS, can } = await import("../../lib/content/permissions");
   const email = (await userEmail(session.userId)) ?? "";
+  // Spec 019 R2: the client shell hides menu entries with the actions the role can do (permissions.ts is server-only).
+  const allowed = (Object.keys(PERMISSIONS) as (keyof typeof PERMISSIONS)[]).filter((action) => can(action, session.role));
+  // Spec 019 R8: unread notices of this user for the bell and the «Alertas de acción» counter; streamed, never blocking.
+  const notices = can("operations.alerts.read", session.role)
+    ? import("../../lib/operations/alert-list").then(({ unreadAlerts }) => unreadAlerts(session.userId)).catch(() => null)
+    : undefined;
   return (
     <CmsShell
       retirementCount={retiringSoonCount().catch(() => null)}
       user={{ email, role: session.role }}
+      allowed={allowed}
+      notices={notices}
     />
   );
 }

@@ -4,9 +4,11 @@ import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { SESSION_COOKIE, validateSessionToken, type Role } from "@/lib/auth/session";
 import { retiringSoonCount, userEmail } from "@/lib/content/board";
+import { PERMISSIONS, can, type Action } from "../../../lib/content/permissions";
+import { unreadAlerts } from "../../../lib/operations/alert-list";
 import AdminLayout from "../layout";
 import AdminTopbar from "./admin-topbar";
-import { CMS_FOOTER_LINKS, CMS_NAVIGATION } from "./navigation";
+import { CMS_FOOTER_LINKS, CMS_NAVIGATION, OPERATIONS_FOOTER_LINKS, OPERATIONS_NAVIGATION, operationsTrail } from "./navigation";
 import { roleLabel } from "./role-label";
 import CmsShell from "./shell";
 import Sidebar from "./sidebar";
@@ -29,6 +31,10 @@ vi.mock("@/lib/auth/session", () => ({
 }));
 vi.mock("@/lib/content/board", () => ({ retiringSoonCount: vi.fn(), userEmail: vi.fn() }));
 vi.mock("../login/actions", () => ({ logout: vi.fn() }));
+vi.mock("../operaciones/actions", () => ({ markAlertsReadAction: vi.fn() }));
+vi.mock("../../../lib/operations/alert-list", () => ({ unreadAlerts: vi.fn() }));
+
+const allowedFor = (role: Role) => (Object.keys(PERMISSIONS) as Action[]).filter((action) => can(action, role));
 
 const user = { email: "ana.perez@megatravel.pe", role: "producto" as Role };
 
@@ -138,7 +144,7 @@ test("R9 the collapse toggle exposes its state and every link keeps an accessibl
   expect(collapsed).toMatch(/data-sidebar="collapsed"/);
   expect(collapsed).toMatch(/aria-expanded="false"[^>]+aria-controls="menu-admin"[^>]+aria-label="Expandir menú"/);
   const navLinks = links(collapsed);
-  expect(navLinks).toHaveLength(8);
+  expect(navLinks).toHaveLength(9);
   for (const link of navLinks) expect(link).toMatch(/aria-label="[^"]+"/);
   expect(collapsed).toMatch(/aria-label="Programas \(MTPE\)" title="Programas \(MTPE\)"/);
 });
@@ -180,7 +186,7 @@ test.each<[Role, string]>([
 
 test("UX-3 the trail of the program editor is CMS › Programas (MTPE) › Editar programa", () => {
   vi.mocked(usePathname).mockReturnValue("/admin/programas/abc");
-  const html = renderToStaticMarkup(<CmsShell retirementCount={Promise.resolve(0)} user={user} />);
+  const html = renderToStaticMarkup(<CmsShell retirementCount={Promise.resolve(0)} user={user} allowed={allowedFor(user.role)} />);
   const trail = html.match(/<nav aria-label="Ruta de navegación".*?<\/nav>/)?.[0] ?? "";
 
   expect(trail).toMatch(/href="\/admin"[^>]*>CMS<\/a>.*href="\/admin\/programas"[^>]*>Programas \(MTPE\)<\/a>.*aria-current="page"[^>]*>.*Editar programa/);
@@ -192,7 +198,7 @@ test.each([
   ["/admin/automatizaciones", "Automatizaciones"],
 ])("UX-3 the trail of %s is CMS › %s", (pathname, page) => {
   vi.mocked(usePathname).mockReturnValue(pathname);
-  const html = renderToStaticMarkup(<CmsShell retirementCount={Promise.resolve(0)} user={user} />);
+  const html = renderToStaticMarkup(<CmsShell retirementCount={Promise.resolve(0)} user={user} allowed={allowedFor(user.role)} />);
   const trail = html.match(/<nav aria-label="Ruta de navegación".*?<\/nav>/)?.[0] ?? "";
 
   expect(trail.match(/<a /g)).toHaveLength(1);
@@ -216,7 +222,7 @@ test("D3 the avatar shows the email initials and opens a menu with Cerrar sesió
 
 test.each<Role>(["administrador", "producto", "marketing", "reservas", "ventas"])(
   "spec 018 (014 D1) the top bar keeps the trail and the avatar, without search or «Nuevo Programa» for %s", (role) => {
-    const html = renderToStaticMarkup(<CmsShell retirementCount={Promise.resolve(0)} user={{ ...user, role }} />);
+    const html = renderToStaticMarkup(<CmsShell retirementCount={Promise.resolve(0)} user={{ ...user, role }} allowed={allowedFor(role)} />);
     expect(html).toContain('aria-label="Ruta de navegación"');
     expect(html).toContain('aria-controls="menu-usuario"');
     expect(html).not.toContain('role="search"');
@@ -278,7 +284,101 @@ test.each([undefined, { value: "invalid-token" }])("UX-4 leaves login without th
 });
 
 test("spec 018 UX2 the shell mounts the Toaster with its polite and alert live regions", () => {
-  const html = renderToStaticMarkup(<CmsShell retirementCount={Promise.resolve(0)} user={user} />);
+  const html = renderToStaticMarkup(<CmsShell retirementCount={Promise.resolve(0)} user={user} allowed={allowedFor(user.role)} />);
   expect(html).toMatch(/<div role="status" aria-live="polite">/);
   expect(html).toMatch(/<div role="alert">/);
+});
+
+const operationsLinks = (role: Role) =>
+  links(renderToStaticMarkup(<CmsShell retirementCount={Promise.resolve(0)} user={{ ...user, role }} allowed={allowedFor(role)} />));
+
+test("D2 the Operations menu has the six entries of the prototype and «Volver al CMS»", () => {
+  vi.mocked(usePathname).mockReturnValue("/admin/operaciones");
+  expect(OPERATIONS_NAVIGATION.flatMap(({ items }) => items.map(({ label, href }) => [label, href]))).toEqual([
+    ["Dashboard", "/admin/operaciones"],
+    ["Consolidado", "/admin/operaciones/consolidado"],
+    ["Programas", "/admin/operaciones/programas"],
+    ["Reservas", "/admin/operaciones/reservas"],
+    ["Alertas de acción", "/admin/operaciones/alertas"],
+    ["Venta de sillas", "/admin/operaciones/ventas"],
+  ]);
+  const html = renderToStaticMarkup(<CmsShell retirementCount={Promise.resolve(0)} user={user} allowed={allowedFor(user.role)} />);
+  expect(html).toContain('<nav aria-label="Operaciones"');
+  expect(html).not.toContain("Secciones del CMS");
+  expect(html).toMatch(/href="\/admin"[^>]*>.*?Volver al CMS/);
+  expect(html).toMatch(/<a [^>]*href="\/admin\/operaciones"[^>]*><img[^>]+alt="Megatravel"/);
+});
+
+test.each<[Role, boolean]>([
+  ["administrador", true], ["producto", true], ["reservas", true], ["ventas", true], ["marketing", false],
+])("R2 Reservas in the Operations menu for %s: %s", (role, visible) => {
+  vi.mocked(usePathname).mockReturnValue("/admin/operaciones/consolidado");
+  const html = operationsLinks(role).join("");
+  expect(html.includes('href="/admin/operaciones/reservas"')).toBe(visible);
+  expect(html).toContain('href="/admin/operaciones/alertas"');
+});
+
+test("D2 the CMS menu offers «Operaciones» before the public site", () => {
+  const html = renderToStaticMarkup(sidebar());
+  expect(CMS_FOOTER_LINKS.map(({ label, href }) => [label, href])).toEqual([["Operaciones", "/admin/operaciones"], ["Ver sitio público", "/"]]);
+  expect(html).toMatch(/href="\/admin\/operaciones"[^>]*>.*?Operaciones.*href="\/"/);
+});
+
+test.each([
+  ["/admin/operaciones", "/admin/operaciones", "Dashboard"],
+  ["/admin/operaciones/consolidado", "/admin/operaciones/consolidado", "Consolidado"],
+  ["/admin/operaciones/programas/MT-0101", "/admin/operaciones/programas", "Programas"],
+  ["/admin/operaciones/salidas/abc/plazos", "/admin/operaciones/reservas", "Reservas"],
+  ["/admin/operaciones/ventas", "/admin/operaciones/ventas", "Venta de sillas"],
+])("D10 %s marks %s and the trail reads CMS › Operaciones › %s", (pathname, href, page) => {
+  vi.mocked(usePathname).mockReturnValue(pathname);
+  expect(operationsTrail(pathname)).toEqual({
+    trail: [{ label: "CMS", href: "/admin" }, { label: "Operaciones", href: "/admin/operaciones" }],
+    page,
+  });
+  const html = renderToStaticMarkup(<CmsShell retirementCount={Promise.resolve(0)} user={user} allowed={allowedFor(user.role)} />);
+  const current = links(html).filter((link) => link.includes('aria-current="page"'));
+  expect(current).toHaveLength(1);
+  expect(current[0]).toContain(`href="${href}"`);
+  const trail = html.match(/<nav aria-label="Ruta de navegación".*?<\/nav>/)?.[0] ?? "";
+  expect(trail).toMatch(new RegExp(`href="/admin"[^>]*>CMS</a>.*href="/admin/operaciones"[^>]*>Operaciones</a>.*aria-current="page"[^>]*><strong[^>]*>${page}</strong>`));
+});
+
+test("D10 a path that only starts with the Operations prefix keeps the CMS frame", () => {
+  vi.mocked(usePathname).mockReturnValue("/admin/operacionesx");
+  const html = renderToStaticMarkup(<CmsShell retirementCount={Promise.resolve(0)} user={user} allowed={allowedFor(user.role)} />);
+  expect(html).toContain("Secciones del CMS");
+});
+
+test.each([[3, true], [0, false]])("D2 «Alertas de acción» shows %i urgent alerts: %s", async (urgentCount, shown) => {
+  vi.mocked(usePathname).mockReturnValue("/admin/operaciones");
+  const stream = await renderToReadableStream(
+    sidebar({ groups: OPERATIONS_NAVIGATION, footerLinks: OPERATIONS_FOOTER_LINKS, alerts: Promise.resolve({ urgentCount }) }),
+  );
+  await stream.allReady;
+  const html = await new Response(stream).text();
+  const link = html.match(/<a [^>]*href="\/admin\/operaciones\/alertas".*?<\/a>/)?.[0] ?? "";
+  expect(link.includes(`${urgentCount} alertas prioritarias`)).toBe(shown);
+});
+
+test("R8 the layout streams the user's unread notices into the bell and the «Alertas de acción» counter", async () => {
+  vi.mocked(retiringSoonCount).mockResolvedValue(0);
+  vi.mocked(unreadAlerts).mockResolvedValue({ count: 4, urgentCount: 2, latest: [] });
+  vi.mocked(usePathname).mockReturnValue("/admin/operaciones");
+
+  const html = await renderLayout("Dashboard");
+
+  expect(unreadAlerts).toHaveBeenCalledExactlyOnceWith("user");
+  expect(html).toContain('aria-label="Avisos (4 sin leer)"');
+  expect(html).toMatch(/href="\/admin\/operaciones\/alertas".*?2 alertas prioritarias/);
+});
+
+test("R8 a failed notice read keeps the frame and the bell without a count", async () => {
+  vi.mocked(retiringSoonCount).mockResolvedValue(0);
+  vi.mocked(unreadAlerts).mockRejectedValue(new Error("Private query details"));
+
+  const html = await renderLayout("CMS");
+
+  expect(html).toMatch(/<button[^>]+aria-label="Avisos"/);
+  expect(html).not.toContain("Private query details");
 });

@@ -3,12 +3,13 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Suspense, use, useRef, useState, useSyncExternalStore } from "react";
+import { Suspense, use, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { Role } from "@/lib/auth/session";
 import { focusContent, isActive, type NavGroup, type NavItem } from "./navigation";
 import { roleLabel } from "./role-label";
 
 // Spec 014 UX-2, from cms-prototipo/src/components/layout/Sidebar.tsx.
+// Spec 019 D2: the same rail carries the Operations menu (operaciones-next/components/shell.tsx).
 
 const NARROW = "(max-width: 639px)";
 
@@ -36,6 +37,25 @@ function RetirementBadge({ count }: { count: Promise<number | null> }) {
   );
 }
 
+/** D2: urgent (black + red) unread alerts next to «Alertas de acción»; hidden at 0, as in the prototype. */
+function AlertsBadge({ alerts }: { alerts: Promise<{ urgentCount: number } | null> }) {
+  const value = use(alerts)?.urgentCount ?? 0;
+  if (value === 0) return null;
+  return (
+    <span className={pill}>
+      <span aria-hidden="true">{value}</span>
+      <span className="sr-only">{`${value} alertas prioritarias`}</span>
+    </span>
+  );
+}
+
+const loadingPill = (
+  <span role="status" className={pill}>
+    <span className="invisible" aria-hidden="true">0</span>
+    <span className="sr-only">Cargando</span>
+  </span>
+);
+
 function RetirementError({ count }: { count: Promise<number | null> }) {
   const value = use(count);
   const router = useRouter();
@@ -59,11 +79,18 @@ export default function Sidebar({
   footerLinks,
   user,
   retirementCount,
+  alerts,
+  label = "Secciones del CMS",
+  home = "/admin",
 }: {
   groups: NavGroup[];
   footerLinks: NavItem[];
   user: { email: string; role: Role };
   retirementCount?: Promise<number | null>;
+  /** Spec 019: unread alerts of the user, for the «Alertas de acción» counter. */
+  alerts?: Promise<{ urgentCount: number } | null>;
+  label?: string;
+  home?: string;
 }) {
   const pathname = usePathname();
   const toggle = useRef<HTMLButtonElement>(null);
@@ -75,7 +102,17 @@ export default function Sidebar({
     if (narrow !== null) setChoice({ narrow, collapsed: value });
   };
 
-  const navLink = (item: NavItem, badge?: Promise<number | null>) => {
+  const badgeFor = (href: string): ReactNode => {
+    if (href === "/admin" && retirementCount) {
+      return <Suspense fallback={loadingPill}><RetirementBadge count={retirementCount} /></Suspense>;
+    }
+    if (href === "/admin/operaciones/alertas" && alerts) {
+      return <Suspense fallback={null}><AlertsBadge alerts={alerts} /></Suspense>;
+    }
+    return null;
+  };
+
+  const navLink = (item: NavItem, badge?: ReactNode) => {
     const active = isActive(item, pathname);
     const Icon = item.icon;
     return (
@@ -92,18 +129,7 @@ export default function Sidebar({
       >
         <Icon aria-hidden="true" className={`size-[18px] shrink-0 ${active ? "text-mt-blue" : "text-mt-muted"}`} />
         <span className="flex-1 truncate text-left mt-folded:hidden">{item.label}</span>
-        {badge && (
-          <Suspense
-            fallback={
-              <span role="status" className={pill}>
-                <span className="invisible" aria-hidden="true">0</span>
-                <span className="sr-only">Cargando</span>
-              </span>
-            }
-          >
-            <RetirementBadge count={badge} />
-          </Suspense>
-        )}
+        {badge}
       </Link>
     );
   };
@@ -121,7 +147,7 @@ export default function Sidebar({
     >
       <div className="flex h-16 items-center justify-between border-b border-mt-border px-4">
         <Link
-          href="/admin"
+          href={home}
           aria-label={collapsed === false ? undefined : "Megatravel"}
           title={collapsed ? "Megatravel CMS" : undefined}
           className="flex items-center gap-2.5 rounded-lg mt-folded:mx-auto"
@@ -149,7 +175,7 @@ export default function Sidebar({
         </button>
       </div>
 
-      <nav aria-label="Secciones del CMS" className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
+      <nav aria-label={label} className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
         {groups.map(({ title, items }) => (
           <div key={title}>
             <p className="mb-2 px-2.5 text-[10px] font-bold uppercase tracking-[0.12em] text-mt-muted mt-folded:hidden">
@@ -158,7 +184,7 @@ export default function Sidebar({
             <ul className="space-y-1">
               {items.map((item) => (
                 <li key={item.href}>
-                  {navLink(item, item.href === "/admin" ? retirementCount : undefined)}
+                  {navLink(item, badgeFor(item.href))}
                   {item.href === "/admin" && retirementCount && (
                     <Suspense fallback={null}>
                       <RetirementError count={retirementCount} />
