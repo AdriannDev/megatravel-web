@@ -13,52 +13,62 @@ type DeadlineFields = Pick<Deadline, "label" | "dueOn">;
 const stamps = (actor: string) => ({ createdBy: actor, updatedBy: actor });
 const validLabel = (label: unknown) => requiredText(label, 80) && label.trim() !== AIR_DEADLINE_LABEL;
 
-async function lockDeadline(tx: OperationsTx, deadlineId: string) {
+async function lockDeadline(tx: OperationsTx, deadlineId: string, expectedDepartureId?: string) {
   const [location] = await tx.select({ departureId: operationDeadlines.departureId })
     .from(operationDeadlines).where(eq(operationDeadlines.id, deadlineId));
-  if (!location || !await lockOperation(tx, location.departureId)) return null;
+  if (!location || (expectedDepartureId !== undefined && location.departureId !== expectedDepartureId)) return null;
+  if (!await lockOperation(tx, location.departureId)) return null;
   const [deadline] = await tx.select().from(operationDeadlines).where(eq(operationDeadlines.id, deadlineId));
   return deadline;
 }
 
-function changeDeadline(
+async function changeDeadline(
+  tx: OperationsTx,
   { deadlineId, version }: DeadlineTarget,
   actor: string,
   action: "cambio" | "cierre",
   changes: Partial<Pick<Deadline, "label" | "dueOn" | "resolution" | "closedAt" | "closedBy">>,
+  expectedDepartureId?: string,
 ) {
-  return getDb().transaction(async (tx) => {
-    const before = await lockDeadline(tx, deadlineId);
-    if (!before || before.version !== version || before.closedAt || before.label === AIR_DEADLINE_LABEL) return CONFLICT;
-    const [deadline] = await tx.update(operationDeadlines).set({ ...changes, ...versionedBy(actor, version) })
-      .where(eq(operationDeadlines.id, deadlineId)).returning();
-    await recordAudit(tx, { entity: "deadline", entityId: deadlineId, action, actor, before, after: deadline });
-    return { deadline };
-  });
+  const before = await lockDeadline(tx, deadlineId, expectedDepartureId);
+  if (!before || before.version !== version || before.closedAt || before.label === AIR_DEADLINE_LABEL) return CONFLICT;
+  const [deadline] = await tx.update(operationDeadlines).set({ ...changes, ...versionedBy(actor, version) })
+    .where(eq(operationDeadlines.id, deadlineId)).returning();
+  await recordAudit(tx, { entity: "deadline", entityId: deadlineId, action, actor, before, after: deadline });
+  return { deadline };
 }
 
-export async function addDeadline({ departureId, version, label, dueOn }: DepartureTarget & DeadlineFields) {
+export async function addDeadline(input: DepartureTarget & DeadlineFields) {
   const actor = await operationActor("operations.write");
   if (!actor) return FORBIDDEN;
+  return getDb().transaction((tx) => addDeadlineInTransaction(tx, actor, input));
+}
+
+export async function addDeadlineInTransaction(tx: OperationsTx, actor: string, { departureId, version, label, dueOn }: DepartureTarget & DeadlineFields) {
   if (!validTarget(departureId, version) || !validLabel(label) || !isDate(dueOn)) return VALIDATION;
 
-  return getDb().transaction(async (tx) => {
-    const locked = await lockOperation(tx, departureId);
-    if (!locked || locked.operation.version !== version) return CONFLICT;
-    const [deadline] = await tx.insert(operationDeadlines).values({ departureId, label: label.trim(), dueOn, ...stamps(actor) }).returning();
-    await tx.update(departureOperations).set(versionedBy(actor, version)).where(eq(departureOperations.departureId, departureId));
-    await recordAudit(tx, { entity: "deadline", entityId: deadline.id, action: "alta", actor, before: null, after: deadline });
-    return { deadline, operationVersion: version + 1 };
-  });
+  const locked = await lockOperation(tx, departureId);
+  if (!locked || locked.operation.version !== version) return CONFLICT;
+  const [deadline] = await tx.insert(operationDeadlines).values({ departureId, label: label.trim(), dueOn, ...stamps(actor) }).returning();
+  await tx.update(departureOperations).set(versionedBy(actor, version)).where(eq(departureOperations.departureId, departureId));
+  await recordAudit(tx, { entity: "deadline", entityId: deadline.id, action: "alta", actor, before: null, after: deadline });
+  return { deadline, operationVersion: version + 1 };
 }
 
-export async function updateDeadline({ deadlineId, version, label, dueOn }: DeadlineTarget & Partial<DeadlineFields>) {
+export async function updateDeadline(input: DeadlineTarget & Partial<DeadlineFields>) {
   const actor = await operationActor("operations.write");
   if (!actor) return FORBIDDEN;
+  return getDb().transaction((tx) => updateDeadlineInTransaction(tx, actor, input));
+}
+
+export async function updateDeadlineInTransaction(
+  tx: OperationsTx, actor: string, { deadlineId, version, label, dueOn }: DeadlineTarget & Partial<DeadlineFields>,
+  expectedDepartureId?: string,
+) {
   if (!validTarget(deadlineId, version) || (label === undefined && dueOn === undefined) ||
       (label !== undefined && !validLabel(label)) || (dueOn !== undefined && !isDate(dueOn))) return VALIDATION;
 
-  return changeDeadline({ deadlineId, version }, actor, "cambio", { label: label?.trim(), dueOn });
+  return changeDeadline(tx, { deadlineId, version }, actor, "cambio", { label: label?.trim(), dueOn }, expectedDepartureId);
 }
 
 export async function closeDeadline({ deadlineId, version, resolution }: DeadlineTarget & { resolution: string }) {
@@ -66,9 +76,9 @@ export async function closeDeadline({ deadlineId, version, resolution }: Deadlin
   if (!actor) return FORBIDDEN;
   if (!validTarget(deadlineId, version) || !requiredText(resolution, 550)) return VALIDATION;
 
-  return changeDeadline({ deadlineId, version }, actor, "cierre", {
+  return getDb().transaction((tx) => changeDeadline(tx, { deadlineId, version }, actor, "cierre", {
     resolution: resolution.trim(), closedAt: new Date(), closedBy: actor,
-  });
+  }));
 }
 
 export async function closeAirDeadline({ departureId, version, dueOn, resolution }: DepartureTarget & { dueOn: string; resolution: string }) {
