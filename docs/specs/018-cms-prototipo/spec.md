@@ -41,7 +41,7 @@ Excepciones aprobadas al prototipo: solo USD; origen y aerolínea del programa; 
 
 | ID | Requisito | Criterio de aceptación |
 |---|---|---|
-| R1 | Las pantallas de §2 **deberán** seguir al prototipo en estructura, componentes, textos e interacciones, salvo las excepciones de §1. | Capturas lado a lado a 360, 768 y 1280 px en `qa/`; `qa.md` sin P0 ni P1. |
+| R1 | Las pantallas de §2 **deberán** seguir al prototipo en estructura, componentes, textos e interacciones, salvo las excepciones de §1. | Capturas lado a lado a 1280 y 1440 px en `qa/` (D5); `qa.md` sin P0 ni P1. |
 | R2 | Cada control **deberá** mostrarse u ocultarse según el rol (matriz `brechas.md` §5) y cada acción comprobarse en el servidor. | Tests de página por los 5 roles; test de guardas existente en verde. |
 | R3 | Editar el cupo (celda, lote, editor) **deberá** pedir motivo y registrarse como movimiento de Operaciones (`origin = 'cms'`). | Tests de acción: movimiento creado, `quota` recalculado, motivo obligatorio. |
 | R4 | Las ediciones en celda y en lote **deberán** enviar la `version` de la fila y mostrar un aviso y refrescar ante `conflict`. | Tests con versión obsoleta. |
@@ -63,4 +63,5 @@ Excepciones aprobadas al prototipo: solo USD; origen y aerolínea del programa; 
 - **D1 · Agotadas** (responsable, 2026-12-12): visibles en el CMS con el chip «Agotada · oculta en la web», pestaña propia y 4.ª tarjeta KPI «Agotadas» en el lugar de «Cupos por revisar».
 - **D2 · Imágenes** (responsable, 2026-12-12): selector mínimo (medios existentes y subida) solo en Banners y Tours; las secciones de fotos del editor quedan como marcador hasta la spec 010.
 - **D3 · Campos por salida** (responsable, 2026-12-12): condición de precio, prioridad y días de retiro se editan en la tabla de salidas del editor y en el alta rápida; «Salidas y cupos» queda como el prototipo.
+- **D5 · Solo escritorio** (responsable, 2026-12-13): el CMS es de uso interno y 100 % en escritorio. La aceptación visual y de UX se mide a 1280 px (mínimo) y 1440 px, sin desbordamiento horizontal de la página a esos anchos. 360 y 768 px dejan de ser criterio: sus capturas en `qa/` quedan como referencia y sus hallazgos no bloquean.
 - **D4** · Rutinarias: rutas reales y `?seccion=` en el editor; exportar CSV en el cliente (importar llega con la 011); filtro por destino en lugar de zona; pastilla «Retirados» en Programas; bandera calculada desde el ISO; Configuración y Automatizaciones siguen en su sitio hasta la 008; las promociones conservan «Estilo».
