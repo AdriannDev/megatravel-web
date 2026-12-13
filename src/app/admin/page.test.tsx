@@ -107,6 +107,13 @@ test("UX3: tabs show their counter and the selected one follows the URL; the 4th
   const markup = await html({ tab: "agotadas" satisfies Tab });
   expect(markup).toMatch(/id="salidas-agotadas"[^>]*aria-selected="true"/u);
   expect(markup).toMatch(/Borradores<span[^>]*>3<\/span>/u);
+  // S-01: AA counters on the active blue tab and the inactive grey ones.
+  expect(markup).not.toMatch(/bg-white\/20|leading-none[^"]*text-mt-muted/u);
+  expect(markup).toMatch(/aria-selected="true"[^>]*>Agotadas<span class="[^"]*bg-mt-blue-dark text-white/u);
+  // G-02: the frame contains the absolutely positioned helpers of its cells, so the page never scrolls sideways.
+  expect(markup).toMatch(/class="relative mt-excel-grid-frame[^"]*" role="region" aria-label="Tabla de salidas y cupos"/u);
+  // G-03: the program title link keeps its look and gets a 44 px hit area.
+  expect(markup).toMatch(/<a [^>]*class="relative block[^"]*after:-bottom-4[^"]*after:-top-2/u);
   expect(markup).not.toMatch(/Cupos por revisar|Confirmar cupos/u);
   expect(listDepartures).toHaveBeenCalledWith({ tab: "agotadas" });
 });

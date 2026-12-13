@@ -78,6 +78,8 @@ test.each([
   expect(html.includes('aria-label="Clonar Circuito Perú"')).toBe(canWrite);
   expect(html.includes('aria-label="Eliminar Circuito Perú"')).toBe(canDelete);
   expect(html).toContain('aria-pressed="true"');
+  // G-03: the linked title keeps its look and gets a 44 px hit area.
+  expect(html).toMatch(/<a id="programa-peru"[^>]*class="relative block[^"]*after:-inset-y-3/);
 });
 
 test("R8 the card shows image, days and nights, flags, promotions, departures, price, state and the 3-level completeness", async () => {

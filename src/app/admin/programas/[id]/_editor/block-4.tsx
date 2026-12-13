@@ -1,7 +1,7 @@
 import { CheckCircle2, ClipboardList, ExternalLink, Image as ImageIcon, Plus, ScrollText, Trash2, XCircle, type LucideIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { visualResource, type VisualResource } from "../../../../../lib/content/embed";
-import { buttonPrimary, segmented, segmentedItem } from "../../../_ui/styles";
+import { buttonPrimary, segmentedItem } from "../../../_ui/styles";
 import { BlockField, SaveButton, blockInput, heading, hint, iconButton, panel, requiredText } from "./block-5";
 import type { BlockEditing } from "./editor";
 import { Placeholder } from "./media";
@@ -63,12 +63,15 @@ export function ListEditor({ kind, items, editing, change }: {
         <Plus className="size-3.5" aria-hidden="true" />Añadir</button>
     </div>}
     {items.length ? <ul className="grid gap-2">{items.map((item, index) => <li key={index}
-      className="flex min-w-0 items-start gap-2 rounded-xl border border-mt-border bg-mt-canvas px-2.5 py-1.5 text-sm text-mt-ink">
-      <Icon className={`mt-3 size-4 shrink-0 ${tone}`} aria-hidden="true" />
+      className="flex min-w-0 items-start gap-2 rounded-xl border border-mt-border bg-mt-canvas px-2.5 py-0.5 text-sm text-mt-ink">
+      <Icon className={`mt-3.5 size-4 shrink-0 ${tone}`} aria-hidden="true" />
       {editing && change ? <>
+        {/* One line per item that grows with its text (E-01): long entries stay readable instead of being cut. */}
         <label className="min-w-0 flex-1"><span className="sr-only">{title} {index + 1}</span>
-          <input value={item} readOnly={editing.blocked} className="min-h-11 w-full rounded-lg border border-transparent bg-transparent px-2 text-sm text-mt-ink hover:border-mt-border-strong focus:border-mt-blue focus:bg-white"
-            onChange={(event) => change(items.map((entry, position) => position === index ? event.target.value : entry))} />
+          <textarea value={item} rows={1} readOnly={editing.blocked}
+            className="block min-h-11 w-full resize-none rounded-lg border border-transparent bg-transparent px-2 py-2.5 text-sm/snug text-mt-ink field-sizing-content hover:border-mt-border-strong focus:border-mt-blue focus:bg-white"
+            onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }}
+            onChange={(event) => change(items.map((entry, position) => position === index ? event.target.value.replace(/\s*[\r\n]+\s*/g, " ") : entry))} />
         </label>
         <button type="button" className={`${iconButton} hover:bg-rose-50 hover:text-rose-700`} disabled={editing.blocked}
           aria-label={`Quitar «${item.trim() || `${title} ${index + 1}`}»`} onClick={() => {
@@ -116,7 +119,9 @@ function ResourceEditor({ saved, editing }: { saved: string | null; editing?: Bl
     else editing.stage("embedUrl", visualResource(nextUrl.trim())?.mode === nextMode ? { value: nextUrl.trim() } : null);
   };
   return <aside data-editor-group="embedUrl" tabIndex={-1} className={panel}>{title}
-    <div role="group" aria-label="Tipo de recurso" className={segmented}>{modes.map((name) =>
+    {/* The kit's segmented control without wrapping (E-03): the four modes share one row of the 20rem column. */}
+    <div role="group" aria-label="Tipo de recurso"
+      className="flex gap-1 rounded-xl bg-slate-100 p-1 [&>button]:flex-1 [&>button]:justify-center [&>button]:px-2 [&>button]:whitespace-nowrap">{modes.map((name) =>
       <button key={name} type="button" aria-pressed={mode === name} disabled={editing.blocked} className={segmentedItem}
         onClick={() => { setMode(name); stage(name, url); }}>{name}</button>)}</div>
     {mode === "Imagen" && <Placeholder icon={<ImageIcon className="size-4" aria-hidden="true" />} title="Imagen vertical"
@@ -139,10 +144,12 @@ export default function Block4({ data, editing }: { data: IncludesData; editing?
     [kind, data.items.filter((item) => item.kind === kind).map(({ body }) => body)])) as Record<(typeof own)[number], string[]>);
   const shown = editing ? lists : Object.fromEntries(own.map((kind) =>
     [kind, data.items.filter((item) => item.kind === kind).map(({ body }) => body)])) as typeof lists;
-  return <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(240px,320px)]">
+  // Prototype layout (E-01): the lists stack at full width and the visual resource takes a 20rem column beside them,
+  // measured on the section's own width (container query) because the editor menu already takes part of the viewport.
+  return <div className="@container min-w-0"><div className="grid min-w-0 items-start gap-5 @min-[40rem]:grid-cols-[minmax(0,1fr)_20rem]">
     <div data-editor-group="lists" tabIndex={-1} className={panel}>
-      <div className="grid min-w-0 gap-6 md:grid-cols-2">
-        {own.map((kind) => <div key={kind} className={kind === "requisito" ? "md:col-span-2" : undefined}>
+      <div className="grid min-w-0 gap-6">
+        {own.map((kind) => <div key={kind}>
           <ListEditor kind={kind} items={shown[kind]} editing={editing} change={editing && ((items) => {
             const next = { ...lists, [kind]: items };
             setLists(next);
@@ -153,5 +160,5 @@ export default function Block4({ data, editing }: { data: IncludesData; editing?
       {editing && <div className="flex justify-end border-t border-mt-border pt-4"><SaveButton group="lists" editing={editing} /></div>}
     </div>
     <ResourceEditor saved={data.embedUrl} editing={editing} />
-  </div>;
+  </div></div>;
 }

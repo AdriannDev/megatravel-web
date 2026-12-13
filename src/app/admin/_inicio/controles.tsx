@@ -96,7 +96,7 @@ export function BoardControls({ filters, grouped, counts, destinations, promotio
             return <button key={target} type="button" role="tab" id={`salidas-${target}`} aria-selected={selected} aria-controls="salidas-panel"
               tabIndex={selected ? 0 : -1} className={segmentedItem} onClick={() => activate(target)} onKeyDown={(event) => onTabKey(event, index)}>
               {TAB_LABELS[target]}
-              <span className={`rounded-full px-1.5 py-0.5 text-xs leading-none ${selected ? "bg-white/20 text-white" : "bg-slate-100 text-mt-muted"}`}>
+              <span className={`rounded-full px-1.5 py-0.5 text-xs leading-none ${selected ? "bg-mt-blue-dark text-white" : "bg-slate-100 text-mt-secondary"}`}>
                 {counts.tabCounts[target]}
               </span>
             </button>;

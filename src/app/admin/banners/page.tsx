@@ -10,10 +10,12 @@ export const instant = false;
 export default async function BannersPage() {
   const { role } = await verifySession();
   const banners = await listBannersForAdmin().catch(() => null);
-  if (!banners) return <div className="space-y-5">
+  if (!banners) return <main className="grid gap-5 p-4 pb-12 sm:p-6">
     <PageHeader eyebrow="bloqueosmegatravel.pe" title="Banners y popups de portada" />
     <p role="alert" className="text-sm text-rose-800">No se pudo cargar esta sección.</p>
     <form action="/admin/banners" method="get"><button className={buttonSecondary}>Reintentar</button></form>
-  </div>;
-  return <BannersManager banners={banners} canWrite={can("banners.write", role)} canDelete={role === "administrador"} />;
+  </main>;
+  return <main className="grid gap-5 p-4 pb-12 sm:p-6">
+    <BannersManager banners={banners} canWrite={can("banners.write", role)} canDelete={role === "administrador"} />
+  </main>;
 }

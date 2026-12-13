@@ -49,7 +49,7 @@ export default async function CatalogPage({ params }: { params: Promise<{ tipo: 
   const images = Object.fromEntries(media.map(({ id, url }) => [id, url]));
 
   return (
-    <div className="space-y-5 pb-12">
+    <main className="grid gap-5 p-4 pb-12 sm:p-6">
       <PageHeader eyebrow="Datos Reutilizables del CMS" title="Catálogos Maestros" id="catalog-heading" readOnly={!canWrite}
         description="Todo lo que agregues aquí aparece inmediatamente disponible en el Editor de Programas (MTPE)." />
       <nav aria-label="Tipos de catálogo" className="flex flex-wrap gap-2 border-b border-mt-border pb-3">
@@ -60,7 +60,7 @@ export default async function CatalogPage({ params }: { params: Promise<{ tipo: 
             className="group inline-flex min-h-11 items-center gap-2 rounded-xl border border-mt-border bg-white px-3.5 text-xs font-bold text-mt-secondary transition-colors hover:border-mt-blue aria-[current=page]:border-mt-blue aria-[current=page]:bg-mt-blue aria-[current=page]:text-white aria-[current=page]:shadow-xs">
             <Icon className="size-3.5" aria-hidden="true" />
             <span>{label}</span>
-            {count !== null && <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-xs text-mt-secondary group-aria-[current=page]:bg-white/20 group-aria-[current=page]:text-white">
+            {count !== null && <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-xs text-mt-secondary group-aria-[current=page]:bg-mt-blue-dark group-aria-[current=page]:text-white">
               <span className="sr-only">(</span>{count}<span className="sr-only"> elementos)</span></span>}
           </Link>;
         })}
@@ -77,6 +77,6 @@ export default async function CatalogPage({ params }: { params: Promise<{ tipo: 
           {(tab.kinds as readonly CatalogKind[]).map((kind) => <SimpleCatalogList key={kind} kind={kind} title={lists[kind]![0]} noun={lists[kind]![1]}
             items={items[kind]} images={images} {...controls} />)}
         </div>}
-    </div>
+    </main>
   );
 }

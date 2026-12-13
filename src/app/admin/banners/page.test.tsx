@@ -48,6 +48,7 @@ test.each([
   ["administrador", true, true], ["producto", true, false], ["marketing", true, false], ["reservas", false, false], ["ventas", false, false],
 ] as const)("R2 %s sees the prototype cards with its controls", async (role, canWrite, canDelete) => {
   const html = await markup(role);
+  expect(html).toMatch(/^<main class="grid gap-5 p-4 pb-12 sm:p-6">/);
   for (const text of ["Banners y popups de portada", "bloqueosmegatravel.pe", "Banner con contador", "Contador activo", "Orden #2", "Verano", "Invierno"]) {
     expect(html).toContain(text);
   }

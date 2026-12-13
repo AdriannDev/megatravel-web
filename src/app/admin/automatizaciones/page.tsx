@@ -23,7 +23,7 @@ const quotaSources = { drive: "Drive", manual: "Manual", operaciones: "Operacion
 export default async function AutomationsPage({ searchParams }: { searchParams: Promise<{ salida?: string | string[] }> }) {
   const { role } = await verifySession();
   const { salida } = await searchParams;
-  return <div className="grid min-w-0 gap-5 pb-12">
+  return <main className="grid min-w-0 gap-5 p-4 pb-12 sm:p-6">
     <PageHeader eyebrow="Procesos automáticos" title="Automatizaciones" id="titulo-automatizaciones" readOnly={!can("operations.write", role)}
       description="Historial de cupos sincronizados y salidas retiradas automáticamente al pasar su fecha de retiro." />
     <Suspense key={typeof salida === "string" ? salida : ""} fallback={headings.map((title) =>
@@ -35,7 +35,7 @@ export default async function AutomationsPage({ searchParams }: { searchParams: 
       </section>)}>
       <AutomationHistory selection={typeof salida === "string" ? salida : ""} />
     </Suspense>
-  </div>;
+  </main>;
 }
 
 async function AutomationHistory({ selection }: { selection: string }) {

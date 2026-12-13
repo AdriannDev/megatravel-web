@@ -42,6 +42,7 @@ test.each([
   vi.mocked(verifySession).mockResolvedValue({ userId: "user", role });
   vi.mocked(useToast).mockReturnValue({ toast, dismiss: vi.fn() });
   const html = await new Response(await renderToReadableStream(await PromotionsPage())).text();
+  expect(html).toMatch(/^<main class="grid gap-5 p-4 pb-12 sm:p-6">/);
   for (const text of ["Campañas Comerciales", "Campaña de verano", "Verano", "background-color:#243649", "Flash Sale",
     "1 dic. 2026 al 30 dic. 2026", "4 salidas vinculadas"]) expect(html).toContain(text);
   expect(html.includes("Nueva promoción")).toBe(canWrite);

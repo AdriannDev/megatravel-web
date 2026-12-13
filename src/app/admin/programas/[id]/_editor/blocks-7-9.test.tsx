@@ -36,6 +36,7 @@ type Control = {
   footer?: ReactNode;
   label?: string;
   "aria-label"?: string;
+  className?: string;
   "data-editor-group"?: string;
   group?: string;
   tour?: { id: string };
@@ -50,7 +51,7 @@ type Control = {
 };
 
 // Local sub-components rendered in place, so their controls take part in the search (hooks keep their call order).
-const expanded = new Set(["ManualSelection", "CreateTour", "Notes", "RowTable", "ListEditor"]);
+const expanded = new Set(["ManualSelection", "CreateTour", "Notes", "RowTable", "ListEditor", "ResourceEditor"]);
 const text = (children: ReactNode) => Children.toArray(children).filter((child) => typeof child === "string" || typeof child === "number").join("");
 function elements(node: ReactNode): { type: unknown; props: Control }[] {
   return Children.toArray(node).flatMap((child) => {
@@ -159,6 +160,15 @@ test("shows saved tours and related content without editing controls in read-onl
   expect(markup).not.toContain("Traslados");
   expect(markup).not.toContain("Mercado");
   expect(markup).not.toMatch(/<(button|input|select|textarea)\b/);
+  // E-02: secondary text reaches AA on every card background.
+  expect(markup).toMatch(/<span class="[^"]*text-mt-secondary">por persona<\/span>/);
+});
+
+test("E-02 the linked tour line reaches AA and its thumbnail is decorative", () => {
+  const { find } = edit((editing) => Block7({ data: tours, editing }));
+  const line = find((props) => typeof props.className === "string" && props.className.startsWith("truncate text-xs"));
+  expect(line.className).toContain("text-mt-secondary");
+  expect(line.className).not.toContain("text-mt-muted");
 });
 
 test.each([true, false])("shows the passenger experiences notice with canEdit=%s", (canEdit) => {
@@ -183,6 +193,20 @@ test("stages the lists of sections 4 and 9 together and splits pasted lines", ()
   expect(preventDefault).toHaveBeenCalledOnce();
   expect(drafts.lists).toEqual({ rows: [{ kind: "incluye", body: "Traslados" }, { kind: "no_incluye", body: "Propinas" },
     { kind: "no_incluye", body: "Visados" }, { kind: "condicion", body: "Pago anticipado" }, { kind: "condicion", body: "Seguro obligatorio" }] });
+});
+
+test("E-01/E-03 lists stack full width with wrapping item fields and the resource modes stay on one row", () => {
+  const { find, drafts } = edit((editing) => Block4({ data: includes, editing }));
+  const item = find((props) => (props as { value?: string }).value === "Traslados") as Control & {
+    rows: number; className: string; onChange: (event: unknown) => void };
+  expect(item.rows).toBe(1);
+  expect(item.className).toContain("field-sizing-content");
+  item.onChange({ target: { value: "Traslados\ny guía" } });
+  expect(drafts.lists).toEqual({ rows: [{ kind: "incluye", body: "Traslados y guía" }, { kind: "condicion", body: "Pago anticipado" }] });
+  expect(find((props) => props["aria-label"] === "Tipo de recurso").className).not.toContain("flex-wrap");
+  expect(find((props) => typeof props.className === "string" && props.className.includes("@min-[40rem]:grid-cols-")).className)
+    .toContain("@min-[40rem]:grid-cols-[minmax(0,1fr)_20rem]");
+  expect(() => find((props) => typeof props.className === "string" && props.className.includes("md:grid-cols-2"))).toThrow();
 });
 
 test("keeps the other kinds of a staged list when one section changes", () => {

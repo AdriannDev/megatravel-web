@@ -11,13 +11,13 @@ export default async function PromotionsPage() {
   const { role } = await verifySession();
   const canWrite = can("promotions.write", role);
   return (
-    <div className="space-y-5 pb-12">
+    <main className="grid gap-5 p-4 pb-12 sm:p-6">
       <PageHeader eyebrow="Campañas Comerciales" title="Promociones" id="titulo-promociones" readOnly={!canWrite}
         description="Crea etiquetas públicas (Flash Sale, Cyber Travel, etc.) asignables en bloque desde la tabla de Salidas." />
       <Suspense fallback={<p role="status" className="min-h-24 rounded-2xl border border-mt-border bg-white p-5 text-sm text-mt-muted">Cargando promociones…</p>}>
         <PromotionRows canWrite={canWrite} canDelete={role === "administrador"} />
       </Suspense>
-    </div>
+    </main>
   );
 }
 

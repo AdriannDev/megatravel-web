@@ -43,7 +43,8 @@ export function ProgramCard({ program, canWrite, canDelete, nextId }: {
           <div className="flex items-start justify-between gap-2">
             <h2 className="min-w-0">
               <Link id={`programa-${id}`} href={href}
-                className="line-clamp-2 font-heading text-[15.5px]/snug font-extrabold text-mt-ink break-words hover:text-mt-blue">{title}</Link>
+                className="relative block font-heading text-[15.5px]/snug font-extrabold text-mt-ink break-words after:absolute after:inset-x-0 after:-inset-y-3 hover:text-mt-blue">
+                <span className="line-clamp-2">{title}</span></Link>
             </h2>
             <StatePill state={program.state} className="shrink-0" />
           </div>

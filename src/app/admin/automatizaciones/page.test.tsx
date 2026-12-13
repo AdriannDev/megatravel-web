@@ -84,6 +84,7 @@ test.each([
   expect(markup).toContain("sheet-sync");
   expect(markup).toContain("MTPE-10039");
   expect(markup.includes("Solo lectura")).toBe(readOnly);
+  expect(markup).toMatch(/^<main class="grid min-w-0 gap-5 p-4 pb-12 sm:p-6">/);
 });
 
 test("redirects unauthenticated visitors before loading either history", async () => {

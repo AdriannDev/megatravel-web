@@ -91,7 +91,7 @@ export default function Departures({ rows, program, can, promotions }: {
     </div>}
     {!rows.length ? <p className="rounded-2xl border border-dashed border-mt-border-strong p-6 text-center text-sm text-mt-secondary">
       Este programa aún no tiene salidas.</p>
-      : <div className="mt-excel-grid-frame overflow-x-auto rounded-xl border border-mt-border" role="region" aria-label="Tabla de salidas del programa" tabIndex={0}>
+      : <div className="relative mt-excel-grid-frame overflow-x-auto rounded-xl border border-mt-border" role="region" aria-label="Tabla de salidas del programa" tabIndex={0}>
         <table className="mt-excel-grid w-full text-left text-sm">
           <thead className="text-mt-secondary"><tr>
             <th scope="col" className={`${th} mt-excel-frozen mt-excel-frozen-edge`}>Salida / Regreso</th>

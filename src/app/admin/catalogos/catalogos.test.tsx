@@ -68,6 +68,9 @@ test.each([
   for (const text of ["Datos Reutilizables del CMS", "Catálogos Maestros", ...details]) expect(markup).toContain(text);
   expect(markup).toMatch(new RegExp(`aria-current="page"[^>]*>.*?<span>${tab}</span>`));
   expect(markup).toMatch(/<span>Destinos y Zonas<\/span><span[^>]*><span class="sr-only">\(<\/span>3</);
+  expect(markup).toMatch(/^<main class="grid gap-5 p-4 pb-12 sm:p-6">/);
+  expect(markup).not.toContain("bg-white/20");
+  expect(markup).toContain("group-aria-[current=page]:bg-mt-blue-dark");
   expect(listCatalogItems).toHaveBeenCalledTimes(9);
   expect(listBannerMediaOptions).toHaveBeenCalledTimes(slug === "tours-opcionales" ? 1 : 0);
 });

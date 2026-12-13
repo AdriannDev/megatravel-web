@@ -85,7 +85,7 @@ export default function BannersManager({ banners, canWrite, canDelete }: { banne
     run(() => reorderBannersAction({ slot: banner.slot, items: group.map(({ id, version }, i) => ({ id, version, position: i + 1 })) }));
   }
 
-  return <div className="@container space-y-5 pb-12">
+  return <div className="@container min-w-0 space-y-5">
     <PageHeader eyebrow="bloqueosmegatravel.pe" title="Banners y popups de portada" id="titulo-banners" readOnly={!canWrite}
       description="Configura el banner hero, los dos banners de la grilla de productos, el rompetráfico y los popups."
       actions={canWrite && <button type="button" className={buttonPrimary} disabled={pending} onClick={() => { setError(""); setEditing(null); }}>

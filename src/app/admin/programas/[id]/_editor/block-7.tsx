@@ -31,7 +31,7 @@ function TourCard({ tour, image, linked, toggle }: { tour: CatalogTour; image?: 
       <h4 className="text-sm font-bold text-mt-ink">{tour.name}</h4>
       {tour.city && <p className="flex items-center gap-1 text-xs text-mt-secondary"><MapPin className="size-3" aria-hidden="true" />{tour.city}</p>}
       {tour.body && <p className="line-clamp-2 text-xs text-mt-muted">{tour.body}</p>}
-      {amount && <p className="mt-1 text-sm font-extrabold text-mt-ink">{amount} <span className="text-xs font-normal text-mt-muted">por persona</span></p>}
+      {amount && <p className="mt-1 text-sm font-extrabold text-mt-ink">{amount} <span className="text-xs font-normal text-mt-secondary">por persona</span></p>}
     </div>
     {toggle && <button type="button" aria-pressed={linked} onClick={toggle} aria-label={`${linked ? "Desvincular" : "Vincular"} ${tour.name}`}
       className={`flex min-h-11 items-center justify-center gap-1.5 border-t text-xs font-bold transition-colors ${linked ?
@@ -160,7 +160,7 @@ export default function Block7({ data, editing }: { data: ToursData; editing?: B
           <li key={tour.id} className="flex min-w-0 items-center gap-3 rounded-xl border border-mt-border bg-mt-canvas p-2">
             <div className="h-11 w-16 shrink-0 overflow-hidden rounded-lg bg-white"><SafeImage src={image(tour)} alt="" fallbackLabel="—" className="size-full object-cover" /></div>
             <div className="min-w-0 flex-1"><p className="truncate text-sm font-bold text-mt-ink">{tour.name}</p>
-              <p className="truncate text-xs text-mt-muted">{[tour.city, price(tour.amount)].filter(Boolean).join(" · ") || "Sin ciudad ni precio"}</p></div>
+              <p className="truncate text-xs text-mt-secondary">{[tour.city, price(tour.amount)].filter(Boolean).join(" · ") || "Sin ciudad ni precio"}</p></div>
             <fieldset disabled={editing.blocked} className="flex">
               {([-1, 1] as const).map((offset) => {
                 const Icon = offset < 0 ? ArrowUp : ArrowDown;
@@ -219,7 +219,7 @@ export default function Block7({ data, editing }: { data: ToursData; editing?: B
             </div>
           </fieldset> : <>
             <div className="flex flex-wrap items-baseline justify-between gap-2"><h4 className="text-sm font-bold text-mt-ink">{tour.name}</h4>
-              {amount && <p className="text-sm font-extrabold text-mt-ink">{amount} <span className="text-xs font-normal text-mt-muted">por persona</span></p>}</div>
+              {amount && <p className="text-sm font-extrabold text-mt-ink">{amount} <span className="text-xs font-normal text-mt-secondary">por persona</span></p>}</div>
             {tour.body && <p className="text-sm whitespace-pre-wrap text-mt-secondary">{tour.body}</p>}
           </>}
         </li>;

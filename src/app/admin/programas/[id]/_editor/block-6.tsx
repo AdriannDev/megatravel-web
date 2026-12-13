@@ -69,7 +69,7 @@ function RowTable<Key extends string>({ group, title, values, fields, editing, c
   return <div data-editor-group={group} tabIndex={-1} className="grid min-w-0 gap-3">
     {editing && categories?.length === 0 && <p className="text-xs text-mt-muted">No hay categorías de hotel en el catálogo.</p>}
     {!displayed.length ? <p className="rounded-xl border border-dashed border-mt-border-strong px-3 py-4 text-sm text-mt-muted">Sin filas en {title.toLowerCase()}.</p> :
-      <div className="mt-excel-grid-frame overflow-x-auto rounded-xl border border-mt-grid-divider" role="region" aria-label={`Tabla de ${title.toLowerCase()}`} tabIndex={0}>
+      <div className="relative mt-excel-grid-frame overflow-x-auto rounded-xl border border-mt-grid-divider" role="region" aria-label={`Tabla de ${title.toLowerCase()}`} tabIndex={0}>
         <table className="mt-excel-grid w-full text-sm">
           <thead><tr>
             {fields.map(([key, label]) => <th key={key} scope="col" className={`px-3 py-2 text-left text-xs font-bold whitespace-nowrap ${key === "amount" ? "w-40" : ""}`}>{label}</th>)}

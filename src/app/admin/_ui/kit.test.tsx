@@ -53,6 +53,13 @@ test("SafeImage renders the image lazily with its alt text", () => {
   expect(markup).toContain('loading="lazy"');
 });
 
+test("SafeImage with an empty alt is decorative: the placeholder exposes no img role", () => {
+  const markup = renderToStaticMarkup(<SafeImage alt="" fallbackLabel="—" />);
+  expect(markup).not.toContain('role="img"');
+  expect(markup).not.toContain("aria-label");
+  expect(markup).toMatch(/^<div aria-hidden="true"/);
+});
+
 test("SafeImage without a source shows a labelled placeholder with text", () => {
   const markup = renderToStaticMarkup(<SafeImage alt="Portada de Grecia" fallbackLabel="Sin imagen" />);
   expect(markup).not.toContain("<img");

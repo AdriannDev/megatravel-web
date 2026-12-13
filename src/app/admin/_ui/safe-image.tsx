@@ -5,7 +5,8 @@
  *
  * Props:
  * - `src?` (string): image URL; without it, or if it fails to load, the placeholder is shown.
- * - `alt` (string): alternative text; also the `aria-label` of the placeholder (`role=img`).
+ * - `alt` (string): alternative text; also the `aria-label` of the placeholder (`role=img`). An empty `alt` marks the image
+ *   as decorative: the placeholder is then hidden from assistive technology instead of exposing an unlabelled `img`.
  * - `className?` (string): size and fit, shared by the image and the placeholder, e.g. "aspect-video w-full object-cover".
  * - `fallbackLabel?` (string): visible text of the placeholder; `alt` by default.
  *
@@ -21,7 +22,7 @@ export function SafeImage({ src, alt, className = "", fallbackLabel }: SafeImage
 
   if (!src || src === failedSrc) {
     return (
-      <div role="img" aria-label={alt}
+      <div {...alt ? { role: "img", "aria-label": alt } : { "aria-hidden": true }}
         className={`flex flex-col items-center justify-center gap-1 bg-linear-to-br from-mt-blue-dark to-mt-blue p-2 text-white select-none ${className}`}>
         <ImageIcon className="size-6 opacity-80" aria-hidden="true" />
         <span aria-hidden="true" className="line-clamp-2 text-center text-xs font-medium">{fallbackLabel ?? alt}</span>

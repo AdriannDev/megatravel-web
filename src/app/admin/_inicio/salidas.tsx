@@ -52,8 +52,9 @@ function Row({ row, can, promotions, today, selected, toggle }: Grid & { row: Bo
         </Link>
       </td>
       <td className={`${td} max-w-72 min-w-56 whitespace-normal`}>
-        <Link href={`/admin/programas/${row.program.id}`} prefetch={false} className="line-clamp-1 font-semibold text-mt-ink hover:text-mt-blue">
-          {row.program.title}
+        <Link href={`/admin/programas/${row.program.id}`} prefetch={false}
+          className="relative block font-semibold text-mt-ink after:absolute after:inset-x-0 after:-bottom-4 after:-top-2 hover:text-mt-blue">
+          <span className="line-clamp-1">{row.program.title}</span>
         </Link>
         <p className="mt-0.5 flex items-center gap-1.5 text-xs text-mt-secondary">
           {row.program.destination && <><span>{row.program.destination.name}</span><span aria-hidden="true">·</span></>}
@@ -138,7 +139,7 @@ export function DepartureList({ results, can, promotions, today }: Grid & { resu
   const pen = (allowed: boolean) => allowed && <span aria-hidden="true"> ✎</span>;
 
   return <>
-    <div className="mt-excel-grid-frame overflow-x-auto" role="region" aria-label="Tabla de salidas y cupos" tabIndex={0}>
+    <div className="relative mt-excel-grid-frame overflow-x-auto" role="region" aria-label="Tabla de salidas y cupos" tabIndex={0}>
       <table className="mt-excel-grid w-full min-w-[1160px] text-left text-sm">
         <thead>
           <tr>
