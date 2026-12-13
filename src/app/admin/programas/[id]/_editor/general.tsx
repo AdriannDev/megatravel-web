@@ -18,7 +18,7 @@ const flightFields = [["flightLabel", "Etiqueta de vuelo"], ["airRoute", "Ruta a
 const fields = [...requiredFields, ...flightFields, ...linkFields.slice(0, 2), ...reelFields, ["relatedSubtitle", "Subtítulo de relacionados"]] as const;
 const badgeEnabledLabel = "Activar distintivo Nuevo";
 const descriptionHelp = "Se usa también para el enlace «Ver descriptivo» en la portada pública.";
-const flags = [["newBadgeEnabled", badgeEnabledLabel], ["useGlobalConditions", "Usar condiciones globales"]] as const;
+const flags = [["newBadgeEnabled", badgeEnabledLabel]] as const;
 const badgeLabelLimit = 30;
 const badgeDateMin = "2000-01-01";
 const badgeDateMax = "2100-12-31";
@@ -27,16 +27,17 @@ export const collections = [["countries", "Países"], ["airlines", "Aerolíneas"
 export const orderedCollections = [["zones", "Zonas"], ["cardPromotions", "Promociones destacadas en la tarjeta"]] as const;
 /** Fields of the general form shown in section 3 (`media-resources`), associated with the form by `form="editor-general"`. */
 export const mediaFields = reelFields.map(([key]) => key);
+/** Fields of the general form shown in section 9 (`related-conditions`), also associated by `form="editor-general"`. */
+const relatedFields = ["relatedSubtitle"] as const;
 type Loaded = NonNullable<Awaited<ReturnType<typeof getProgramForEditor>>>;
 export type GeneralData = Pick<Loaded["program"], (typeof fields)[number][0] | (typeof selects)[number][0] |
-  "id" | "mtpeCode" | "state" | "version" | "origin" | "cities" | "legalNotice" | (typeof flags)[number][0] |
+  "id" | "mtpeCode" | "state" | "version" | "origin" | "cities" | "legalNotice" | "useGlobalConditions" | (typeof flags)[number][0] |
   (typeof optionalFields)[number][0]> &
   Pick<Loaded, (typeof selects)[number][2] | (typeof collections)[number][0] | (typeof orderedCollections)[number][0]>;
 type Country = Selection & { iso2?: string | null; cities?: string[] };
 type Airline = Selection & { iata?: string | null; color?: string | null; logoBg?: string | null; logoUrl?: string | null };
 export type Catalogs = Partial<Record<(typeof selects)[number][2] | (typeof orderedCollections)[number][0] | "origins", Selection[]>> &
   { countries?: Country[]; airlines?: Airline[] };
-export const control = "min-h-11 min-w-11 rounded-xl border border-mt-border-strong bg-white px-3 text-sm text-mt-ink";
 const label = "grid content-start gap-1.5 text-xs font-bold text-mt-secondary";
 const chip = "inline-flex min-h-11 items-center gap-2 rounded-lg border border-mt-border bg-white px-3 text-xs font-semibold text-mt-ink has-checked:border-mt-blue has-checked:bg-mt-blue-soft has-checked:ring-2 has-checked:ring-mt-blue-soft";
 const maxInteger = 2_147_483_647;
@@ -147,10 +148,10 @@ function Airline({ airline }: { airline: Airline }) {
 
 function ReadOnly({ data }: { data: GeneralData }) {
   return <dl className="grid gap-4 text-sm sm:grid-cols-2">
-    {[...fields.filter(([key]) => !mediaFields.some((media) => media === key)).map(([key, text]) => [text, data[key]]), ["Destino", data.destination],
+    {[...fields.filter(([key]) => ![...mediaFields, ...relatedFields].some((other) => other === key)).map(([key, text]) => [text, data[key]]), ["Destino", data.destination],
       ["Categoría", data.category ?? (data.cruiseLineId ? "Crucero" : "Circuito")], ["Naviera", data.cruiseLine],
       ["Origen", data.origin], ["Ciudades", data.cities.join(" · ")],
-      ["Aviso legal", data.legalNotice], ...flags.map(([key, text]) => [text, data[key] ? "Sí" : "No"]),
+      ...flags.map(([key, text]) => [text, data[key] ? "Sí" : "No"]),
       ...optionalFields.map(([key, text]) => [text, key === "newBadgeLabel" && data.newBadgeEnabled ? data[key] || "NUEVO" : data[key]]),
       ...[...orderedCollections, ...collections].map(([key, text]) => [text, data[key].map(({ name }) => name).join(" · ")])].map(([text, value]) =>
       <div key={text} className="wrap-anywhere"><dt className="text-xs font-bold text-mt-secondary">{text}</dt>
@@ -226,8 +227,6 @@ export default function General({ data, catalogs = {}, changed, changedCollectio
         <input name={key} type="checkbox" defaultChecked={data[key]} className="size-4 accent-mt-blue" />{text}
       </label>)}
       {text("newBadgeLabel")}{text("newBadgeEndsOn")}
-      {text("relatedSubtitle")}
-      <label className={label}>Aviso legal<textarea name="legalNotice" className={fieldClass} rows={3} defaultValue={data.legalNotice ?? ""} /></label>
     </div>
   </div>;
 }

@@ -17,6 +17,10 @@ vi.mock("../../../../../lib/auth/dal", () => ({ verifySession: vi.fn() }));
 vi.mock("../../../../../lib/content/board", () => ({ listDepartures: vi.fn(async () => []), listPromotions: async () => [] }));
 vi.mock("../../../../../lib/content/catalogs", () => ({ listCatalogItems: async () => [] }));
 vi.mock("../../../../../lib/content/editor", () => ({ getProgramForEditor: vi.fn() }));
+vi.mock("../../../../../lib/content/settings", () => ({ getContentSettings: async () => ({ defaultHotelNotes: ["Hoteles similares"],
+  defaultRateNotes: [], defaultSupplementNotes: [] }) }));
+vi.mock("../../../../../lib/media/banners", () => ({ listBannerMediaOptions: async () => [] }));
+vi.mock("../../../catalogos/actions", () => ({ upsertCatalogItemAction: vi.fn() }));
 vi.mock("../../actions", () => ({ cloneProgramAction: vi.fn(),
   saveBlockAction: vi.fn(), setProgramState: vi.fn(), updateProgram: vi.fn() }));
 const program = { id: "peru", title: "Circuito Perú", mtpeCode: 10038, version: 7, state: "borrador" as const,
@@ -69,7 +73,7 @@ test.each([
     expect(html).toMatch(/Activar distintivo Nuevo<\/dt><dd[^>]*>Sí/);
     expect(html).toMatch(/Texto del distintivo<\/dt><dd[^>]*>Recién llegado/);
     expect(html).toMatch(/Vigente hasta<\/dt><dd[^>]*>2028-02-29/);
-    expect(html).toMatch(/Usar condiciones globales<\/dt><dd[^>]*>No/);
+    expect(html).toMatch(/Usar plantilla global de Megatravel: <\/span>No/);
   } else {
     const checkbox = html.match(/<input[^>]*\btype="checkbox"[^>]*\bname="newBadgeEnabled"[^>]*>/)?.[0];
     expect(checkbox).toContain('checked=""');
@@ -80,6 +84,27 @@ test.each([
     expect(html).toMatch(/<input[^>]*\baria-describedby="help-descriptionUrl"[^>]*\bname="descriptionUrl"/);
     expect(html).toMatch(/<input[^>]*\bform="editor-general"[^>]*\bname="reelUrl"/);
   }
+});
+
+test.each([
+  ["administrador", true, true], ["producto", true, true], ["marketing", false, false], ["reservas", false, false], ["ventas", false, false],
+] as const)("shows the content sections 4–9 with write controls only to %s", async (role, canEdit, canCreateTour) => {
+  const html = await renderPage(role, "related-conditions");
+  expect(section(html, "related-conditions")).not.toContain("hidden");
+  const content = html.slice(html.indexOf('data-section="includes"')).replaceAll("<!-- -->", "");
+  for (const text of ["El viaje incluye (0)", "Días del viaje (0 días cargados)", "Hoteles previstos", "Tours del catálogo vinculados (0)",
+    "Fotos de pasajeros", "Programas relacionados («Sigue explorando»)", "Condiciones del programa", "Aviso legal"]) expect(content).toContain(text);
+  expect(content.includes("Pegar y dividir por días")).toBe(canEdit);
+  expect(content.includes("Pegar desde Excel")).toBe(canEdit);
+  expect(content.includes("Restaurar plantilla global")).toBe(canEdit);
+  expect(content.includes("Crear opcional reutilizable")).toBe(canCreateTour);
+  expect(content.includes("Automático por zona</button>")).toBe(canEdit);
+  expect(/<input[^>]*\bform="editor-general"[^>]*\bname="useGlobalConditions"/.test(content)).toBe(canEdit);
+  expect(/<textarea[^>]*\bname="legalNotice"[^>]*\bform="editor-general"|<textarea[^>]*\bform="editor-general"[^>]*\bname="legalNotice"/.test(content)).toBe(canEdit);
+  expect(/<(input|textarea|select)\b/.test(content.replace(/<select[^>]*>[^]*?<\/select>/, ""))).toBe(canEdit);
+  const general = html.slice(html.indexOf('data-section="general"'), html.indexOf('data-section="departures"'));
+  expect(general).not.toContain("Aviso legal");
+  expect(general).not.toContain("useGlobalConditions");
 });
 
 test.each([

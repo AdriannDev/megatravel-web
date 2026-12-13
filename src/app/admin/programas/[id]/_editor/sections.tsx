@@ -23,7 +23,7 @@ export const SECTIONS: { key: SectionKey; title: string; description: string; ic
   { key: "tables", title: "Hoteles, tarifas y suplementos", icon: Table, description: "Tablas de hoteles, tarifas y suplementos con sus notas." },
   { key: "optionals", title: "Tours opcionales", icon: Compass, description: "Tours del catálogo y opcionales propios del programa." },
   { key: "passengers", title: "Experiencias de pasajeros", icon: Camera, description: "Fotos de pasajeros del programa." },
-  { key: "related-conditions", title: "Relacionados y condiciones", icon: Link2, description: "Programas relacionados de la ficha." },
+  { key: "related-conditions", title: "Relacionados y condiciones", icon: Link2, description: "Programas relacionados («Sigue explorando»), condiciones y aviso legal de la ficha." },
 ];
 
 const GROUPS: { label: string; keys: SectionKey[] }[] = [

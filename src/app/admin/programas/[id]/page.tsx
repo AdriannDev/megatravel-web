@@ -6,6 +6,8 @@ import { listCatalogItems } from "../../../../lib/content/catalogs";
 import { completeness } from "../../../../lib/content/completeness";
 import { getProgramForEditor } from "../../../../lib/content/editor";
 import { can } from "../../../../lib/content/permissions";
+import { getContentSettings } from "../../../../lib/content/settings";
+import { listBannerMediaOptions } from "../../../../lib/media/banners";
 import Departures from "./_editor/departures";
 import Editor from "./_editor/editor";
 
@@ -36,10 +38,12 @@ async function ProgramEditor({ params, searchParams }: Props) {
     canEdit ? Promise.all(catalogKinds.map(listCatalogItems)) : [],
     canEdit ? listCatalogItems("hotelCategory") : [],
     canEdit ? listCatalogItems("tour") : [],
+    canEdit ? getContentSettings() : null,
+    data.sharedTours.some(({ mediaAssetId }) => mediaAssetId) || canEdit ? listBannerMediaOptions() : [],
   ]).catch(() => null);
   if (!sources) return failure;
   const [rows, promotions, [zoneOptions, destinationOptions, categoryOptions, cruiseLineOptions, origins, countryOptions, airlineOptions],
-    hotelCategories, tourCatalog] = sources;
+    hotelCategories, tourCatalog, settings, media] = sources;
   const eligiblePromotions = new Map(data.departures.flatMap(({ state, promotion }) =>
     state !== "retirado" && promotion ? [[promotion.id, { id: promotion.id, name: promotion.name }] as const] : []));
   const catalogs = { zones: zoneOptions, destination: destinationOptions, category: categoryOptions, cruiseLine: cruiseLineOptions,
@@ -61,11 +65,15 @@ async function ProgramEditor({ params, searchParams }: Props) {
       supplements: data.supplements.map(({ label, amount }) => ({ label, amount })),
       hotelNotes: program.hotelNotes, rateNotes: program.rateNotes, supplementNotes: program.supplementNotes,
       categories: hotelCategories.map(({ name }) => name),
+      defaults: settings ? { hotelNotes: settings.defaultHotelNotes, rateNotes: settings.defaultRateNotes,
+        supplementNotes: settings.defaultSupplementNotes } : undefined,
     },
     tours: {
       saved: data.optionalTours.map(({ name, body, amount }) => ({ name, body, amount })),
-      shared: data.sharedTours.map(({ id, name, body, amount, city }) => ({ id, name, body, amount, city })),
-      catalog: tourCatalog.map(({ id, name }) => ({ id, name })),
+      shared: data.sharedTours.map(({ id, name, body, amount, city, mediaAssetId }) => ({ id, name, body, amount, city, mediaAssetId })),
+      catalog: tourCatalog.map(({ id, name, body, amount, city, mediaAssetId }) => ({ id, name, body, amount, city, mediaAssetId })),
+      images: Object.fromEntries(media.map(({ id, url }) => [id, url])),
+      canCreate: can("taxonomies.write", role),
     },
     related: {
       programs: data.related.map(({ id, mtpeCode, title }) => ({ id, mtpeCode, title })),

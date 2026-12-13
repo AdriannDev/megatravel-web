@@ -38,8 +38,10 @@ export type BlockEditing = {
   blocked: boolean;
   failed: DraftGroup | undefined;
   stage: (group: DraftGroup, write: Write | null | undefined) => void;
-  save: (group: DraftGroup) => void;
-  isDirty: (group: DraftGroup) => boolean;
+  save: (group: Group) => void;
+  isDirty: (group: Group) => boolean;
+  /** The staged write of a group, so two sections sharing one group (lists: 4 and 9) build on each other's edits. */
+  draft: (group: DraftGroup) => Write | null | undefined;
 };
 type Content = { includes: IncludesData; itinerary: PastedDay[]; prices: PricesData; tours: ToursData; related: RelatedData };
 const positions: Partial<Record<DraftGroup, number>> = {
@@ -47,13 +49,15 @@ const positions: Partial<Record<DraftGroup, number>> = {
   tours: 6, sharedTours: 6, related: 8,
 };
 
-function ContentBlock({ content, position, owner, editing }: { content: Content; position: number; owner: string; editing?: BlockEditing }) {
+function ContentBlock({ content, position, owner, editing, general, changed }: {
+  content: Content; position: number; owner: string; editing?: BlockEditing; general: GeneralData; changed?: () => void;
+}) {
   if (position === 3) return <Block4 data={content.includes} editing={editing} />;
   if (position === 4) return <Block5 itinerary={content.itinerary} editing={editing} />;
   if (position === 5) return <Block6 data={content.prices} editing={editing} />;
   if (position === 6) return <Block7 data={content.tours} editing={editing} />;
   if (position === 7) return <Block8 />;
-  return <Block9 data={content.related} owner={owner} editing={editing} />;
+  return <Block9 data={content.related} includes={content.includes} general={general} owner={owner} editing={editing} changed={changed} />;
 }
 
 export function refreshCurrentData(open: boolean, refresh: () => void) {
@@ -223,6 +227,7 @@ export default function Editor({ general, canEdit, canDelete, progress, catalogs
     },
     save: submit,
     isDirty: (group) => dirty.includes(group),
+    draft: (group) => drafts.current[group],
   } : undefined;
   const recoveryPosition = failed ? positions[failed] : undefined;
   const complete = progress.ready === SECTIONS.length;
@@ -281,7 +286,7 @@ export default function Editor({ general, canEdit, canDelete, progress, catalogs
       }>Ver datos actuales</summary>
         <div className="mt-3 grid max-h-[60vh] gap-3 overflow-auto rounded-2xl border border-mt-border bg-white p-4">
           {refreshing ? <p role="status">Cargando</p> : recoveryPosition !== undefined && content ?
-            <ContentBlock content={content} position={recoveryPosition} owner={id} /> : <General data={general} />}
+            <ContentBlock content={content} position={recoveryPosition} owner={id} general={general} /> : <General data={general} />}
           <button type="button" disabled={pending || refreshing} className={`${buttonPrimary} justify-self-start`} onClick={(event) => {
             event.currentTarget.closest("details")?.removeAttribute("open");
             version.current = general.version; drafts.current = {}; setDirty([]); setFieldErrors({});
@@ -317,8 +322,8 @@ export default function Editor({ general, canEdit, canDelete, progress, catalogs
         {key === "media-resources" && <Media key={reset} data={general} errors={fieldErrors} changed={canEdit ? () => mark("general") : undefined} />}
         {content && position >= 3 && (canEdit ?
           <fieldset key={reset} disabled={pending} className="grid min-w-0 gap-4">
-            <ContentBlock content={content} position={position} owner={id} editing={editing} />
-          </fieldset> : <ContentBlock content={content} position={position} owner={id} />)}
+            <ContentBlock content={content} position={position} owner={id} editing={editing} general={general} changed={() => mark("general")} />
+          </fieldset> : <ContentBlock content={content} position={position} owner={id} general={general} />)}
       </SectionCard>)}</div>
     </div>
   </div>;

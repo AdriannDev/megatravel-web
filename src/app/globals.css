@@ -1,24 +1,5 @@
 @import "tailwindcss";
 
-/* CMS 009 reutiliza font-sans, text-sm/base/xl, la escala de --spacing y rounded-lg.
-   En controles usa focus-visible:outline-2 focus-visible:outline-offset-2
-   focus-visible:outline-cms-focus. */
-@theme inline {
-  --color-cms-page: var(--color-slate-50);
-  --color-cms-surface: var(--color-white);
-  --color-cms-ink: var(--color-slate-900);
-  --color-cms-muted: var(--color-slate-600);
-  --color-cms-border: var(--color-slate-500);
-
-  --color-cms-primary: var(--color-blue-800);
-  --color-cms-on-primary: var(--color-white);
-  --color-cms-danger: var(--color-red-800);
-  --color-cms-on-danger: var(--color-white);
-  --color-cms-success: var(--color-green-800);
-  --color-cms-warning: var(--color-amber-800);
-  --color-cms-focus: var(--color-blue-700);
-}
-
 /* Web pública 003 y 004: catálogo y detalle del programa. */
 @theme inline {
   --color-web-surface: var(--color-white);
@@ -184,7 +165,7 @@
   --radius-detail-xl: 24px;
 }
 
-/* Marco del CMS 014 (cms-prototipo/src/theme.css). Las pantallas internas siguen con --color-cms-* hasta la spec 018.
+/* CMS: marco 014 y pantallas 018 (cms-prototipo/src/theme.css). Los tokens propios de la 009 se retiraron en la 018 (R10).
    src/app/admin/layout.tsx carga DM Sans y Manrope con next/font y redefine --font-admin-body y --font-heading. */
 @theme static {
   --font-admin-body: "DM Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;

@@ -2,7 +2,8 @@ import { FileText, Images, Video } from "lucide-react";
 import type { ReactNode } from "react";
 import { TextField, type GeneralData, type GeneralErrors } from "./general";
 
-function Placeholder({ icon, title, text }: { icon: ReactNode; title: string; text: string }) {
+/** Dashed card for content that arrives with a later spec (010 images, 006 downloads). */
+export function Placeholder({ icon, title, text }: { icon: ReactNode; title: string; text: string }) {
   return <div className="flex items-start gap-3 rounded-2xl border border-dashed border-mt-border-strong bg-mt-canvas p-4">
     <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-white text-mt-blue">{icon}</span>
     <div><h3 className="text-sm font-bold text-mt-ink">{title}</h3><p className="mt-0.5 text-xs text-mt-secondary">{text}</p></div>
