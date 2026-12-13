@@ -22,7 +22,10 @@ test("read state follows the user and the level, with missing air deadlines show
     programId: program.id, date: "2040-02-01", quota: 5, quotaVisible: true, priceDouble: "1000",
   }).returning();
   await db.insert(departureOperations).values({ departureId: departure.id, initialQuota: 5, opState: "abierta", type: "bloqueo" });
-  await db.insert(operationDeadlines).values({ departureId: departure.id, label: "Hotel", dueOn: "2040-01-22" });
+  await db.insert(operationDeadlines).values([
+    { departureId: departure.id, label: "Hotel", dueOn: "2040-01-22" },
+    { departureId: departure.id, label: "Traslados", dueOn: "2040-01-31" },
+  ]);
 
   try {
     vi.setSystemTime(new Date("2040-01-01T13:00:00Z"));
@@ -35,14 +38,22 @@ test("read state follows the user and the level, with missing air deadlines show
     expect(await unreadAlerts(second.id)).toEqual({ count: 0, urgentCount: 0, latest: [] });
 
     requireRole.mockResolvedValue({ role: second.role, userId: second.id });
-    expect(await unreadAlerts(second.id)).toMatchObject({ count: 2, latest: [{ key: amber.key, read: false }] });
+    expect(await unreadAlerts(second.id)).toMatchObject({
+      count: 2,
+      urgentCount: 0,
+      latest: [{ key: amber.key, read: false }, { label: "Traslados", read: false }],
+    });
 
     vi.setSystemTime(new Date("2040-01-02T13:00:00Z"));
     requireRole.mockResolvedValue({ role: first.role, userId: first.id });
     const [red] = await listAlerts(first.id, { level: "red" });
     expect(red).toMatchObject({ level: "red", daysLeft: 20, read: false });
     expect(red.key).not.toBe(amber.key);
-    expect(await unreadAlerts(first.id)).toMatchObject({ count: 2, urgentCount: 1, latest: [{ key: red.key }] });
+    expect(await unreadAlerts(first.id)).toMatchObject({
+      count: 2,
+      urgentCount: 1,
+      latest: [{ key: red.key }, { label: "Traslados" }],
+    });
     expect(seatStats(await listOperationRows())).toMatchObject({ urgent: 1, exposed: 5 });
   } finally {
     vi.useRealTimers();

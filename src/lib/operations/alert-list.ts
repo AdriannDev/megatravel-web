@@ -43,7 +43,8 @@ export async function listAlerts(userId: string, opts?: { level?: AlertLevel }):
 }
 
 export async function unreadAlerts(userId: string): Promise<{ count: number; urgentCount: number; latest: AlertItem[] }> {
-  const unread = (await listAlerts(userId)).filter(({ level, read }) => !read && level !== "done" && level !== "outside");
+  const unread = (await listAlerts(userId)).filter(({ dueOn, level, read }) =>
+    !read && dueOn !== null && ["black", "red", "amber", "gray"].includes(level));
   const urgentCount = unread.filter(({ level }) => level === "black" || level === "red").length;
-  return { count: unread.length, urgentCount, latest: unread.filter(({ dueOn }) => dueOn !== null).slice(0, 5) };
+  return { count: unread.length, urgentCount, latest: unread.slice(0, 5) };
 }
