@@ -1,0 +1,57 @@
+import { wordCatalogReferences } from "./word/catalogs";
+import { wordDocument } from "./word/document";
+import { generalCandidate } from "./word/general";
+import { readWordPackage, WordReadError, WORD_TIMEOUT_MS } from "./word/package";
+import { wordSections } from "./word/sections";
+import { hotelCandidate, rateCandidate } from "./word/tables";
+import { itineraryCandidate, wordList } from "./word/text";
+import { wordBlock, wordIssue, type WordCatalogs, type WordPreview } from "./word/types";
+
+export { MAX_WORD_BYTES, WordReadError, WORD_TIMEOUT_MS } from "./word/package";
+export type { WordBlockId, WordCatalogs, WordPreview } from "./word/types";
+
+type WordReadOptions = {
+  catalogs?: WordCatalogs;
+  allowRates?: boolean;
+  deadline?: number;
+  now?: () => number;
+};
+
+export function resolveWordCatalogs(preview: WordPreview, catalogs: WordCatalogs, checkTime: () => void) {
+  const resolve = wordCatalogReferences(catalogs, checkTime);
+  const general = preview.blocks.general;
+  resolve.general(general.data, general.issues);
+  preview.blocks.general = wordBlock(general.data, Object.keys(general.data).length > 0, general.issues);
+  const hotels = preview.blocks.hotels;
+  hotels.data.forEach((row, i) => {
+    checkTime();
+    resolve.hotel(row, hotels.issues, i + 1);
+  });
+  preview.blocks.hotels = wordBlock(hotels.data, hotels.data.length > 0, hotels.issues);
+  checkTime();
+  return preview;
+}
+
+/** Reads the OOXML from memory on Node.js and produces editable candidates. */
+export function readWord(bytes: Uint8Array, options: WordReadOptions = {}): WordPreview {
+  const now = options.now ?? (() => performance.now());
+  const deadline = options.deadline ?? (now() + WORD_TIMEOUT_MS);
+  const checkTime = () => { if (now() >= deadline) throw new WordReadError("timeout"); };
+  const { elements, parser } = wordDocument();
+  readWordPackage(bytes, parser, checkTime);
+  const { sections, departureDates } = wordSections(elements, checkTime);
+  const allowRates = options.allowRates !== false;
+  const preview = {
+    blocks: {
+      general: generalCandidate(sections.general, checkTime),
+      includes: wordList(sections.includes, "incluye", checkTime),
+      excludes: wordList(sections.excludes, "no_incluye", checkTime),
+      itinerary: itineraryCandidate(sections.itinerary, checkTime),
+      hotels: allowRates ? hotelCandidate(sections.hotels, checkTime) : wordBlock([], false, [wordIssue("forbidden")]),
+      rates: allowRates ? rateCandidate(sections.rates, checkTime) : wordBlock([], false, [wordIssue("forbidden")]),
+    },
+    issues: departureDates ? [wordIssue("departure_dates")] : [],
+  };
+  checkTime();
+  return options.catalogs ? resolveWordCatalogs(preview, options.catalogs, checkTime) : preview;
+}

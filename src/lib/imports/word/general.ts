@@ -1,0 +1,123 @@
+import { labelKey } from "./catalogs";
+import type { WordElement } from "./document";
+import { wordBlock, wordIssue, type WordGeneral, type WordIssue } from "./types";
+
+const fields = {
+  title: /^(?:titulo|titulo del programa|programa|nombre del programa|paquete)$/,
+  mtpeCode: /^(?:mtpe|codigo mtpe|codigo de mtpe)$/,
+  days: /^(?:dias|numero de dias)$/,
+  nights: /^(?:noches|numero de noches)$/,
+  duration: /^duracion$/,
+  recorrido: /^(?:recorrido|recorrido terrestre)$/,
+  cities: /^(?:ciudades|ciudad|ciudades visitadas)$/,
+  countries: /^(?:paises|pais|paises visitados)$/,
+  airlines: /^aerolineas?$/,
+  flightLabel: /^(?:vuelos?|etiqueta de vuelo|numero de vuelo)$/,
+  airRoute: /^(?:ruta aerea|ruta de vuelo)$/,
+};
+type Field = keyof typeof fields;
+
+function fieldFor(label: string) {
+  const normalized = labelKey(label);
+  return (Object.keys(fields) as Field[]).find((key) => fields[key].test(normalized));
+}
+const maxInteger = 2_147_483_647;
+
+function durationValues(key: "days" | "nights", raw: string, fullDuration: boolean) {
+  const unit = key === "days" ? "d[ií]as?" : "noches?";
+  const expression = fullDuration ? "\\b(\\d+)\\s*" + unit + "\\b" : "^(\\d+)(?:\\s*" + unit + ")?$";
+  return [...raw.matchAll(new RegExp(expression, "gi"))].map((match) => Number(match[1]));
+}
+
+function labeledNames(value: string) {
+  const names = new Map<string, string>();
+  for (const item of value.split(/[,;/\n•|]+|\s+[-–—]\s+/)) {
+    const name = item.trim();
+    if (name) names.set(labelKey(name), name);
+  }
+  return [...names.values()];
+}
+
+export function generalCandidate(
+  elements: WordElement[],
+  checkTime: () => void,
+  resolve?: (data: WordGeneral, issues: WordIssue[]) => void,
+) {
+  const values = new Map<Field, Set<string>>();
+  const issues: WordIssue[] = [];
+  const data: WordGeneral = {};
+  let pending: Field | undefined;
+  const add = (field: Field, value: string) => {
+    const entries = values.get(field) ?? new Set<string>();
+    if (value.trim()) entries.add(value.trim());
+    values.set(field, entries);
+  };
+  const line = (text: string) => {
+    const match = /^([^:\t]+)[:\t]\s*([\s\S]*)$/.exec(text) ?? /^((?:c[oó]digo(?: de)?\s+)?mtpe)\s*#?\s*(\d+)$/i.exec(text);
+    const field = fieldFor(match?.[1] ?? text);
+    if (field) {
+      const value = match?.[2] ?? "";
+      add(field, value);
+      pending = value ? undefined : field;
+    } else if (pending) {
+      add(pending, text);
+      pending = undefined;
+    }
+  };
+
+  for (const element of elements) {
+    checkTime();
+    if (!Array.isArray(element)) line(element.text);
+    else for (const row of element) {
+      checkTime();
+      for (let i = 0; i < row.length; i++) {
+        const key = fieldFor(row[i]);
+        if (key && i + 1 < row.length) add(key, row[++i]);
+        else line(row[i]);
+      }
+    }
+  }
+
+  for (const field of ["mtpeCode", "days", "nights"] as const) {
+    const own = [...(values.get(field) ?? [])];
+    const duration = field === "mtpeCode" ? [] : [...(values.get("duration") ?? [])];
+    const integers = new Set([
+      ...own.flatMap((raw) => {
+        if (field === "mtpeCode") return /^#?\s*\d+$/.test(raw) ? [Number(raw.replace(/^#\s*/, ""))] : [NaN];
+        const matches = durationValues(field, raw, false);
+        return matches.length ? matches : [NaN];
+      }),
+      ...duration.flatMap((raw) => durationValues(field as "days" | "nights", raw, true)),
+    ]);
+    if (integers.size > 1) issues.push(wordIssue("ambiguous", field));
+    else {
+      const [value] = integers;
+      if (value === undefined) issues.push(wordIssue(own.length || duration.length ? "invalid" : "missing", field));
+      else if (!Number.isInteger(value) || value < (field === "nights" ? 0 : 1) || value > maxInteger) {
+        issues.push(wordIssue("invalid", field));
+      } else data[field] = value;
+    }
+  }
+
+  for (const field of ["title", "recorrido", "cities", "countries", "airlines", "flightLabel", "airRoute"] as const) {
+    const found = [...(values.get(field) ?? [])];
+    const unique = new Map(found.map((value) => [labelKey(value), value]));
+    if (unique.size > 1) {
+      issues.push(wordIssue("ambiguous", field));
+      continue;
+    }
+    const [value] = unique.values();
+    if (!value) {
+      if (field !== "airRoute") issues.push(wordIssue("missing", field));
+      continue;
+    }
+    if (field === "cities" || field === "countries" || field === "airlines") {
+      const names = labeledNames(value);
+      if (names.length) data[field] = names;
+      else issues.push(wordIssue("invalid", field));
+    } else data[field] = value;
+  }
+
+  resolve?.(data, issues);
+  return wordBlock(data, Object.keys(data).length > 0, issues);
+}
