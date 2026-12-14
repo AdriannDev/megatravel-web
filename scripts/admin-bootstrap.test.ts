@@ -1,5 +1,5 @@
 import { eq, sql } from "drizzle-orm";
-import { beforeEach, describe, expect, test } from "vitest";
+import { beforeAll, beforeEach, describe, expect, test } from "vitest";
 import { users } from "../src/db/schema";
 import { registerTestSchema } from "../src/db/test-schema";
 import { hashPassword, verifyPassword } from "../src/lib/auth/password";
@@ -7,6 +7,12 @@ import { runNpmScript } from "./run-npm-script-test";
 
 const email = "ana@megatravel.test";
 const ok = { code: 0, stdout: "admin:bootstrap ok\n", stderr: "" };
+const previewPassword = "preview password fixture";
+let previewHash: string;
+
+beforeAll(async () => {
+  previewHash = await hashPassword(previewPassword);
+});
 
 function adminBootstrap(
   email?: string,
@@ -23,20 +29,25 @@ function adminBootstrap(
 }
 
 test("skips when either variable is absent or empty without a database URL", async () => {
-  const passwordHash = await hashPassword("preview password fixture");
   const skipped = { code: 0, stdout: "admin:bootstrap skipped\n", stderr: "" };
 
-  expect(await adminBootstrap()).toEqual(skipped);
-  expect(await adminBootstrap(undefined, passwordHash)).toEqual(skipped);
-  expect(await adminBootstrap("", passwordHash)).toEqual(skipped);
-  expect(await adminBootstrap(email)).toEqual(skipped);
-  expect(await adminBootstrap(email, "")).toEqual(skipped);
+  const [bothAbsent, absentEmail, emptyEmail, absentHash, emptyHash] = await Promise.all([
+    adminBootstrap(),
+    adminBootstrap(undefined, previewHash),
+    adminBootstrap("", previewHash),
+    adminBootstrap(email),
+    adminBootstrap(email, ""),
+  ]);
+
+  expect(bothAbsent).toEqual(skipped);
+  expect(absentEmail).toEqual(skipped);
+  expect(emptyEmail).toEqual(skipped);
+  expect(absentHash).toEqual(skipped);
+  expect(emptyHash).toEqual(skipped);
 });
 
 test("refuses production with valid credentials and no database URL", async () => {
-  const passwordHash = await hashPassword("preview password fixture");
-
-  expect(await adminBootstrap(email, passwordHash, undefined, "production")).toEqual({
+  expect(await adminBootstrap(email, previewHash, undefined, "production")).toEqual({
     code: 0,
     stdout: "admin:bootstrap refused in production\n",
     stderr: "",
@@ -51,9 +62,7 @@ describe("admin bootstrap with PostgreSQL", () => {
   });
 
   test("rejects an invalid email without creating a row", async () => {
-    const passwordHash = await hashPassword("preview password fixture");
-
-    expect(await adminBootstrap("invalid-email", passwordHash, url)).toEqual({
+    expect(await adminBootstrap("invalid-email", previewHash, url)).toEqual({
       code: 1,
       stdout: "",
       stderr: "admin:bootstrap INVALID_EMAIL\n",
@@ -62,9 +71,7 @@ describe("admin bootstrap with PostgreSQL", () => {
   });
 
   test("rejects a PHC hash with different Argon2 parameters without creating a row", async () => {
-    const passwordHash = await hashPassword("preview password fixture");
-
-    expect(await adminBootstrap(email, passwordHash.replace("t=2", "t=3"), url)).toEqual({
+    expect(await adminBootstrap(email, previewHash.replace("t=2", "t=3"), url)).toEqual({
       code: 1,
       stdout: "",
       stderr: "admin:bootstrap INVALID_HASH\n",
@@ -73,14 +80,11 @@ describe("admin bootstrap with PostgreSQL", () => {
   });
 
   test("creates an Administrador with a normalized email and a verifiable hash", async () => {
-    const password = "preview password fixture";
-    const passwordHash = await hashPassword(password);
-
-    expect(await adminBootstrap("  Ana@MegaTravel.test  ", passwordHash, url)).toEqual(ok);
+    expect(await adminBootstrap("  Ana@MegaTravel.test  ", previewHash, url)).toEqual(ok);
     const rows = await db.select().from(users);
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ email, passwordHash, role: "administrador" });
-    expect(await verifyPassword(password, rows[0].passwordHash)).toBe(true);
+    expect(rows[0]).toMatchObject({ email, passwordHash: previewHash, role: "administrador" });
+    expect(await verifyPassword(previewPassword, rows[0].passwordHash)).toBe(true);
   });
 
   test("rotates and unlocks the same account while preserving the other administrator", async () => {
@@ -117,11 +121,10 @@ describe("admin bootstrap with PostgreSQL", () => {
   });
 
   test("reports a database failure with only the SQLSTATE", async () => {
-    const passwordHash = await hashPassword("preview password fixture");
     const withoutUsers = new URL(url);
     withoutUsers.searchParams.set("options", "-csearch_path=pg_catalog");
 
-    expect(await adminBootstrap(email, passwordHash, withoutUsers.href)).toEqual({
+    expect(await adminBootstrap(email, previewHash, withoutUsers.href)).toEqual({
       code: 1,
       stdout: "",
       stderr: "admin:bootstrap DATABASE_ERROR 42P01\n",
