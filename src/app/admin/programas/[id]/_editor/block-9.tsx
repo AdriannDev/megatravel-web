@@ -6,6 +6,7 @@ import { searchProgramsAction } from "../../actions";
 import { ListEditor, stageLists, type IncludesData, type ListItem } from "./block-4";
 import { SaveButton, blockInput, heading, hint, iconButton, panel, requiredText } from "./block-5";
 import type { BlockEditing } from "./editor";
+import Downloads from "./downloads";
 import { RestoreButton, TextField, type GeneralData } from "./general";
 
 type Program = { id: string; mtpeCode: number; title: string };
@@ -215,5 +216,6 @@ export default function Block9({ data, includes, general, owner, editing, change
       {edits && <button type="submit" form="editor-general" name="group" value="general" className={`${buttonPrimary} justify-self-end`}
         disabled={editing.blocked || !editing.isDirty("general")}><Save className="size-3.5" aria-hidden="true" />Guardar subtítulo y condiciones</button>}
     </section>
+    <Downloads programId={owner} conditions />
   </div>;
 }

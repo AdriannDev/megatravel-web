@@ -1,8 +1,8 @@
-import { Children, isValidElement, useId, useRef, useState, useTransition, type ReactElement, type ReactNode } from "react";
+import { Children, isValidElement, useContext, useId, useRef, useState, useTransition, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, test, vi } from "vitest";
 import { MediaPicker } from "../../../_picker/media-picker";
-import { clearDownloadAction, saveProgramMediaSlotAction, setDownloadLinkAction } from "../../../medios/actions";
+import { clearDownloadAction, saveProgramMediaSlotAction, setDownloadLinkAction, setProgramDownloadAutoAction } from "../../../medios/actions";
 import Block8 from "./block-8";
 import Downloads, { formatBytes } from "./downloads";
 import Editor, { saveEditor, type BlockEditing } from "./editor";
@@ -14,7 +14,8 @@ import { GallerySlot, SingleSlot, type SlotItem } from "./media-slots";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("react", { spy: true });
 vi.mock("../../../_picker/media-picker", () => ({ MediaPicker: vi.fn(() => null) }));
-vi.mock("../../../medios/actions", () => ({ saveProgramMediaSlotAction: vi.fn(), setDownloadLinkAction: vi.fn(), clearDownloadAction: vi.fn() }));
+vi.mock("../../../medios/actions", () => ({ saveProgramMediaSlotAction: vi.fn(), setDownloadLinkAction: vi.fn(), clearDownloadAction: vi.fn(), setProgramDownloadAutoAction: vi.fn() }));
+vi.mock("../../../_ui/dialog", () => ({ AdminDialog: ({ footer }: { footer: ReactNode }) => footer }));
 vi.mock("../../../catalogos/actions", () => ({ upsertCatalogItemAction: vi.fn() }));
 vi.mock("../../actions", () => ({ setProgramState: vi.fn(), updateProgram: vi.fn(), saveBlockAction: vi.fn() }));
 
@@ -42,6 +43,7 @@ function harness(render: (editing: BlockEditing) => ReactNode) {
   });
   vi.mocked(useRef).mockImplementation((current) => refs[refCursor++] ??= { current });
   vi.mocked(useId).mockReturnValue("t");
+  vi.mocked(useContext).mockReturnValue(null);
   vi.mocked(useTransition).mockReturnValue([false, (run: () => unknown) => { void run(); }]);
   const drafts: NonNullable<Parameters<typeof saveEditor>[5]> = {};
   const commit = vi.fn(async (run: (version: number) => Promise<{ version: number } | { error: string }>) => run(general.version));
@@ -175,7 +177,7 @@ test.each([[413, "El archivo supera el límite de 20 MB."], [400, "El archivo no
   expect(renderToStaticMarkup(<>{tree()}</>)).toContain(message);
 });
 
-test("links accept only HTTPS, social content offers only Enlace and Auto CMS stays disabled in Word and PDF", async () => {
+test("links accept only HTTPS, social content offers only Enlace and documents enable Auto CMS", async () => {
   vi.mocked(setDownloadLinkAction).mockResolvedValue({ version: 8, kind: "social", mode: "link", url: "https://drive.example.test/kit",
     fileName: null, bytes: null });
   const { tree, named } = harness((editing) => <Downloads programId={general.id} items={{}} editing={editing} />);
@@ -184,9 +186,8 @@ test("links accept only HTTPS, social content offers only Enlace and Auto CMS st
     { onChange: (event: { currentTarget: { value: string } }) => void };
 
   for (const kind of ["word", "pdf"]) {
-    expect(card(kind)).toMatch(/<button[^>]*disabled=""[^>]*>[^<]*(<svg[^]*?<\/svg>)?Auto CMS/);
-    expect(card(kind)).toContain("Disponible con la spec 006");
-    expect(card(kind)).toContain(">Subir");
+    expect(card(kind)).toMatch(/<button(?![^>]*disabled)[^>]*>Auto CMS/);
+    expect(card(kind)).toContain(">Subir archivo");
   }
   expect(card("social")).not.toContain("Auto CMS");
   expect(card("social")).not.toContain(">Subir");
@@ -204,10 +205,13 @@ test("links accept only HTTPS, social content offers only Enlace and Auto CMS st
 
 test("removes a saved download with its version", async () => {
   vi.mocked(clearDownloadAction).mockResolvedValue({ version: 8 });
-  const { named, tree } = harness((editing) => <Downloads programId={general.id} editing={editing}
-    items={{ pdf: { kind: "pdf", mode: "link", url: "https://drive.example.test/p.pdf", fileName: null, bytes: null } }} />);
+  const pdf = { kind: "pdf", mode: "link", url: "https://drive.example.test/p.pdf", fileName: null, bytes: null } as const;
+  const { named, tree } = harness((editing) => <Downloads programId={general.id} editing={editing} items={{ pdf }} />);
 
   named("Quitar Descriptivo PDF").onClick?.();
+  expect(clearDownloadAction).not.toHaveBeenCalled();
+  expect(named("Cancelar")["data-initial-focus"]).toBe(true);
+  named("Confirmar retirada").onClick?.();
   await vi.waitFor(() => expect(clearDownloadAction).toHaveBeenCalledExactlyOnceWith({ programId: general.id, version: 7, kind: "pdf" }));
   await vi.waitFor(() =>
     expect(renderToStaticMarkup(<>{tree().find(({ props }) => props["data-download"] === "pdf")}</>)).not.toContain("drive.example.test"));
@@ -232,7 +236,7 @@ test("passengers without photos show the prototype empty copy", () => {
   expect(renderToStaticMarkup(<Block8 items={[]} />)).toContain("Aún no hay fotos de pasajeros asignadas. Haz clic en «Añadir desde Biblioteca».");
 });
 
-test("read-only roles see the images, captions and downloads without controls, except the disabled Auto CMS", () => {
+test("read-only roles see the images, captions and downloads without controls", () => {
   const media = { hero: [photo("h1")], card: [], gallery: [photo("g1"), photo("g2")], passenger: [photo("p1", "Pie de pasajero")] };
   const downloads = { social: { kind: "social" as const, mode: "link" as const, url: "https://drive.example.test/kit", fileName: null, bytes: null } };
   const markup = renderToStaticMarkup(<>
@@ -243,7 +247,28 @@ test("read-only roles see the images, captions and downloads without controls, e
   for (const value of ["h1.webp", "g2.webp", "Galería secundaria (2 fotos)", "Pie de pasajero", "https://drive.example.test/kit", "Recursos descargables"])
     expect(markup).toContain(value);
   expect(markup).not.toMatch(/<(input|select|textarea)\b/);
-  expect(markup.match(/<button\b[^>]*>/g)?.every((button) => button.includes('disabled=""'))).toBe(true);
+  expect(markup).not.toContain("<button");
+});
+
+test("Auto CMS keeps the saved link until confirmation and preserves the selection on conflict", async () => {
+  vi.mocked(setProgramDownloadAutoAction).mockResolvedValue({ error: "conflict" });
+  const { tree, named, commit } = harness((editing) => <Downloads programId={general.id} editing={editing}
+    items={{ word: { kind: "word", mode: "link", url: "https://example.test/viaje", fileName: null, bytes: null } }} />);
+  const card = () => renderToStaticMarkup(<>{tree().find(({ props }) => props["data-download"] === "word")}</>);
+  named("Auto CMS").onClick?.();
+  expect(card()).toContain("Se genera al descargar con los datos publicados del programa");
+  expect(card()).toContain("Guardado: Enlace");
+  named("Volver a Auto CMS").onClick?.();
+  expect(commit).not.toHaveBeenCalled();
+  named("Cancelar").onClick?.();
+  named("Volver a Auto CMS").onClick?.();
+  named("Confirmar sustitución").onClick?.();
+  expect(card()).toContain("Guardando…");
+  await vi.waitFor(() => expect(commit).toHaveResolved());
+  expect(setProgramDownloadAutoAction).toHaveBeenCalledExactlyOnceWith(general.id, 7, "word");
+  expect(card()).toContain("Los datos cambiaron");
+  expect(card()).toContain("Guardado: Enlace");
+  expect(card()).toContain("Volver a Auto CMS");
 });
 
 test("Marketing edits sections 1, 3 and 8 media while the rest of the editor stays read-only", () => {
