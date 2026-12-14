@@ -1,6 +1,6 @@
 # Spec 008 · Administración
 
-Estado: **borrador** (pendiente de aprobación del responsable)\
+Estado: **aprobada** por el responsable (2026-12-14; preguntas 1–4 resueltas en D12)
 Diseño de origen: [Prototipo, fidelidad y Operaciones](../../superpowers/specs/2026-12-11-prototipo-fidelidad-y-operaciones-design.md) (§2 prioridad, §4 roles y §9 fase 5, «008 (reescrita)»). Reescribe la fila 008 del [roadmap](../../roadmap.md) ([RF-29, RF-60, RF-72 y RNF-06](../../producto/requisitos.md)).\
 Referencia: `prototipos-mega-web` @ `7ab149e` — `cms-prototipo/src/components/secondary/AdminSettingsView.tsx`, `context/CMSContext.tsx` (`useCMS`), `types/cms.ts` y `components/layout/Sidebar.tsx`. Capturas [30 Configuración](../../diseno/cms/capturas/30-administracion-configuracion.png), [31 Usuarios](../../diseno/cms/capturas/31-administracion-usuarios.png) y [32 Historial](../../diseno/cms/capturas/32-administracion-historial.png).\
 UX: [ux.md](ux.md). Plan: [2026-12-14-008-administracion.md](../../superpowers/plans/2026-12-14-008-administracion.md).\
@@ -72,9 +72,8 @@ En `src/lib/auth/`, `src/lib/content/`, `src/lib/admin/` y `src/app/admin/**/act
 - **D10 · Solo escritorio** (responsable, 2026-12-14): aceptación a 1280 px (mínimo) y 1440 px sin desbordamiento horizontal de la página; 360 y 768 px quedan fuera de la aceptación.
 - **D11 · Bootstrap** (diseñador): hoy el pre-deploy de `develop` restablece la cuenta si ya existe. Proponer que el modo automático solo cree una cuenta ausente y que un modo explícito de recuperación la reactive, la desbloquee y restablezca sus credenciales y rol, con revocación y auditoría transaccional (pregunta 4).
 
+- **D12 · Respuestas del responsable** (responsable, 2026-12-14): (1) A, contraseña temporal entregada por Administrador y cambio obligatorio (D2, RF-29 sin cambios); (2) A, sin vigencia de cupos: RF-60, RF-63 y sus referencias se alinean con 016 y 018 (D4); (3) A, historial sin purga automática (D7); (4) A, el pre-deploy solo crea la cuenta de bootstrap si falta y la recuperación es una ejecución explícita (D11). B8 se mantiene completo.
+
 ## 7. Preguntas abiertas
 
-1. **Entrega de la contraseña.** A) Confirmar el alta con contraseña temporal y entrega directa según RF-29. B) Cambiar RF-29 para enviar invitación por correo y aprobar su ADR antes de construirla. Se recomienda A.
-2. **Vigencia de cupos.** A) Alinear RF-60, RF-63 y sus referencias (incluido RNF-14) con 016 y 018, retirando la vigencia y los recordatorios asociados. B) Reabrir 016 y 018 para definir la vigencia de Operaciones y su configuración. Se recomienda A.
-3. **Conservación del historial.** A) Mantener los eventos sin purga automática y revisar la política antes de añadirla. B) Aprobar una ventana de 12 meses, con responsables y reglas de purga para las fuentes de B7. Se recomienda A.
-4. **Cuenta de bootstrap.** A) Alta automática de la cuenta ausente y recuperación solo mediante ejecución explícita. B) Mantener el restablecimiento en cada despliegue y excluir esa cuenta de las operaciones de Usuarios que sobrescribiría. Se recomienda A.
+Ninguna: resueltas en D12.

@@ -1,6 +1,6 @@
 # Spec 008 · UX
 
-Estado: **borrador** (pendiente de aprobación del responsable)
+Estado: **aprobado** (2026-12-14)
 
 | ID | Criterio |
 |---|---|

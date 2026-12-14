@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Use superpowers:test-driven-development in every task and superpowers:verification-before-completion before reporting. UI tasks also use the impeccable skill (audit + polish against the prototype). Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status: draft** (Estado: **borrador**, pending owner approval).
+**Status: draft** (Estado: **aprobado** (2026-12-14)
 
 **Goal:** Build the «Administración» module with global settings and template restores, account management and a role-scoped change history (spec 008).
 
