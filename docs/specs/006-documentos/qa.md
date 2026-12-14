@@ -1,8 +1,50 @@
 # QA integrada · Spec 006 · Documentos
 
-**Veredicto · CAMBIOS REQUERIDOS.** La ficha pública incumple el contraste AA en los cuatro anchos evaluados. También se encontraron una desviación de copy en la recuperación de descargas y dos observaciones de prioridad baja.
+**Veredicto inicial · CAMBIOS REQUERIDOS.** La ficha pública incumple el contraste AA en los cuatro anchos evaluados. También se encontraron una desviación de copy en la recuperación de descargas y dos observaciones de prioridad baja.
 
 Pruebas del 14 de diciembre de 2026 en `AdriannDev/s006-qa` sobre `d26c7c2`. Se verificó el build local de producción en Windows con Node 24.22.1 y PostgreSQL de QA. Se usaron programas y cuentas sintéticos. [Spec](spec.md) · [UX](ux.md) · [Plan](../../superpowers/plans/2026-12-14-006-documentos.md) · [ADR-010](../../arquitectura/adr/ADR-010-generacion-documentos.md).
+
+## Re-test 3b06d48
+
+**Veredicto · APROBADO CON NOTAS.** El re-test de la Spec 006 cerró el P1 de contraste y el P2 de redacción. Sigue observado el P3 de región en la cabecera.
+
+El 14 de diciembre de 2026 se probó `feat/006-documentos` con Next.js 16.4.6 en modo producción local, Node 24.22.1 y la misma base de QA mediante `with-qa-db.sh`. Se recreó el programa sintético de 12 días con dos salidas futuras. Se usó Chromium 151.0.7922.34 con Playwright Core 1.66.0 y axe-core 4.14.1, con las etiquetas `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa` y `best-practice` en páginas completas.
+
+| Hallazgo | Resultado y evidencia |
+|---|---|
+| P1 · Contraste de rótulos · R6 y UX9 | Corregido. `--color-home-eyebrow` resuelve a `#566b84`. Los rótulos visibles de la ficha alcanzaron 5,48:1 sobre blanco y 5,15:1 sobre `#f6f8fb`, por encima del mínimo de 4,5:1. Axe reportó cero nodos con infracción de `color-contrast` en cada uno de los cuatro anchos. |
+| P2 · Redacción y retorno en descargas · UX8 | Corregido. Tras cambiar Word de Auto CMS a Enlace en los datos de QA, su URL automática devolvió `404` con «No pudimos generar el documento» y «Volver al programa». Al pasar ese programa a borrador, la misma URL devolvió `404` con el mismo encabezado y «Volver al catálogo». Se pulsaron los enlaces y ambos destinos devolvieron `200`. [Retorno a la ficha](qa/retest/error-programa-360.png) · [Retorno al catálogo](qa/retest/error-catalogo-360.png). |
+| P3 · Región de cabecera | Persiste un nodo `region` en la franja azul de la ficha en cada ancho. |
+| P3 · Composición del PDF multipágina | La descarga de humo devolvió `200` con un PDF. Queda pendiente revisar la composición de la última página. |
+
+| Pantalla | Ancho (px) | Rótulos con el token | Infracciones de `color-contrast` en la página | Contraste `incomplete` | Captura |
+|---|---:|---:|---:|---:|---|
+| Ficha | 360 | 5 | 0 | 4 | [Itinerario](qa/retest/ficha-360.png) |
+| Ficha | 768 | 6 | 0 | 2 | [Itinerario](qa/retest/ficha-768.png) |
+| Ficha | 1280 | 6 | 0 | 2 | [Itinerario](qa/retest/ficha-1280.png) |
+| Ficha | 1440 | 6 | 0 | 2 | [Itinerario](qa/retest/ficha-1440.png) |
+| Portada | 360 | 3 | 1 | 184 | [Rótulo principal](qa/retest/portada-360.png) |
+| Portada | 1440 | 3 | 1 | 183 | [Rótulo principal](qa/retest/portada-1440.png) |
+
+En portada, «Mejores oportunidades», «Mega Blog» y «Estamos cerca de tu agencia» alcanzaron 5,48:1 en ambos anchos. La infracción de portada corresponde al párrafo descriptivo de ayuda con `text-home-help-muted`, que obtiene 3,42:1 con `#7c8ca1` sobre blanco. Axe también señaló `aria-allowed-role` y `label-content-name-mismatch` en Mega Blog y dos nodos `region` por ancho en la portada. Estas observaciones corresponden a la portada de la Spec 017.
+
+### Descargas y comandos
+
+Se midió una solicitud por formato en el mismo proceso de `next start`, desde la petición HTTP hasta recibir el último byte por loopback. Las tres respuestas declararon adjunto, MIME del formato y `Cache-Control: no-store`. Se comprobaron los bytes de firma ZIP del DOCX y los de PDF de ambos PDF.
+
+| Archivo | HTTP | Tiempo (ms) | Tamaño (bytes) |
+|---|---:|---:|---:|
+| Word descriptivo | 200 | 3990 | 10571 |
+| PDF descriptivo | 200 | 3876 | 27632 |
+| PDF de condiciones | 200 | 3393 | 13256 |
+
+| Comando o comprobación | Resultado |
+|---|---|
+| `npm test -- "src/app/programas" --hookTimeout=60000` con `with-test-db.sh` | Código 0. 44/44 pruebas en 4 archivos. |
+| `npm run lint && npm run typecheck && npm run build` con `with-qa-db.sh` | Código 0 en los tres comandos. Next.js generó 28/28 rutas estáticas. |
+| `next start` con `with-qa-db.sh` y comprobaciones HTTP y de navegador | Código 0. Se eliminó el programa sintético y se verificaron cero registros asociados de programa, cuentas, sesiones y auditoría. |
+
+**No verificado.** Quedan la inspección manual de los nodos `incomplete`, la última página del PDF multipágina, los errores temporales de descarga en navegador y los pendientes de la QA integrada sobre R2, configuración global, regresiones de §5, tecnologías de asistencia, diálogos del sistema, Railpack y CI completa.
 
 ## Hallazgos
 
