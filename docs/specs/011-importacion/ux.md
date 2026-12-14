@@ -1,6 +1,6 @@
 # Spec 011 · UX
 
-Estado: **borrador** pendiente de aprobación del responsable.
+Estado: **aprobada** por el responsable (2026-12-14).
 
 | ID | Criterio de UX |
 |---|---|

@@ -1,11 +1,11 @@
 # ADR-011 · Lectura de Word para importación
 
-- Estado: **Propuesto**, pendiente de aprobación del responsable con la spec 011.
+- Estado: **Aceptado** por el responsable el 2026-12-14 (opción A, spec 011 D8). Versiones verificadas ese día con `npm view`: fflate 0.8.4 (MIT, 836 063 bytes, ya presente como transitiva de docx y pdfkit) y saxes 6.0.0 (ISC, 163 774 bytes, Node ≥12.22.7).
 - Fecha: 2026-12-14 · Revisar en: al fijar las versiones para 011 o cambiar el formato de Word o runtime.
 
 ## Decisión
 
-Proponer `fflate@0.8.4` y `saxes@6.0.0` como dependencias directas de versión exacta. Leer solo las partes OOXML necesarias en un Route Handler Node.js 24 de Next.js 16. Mapear párrafos, listas y filas de tabla a los bloques revisables de [011](../../specs/011-importacion/spec.md). La instalación queda pendiente de aprobación.
+Usar `fflate@0.8.4` y `saxes@6.0.0` como dependencias directas de versión exacta. Leer solo las partes OOXML necesarias en un Route Handler Node.js 24 de Next.js 16. Mapear párrafos, listas y filas de tabla a los bloques revisables de [011](../../specs/011-importacion/spec.md). Se instalan con el gestor de paquetes en la tarea de lectura de Word de 011.
 
 ## Motivo
 

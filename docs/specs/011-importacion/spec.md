@@ -1,6 +1,6 @@
 # Spec 011 · Importación y carga inicial
 
-Estado: **borrador** pendiente de aprobación del responsable.\
+Estado: **aprobada** por el responsable (2026-12-14; preguntas 1–6 resueltas en D8).\
 Diseño de origen: [Prototipo, fidelidad y Operaciones](../../superpowers/specs/2026-12-11-prototipo-fidelidad-y-operaciones-design.md) (§9, «011 (reescrita)», y cupo inicial en altas). Desarrolla la fila 011 del [roadmap](../../roadmap.md) ([RF-43, RF-44, RF-45 y RF-71](../../producto/requisitos.md)).\
 Referencia: `prototipos-mega-web` @ `7ab149e` · `cms-prototipo/src/components/programs/{WordImportModal,ProgramEditorView}.tsx` y `cms-prototipo/src/components/dashboard/DashboardSalidasView.tsx`. Capturas [04 CSV de salidas](../../diseno/cms/capturas/04-inicio-salidas-modal-csv.png) y [06 Importar Word](../../diseno/cms/capturas/06-programas-modal-importar-word.png).\
 UX: [ux.md](ux.md). Plan: [2026-12-14-011-importacion.md](../../superpowers/plans/2026-12-14-011-importacion.md).\
@@ -87,11 +87,8 @@ En `src/lib/content/` y las rutas de importación del CMS, con tests unitarios y
 
 **D7 (responsable, 2026-12-14) · Superficies.** CMS solo escritorio a 1280 y 1440 px.
 
+**D8 (responsable, 2026-12-14) · Respuestas.** (1) a, edición de salidas por ID y versión, con MTPE y fecha como controles; (2) a, lote íntegro: se confirma solo si todas las filas son válidas; (3) a, CSV de fichas base y un Word por ficha; (4) a, los bloques aplicados quedan como cambios locales y el guardado de una ficha publicada confirma su efecto público; (5) a, `fflate` + `saxes` según el [ADR-011](../../arquitectura/adr/ADR-011-importacion-word.md), aceptado; (6) a, 011 se acepta con herramientas, ensayo y runbook, y la carga real es una tarea de Producto previa a v1 con RF-45 como condición de lanzamiento.
+
 ## 7. Preguntas abiertas
 
-1. **Clave para editar salidas.** (a) UUID y versión, con fecha y MTPE como controles (D2). (b) MTPE y fecha como clave de edición, previa conciliación de coincidencias y cambio de modelo aprobado. Recomendación: a, permite distinguir salidas legítimas del mismo día.
-2. **Lote con filas inválidas.** (a) Confirmar solo cuando todas las filas sean válidas (D2–D3). (b) Confirmar las válidas y emitir un fichero de rechazadas con mecanismo de reintento. Recomendación: a, el operador corrige el archivo que controla antes de escribir altas, cupos y auditorías.
-3. **Formato del lote de programas.** (a) CSV de datos principales y un Word por ficha (D3). (b) Lote de Word con confirmación de las fichas base en conjunto. Recomendación: a, fija los MTPE de manera explícita y conserva la revisión por ficha.
-4. **Guardado de un Word en una ficha publicada.** (a) Preparar cambios locales y confirmar el efecto público al guardar (D4). (b) Exigir una revisión separada de la versión pública antes de promover cambios, con modelo y flujo de publicación propios. Recomendación: a, reutiliza el guardado y mantiene la revisión explícita.
-5. **Lectura de Word.** (a) `fflate` y `saxes` con límites durante la lectura. (b) `mammoth` con prevalidación del ZIP y extracción desde su HTML. Recomendación: a, deja inspeccionar las tablas y controlar los bytes extraídos antes del mapeo ([ADR-011](../../arquitectura/adr/ADR-011-importacion-word.md)).
-6. **Cierre de la carga inicial.** (a) Aceptar 011 con el flujo, el ensayo y el runbook y cerrar la carga real como tarea operativa de Producto antes de v1. (b) Exigir la publicación y conciliación real para aceptar 011. Recomendación: a, mantiene RF-45 como condición de lanzamiento con evidencia y responsable.
+Ninguna: resueltas en D8.
