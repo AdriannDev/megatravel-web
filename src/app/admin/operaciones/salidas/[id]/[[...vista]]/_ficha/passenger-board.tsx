@@ -5,13 +5,13 @@ import Link from "next/link";
 import { useState } from "react";
 import { todayIn } from "../../../../../../../lib/content/time";
 import type { DepartureDetail } from "../../../../../../../lib/operations/detail";
-import { AdminDialog } from "../../../../../_ui/dialog";
 import { SafeImage } from "../../../../../_ui/safe-image";
 import { buttonPrimary, buttonSecondary } from "../../../../../_ui/styles";
 import { Panel } from "../../../../_ui/panel";
 import { ageOn, ASSIST_CARD_LABELS, BookingEditor, PASSPORT_LABELS, type BookingView } from "../../../../_editors/booking-editor";
 import { formatDate } from "../../../../consolidado/_consolidado/model";
 import { cell, Empty, Sheet } from "../../../../programas/_programas/sheet";
+import { renderAttachmentDialog } from "./attachment-dialog";
 import { detailPath } from "./paths";
 
 // Spec 019 §2 «Pasajeros» (operaciones-next/components/departure-detail.tsx `Passengers`): passenger register and side column.
@@ -124,11 +124,7 @@ export function PassengerBoard({ detail, canWrite }: { detail: DepartureDetail; 
         </div>
       </Panel>
       {editing && <BookingEditor row={row} booking={editing.booking} advisors={advisors} onClose={() => setEditing(null)} />}
-      {image && (
-        <AdminDialog title={image.name} size="xl" onClose={() => setImage(null)}>
-          <SafeImage src={image.url} alt={image.name} className="max-h-[72vh] w-full bg-mt-blue-soft object-contain" />
-        </AdminDialog>
-      )}
+      {image && renderAttachmentDialog(image, () => setImage(null))}
     </div>
   );
 }

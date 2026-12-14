@@ -5,12 +5,12 @@ import { useRouter } from "next/navigation";
 import { useState, type ChangeEvent, type FormEvent } from "react";
 import type { ContentError } from "../../../../../../../lib/content/programs";
 import type { DepartureDetail } from "../../../../../../../lib/operations/detail";
-import { AdminDialog } from "../../../../../_ui/dialog";
 import { SafeImage } from "../../../../../_ui/safe-image";
 import { buttonPrimary, field } from "../../../../../_ui/styles";
 import { useToast } from "../../../../../_ui/toast";
 import { Panel } from "../../../../_ui/panel";
 import { addNoteAction } from "../actions";
+import { renderAttachmentDialog } from "./attachment-dialog";
 import { formatTime } from "./format";
 
 // Spec 019 §2 «Notas e imágenes» (operaciones-next/components/departure-detail.tsx `Notes`): notes and private images (R7).
@@ -168,11 +168,7 @@ export function NotesBoard({ detail, canWrite }: { detail: DepartureDetail; canW
           </div>
         </Panel>
       </div>
-      {image && (
-        <AdminDialog title={image.name} size="xl" onClose={() => setImage(null)}>
-          <SafeImage src={image.url} alt={image.name} className="max-h-[72vh] w-full bg-mt-blue-soft object-contain" />
-        </AdminDialog>
-      )}
+      {image && renderAttachmentDialog(image, () => setImage(null))}
     </>
   );
 }
