@@ -30,7 +30,8 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
-const mount = (canEditState: boolean) => mountHooks(OperationEditor, { row, deadlines, canEditState, onClose }, undefined, ["Field", "LeadTime"]);
+const mount = (canEditState: boolean, initialRow = row) =>
+  mountHooks(OperationEditor, { row: initialRow, deadlines, canEditState, onClose }, undefined, ["Field", "LeadTime"]);
 const field = (tree: Element, name: string) => {
   const [found] = findAll(tree, (element) => element.props.name === name);
   if (!found) throw new Error(`No field ${name}`);
@@ -77,6 +78,32 @@ test("R5 closing or cancelling asks for a reason before saving", async () => {
   change(harness, "reason", "  Cierre por solicitud del proveedor ");
   await submit(harness);
   expect(saveOperationAction).toHaveBeenCalledWith(expect.objectContaining({ opState: "cerrada", reason: "Cierre por solicitud del proveedor" }));
+});
+
+test.each([["cerrada", "abierta"], ["anulada", "reduccion"]] as const)(
+  "reopening from %s to %s sends a null reason",
+  async (previousState, nextState) => {
+    const harness = mount(true, { ...row, opState: previousState, stateReason: "Cierre por solicitud del proveedor" });
+    change(harness, "opState", nextState);
+    expect(findAll(harness.tree, (element) => element.props.name === "reason")).toEqual([]);
+    await submit(harness);
+    expect(saveOperationAction).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ opState: nextState, reason: null }));
+  },
+);
+
+test("leaving a closed state clears the reason if the field is shown again", () => {
+  const harness = mount(true);
+  change(harness, "opState", "cerrada");
+  change(harness, "reason", "Cierre por solicitud del proveedor");
+  change(harness, "opState", "abierta");
+  change(harness, "opState", "anulada");
+  expect(field(harness.tree, "reason").props.value).toBe("");
+});
+
+test("a previously reopened departure does not prefill its old reason when closed again", () => {
+  const harness = mount(true, { ...row, opState: "abierta", stateReason: "Cierre por solicitud del proveedor" });
+  change(harness, "opState", "cerrada");
+  expect(field(harness.tree, "reason").props.value).toBe("");
 });
 
 test("D9 saves every field and the deadlines in one call with the operation version, then refreshes", async () => {

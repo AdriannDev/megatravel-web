@@ -76,7 +76,7 @@ export function OperationEditor({ row, deadlines, canEditState, onClose }: {
     initialQuota: String(row.initialQuota),
     threshold: String(row.threshold),
     opState: row.opState,
-    reason: row.stateReason ?? "",
+    reason: closing(row.opState) ? (row.stateReason ?? "") : "",
     pt: row.pt ?? "",
     ptQty: row.ptQty === null ? "" : String(row.ptQty),
     airLeadDays: leadDays(row.date, row.airDeadline)?.toString() ?? "",
@@ -92,8 +92,8 @@ export function OperationEditor({ row, deadlines, canEditState, onClose }: {
     setExtra((previous) => previous.map((item) => item.key === key ? { ...item, [part]: event.target.value } : item));
 
   function parse(): SaveOperationInput {
-    const reason = form.reason.trim();
-    if (canEditState && closing(form.opState) && !reason) throw new Error("Indica el motivo del cierre o anulación.");
+    const reason = canEditState && closing(form.opState) ? form.reason.trim() : null;
+    if (reason === "") throw new Error("Indica el motivo del cierre o anulación.");
     const price = form.internalPrice.trim();
     if (price && !/^\d+(?:\.\d{1,2})?$/.test(price)) throw new Error("Ingresa el precio interno en dólares con hasta dos decimales.");
     const initialQuota = wholeNumber(form.initialQuota, "El cupo inicial");
@@ -116,7 +116,7 @@ export function OperationEditor({ row, deadlines, canEditState, onClose }: {
     return {
       departureId: row.departureId, operationVersion: row.operationVersion, type: form.type, initialQuota, lastSeatsThreshold,
       internalPrice: price ? Number(price) : null, airLeadDays, ptLeadDays, pt: form.pt.trim() || null, ptQty,
-      ...(canEditState ? { opState: form.opState, reason: closing(form.opState) ? reason : reason || null } : {}),
+      ...(canEditState ? { opState: form.opState, reason } : {}),
       deadlines: edits,
     };
   }
@@ -190,7 +190,10 @@ export function OperationEditor({ row, deadlines, canEditState, onClose }: {
           <Field label="Umbral de últimos cupos" name="threshold" type="number" min={0} max={9999} required value={form.threshold} onChange={set("threshold")} />
           {canEditState && (
             <Field label="Estatus operativo">
-              <select name="opState" className={fieldClass} value={form.opState} onChange={set("opState")}>
+              <select name="opState" className={fieldClass} value={form.opState} onChange={(event) => {
+                const opState = event.target.value as OpState;
+                setForm((previous) => ({ ...previous, opState, reason: closing(opState) ? previous.reason : "" }));
+              }}>
                 {Object.entries(OP_STATE_LABELS).map(([key, text]) => <option key={key} value={key}>{text}</option>)}
               </select>
             </Field>
