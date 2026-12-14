@@ -3,18 +3,20 @@
 import { ImageIcon, NotebookPen } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type ChangeEvent, type FormEvent } from "react";
+import type { ContentError } from "../../../../../../../lib/content/programs";
 import type { DepartureDetail } from "../../../../../../../lib/operations/detail";
 import { AdminDialog } from "../../../../../_ui/dialog";
 import { SafeImage } from "../../../../../_ui/safe-image";
 import { buttonPrimary, field } from "../../../../../_ui/styles";
 import { useToast } from "../../../../../_ui/toast";
 import { Panel } from "../../../../_ui/panel";
-import { addNoteAction, uploadAttachmentAction } from "../actions";
+import { addNoteAction } from "../actions";
 import { formatTime } from "./format";
 
 // Spec 019 §2 «Notas e imágenes» (operaciones-next/components/departure-detail.tsx `Notes`): notes and private images (R7).
 
 type Attachment = DepartureDetail["attachments"][number];
+type UploadResult = { ok: true; version: number } | ContentError;
 
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -95,9 +97,11 @@ export function NotesBoard({ detail, canWrite }: { detail: DepartureDetail; canW
       form.set("departureId", row.departureId);
       form.set("version", String(current));
       form.set("file", file);
-      const result = await uploadAttachmentAction(form).catch(() => null);
+      const result = await fetch("/api/admin/operaciones/adjuntos", { method: "POST", body: form })
+        .then((response) => response.json() as Promise<UploadResult>)
+        .catch(() => null);
       if (result && "ok" in result) {
-        current = result.operationVersion;
+        current = result.version;
         uploaded++;
         continue;
       }
@@ -153,7 +157,7 @@ export function NotesBoard({ detail, canWrite }: { detail: DepartureDetail; canW
                 <label className={`${box} grid cursor-pointer gap-1 border-dashed border-mt-border-strong text-xs font-bold text-mt-secondary focus-within:outline-2 focus-within:outline-mt-blue`}>
                   <span className="flex items-center gap-2 text-sm text-mt-ink"><ImageIcon size={16} aria-hidden="true" />
                     {uploading ? "Preparando imágenes…" : "Subir imágenes"}</span>
-                  <input type="file" name="images" accept="image/jpeg,image/png,image/webp" multiple aria-busy={uploading}
+                  <input type="file" name="images" accept="image/jpeg,image/png,image/webp" multiple disabled={uploading} aria-busy={uploading}
                     className="min-h-11 text-sm font-normal text-mt-secondary file:me-3 file:min-h-11 file:cursor-pointer file:rounded-xl file:border file:border-mt-border-strong file:bg-white file:px-3 file:font-bold file:text-mt-secondary"
                     onChange={upload} />
                   <small className="text-xs font-normal text-mt-muted">JPG, PNG o WebP de hasta 5 MB</small>

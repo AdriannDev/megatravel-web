@@ -5,7 +5,6 @@ import { ForbiddenError, requireRole } from "../../../../../../lib/auth/dal";
 import { redactDbErrors } from "../../../../../../lib/auth/session";
 import { PERMISSIONS } from "../../../../../../lib/content/permissions";
 import { VALIDATION, type ContentError } from "../../../../../../lib/content/programs";
-import { uploadAttachment } from "../../../../../../lib/operations/attachments";
 import { cancelBooking, cancelPassenger } from "../../../../../../lib/operations/bookings";
 import { saveBooking, type SaveBookingInput } from "../../../../../../lib/operations/composite";
 import { closeAirDeadline, closeDeadline } from "../../../../../../lib/operations/deadlines";
@@ -14,7 +13,7 @@ import { addMovement } from "../../../../../../lib/operations/quota";
 
 // Spec 019 B5/B6 for the departure detail. Errors are codes, never UI text; DB errors keep only operation + SQLSTATE (A-01).
 type Result = { ok: true } | ContentError;
-/** Notes and images bump `departure_operations.version`: the next write of the same view chains on `operationVersion`. */
+/** Versioned writes return the next `departure_operations.version`. */
 type VersionedResult = { ok: true; operationVersion: number } | ContentError;
 const FORBIDDEN: ContentError = { error: "forbidden" };
 const isObject = (input: unknown): input is object => typeof input === "object" && input !== null;
@@ -22,9 +21,6 @@ const blankField = (input: unknown, key: string) =>
   !isObject(input) || !(key in input) || typeof (input as Record<string, unknown>)[key] !== "string" ||
   ((input as Record<string, string>)[key]).trim() === "";
 const blank = (input: unknown) => blankField(input, "reason");
-/** D7: JPG, PNG or WebP up to 5 MB; 016 `uploadAttachment` sniffs the bytes again and stores a private JPEG (ADR-008). */
-const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
-const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
 /** Literal requireRole because guard.test.ts looks for it in action files; Marketing never reaches bookings (R2). */
 const bookingsWriter = () => requireRole(...PERMISSIONS["bookings.write"]).then(() => true, forbidden);
@@ -78,16 +74,6 @@ export async function addNoteAction(input: { departureId: string; version: numbe
   if (!await bookingsWriter()) return FORBIDDEN;
   if (blankField(input, "body")) return VALIDATION;
   return runVersioned("addNote", () => addNote(input));
-}
-
-/** «Subir imágenes»: one image per call (`departureId`, `version`, `file`), chained on the returned `operationVersion` (R7). */
-export async function uploadAttachmentAction(form: FormData): Promise<VersionedResult> {
-  if (!await bookingsWriter()) return FORBIDDEN;
-  if (!(form instanceof FormData)) return VALIDATION;
-  const [departureId, version, file] = [form.get("departureId"), Number(form.get("version")), form.get("file")];
-  if (typeof departureId !== "string" || !Number.isSafeInteger(version) || !(file instanceof File) ||
-      !IMAGE_TYPES.includes(file.type) || file.size > MAX_IMAGE_BYTES) return VALIDATION;
-  return runVersioned("uploadAttachment", () => uploadAttachment({ departureId, version, file }));
 }
 
 /** «Registrar movimiento» (operations.movements) against `departures.version`; the reason is required (R5). */

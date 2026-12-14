@@ -4,10 +4,10 @@ import type { DepartureDetail } from "../../../../../../../lib/operations/detail
 import { useToast } from "../../../../../_ui/toast";
 import { alertText, named, submitForm, typeInto } from "../../../../_editors/form-harness";
 import { operationRow } from "../../../../consolidado/_consolidado/test-row";
-import { addNoteAction, uploadAttachmentAction } from "../actions";
+import { addNoteAction } from "../actions";
 import { NotesBoard } from "./notes-board";
 
-vi.mock("../actions", () => ({ addNoteAction: vi.fn(), uploadAttachmentAction: vi.fn() }));
+vi.mock("../actions", () => ({ addNoteAction: vi.fn() }));
 vi.mock("react", { spy: true });
 vi.mock("../../../../../_ui/toast", () => ({ useToast: vi.fn() }));
 const router = vi.hoisted(() => ({ refresh: vi.fn() }));
@@ -15,15 +15,21 @@ vi.mock("next/navigation", () => ({ useRouter: () => router }));
 const { refresh } = router;
 
 const toast = vi.fn();
+const request = vi.fn<typeof fetch>();
 const detail = { row: operationRow({ departureId: "dep-9", operationVersion: 7 }), notes: [], attachments: [], attachmentsUnavailable: false, movements: [], deadlines: [] } as unknown as DepartureDetail;
 const image = (name: string, type: string, size = 1000) => Object.defineProperty(new File([new Uint8Array(1)], name, { type }), "size", { value: size });
 
 beforeEach(() => {
   vi.mocked(useToast).mockReturnValue({ toast, dismiss: vi.fn() });
   vi.mocked(addNoteAction).mockResolvedValue({ ok: true, operationVersion: 8 });
-  vi.mocked(uploadAttachmentAction).mockImplementation(async (form) => ({ ok: true, operationVersion: Number(form.get("version")) + 1 }));
+  request.mockImplementation(async (_url, init) => {
+    const form = init?.body as FormData;
+    return Response.json({ ok: true, version: Number(form.get("version")) + 1 }, { status: 201 });
+  });
+  vi.stubGlobal("fetch", request);
 });
 afterEach(() => {
+  vi.unstubAllGlobals();
   vi.resetAllMocks();
 });
 
@@ -74,14 +80,17 @@ test.each([
 ])("R7 %s is rejected before uploading anything", async (_, file) => {
   const { tree, input } = await choose(mount(), [image("ok.png", "image/png"), file]);
   expect(alertText(tree)).toContain("Selecciona imágenes JPG, PNG o WebP de hasta 5 MB.");
-  expect(uploadAttachmentAction).not.toHaveBeenCalled();
+  expect(request).not.toHaveBeenCalled();
   expect(input.value).toBe("");
 });
 
 test("R7 images upload one by one, chaining departure_operations.version", async () => {
   const harness = mount();
   const { input } = await choose(harness, [image("a.jpg", "image/jpeg"), image("b.webp", "image/webp", 5 * 1024 * 1024)]);
-  const sent = vi.mocked(uploadAttachmentAction).mock.calls.map(([form]) => [form.get("departureId"), form.get("version"), (form.get("file") as File).name]);
+  const sent = request.mock.calls.map(([, init]) => {
+    const form = init?.body as FormData;
+    return [form.get("departureId"), form.get("version"), (form.get("file") as File).name];
+  });
   expect(sent).toEqual([["dep-9", "7", "a.jpg"], ["dep-9", "8", "b.webp"]]);
   expect(toast).toHaveBeenCalledWith("Imágenes adjuntadas.");
   expect(refresh).toHaveBeenCalledOnce();
@@ -90,16 +99,31 @@ test("R7 images upload one by one, chaining departure_operations.version", async
   expect(addNoteAction).toHaveBeenCalledWith({ departureId: "dep-9", version: 9, body: "Después de subir" });
 });
 
+test("R7 posts the file as multipart to the Operations attachment route", async () => {
+  const response = Promise.withResolvers<Response>();
+  request.mockReturnValueOnce(response.promise);
+  const harness = mount();
+  const file = image("a.png", "image/png");
+  const { tree } = await choose(harness, [file]);
+  expect(named(tree, "images").props.disabled).toBe(true);
+  expect(request).toHaveBeenCalledExactlyOnceWith("/api/admin/operaciones/adjuntos", { method: "POST", body: expect.any(FormData) });
+  const form = request.mock.calls[0][1]?.body as FormData;
+  expect([form.get("departureId"), form.get("version"), form.get("file")]).toEqual(["dep-9", "7", file]);
+  response.resolve(Response.json({ ok: true, version: 8 }, { status: 201 }));
+  expect(named(await settle(harness), "images").props.disabled).toBe(false);
+  expect(toast).toHaveBeenCalledWith("Imagen adjuntada.");
+});
+
 test("R4 an upload conflict stops, shows the toast and refreshes", async () => {
-  vi.mocked(uploadAttachmentAction).mockResolvedValue({ error: "conflict" });
+  request.mockResolvedValue(Response.json({ error: "conflict" }, { status: 409 }));
   await choose(mount(), [image("a.jpg", "image/jpeg"), image("b.jpg", "image/jpeg")]);
-  expect(uploadAttachmentAction).toHaveBeenCalledOnce();
+  expect(request).toHaveBeenCalledOnce();
   expect(toast).toHaveBeenCalledWith("Otra persona cambió esta salida. Se cargaron los datos actuales.", "warning");
   expect(refresh).toHaveBeenCalledOnce();
 });
 
 test("an image the server cannot process is reported in place", async () => {
-  vi.mocked(uploadAttachmentAction).mockResolvedValue({ error: "validation" });
+  request.mockResolvedValue(Response.json({ error: "validation" }, { status: 400 }));
   const { tree } = await choose(mount(), [image("a.jpg", "image/jpeg")]);
   expect(alertText(tree)).toContain("No pudimos procesar a.jpg. Usa una imagen JPG, PNG o WebP de hasta 5 MB.");
 });

@@ -12,7 +12,7 @@ import { proxy } from "../../proxy";
 import { searchProgramsAction, updateQuota } from "./programas/actions";
 import { markAlertsReadAction } from "./operaciones/actions";
 import {
-  addMovementAction, addNoteAction, cancelBookingAction, cancelPassengerAction, closeDeadlineAction, saveBookingAction, uploadAttachmentAction,
+  addMovementAction, addNoteAction, cancelBookingAction, cancelPassengerAction, closeDeadlineAction, saveBookingAction,
 } from "./operaciones/salidas/[id]/[[...vista]]/actions";
 import { updateQuotasAction } from "./salidas/actions";
 
@@ -82,7 +82,7 @@ const writeActions = Object.entries(actionFiles).flatMap(([file, actions]) =>
 
 // Spec 019: booking-scoped actions that Reservas may call (bookings.write); an empty input is then a validation error.
 const BOOKING_WRITE_ACTIONS: readonly unknown[] = [
-  saveBookingAction, cancelBookingAction, cancelPassengerAction, addNoteAction, uploadAttachmentAction, closeDeadlineAction,
+  saveBookingAction, cancelBookingAction, cancelPassengerAction, addNoteAction, closeDeadlineAction,
 ];
 // Spec 019: quota movements of the departure detail (operations.movements, which Reservas also holds).
 const MOVEMENT_ACTIONS: readonly unknown[] = [addMovementAction];
