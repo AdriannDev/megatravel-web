@@ -11,7 +11,7 @@ import { syncMegaBlogAction } from "../../app/admin/mega-blog/actions";
 import { getDb } from "../../db/client";
 import { registerTestSchema } from "../../db/test-schema";
 import { ForbiddenError, requireRole } from "../auth/dal";
-import { blogPosts, blogSyncRuns } from "../../db/schema";
+import { blogPosts, blogSyncRuns, cmsAuditEvents } from "../../db/schema";
 import { getMegaBlogPosts, getMegaBlogStatus, getPublicMegaBlogPosts, syncMegaBlog } from "./blog";
 import { putMediaObject } from "./storage";
 
@@ -64,9 +64,13 @@ test("replaces blog_posts with the 6 latest posts and WebP thumbnails in R2, log
   expect(fetchMock.mock.calls[0][1]).toMatchObject({ headers: { "user-agent": expect.stringContaining("MegatravelWeb") } });
   expect((await getMegaBlogPosts())[0]).toMatchObject({ guid: "/es/blog/post/2118", imageUrl: expect.stringMatching(/^https:\/\/media\.test\/develop\/mega-blog\//) });
   expect(await getMegaBlogStatus()).toMatchObject({ lastRun: { status: "ok", source: "automatico", itemsCount: 6, errorCode: null } });
+  expect((await db().select().from(cmsAuditEvents)).at(-1)).toMatchObject({
+    entity: "blog", action: "sincronizacion", actor: auto.actor, record: "Mega Blog", summary: { fields: ["posts"] },
+  });
 });
 
 test("a manual run within 60 s is rate limited without touching the network; automatic runs skip under 120 h unless forced", async () => {
+  const initialEvents = await db().$count(cmsAuditEvents);
   expect(await syncMegaBlog({ source: "manual", actor: "u1", force: true })).toMatchObject({ status: "ok" });
   const calls = fetchMock.mock.calls.length;
   expect(await syncMegaBlog({ source: "manual", actor: "u1", force: true })).toEqual({ status: "rate_limited" });
@@ -75,6 +79,7 @@ test("a manual run within 60 s is rate limited without touching the network; aut
   await db().update(blogSyncRuns).set({ ranAt: new Date(Date.now() - 121 * 3_600_000) });
   expect(await syncMegaBlog({ source: "manual", actor: "u1", force: true })).toMatchObject({ status: "ok" });
   expect(await runs()).toHaveLength(2);
+  expect(await db().$count(cmsAuditEvents)).toBe(initialEvents + 1);
 });
 
 test.each([

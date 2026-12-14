@@ -4,7 +4,7 @@ import { setDepartureStateAction } from "../../app/admin/salidas/actions";
 import * as actions from "../../app/admin/programas/actions";
 import { getDb } from "../../db/client";
 import { registerTestSchema } from "../../db/test-schema";
-import { departureOperations, departures, programs, quotaHistory, quotaMovements, stateChanges, users } from "../../db/schema";
+import { cmsAuditEvents, departureOperations, departures, programs, quotaHistory, quotaMovements, stateChanges, users } from "../../db/schema";
 import type { Role } from "../auth/session";
 
 registerTestSchema();
@@ -56,6 +56,9 @@ test("createDeparture stores a borrador with money as numeric text; each initial
     .toMatchObject([{ type: "bloqueo", opState: "abierta", initialQuota: 0 }]);
   expect(await db().select().from(departureOperations).where(eq(departureOperations.departureId, id)))
     .toMatchObject([{ type: "bloqueo", opState: "abierta", initialQuota: 20 }]);
+  expect(await db().select().from(cmsAuditEvents).where(eq(cmsAuditEvents.entityId, id))).toMatchObject([
+    { entity: "departure", action: "alta", actor: users_.producto, record: expect.stringMatching(/ · 2027-03-/) },
+  ]);
 });
 
 test.each([

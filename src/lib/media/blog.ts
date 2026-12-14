@@ -6,9 +6,11 @@ import type { LookupAddress } from "node:dns";
 import { lookup } from "node:dns/promises";
 import type { IncomingMessage } from "node:http";
 import { request } from "node:https";
+import { isDeepStrictEqual } from "node:util";
 import { asc, desc, eq, sql } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import { blogPosts, blogSyncRuns } from "../../db/schema";
+import { recordCmsAudit } from "../admin/audit";
 import { hoursSince } from "../content/time";
 import { extractMegaBlogPosts } from "./blog-html";
 import { optimizeImage } from "./optimize";
@@ -151,12 +153,20 @@ export function syncMegaBlog({ source, actor, force = false }: { source: SyncSou
       await tx.insert(blogSyncRuns).values({ ...run, status: "error", errorCode });
       return { status: "error", errorCode };
     }
-    await tx.delete(blogPosts);
-    await tx.insert(blogPosts).values(items.map(({ post, imageKey }, i) => ({
+    const incoming = items.map(({ post, imageKey }, i) => ({
       guid: post.guid, title: post.title, summary: post.summary, category: post.category, articleUrl: post.articleUrl,
       // Noon UTC keeps the calendar date in Lima and any zone from UTC-12 to UTC+11.
-      imageKey, publishedAt: new Date(`${post.publishedOn}T12:00:00Z`), position: i + 1, syncedAt: now,
-    })));
+      imageKey, publishedAt: new Date(`${post.publishedOn}T12:00:00Z`), position: i + 1,
+    }));
+    const { guid, title, summary, category, articleUrl, imageKey, publishedAt, position } = blogPosts;
+    const current = await tx.select({ guid, title, summary, category, articleUrl, imageKey, publishedAt, position })
+      .from(blogPosts).orderBy(asc(position));
+    await tx.delete(blogPosts);
+    await tx.insert(blogPosts).values(incoming.map((post) => ({ ...post, syncedAt: now })));
+    if (!isDeepStrictEqual(current, incoming)) {
+      await recordCmsAudit(tx, { entity: "blog", entityId: "mega-blog", actor, action: "sincronizacion",
+        record: "Mega Blog", summary: { fields: ["posts"] } });
+    }
     await tx.insert(blogSyncRuns).values({ ...run, status: "ok", itemsCount: items.length });
     return { status: "ok", itemsCount: items.length, syncedAt: now };
   });

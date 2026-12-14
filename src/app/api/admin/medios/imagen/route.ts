@@ -26,7 +26,7 @@ export async function POST(request: Request) {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const session = token ? await validateSessionToken(token) : null;
   if (!session) return fail(401, "UNAUTHENTICATED");
-  if (!can("media.write", session.role)) return fail(403, "FORBIDDEN");
+  if (session.mustChangePassword || !can("media.write", session.role)) return fail(403, "FORBIDDEN");
   if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY) return fail(413, "PAYLOAD_TOO_LARGE");
   const body = await cappedBody(request);
   if (!body) return fail(413, "PAYLOAD_TOO_LARGE");

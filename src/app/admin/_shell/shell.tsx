@@ -66,7 +66,7 @@ export default function CmsShell({
           home="/admin/operaciones"
         />
       ) : (
-        <Sidebar groups={CMS_NAVIGATION} footerLinks={CMS_FOOTER_LINKS} user={user} retirementCount={retirementCount} />
+        <Sidebar groups={navigationFor(CMS_NAVIGATION, allowed)} footerLinks={CMS_FOOTER_LINKS} user={user} retirementCount={retirementCount} />
       )}
       <AdminTopbar
         trail={trail}

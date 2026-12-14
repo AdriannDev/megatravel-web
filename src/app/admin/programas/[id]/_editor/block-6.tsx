@@ -1,10 +1,11 @@
-import { Info, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { formatUsd } from "../../../../../lib/content/format";
 import { parseTable } from "../../../../../lib/content/paste";
 import { buttonSecondary } from "../../../_ui/styles";
 import { BlockField, PasteDialog, SaveButton, blockInput, heading, hint, iconButton, panel, requiredText, type PasteRows } from "./block-5";
 import type { BlockEditing } from "./editor";
+import { RestoreButton } from "./general";
 
 const hotelFields = [["country", "País"], ["city", "Ciudad"], ["hotel", "Hotel"], ["hotelCategory", "Categoría"]] as const;
 const priceFields = [["label", "Concepto"], ["amount", "Importe USD"]] as const;
@@ -114,19 +115,19 @@ function RowTable<Key extends string>({ group, title, values, fields, editing, c
 function Notes({ field, label, saved, defaults, editing }: {
   field: NoteField; label: string; saved: string[]; defaults?: string[]; editing?: BlockEditing;
 }) {
-  const [text, setText] = useState(saved.join("\n"));
+  const [text, setText] = useState<string>();
   const stage = (value: string) => {
     setText(value);
     editing?.stage(field, { value: value.split(/\r\n?|\n/).map((line) => line.trim()).filter(Boolean) });
   };
-  return <div data-editor-group={field} tabIndex={-1} className="grid min-w-0 gap-2 rounded-xl border border-amber-200 bg-amber-50/60 p-3.5">
+  return <div data-editor-group={field} tabIndex={-1} className="grid min-w-0 gap-2 rounded-xl border border-mt-border bg-mt-canvas p-3.5">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <p className="flex items-center gap-1.5 text-xs font-extrabold text-amber-900"><Info className="size-3.5" aria-hidden="true" />Notas «Ten en cuenta» ({label})</p>
-      {editing && defaults && <button type="button" className={`${buttonSecondary} bg-white`} disabled={editing.blocked}
-        onClick={() => stage(defaults.join("\n"))}><RotateCcw className="size-3.5" aria-hidden="true" />Restaurar plantilla global</button>}
+      <p className="text-xs font-extrabold text-mt-secondary">Notas «Ten en cuenta» ({label})</p>
+      {editing && defaults && <RestoreButton editing={editing} target={field} label={`notas de ${label.toLowerCase()}`}
+        dirty={editing.isDirty(field)} onRestored={() => { editing.stage(field, undefined); setText(undefined); }} />}
     </div>
     {editing ? <>
-      <BlockField label={`Notas de ${label.toLowerCase()}, una por línea`} hiddenLabel value={text} multiline readOnly={editing.blocked}
+      <BlockField label={`Notas de ${label.toLowerCase()}, una por línea`} hiddenLabel value={text ?? saved.join("\n")} multiline readOnly={editing.blocked}
         className={`${blockInput} bg-white`} change={stage} />
       <div className="flex justify-end"><SaveButton group={field} editing={editing} /></div>
     </> : saved.length ? <ul className="grid list-inside list-disc gap-1 text-sm text-mt-ink">{saved.map((note, index) => <li key={index} className="wrap-anywhere">{note}</li>)}</ul> :

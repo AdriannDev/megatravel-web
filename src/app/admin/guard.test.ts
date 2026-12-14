@@ -9,6 +9,7 @@ import { SESSION_COOKIE, validateSessionToken } from "../../lib/auth/session";
 import { searchPrograms } from "../../lib/content/editor";
 import { PERMISSIONS } from "../../lib/content/permissions";
 import { proxy } from "../../proxy";
+import { changeRequiredPasswordAction } from "./cambiar-contrasena/actions";
 import { searchProgramsAction, updateQuota } from "./programas/actions";
 import { markAlertsReadAction } from "./operaciones/actions";
 import { listLibraryAction, mediaUsageAction } from "./medios/actions";
@@ -78,7 +79,7 @@ test("CMS pages and server action files check the session or a permission", () =
 const actionFiles = import.meta.glob<Record<string, () => Promise<unknown>>>(["./**/actions.ts", "!./login/**"], { eager: true });
 const writeActions = Object.entries(actionFiles).flatMap(([file, actions]) =>
   Object.entries(actions).filter(([, action]) => action !== searchProgramsAction && action !== markAlertsReadAction
-    && action !== listLibraryAction && action !== mediaUsageAction)
+    && action !== listLibraryAction && action !== mediaUsageAction && action !== changeRequiredPasswordAction)
     .map(([name, action]) => ({ name: `${file} ${name}`, action })),
 );
 
@@ -101,6 +102,23 @@ test.each(writeActions)("$name checks the role before accepting writes", async (
     if (BOOKING_WRITE_ACTIONS.includes(action)) expect(requireRole).toHaveBeenCalledWith(...PERMISSIONS["bookings.write"]);
     if (MOVEMENT_ACTIONS.includes(action)) expect(requireRole).toHaveBeenCalledWith(...PERMISSIONS["operations.movements"]);
   }
+});
+
+test("direct CMS reads and writes redirect a temporary session before doing work", async () => {
+  vi.mocked(validateSessionToken).mockResolvedValue({ userId: "user-id", role: "administrador", mustChangePassword: true });
+  const change = { digest: expect.stringContaining(";/admin/cambiar-contrasena;") };
+  await expect(searchProgramsAction("MTPE-10038")).rejects.toMatchObject(change);
+  for (const { action } of writeActions) {
+    await expect(action()).rejects.toMatchObject(change);
+  }
+  expect(searchPrograms).not.toHaveBeenCalled();
+});
+
+test("a normal session cannot call the required password change action", async () => {
+  vi.mocked(validateSessionToken).mockResolvedValue({ userId: "user-id", role: "administrador" });
+  await expect(changeRequiredPasswordAction(undefined, new FormData())).rejects.toMatchObject({
+    digest: expect.stringContaining(";/admin;"),
+  });
 });
 
 // Spec 019 R8: every role marks its own notices read, so the role check passes and the missing keys are a validation error.

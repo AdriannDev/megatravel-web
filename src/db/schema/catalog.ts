@@ -242,7 +242,7 @@ export const stateChanges = pgTable("state_changes", {
   ...audit(),
 });
 
-// Single row (id = 1), seeded by migration 0001. Defaults from Board P2 and RF-63.
+// Single row (id = 1), seeded by migration 0001.
 export const settings = pgTable(
   "settings",
   {
@@ -256,6 +256,7 @@ export const settings = pgTable(
     whatsapp: text("whatsapp").notNull().default(""),
     legalNotice: text("legal_notice").notNull().default(""),
     generalTermsUrl: text("general_terms_url"),
+    version: integer("version").notNull().default(1),
     ...audit(),
   },
   (table) => [check("settings_single_row", sql`${table.id} = 1`)],

@@ -14,7 +14,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const session = token ? await validateSessionToken(token) : null;
   if (!session) return failure(401, "UNAUTHENTICATED");
-  if (!can("program_media.write", session.role)) return failure(403, "FORBIDDEN");
+  if (session.mustChangePassword || !can("program_media.write", session.role)) return failure(403, "FORBIDDEN");
   const { id: programId } = await params;
   if (!isId(programId)) return failure(400, "VALIDATION_ERROR");
   const upload = await readMediaUpload(request, DOWNLOAD_MAX_BYTES);

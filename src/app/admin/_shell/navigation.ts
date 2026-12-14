@@ -1,6 +1,6 @@
 import {
   ArrowLeft, Bell, BookOpen, Briefcase, ChartNoAxesColumnIncreasing, Globe, Image, LayoutDashboard, Megaphone, Newspaper, Plane, Table2, Tag, Users,
-  Workflow, type LucideIcon,
+  Settings, Workflow, type LucideIcon,
 } from "lucide-react";
 import type { Action } from "@/lib/content/permissions";
 
@@ -46,6 +46,7 @@ export const CMS_NAVIGATION: NavGroup[] = [
     items: [
       { label: "Biblioteca multimedia", href: "/admin/medios", icon: Image, match: "section" },
       { label: "Catálogos Maestros", href: "/admin/catalogos/paises", icon: BookOpen, match: "section", section: "/admin/catalogos" },
+      { label: "Administración", href: "/admin/administracion", icon: Settings, match: "section", permission: "audit.read" },
       { label: "Automatizaciones", href: "/admin/automatizaciones", icon: Workflow, match: "section" },
     ],
   },

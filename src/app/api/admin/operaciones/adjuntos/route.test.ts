@@ -53,6 +53,13 @@ test.each([4 * MIB, 5 * MIB])("accepts a %i-byte PNG and returns only the versio
   expect(revalidatePath).toHaveBeenCalledExactlyOnceWith("/admin/operaciones", "layout");
 });
 
+test("a temporary Administrator session cannot upload private attachments", async () => {
+  const restricted = { userId: "u", role: "administrador", mustChangePassword: true } as const;
+  vi.mocked(validateSessionToken).mockResolvedValue(restricted);
+  expect((await post()).status).toBe(403);
+  expect(uploadAttachment).not.toHaveBeenCalled();
+});
+
 test("rejects a 6 MiB file without calling the attachment service", async () => {
   const response = await post([png(6 * MIB)]);
   expect(response.status).toBe(413);

@@ -3,10 +3,10 @@ import { useId, useRef, useState, useTransition } from "react";
 import { formatMtpe, parseMtpe } from "../../../../../lib/content/mtpe";
 import { buttonPrimary, buttonSecondary, field, segmented, segmentedItem } from "../../../_ui/styles";
 import { searchProgramsAction } from "../../actions";
-import { ListEditor, stageLists, type IncludesData } from "./block-4";
+import { ListEditor, stageLists, type IncludesData, type ListItem } from "./block-4";
 import { SaveButton, blockInput, heading, hint, iconButton, panel, requiredText } from "./block-5";
 import type { BlockEditing } from "./editor";
-import { TextField, type GeneralData } from "./general";
+import { RestoreButton, TextField, type GeneralData } from "./general";
 
 type Program = { id: string; mtpeCode: number; title: string };
 export type RelatedData = { programs: Program[] };
@@ -114,12 +114,14 @@ function ManualSelection({ programs, owner, editing, stage }: { programs: Progra
  * manual by MTPE; the mode is whether `program_related` has rows. The subtitle, «Usar plantilla global» and the legal notice
  * belong to the general form (`form="editor-general"`); the program's own conditions are the `condicion` kind of `lists`.
  */
-export default function Block9({ data, includes, general, owner, editing, changed }: {
-  data: RelatedData; includes: IncludesData; general: GeneralData; owner: string; editing?: BlockEditing; changed?: () => void;
+export default function Block9({ data, includes, general, owner, editing, changed, canConfigure }: {
+  data: RelatedData; includes: IncludesData; general: GeneralData; owner: string; editing?: BlockEditing;
+  changed?: (target?: "conditions" | "legalNotice") => void; canConfigure?: boolean;
 }) {
   const [programs, setPrograms] = useState(data.programs);
   const [manual, setManual] = useState(data.programs.length > 0);
   const [useGlobal, setUseGlobal] = useState(general.useGlobalConditions);
+  const [legalNotice, setLegalNotice] = useState(general.legalNotice ?? "");
   const savedConditions = includes.items.filter((item) => item.kind === "condicion").map(({ body }) => body);
   const [conditions, setConditions] = useState(savedConditions);
   const id = useId();
@@ -132,7 +134,9 @@ export default function Block9({ data, includes, general, owner, editing, change
     <p className="text-xs font-extrabold text-emerald-900">Plantilla global de Megatravel</p>
     {includes.defaultConditions.length ? <ul className="grid list-inside list-disc gap-1 text-sm text-emerald-950">
       {includes.defaultConditions.map((body, index) => <li key={index} className="wrap-anywhere">{body}</li>)}</ul> :
-      <p className="text-sm text-emerald-950">La plantilla global está vacía (Catálogos › Configuración).</p>}
+      <p className="text-sm text-emerald-950">La plantilla global está vacía. {canConfigure ?
+        <a className="inline-flex min-h-11 items-center font-bold underline" href="/admin/administracion">Completar en Administración</a> :
+        "Pide a un administrador que la complete."}</p>}
   </div>;
 
   return <div className="grid min-w-0 gap-5">
@@ -150,7 +154,7 @@ export default function Block9({ data, includes, general, owner, editing, change
         </div> : <span className="rounded-full border border-mt-border-strong px-2.5 py-0.5 text-xs font-bold text-mt-secondary">
           {data.programs.length ? "Selección manual" : "Automático por zona"}</span>}
       </div>
-      {edits ? <TextField name="relatedSubtitle" data={general} form="editor-general" changed={changed} /> :
+      {edits ? <TextField name="relatedSubtitle" data={general} form="editor-general" changed={() => changed()} /> :
         <p className="text-sm text-mt-secondary"><span className="font-bold">Subtítulo: </span>{general.relatedSubtitle || "Sin subtítulo"}</p>}
       <div data-editor-group="related" tabIndex={-1} className="grid min-w-0 gap-3">
         {!editing ? data.programs.length ? <ol className="grid gap-2 sm:grid-cols-2">{data.programs.map((program) =>
@@ -168,11 +172,28 @@ export default function Block9({ data, includes, general, owner, editing, change
     <section aria-labelledby={`${id}-conditions`} className={panel}>
       <div><h3 id={`${id}-conditions`} className={heading}>Condiciones del programa</h3>
         <p className={hint}>Hereda la plantilla global o personaliza excepciones puntuales para este MTPE.</p></div>
-      {edits ? <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-bold text-mt-ink">
+      {edits ? <div className="flex flex-wrap items-center justify-between gap-2">
+        <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl bg-mt-blue-soft px-3 text-xs font-bold text-mt-blue">
         <input name="useGlobalConditions" type="hidden" value="off" form="editor-general" />
-        <input name="useGlobalConditions" type="checkbox" form="editor-general" defaultChecked={general.useGlobalConditions} className="size-4 accent-mt-blue"
-          onChange={(event) => { setUseGlobal(event.currentTarget.checked); changed(); }} />Usar plantilla global de Megatravel
-      </label> : <p className="text-sm text-mt-secondary"><span className="font-bold">Usar plantilla global de Megatravel: </span>{general.useGlobalConditions ? "Sí" : "No"}</p>}
+        <input name="useGlobalConditions" type="checkbox" form="editor-general" checked={useGlobal} className="size-4 accent-mt-blue"
+          onChange={(event) => { setUseGlobal(event.currentTarget.checked); changed("conditions"); }} />Usar plantilla global de Megatravel
+        </label>
+        <RestoreButton editing={editing} target="conditions" label="condiciones del programa"
+          dirty={editing.isDirty("conditions") || conditions.length !== savedConditions.length || conditions.some((item, i) => item !== savedConditions[i])}
+          onRestored={() => {
+            setUseGlobal(true);
+            setConditions(savedConditions);
+            const lists = editing.draft("lists");
+            if (!lists || !("rows" in lists)) return;
+            // Section 4 shares the lists write. Keep its changes when discarding unsaved conditions.
+            const other = (items: ListItem[]) => items.filter((item) => item.kind !== "condicion");
+            const saved = other(includes.items);
+            const draft = other(lists.rows as ListItem[]);
+            if (draft.length === saved.length && draft.every(({ kind, body }, i) => kind === saved[i].kind && body === saved[i].body)) {
+              editing.stage("lists", undefined);
+            } else stageLists(editing, includes.items, { condicion: savedConditions });
+          }} />
+      </div> : <p className="text-sm text-mt-secondary"><span className="font-bold">Usar plantilla global de Megatravel: </span>{general.useGlobalConditions ? "Sí" : "No"}</p>}
       {(edits ? useGlobal : general.useGlobalConditions) && globalList}
       <div data-editor-group="lists" className="grid min-w-0 gap-3">
         <ListEditor kind="condicion" items={editing ? conditions : savedConditions} editing={editing} change={editing && ((items) => {
@@ -181,9 +202,15 @@ export default function Block9({ data, includes, general, owner, editing, change
         })} />
         {editing && <div className="flex justify-end"><SaveButton group="lists" editing={editing} label="Guardar condiciones propias" /></div>}
       </div>
-      {edits ? <label className="grid gap-1.5 text-xs font-bold text-mt-secondary">Aviso legal
-        <textarea name="legalNotice" form="editor-general" rows={3} className={field} defaultValue={general.legalNotice ?? ""} onChange={changed} />
-      </label> : <div className="text-sm"><p className="text-xs font-bold text-mt-secondary">Aviso legal</p>
+      {edits ? <div>
+        <div className="flex items-center justify-between gap-2">
+          <label htmlFor={`${id}-legal`} className="text-xs font-bold text-mt-secondary">Aviso legal</label>
+          <RestoreButton editing={editing} target="legalNotice" label="aviso legal" dirty={editing.isDirty("legalNotice")}
+            onRestored={() => setLegalNotice("")} />
+        </div>
+        <textarea id={`${id}-legal`} name="legalNotice" form="editor-general" rows={3} className={field} value={legalNotice}
+          onChange={(event) => { setLegalNotice(event.target.value); changed("legalNotice"); }} />
+      </div> : <div className="text-sm"><p className="text-xs font-bold text-mt-secondary">Aviso legal</p>
         <p className="mt-0.5 whitespace-pre-wrap wrap-anywhere text-mt-ink">{general.legalNotice || "Sin aviso legal"}</p></div>}
       {edits && <button type="submit" form="editor-general" name="group" value="general" className={`${buttonPrimary} justify-self-end`}
         disabled={editing.blocked || !editing.isDirty("general")}><Save className="size-3.5" aria-hidden="true" />Guardar subtítulo y condiciones</button>}

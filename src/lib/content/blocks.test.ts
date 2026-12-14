@@ -198,6 +198,13 @@ test("R17: a new tour is saved in tour_catalog and optional_tours in the same tr
   expect(outcomes.filter((res) => "version" in res)).toHaveLength(1);
   expect(outcomes.filter((res) => "error" in res)).toEqual([{ error: "validation" }]);
   expect(await pg().$count(t.tourCatalog)).toBe(3);
+  const events = await pg().select().from(t.cmsAuditEvents).where(eq(t.cmsAuditEvents.actor, staff.producto!));
+  expect(events).toHaveLength(4);
+  expect(events).toEqual(expect.arrayContaining([
+    expect.objectContaining({ entity: "catalog", action: "alta", record: "Toledo", summary: { fields: ["tours"] } }),
+    expect.objectContaining({ entity: "program", entityId: program, action: "cambio", summary: { fields: ["tours"] } }),
+    expect.objectContaining({ entity: "catalog", action: "alta", record: "Córdoba" }),
+  ]));
 });
 
 test("R19: role × block — Marketing is forbidden on every block; Producto and Administrador save", async () => {

@@ -42,13 +42,13 @@ const departure: BoardRow = {
   lastSeats: false, lastSeatsSource: null, lastSeatsThreshold: 3, opState: null, priceDouble: 1500, pricePrevious: 1700, promotion: null,
   program: { id: program.id, mtpeCode: 10038, title: program.title, zoneId: null, zone: null, destination: null, days: 2, nights: 1 },
 };
-const loaded = (state: "borrador" | "publicado" = "borrador") => ({
-  program: { ...program, ...badge, state }, zone: "Perú", destination: general.destination, category: general.category, cruiseLine: general.cruiseLine, countries: general.countries,
+const loaded = (state: "borrador" | "publicado" = "borrador", useGlobalConditions = false) => ({
+  program: { ...program, ...badge, state, useGlobalConditions }, zone: "Perú", destination: general.destination, category: general.category, cruiseLine: general.cruiseLine, countries: general.countries,
   zones: [], cardPromotions: [], defaultConditions: [], sharedTours: [], airlines: [], departures: [], rates: [], supplements: [], itinerary: [], listItems: [], hotels: [], optionalTours: [], related: [],
 });
 async function renderPage(role: "administrador" | "producto" | "marketing" | "reservas" | "ventas", seccion?: string, state?: "borrador" | "publicado") {
   vi.mocked(verifySession).mockResolvedValue({ userId: "user", role });
-  vi.mocked(getProgramForEditor).mockResolvedValue(loaded(state));
+  vi.mocked(getProgramForEditor).mockResolvedValue(loaded(state, seccion === "related-conditions"));
   vi.mocked(listDepartures).mockResolvedValue([departure]);
   const stream = await renderToReadableStream(<EditorPage params={Promise.resolve({ id: program.id })}
     searchParams={Promise.resolve(seccion ? { seccion } : {})} />);
@@ -99,7 +99,10 @@ test.each([
     "Fotos de pasajeros", "Programas relacionados («Sigue explorando»)", "Condiciones del programa", "Aviso legal"]) expect(content).toContain(text);
   expect(content.includes("Pegar y dividir por días")).toBe(canEdit);
   expect(content.includes("Pegar desde Excel")).toBe(canEdit);
-  expect(content.includes("Restaurar plantilla global")).toBe(canEdit);
+  expect(content.match(/>Restaurar plantilla global</g) ?? []).toHaveLength(canEdit ? 4 : 0);
+  expect(content.includes("Usar aviso legal global")).toBe(canEdit);
+  expect(content.includes('href="/admin/administracion"')).toBe(role === "administrador");
+  expect(content).not.toContain("Catálogos › Configuración");
   expect(content.includes("Crear opcional reutilizable")).toBe(canCreateTour);
   expect(content.includes("Automático por zona</button>")).toBe(canEdit);
   expect(/<input[^>]*\bform="editor-general"[^>]*\bname="useGlobalConditions"/.test(content)).toBe(canEdit);

@@ -3,9 +3,9 @@ import { eq, sql } from "drizzle-orm";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { getDb } from "../../../db/client";
 import { registerTestSchema } from "../../../db/test-schema";
-import { sessions, users } from "../../../db/schema";
+import { cmsAuditEvents, sessions, users } from "../../../db/schema";
 import { ForbiddenError, requireRole, verifySession } from "../../../lib/auth/dal";
-import { hashPassword } from "../../../lib/auth/password";
+import * as passwords from "../../../lib/auth/password";
 import * as auth from "../../../lib/auth/session";
 import { login, logout } from "./actions";
 
@@ -26,6 +26,7 @@ const WRONG = "wrong password";
 const LOGIN_FAILED = { error: "INVALID_CREDENTIALS" };
 const toAdmin = { digest: expect.stringContaining(";/admin;") };
 const toLogin = { digest: expect.stringContaining(";/admin/login;") };
+const toPasswordChange = { digest: expect.stringContaining(";/admin/cambiar-contrasena;") };
 let passwordHash: string;
 
 function form(email: string, password: string) {
@@ -48,7 +49,7 @@ async function signIn(role: (typeof users.$inferSelect)["role"]) {
 }
 
 beforeAll(async () => {
-  passwordHash = await hashPassword(PASSWORD);
+  passwordHash = await passwords.hashPassword(PASSWORD);
 });
 
 beforeEach(async () => {
@@ -62,14 +63,91 @@ beforeEach(async () => {
 test("R4: correct credentials create an 8 h session, set the __Host- cookie and go to /admin", async () => {
   const start = Date.now();
   await expect(attempt(" Ana@Example.TEST ", PASSWORD)).rejects.toMatchObject(toAdmin);
+  const completedAt = Date.now();
   const cookie = jar.get(auth.SESSION_COOKIE)!;
   expect(cookie).toMatchObject({ httpOnly: true, secure: true, sameSite: "lax", path: "/" });
   const rows = await getDb().select().from(sessions);
   expect(rows).toHaveLength(1);
   expect(rows[0].id).toBe(createHash("sha256").update(cookie.value).digest("hex"));
   expect(rows[0].id).not.toBe(cookie.value);
-  expect(Math.abs(rows[0].expiresAt.getTime() - start - 8 * 3600_000)).toBeLessThan(1000);
+  const issuedAt = rows[0].expiresAt.getTime() - 8 * 3600_000;
+  expect(issuedAt).toBeGreaterThanOrEqual(start);
+  expect(issuedAt).toBeLessThanOrEqual(completedAt);
   expect(cookie.expires).toEqual(rows[0].expiresAt);
+  const [user] = await getDb().select({ lastLoginAt: users.lastLoginAt }).from(users);
+  expect(user.lastLoginAt?.getTime()).toBeGreaterThanOrEqual(start);
+});
+
+test("disabled accounts deny login without creating a session or incrementing failures", async () => {
+  const { token } = await signIn("marketing");
+  await getDb().update(users).set({ active: false });
+  await expect(attempt(EMAIL, PASSWORD)).resolves.toEqual(LOGIN_FAILED);
+  await expect(attempt(EMAIL, WRONG)).resolves.toEqual(LOGIN_FAILED);
+  await expect(auth.validateSessionToken(token)).resolves.toBeNull();
+  expect(await sessionCount()).toBe(1);
+  expect(await failedAttempts()).toBe(0);
+});
+
+test("login refuses a credential verified just before a reset", async () => {
+  const replacementHash = await passwords.hashPassword("replacement fixture");
+  const verify = passwords.verifyPassword;
+  vi.spyOn(passwords, "verifyPassword").mockImplementationOnce(async (value, hash) => {
+    const valid = await verify(value, hash);
+    await getDb().update(users).set({ passwordHash: replacementHash, mustChangePassword: true });
+    return valid;
+  });
+
+  await expect(attempt(EMAIL, PASSWORD)).resolves.toEqual(LOGIN_FAILED);
+  expect(await sessionCount()).toBe(0);
+  expect(jar.size).toBe(0);
+});
+
+test("a temporary login only admits password change or logout and does not record a normal login", async () => {
+  await getDb().update(users).set({ mustChangePassword: true });
+  await expect(attempt(EMAIL, PASSWORD)).rejects.toMatchObject(toPasswordChange);
+  const token = jar.get(auth.SESSION_COOKIE)!.value;
+  await expect(verifySession()).rejects.toMatchObject(toPasswordChange);
+  await expect(requireRole("marketing")).rejects.toMatchObject(toPasswordChange);
+  await expect(verifySession({ passwordChangeOnly: true })).resolves.toMatchObject({
+    role: "marketing", mustChangePassword: true,
+  });
+  const [user] = await getDb().select({ lastLoginAt: users.lastLoginAt }).from(users);
+  expect(user.lastLoginAt).toBeNull();
+  await expect(logout()).rejects.toMatchObject(toLogin);
+  await expect(auth.validateSessionToken(token)).resolves.toBeNull();
+  expect(jar.has(auth.SESSION_COOKIE)).toBe(false);
+  expect(await sessionCount()).toBe(0);
+});
+
+test("a required password change rotates all sessions and rejects the old credential", async () => {
+  const { changeRequiredPasswordAction } = await import("../cambiar-contrasena/actions");
+  const { userId, token: old } = await signIn("marketing");
+  await getDb().update(users).set({ mustChangePassword: true });
+  const { token: other } = await auth.createSession(userId);
+  const nextPassword = "new permanent fixture password";
+  const fields = new FormData();
+  fields.set("password", nextPassword);
+  fields.set("confirmation", "different confirmation");
+  await expect(changeRequiredPasswordAction(undefined, fields)).resolves.toEqual({ error: "validation" });
+  fields.set("password", PASSWORD);
+  fields.set("confirmation", PASSWORD);
+  await expect(changeRequiredPasswordAction(undefined, fields)).resolves.toEqual({ error: "validation" });
+  fields.set("password", nextPassword);
+  fields.set("confirmation", nextPassword);
+
+  await expect(changeRequiredPasswordAction(undefined, fields)).rejects.toMatchObject(toAdmin);
+  expect(jar.get(auth.SESSION_COOKIE)?.value === old).toBe(false);
+  await expect(verifySession()).resolves.toEqual({ userId, role: "marketing" });
+  await expect(auth.validateSessionToken(old)).resolves.toBeNull();
+  await expect(auth.validateSessionToken(other)).resolves.toBeNull();
+  expect(await sessionCount()).toBe(1);
+  const [user] = await getDb().select().from(users).where(eq(users.id, userId));
+  expect(user.lastLoginAt).toBeInstanceOf(Date);
+  expect(user.mustChangePassword).toBe(false);
+  const [audit] = await getDb().select().from(cmsAuditEvents).where(eq(cmsAuditEvents.entityId, userId));
+  expect(audit).toMatchObject({ actor: userId, entityId: userId, entity: "user", action: "contrasena" });
+  await expect(attempt(EMAIL, PASSWORD)).resolves.toEqual(LOGIN_FAILED);
+  await expect(attempt(EMAIL, nextPassword)).rejects.toMatchObject(toAdmin);
 });
 
 test("R5: unknown email and wrong password get the same state, no session, +1 failure", async () => {

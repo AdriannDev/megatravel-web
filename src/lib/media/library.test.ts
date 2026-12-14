@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { getDb } from "../../db/client";
-import { bannerSlides, banners, mediaAssets, programMedia, programs, tourCatalog } from "../../db/schema";
+import { bannerSlides, banners, cmsAuditEvents, mediaAssets, programMedia, programs, tourCatalog } from "../../db/schema";
 import { registerTestSchema } from "../../db/test-schema";
 import { deleteMediaAsset, listLibrary, mediaUsage } from "./library";
 import { deleteMediaObject } from "./storage";
@@ -72,6 +72,9 @@ test("010 B2: only an admin deletes, and a failed R2 cleanup logs the orphan aft
   expect(deleteMediaObject).not.toHaveBeenCalled();
   vi.mocked(deleteMediaObject).mockImplementationOnce(async () => {
     expect(await db.$count(mediaAssets, eq(mediaAssets.id, unused.id))).toBe(0);
+    expect(await db.select().from(cmsAuditEvents).where(eq(cmsAuditEvents.entityId, unused.id))).toMatchObject([
+      { actor: admin.userId, entity: "media", action: "baja", record: "Libre" },
+    ]);
     throw new Error("R2 unavailable");
   });
   const log = vi.spyOn(console, "error").mockImplementation(() => {});

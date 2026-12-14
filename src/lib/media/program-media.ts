@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { ProgramCardImage } from "../../components/programs/program-card";
 import type { PassengerPhoto, ProgramDetailMedia } from "../../components/programs/program-detail";
 import { getDb } from "../../db/client";
+import { recordCmsAudit } from "../admin/audit";
 import { mediaAssets, programMedia, programMediaSlot, programs } from "../../db/schema";
 import { type ContentError, isId, isVersion, VALIDATION } from "../content/programs";
 import { publicMediaUrl } from "./storage";
@@ -76,6 +77,7 @@ function replaceProgramMedia(programId: string, version: number, items: ProgramM
         ...item, caption: item.caption ?? (titles.get(item.mediaAssetId) ?? "").slice(0, 160), programId, createdBy: actor, updatedBy: actor,
       })));
     }
+    await recordCmsAudit(tx, { entity: "program", entityId: programId, actor, action: "cambio", summary: { fields: [slot ?? "slots"] } });
     return updated;
   });
 }

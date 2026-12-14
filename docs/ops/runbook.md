@@ -44,9 +44,9 @@ Configura estas variables en el servicio web de `develop` en Railway. Producció
 - `ADMIN_BOOTSTRAP_EMAIL` identifica la cuenta Administrador de la preview.
 - `ADMIN_BOOTSTRAP_PASSWORD_HASH` contiene el hash Argon2id en formato PHC generado por `hashPassword`. Guarda el valor completo, incluidos los caracteres `$`.
 
-El **Pre-Deploy Command** de `develop` ejecuta `npm run db:migrate && npm run admin:bootstrap`. Cada despliegue con ambas variables configura y desbloquea la cuenta.
+El **Pre-Deploy Command** de `develop` ejecuta `npm run db:migrate && npm run admin:bootstrap`. Con ambas variables, crea la cuenta si el correo aún no existe. En los siguientes despliegues conserva la contraseña, el rol, el estado y las sesiones de la cuenta.
 
-Para rotar la contraseña, genera el hash desde la raíz del repo con Bash y Node 24.7 o posterior.
+Para recuperar la cuenta de forma explícita, genera el hash desde la raíz del repo con Bash y Node 24.7 o posterior.
 
 ```bash
 (
@@ -60,7 +60,7 @@ Para rotar la contraseña, genera el hash desde la raíz del repo con Bash y Nod
 )
 ```
 
-Actualiza `ADMIN_BOOTSTRAP_PASSWORD_HASH` en Railway con el hash generado y vuelve a desplegar el servicio web de `develop`.
+Actualiza `ADMIN_BOOTSTRAP_PASSWORD_HASH` en Railway y despliega el servicio web de `develop` para aplicar la variable. Ejecuta dentro de ese servicio, con sus variables de entorno, `npm run admin:bootstrap -- --recover`. La recuperación instala el nuevo hash, restaura el rol Administrador y el acceso, limpia el bloqueo, revoca las sesiones y registra el cambio en una transacción. Si el correo configurado no existe, el comando termina con `ACCOUNT_NOT_FOUND`.
 
 ## Variables de entorno
 Ver `.env.example`: nombre, formato y si es obligatoria.

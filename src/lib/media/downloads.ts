@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "../../db/client";
+import { recordCmsAudit } from "../admin/audit";
 import { programDownloadKind, programDownloads, programs } from "../../db/schema";
 import { safeHttpsUrl } from "../content/format";
 import { type ContentError, VALIDATION, isId, isVersion } from "../content/programs";
@@ -49,11 +50,13 @@ async function writeDownload({ programId, version, kind }: Target, values: Downl
     const slot = and(eq(programDownloads.programId, programId), eq(programDownloads.kind, kind));
     if (!values) {
       const [previous] = await tx.delete(programDownloads).where(slot).returning({ objectKey: programDownloads.objectKey });
+      if (previous) await recordCmsAudit(tx, { entity: "program", entityId: programId, actor, action: "baja", summary: { fields: [kind] } });
       return { version: program.version, previous };
     }
     const [previous] = await tx.select({ objectKey: programDownloads.objectKey }).from(programDownloads).where(slot);
     await tx.insert(programDownloads).values({ programId, kind, ...values, createdBy: actor, updatedBy: actor })
       .onConflictDoUpdate({ target: [programDownloads.programId, programDownloads.kind], set: { ...values, updatedBy: actor } });
+    await recordCmsAudit(tx, { entity: "program", entityId: programId, actor, action: previous ? "cambio" : "alta", summary: { fields: [kind] } });
     return { version: program.version, previous };
   });
   if ("error" in result) return result;

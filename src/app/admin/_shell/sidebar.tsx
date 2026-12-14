@@ -119,7 +119,7 @@ export default function Sidebar({
       <Link
         href={item.href}
         aria-current={active ? "page" : undefined}
-        aria-label={collapsed === false ? undefined : item.label}
+        aria-label={collapsed ? item.label : undefined}
         title={collapsed ? item.label : undefined}
         className={`${entry} ${active ? "bg-mt-blue-soft text-mt-blue" : "text-mt-secondary hover:bg-mt-canvas hover:text-mt-blue"}`}
         onNavigate={() => {
@@ -128,7 +128,7 @@ export default function Sidebar({
         }}
       >
         <Icon aria-hidden="true" className={`size-[18px] shrink-0 ${active ? "text-mt-blue" : "text-mt-muted"}`} />
-        <span className="flex-1 truncate text-left mt-folded:hidden">{item.label}</span>
+        <span className="flex-1 truncate text-left mt-folded:sr-only">{item.label}</span>
         {badge}
       </Link>
     );

@@ -1,6 +1,7 @@
 import { type SQL, asc, eq, inArray, sql } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import { departures, programs, promotions, quotaHistory, stateChanges } from "../../db/schema";
+import { recordCmsAudit } from "../admin/audit";
 import { requiredText } from "../operations/audit";
 import { addMovement } from "../operations/quota";
 import { type NewDeparture, initializeDepartureOperations, isQuota, parseDepartureInput, publicationConflict } from "./departures";
@@ -55,6 +56,7 @@ export async function updateQuotas(targets: Target[], quota: unknown, reason: un
         }
         if (lastSeats !== undefined && lastSeats !== row.lastSeats) {
           await tx.update(departures).set({ lastSeats, ...(delta === 0 ? bump(actor) : {}) }).where(eq(departures.id, row.id));
+          await recordCmsAudit(tx, { entity: "departure", entityId: row.id, actor, action: "cambio", summary: { fields: ["lastSeats"] } });
           if (delta === 0) version++;
         }
         updated.push({ id: row.id, version });

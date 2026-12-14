@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, arrayContains, desc, eq, gt, ilike, lte, ne, or, sql } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import { mediaAssets, mediaVideoUploads as tickets } from "../../db/schema";
+import { recordCmsAudit } from "../admin/audit";
 import { embedProvider, visualResource } from "../content/embed";
 import { type ContentError, VALIDATION, isId } from "../content/programs";
 import { optimizeImage } from "./optimize";
@@ -44,9 +45,17 @@ type Asset = typeof mediaAssets.$inferSelect;
 const view = ({ id, folder, kind, source, objectKey, externalUrl, mimeType, bytes, width, height, title, alt, tags }: Asset) => ({
   id, folder, kind, source, objectKey, externalUrl, url: objectKey === null ? externalUrl : publicMediaUrl(objectKey), mimeType, bytes, width, height, title, alt, tags,
 });
-type Db = Pick<ReturnType<typeof getDb>, "insert">;
-const insert = async (values: typeof mediaAssets.$inferInsert, actor: string, db: Db = getDb()) =>
-  view((await db.insert(mediaAssets).values({ ...values, createdBy: actor, updatedBy: actor }).returning())[0]);
+type Tx = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
+function insert(values: typeof mediaAssets.$inferInsert, actor: string, transaction?: Tx) {
+  const write = async (tx: Tx) => {
+    const [asset] = await tx.insert(mediaAssets).values({ ...values, createdBy: actor, updatedBy: actor }).returning();
+    const result = view(asset);
+    await recordCmsAudit(tx, { entity: "media", entityId: asset.id, actor, action: "alta", record: asset.title,
+      summary: { fields: ["title", "alt", "tags"] } });
+    return result;
+  };
+  return transaction ? write(transaction) : getDb().transaction(write);
+}
 /** R2: validated (≤ 10 MB, magic bytes, ≤ 40 MP), optimised WebP at `{env}/{folder}/{uuid}.webp`, then its row. */
 export async function uploadImage(file: Uint8Array, folder: unknown, raw: unknown, actor: string) {
   const meta = parseMeta(record(raw), false);
@@ -125,8 +134,14 @@ export async function updateMediaAsset(raw: unknown, actor: string, canBanners: 
   const input = record(raw), meta = parseMeta(input, true);
   if (!meta || !isId(input.id)) return VALIDATION;
   const scope = and(eq(mediaAssets.id, input.id), canBanners ? undefined : ne(mediaAssets.folder, "banners"));
-  const [found] = await getDb().update(mediaAssets).set({ ...meta, updatedBy: actor }).where(scope).returning({ id: mediaAssets.id });
-  return found ?? { error: canBanners ? "conflict" : "forbidden" };
+  return getDb().transaction(async (tx) => {
+    const [found] = await tx.update(mediaAssets).set({ ...meta, updatedBy: actor }).where(scope)
+      .returning({ id: mediaAssets.id, title: mediaAssets.title });
+    if (!found) return { error: canBanners ? "conflict" : "forbidden" };
+    await recordCmsAudit(tx, { entity: "media", entityId: found.id, actor, action: "cambio",
+      record: found.title, summary: { fields: Object.keys(meta) } });
+    return { id: found.id };
+  });
 }
 
 /** Library listing, newest first, by folder and a search over the title or an exact tag. */

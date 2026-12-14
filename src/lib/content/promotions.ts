@@ -1,6 +1,7 @@
 import { TransactionRollbackError, and, asc, desc, eq, or, sql } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import { departures, promotionStyle, promotions } from "../../db/schema";
+import { recordCmsAudit, recordCmsAudits } from "../admin/audit";
 import { type ContentError, VALIDATION, isDate, isId, isVersion } from "./programs";
 import { isReservedPromotion } from "./public-catalog-params";
 
@@ -40,13 +41,18 @@ export function parseTargets(raw: unknown): Target[] | null {
 
 /** Creates the promotion (version 1) when `id` is null; else replaces its fields if `version` is current (ADR-005)
  * and bumps it. A missing id or a stale version is a conflict and nothing changes. */
-export async function upsertPromotion(id: string | null, input: PromotionInput, version: number | null, actor: string) {
+export function upsertPromotion(id: string | null, input: PromotionInput, version: number | null, actor: string) {
   const result = { id: promotions.id, version: promotions.version };
-  if (id === null) return (await getDb().insert(promotions).values({ ...input, createdBy: actor, updatedBy: actor }).returning(result))[0];
-  const set = { ...input, updatedBy: actor, version: sql`${promotions.version} + 1` };
-  const current = and(eq(promotions.id, id), eq(promotions.version, version ?? 0));
-  const [updated] = await getDb().update(promotions).set(set).where(current).returning(result);
-  return updated ?? CONFLICT;
+  return getDb().transaction(async (tx) => {
+    const [updated] = id === null
+      ? await tx.insert(promotions).values({ ...input, createdBy: actor, updatedBy: actor }).returning(result)
+      : await tx.update(promotions).set({ ...input, updatedBy: actor, version: sql`${promotions.version} + 1` })
+        .where(and(eq(promotions.id, id), eq(promotions.version, version ?? 0))).returning(result);
+    if (!updated) return CONFLICT;
+    await recordCmsAudit(tx, { entity: "promotion", entityId: updated.id, actor, action: id === null ? "alta" : "cambio",
+      record: input.name, summary: { fields: Object.keys(input) } });
+    return updated;
+  });
 }
 
 /** Spec 013 R2: every promotion for /admin/promociones, latest start first. */
@@ -74,6 +80,9 @@ export function assignPromotion(targets: Target[], promotionId: string | null, a
     const current = or(...targets.map(({ id, version }) => and(eq(departures.id, id), eq(departures.version, version))));
     const updated = await tx.update(departures).set(set).where(current).returning({ id: departures.id, version: departures.version });
     if (updated.length !== targets.length) tx.rollback();
+    await recordCmsAudits(tx, updated.map(({ id: entityId }) => ({
+      entity: "departure", entityId, actor, action: "cambio", summary: { fields: ["promotionId"] },
+    })));
     return { departures: updated };
   }).catch((error: unknown) => {
     if (error instanceof TransactionRollbackError) return CONFLICT;

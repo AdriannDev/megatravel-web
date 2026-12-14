@@ -48,6 +48,15 @@ export async function updateProgram(id: unknown, version: unknown, data: unknown
   return invalidateOnSuccess(redactDbErrors("updateProgram", () => programs.updateProgram(id, version, input, userId)));
 }
 
+export async function restoreProgramTemplateAction(id: unknown, version: unknown, target: unknown) {
+  const validTarget = programs.isTemplateTarget(target) ? target : null;
+  const userId = await actor(validTarget ? programs.templateAction(validTarget) : "programs.write");
+  if (!userId) return FORBIDDEN;
+  if (!programs.isId(id) || !programs.isVersion(version) || !validTarget) return programs.VALIDATION;
+  return invalidateOnSuccess(redactDbErrors("restoreProgramTemplate", () =>
+    programs.restoreProgramTemplate(id, version, validTarget, userId)));
+}
+
 /**
  * Spec 009 R10, R17, R19: replaces all rows of `block` (see blocks.ts for the row shapes) if `version` is current.
  * rates, supplements and hotels need `rates.write`; the rest `programs.write`. An unknown block is `validation`.

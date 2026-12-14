@@ -97,7 +97,8 @@ test("stores and reads back one user and one session", async () => {
 
 test("keeps only the allowed columns: no plain password or token", () => {
   expect(Object.keys(getTableColumns(users)).sort()).toEqual(
-    ["createdAt", "email", "failedAttempts", "id", "lockedUntil", "passwordHash", "role", "updatedAt"],
+    ["active", "createdAt", "displayName", "email", "failedAttempts", "id", "lastLoginAt", "lockedUntil",
+      "mustChangePassword", "passwordHash", "role", "updatedAt"],
   );
   expect(Object.keys(getTableColumns(sessions)).sort()).toEqual(
     ["createdAt", "expiresAt", "id", "userId"],
@@ -169,7 +170,7 @@ const CATALOG_COLUMNS: Record<string, string[]> = {
   optional_tours: ["id", "program_id", "name", "body", "amount", "position"],
   quota_history: ["id", "departure_id", "old_quota", "new_quota", "changed_at", "source", "actor"],
   state_changes: ["id", "entity", "entity_id", "from_state", "to_state", "reason", "source", "actor", "changed_at"],
-  settings: ["id", "timezone", "contact_label", "default_conditions", "default_hotel_notes", "default_rate_notes", "default_supplement_notes", "whatsapp", "legal_notice", "general_terms_url"],
+  settings: ["id", "timezone", "contact_label", "default_conditions", "default_hotel_notes", "default_rate_notes", "default_supplement_notes", "whatsapp", "legal_notice", "general_terms_url", "version"],
   zones: ["id", "name"],
   destinations: ["id", "name"],
   countries: ["id", "name", "iso2", "flag_key", "cities"],
@@ -1035,6 +1036,40 @@ test("migration 0011 preserves existing settings and adds an optional terms URL"
     const url = "https://example.com/terminos";
     const [updated] = await db.update(settings).set({ generalTermsUrl: url }).returning({ url: settings.generalTermsUrl });
     expect(updated).toStrictEqual({ url });
+  } finally {
+    await dispose();
+  }
+});
+
+test("0013 upgrades existing accounts, sessions and settings, then rolls back and reapplies", async () => {
+  const { db, create, migrate, migrationsFolder, migrateNext, dispose, rewriteSql } = ownSchema(13);
+  try {
+    await create();
+    await migrate(migrationsFolder);
+    const { rows: [user] } = await db.execute<{ id: string }>(sql`
+      insert into users (email, password_hash, role) values ('legacy@example.test', ${PASSWORD_HASH}, 'administrador') returning id
+    `);
+    const sessionId = "a".repeat(64);
+    await db.execute(sql`insert into sessions (id, user_id, expires_at) values (${sessionId}, ${user.id}, now() + interval '8 hours')`);
+    await db.execute(sql`update settings set legal_notice = 'Aviso existente', whatsapp = '51999999999'`);
+
+    await migrateNext();
+    const account = () => db.execute(sql`select active, must_change_password, display_name, last_login_at, password_hash from users where id = ${user.id}`);
+    const expectedAccount = { active: true, must_change_password: false, display_name: null, last_login_at: null, password_hash: PASSWORD_HASH };
+    expect((await account()).rows).toEqual([expectedAccount]);
+    expect((await db.execute(sql`select version, legal_notice, whatsapp from settings`)).rows)
+      .toEqual([{ version: 1, legal_notice: "Aviso existente", whatsapp: "51999999999" }]);
+    expect((await db.execute(sql`select id from cms_audit_events`)).rows).toEqual([]);
+
+    const down = readFileSync("drizzle/rollback/0013_administracion.down.sql", "utf8").split("--> statement-breakpoint");
+    await db.transaction(async (tx) => {
+      for (const statement of down) await tx.execute(sql.raw(rewriteSql(statement)));
+    });
+    expect((await db.execute(sql`select to_regclass('cms_audit_events') as table_name`)).rows).toEqual([{ table_name: null }]);
+    expect((await db.execute(sql`select legal_notice from settings`)).rows).toEqual([{ legal_notice: "Aviso existente" }]);
+    expect((await db.execute(sql`select id, user_id from sessions`)).rows).toEqual([{ id: sessionId, user_id: user.id }]);
+    await migrateNext();
+    expect((await account()).rows).toEqual([expectedAccount]);
   } finally {
     await dispose();
   }

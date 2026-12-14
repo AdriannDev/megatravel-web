@@ -106,6 +106,8 @@ test("metadata edits and program media go through their actions; a stale program
   const [{ id }] = await getDb().insert(s.mediaAssets).values({ ...video(), kind: "video", source: "r2", folder: "programas" }).returning();
   expect(await actions.updateMediaAssetAction({ id, alt: "Mar", tags: ["Playa"] })).toEqual({ id });
   expect(await actions.updateMediaAssetAction({ id })).toEqual({ error: "validation" });
+  expect((await getDb().execute(sql`select entity, action, summary from cms_audit_events where entity_id = ${id}`)).rows)
+    .toEqual([{ entity: "media", action: "cambio", summary: { fields: ["alt", "tags"] } }]);
   const [program] = await getDb().insert(s.programs).values({ mtpeCode: 30001, title: "Roma", days: 5, nights: 4 }).returning();
   for (const bad of [{ programId: [program.id] }, { programId: { toString: () => program.id } }, { version: "1" }, { items: "[]" }])
     expect(await actions.saveProgramMediaAction({ programId: program.id, version: 1, items: [], ...bad })).toEqual({ error: "validation" });

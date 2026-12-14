@@ -34,7 +34,7 @@ export async function POST(request: Request) {
   if (!token) return fail(401, "forbidden");
   const session = await validateSessionToken(token);
   if (!session) return fail(401, "forbidden");
-  if (!can("bookings.write", session.role)) return fail(403, "forbidden");
+  if (session.mustChangePassword || !can("bookings.write", session.role)) return fail(403, "forbidden");
   if (Number(request.headers.get("content-length")) > MAX_BODY) return fail(413, "validation");
 
   const contentType = request.headers.get("content-type") ?? "";

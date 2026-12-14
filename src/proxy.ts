@@ -1,5 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server";
-import { SESSION_COOKIE, validateSessionToken } from "./lib/auth/session";
+import { PASSWORD_CHANGE_PATH, SESSION_COOKIE, validateSessionToken } from "./lib/auth/session";
 import { parsePublicProgramCode } from "./lib/content/public-detail";
 
 const PROGRAM_PREFIX = "/programas/";
@@ -46,11 +46,16 @@ export async function proxy(request: NextRequest) {
 
   if (
     (request.method === "GET" || request.method === "HEAD") &&
-    request.nextUrl.pathname !== "/admin/login"
+    pathname !== "/admin/login"
   ) {
     const token = request.cookies.get(SESSION_COOKIE)?.value;
-    if (!token || (await validateSessionToken(token)) === null) {
-      return NextResponse.redirect(new URL("/admin/login", request.url));
+    const session = token ? await validateSessionToken(token) : null;
+    if (!session) return NextResponse.redirect(new URL("/admin/login", request.url));
+    if (session.mustChangePassword && pathname !== PASSWORD_CHANGE_PATH) {
+      return NextResponse.redirect(new URL(PASSWORD_CHANGE_PATH, request.url));
+    }
+    if (!session.mustChangePassword && pathname === PASSWORD_CHANGE_PATH) {
+      return NextResponse.redirect(new URL("/admin", request.url));
     }
   }
 

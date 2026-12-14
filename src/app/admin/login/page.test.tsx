@@ -14,6 +14,7 @@ const getCookie = vi.fn();
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: getCookie }) }));
 vi.mock("@/lib/auth/session", () => ({
   SESSION_COOKIE: "__Host-session",
+  PASSWORD_CHANGE_PATH: "/admin/cambiar-contrasena",
   validateSessionToken: vi.fn(),
 }));
 vi.mock("./actions", () => ({ login: vi.fn() }));
@@ -51,6 +52,16 @@ test("redirects an authenticated visitor to the CMS", async () => {
 
   await expect(LoginPage()).rejects.toMatchObject({ digest: expect.stringContaining(";/admin;") });
   expect(validateSessionToken).toHaveBeenCalledWith("valid-token");
+});
+
+test("redirects a visitor with a temporary login straight to password change", async () => {
+  getCookie.mockReturnValue({ value: "temp-token" });
+  const restricted = { userId: "user", role: "marketing", mustChangePassword: true } as const;
+  vi.mocked(validateSessionToken).mockResolvedValue(restricted);
+
+  await expect(LoginPage()).rejects.toMatchObject({
+    digest: expect.stringContaining(";/admin/cambiar-contrasena;"),
+  });
 });
 
 test("renders the login when the session cookie is invalid", async () => {

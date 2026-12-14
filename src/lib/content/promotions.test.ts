@@ -4,7 +4,7 @@ import { upsertPromotion } from "../../app/admin/promociones/actions";
 import { assignPromotionAction } from "../../app/admin/salidas/actions";
 import { getDb } from "../../db/client";
 import { registerTestSchema } from "../../db/test-schema";
-import { departures, programs, promotions, users } from "../../db/schema";
+import { cmsAuditEvents, departures, programs, promotions, users } from "../../db/schema";
 import type { Role } from "../auth/session";
 import { listPromotions } from "./promotions";
 import { isPromotionActive } from "./rules";
@@ -47,6 +47,9 @@ test("upsertPromotion creates at version 1, then replaces fields and style only 
   expect(await upsertPromotion(id, { ...SUMMER, style: "cinta" }, 1)).toEqual({ error: "conflict" });
   expect(await upsertPromotion(MISSING, SUMMER, 1)).toEqual({ error: "conflict" });
   expect(await conn().select().from(promotions)).toMatchObject([replaced]);
+  const events = await conn().select().from(cmsAuditEvents).where(eq(cmsAuditEvents.entityId, id));
+  expect(events.map(({ action }) => action).sort()).toEqual(["alta", "cambio"]);
+  expect(events).toContainEqual(expect.objectContaining({ entity: "promotion", actor: people.marketing, action: "cambio" }));
 });
 
 test("upsertPromotion rejects bad fields, unknown style, and an edit without a valid version (or a create with one); writes nothing", async () => {
@@ -108,6 +111,9 @@ test("assignPromotionAction sets 1 departure, or several in one action, and bump
   expect((await trip()).map((row) => [row.promotionId, row.updatedBy])).toEqual(Array(3).fill([id, people.producto]));
   await assignPromotionAction(trips.map((trip) => ({ id: trip, version: 2 })), null);
   expect((await trip()).map((row) => row.promotionId)).toEqual([null, null, null]);
+  const events = await conn().select().from(cmsAuditEvents).where(eq(cmsAuditEvents.actor, people.producto!));
+  expect(events.map(({ entityId }) => entityId).sort()).toEqual([...trips, ...trips].sort());
+  for (const event of events) expect(event).toMatchObject({ entity: "departure", action: "cambio", summary: { fields: ["promotionId"] } });
 });
 
 test("assignPromotionAction is all or nothing; a stale version (ADR-005) or missing departure is conflict; bad input is validation", async () => {

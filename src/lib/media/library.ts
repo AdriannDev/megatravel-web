@@ -1,5 +1,6 @@
 import { and, count, desc, eq, ilike, or, sql } from "drizzle-orm";
 import { getDb } from "../../db/client";
+import { recordCmsAudit } from "../admin/audit";
 import { bannerSlides, banners, mediaAssets, programMedia, programs, tourCatalog } from "../../db/schema";
 import type { Session } from "../auth/session";
 import { formatMtpe } from "../content/mtpe";
@@ -105,12 +106,13 @@ Promise<{ ok: true } | { error: "forbidden" | "validation" | "conflict" } | { er
   if (!isId(assetId)) return { error: "validation" };
   const result = await getDb().transaction(async (tx) => {
     // The foreign keys take a key-share lock before adding a reference.
-    const [asset] = await tx.select({ objectKey: mediaAssets.objectKey }).from(mediaAssets)
+    const [asset] = await tx.select({ objectKey: mediaAssets.objectKey, title: mediaAssets.title }).from(mediaAssets)
       .where(eq(mediaAssets.id, assetId)).for("update");
     if (!asset) return { error: "conflict" } as const;
     const usage = await readUsage(tx, assetId.toLowerCase());
     if (usage.programs.length || usage.banners.length || usage.tours.length) return { error: "in_use", usage } as const;
     await tx.delete(mediaAssets).where(eq(mediaAssets.id, assetId));
+    await recordCmsAudit(tx, { entity: "media", entityId: assetId, actor: actor.userId, action: "baja", record: asset.title });
     return asset;
   });
   if ("error" in result) return result;

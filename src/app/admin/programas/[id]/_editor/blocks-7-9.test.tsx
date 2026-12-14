@@ -2,7 +2,7 @@ import { emptyProgress, general } from "./editor-fixtures";
 import { Children, isValidElement, useEffect, useId, useRef, useState, useTransition, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, test, vi } from "vitest";
-import { saveBlockAction, searchProgramsAction, updateProgram } from "../../actions";
+import { restoreProgramTemplateAction, saveBlockAction, searchProgramsAction, updateProgram } from "../../actions";
 import { upsertCatalogItemAction } from "../../../catalogos/actions";
 import Block4, { stageLists } from "./block-4";
 import { BlockField, SaveButton } from "./block-5";
@@ -13,7 +13,7 @@ import Editor, { saveEditor, type BlockEditing } from "./editor";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("react", { spy: true });
-vi.mock("../../actions", () => ({ saveBlockAction: vi.fn(), searchProgramsAction: vi.fn(), updateProgram: vi.fn() }));
+vi.mock("../../actions", () => ({ restoreProgramTemplateAction: vi.fn(), saveBlockAction: vi.fn(), searchProgramsAction: vi.fn(), updateProgram: vi.fn() }));
 vi.mock("../../../catalogos/actions", () => ({ upsertCatalogItemAction: vi.fn() }));
 
 afterEach(() => {
@@ -51,7 +51,7 @@ type Control = {
 };
 
 // Local sub-components rendered in place, so their controls take part in the search (hooks keep their call order).
-const expanded = new Set(["ManualSelection", "CreateTour", "Notes", "RowTable", "ListEditor", "ResourceEditor"]);
+const expanded = new Set(["ManualSelection", "CreateTour", "Notes", "RowTable", "ListEditor", "ResourceEditor", "RestoreButton"]);
 const text = (children: ReactNode) => Children.toArray(children).filter((child) => typeof child === "string" || typeof child === "number").join("");
 function elements(node: ReactNode): { type: unknown; props: Control }[] {
   return Children.toArray(node).flatMap((child) => {
@@ -70,7 +70,7 @@ function edit(render: (editing: BlockEditing) => ReactNode) {
   vi.mocked<(initial: unknown) => [unknown, (next: unknown) => void]>(useState).mockImplementation((initial) => {
     const index = stateIndex++;
     if (index === state.length) state.push(typeof initial === "function" ? initial() : initial);
-    return [state[index], (next) => { state[index] = next; }];
+    return [state[index], (next) => { state[index] = typeof next === "function" ? next(state[index]) : next; }];
   });
   vi.mocked(useRef).mockImplementation((current) => refs[refIndex++] ??= { current });
   vi.mocked(useId).mockReturnValue("block");
@@ -218,12 +218,53 @@ test("keeps the other kinds of a staged list when one section changes", () => {
   expect(drafts.lists).toEqual({ rows: [{ kind: "incluye", body: "Guía" }] });
 });
 
-test("restores the global «Ten en cuenta» notes from Configuración", () => {
+test("confirms before replacing only the chosen notes with the current template", async () => {
   const defaults = { hotelNotes: ["Hoteles similares"], rateNotes: ["Precio por persona"], supplementNotes: [] };
-  const { get, drafts } = edit((editing) => Block6({ editing, data: { hotels: [], rates: [], supplements: [], categories: [],
+  const restore = vi.fn(async () => true);
+  const { get, drafts, start } = edit((editing) => Block6({ editing: { ...editing, restore }, data: { hotels: [], rates: [], supplements: [], categories: [],
     hotelNotes: ["Nota propia"], rateNotes: [], supplementNotes: [], defaults } }));
-  get("button", "Restaurar plantilla global", "hotelNotes").onClick?.();
-  expect(drafts.hotelNotes).toEqual({ value: ["Hoteles similares"] });
+  get(BlockField, "Notas de hoteles, una por línea").change?.("Borrador");
+  get(BlockField, "Notas de tarifas, una por línea").change?.("Otra nota");
+  get("button", "Restaurar plantilla global").onClick?.();
+  get("button", "Cancelar").onClick?.();
+  expect(restore).not.toHaveBeenCalled();
+  expect(drafts.hotelNotes).toEqual({ value: ["Borrador"] });
+  get("button", "Restaurar plantilla global").onClick?.();
+  get("button", "Restaurar").onClick?.();
+  await start.mock.results[0].value;
+  expect(restore).toHaveBeenCalledExactlyOnceWith("hotelNotes");
+  expect(drafts.hotelNotes).toBeUndefined();
+  expect(drafts.rateNotes).toEqual({ value: ["Otra nota"] });
+});
+
+test("restoring conditions keeps saved custom conditions and other list drafts", async () => {
+  const restore = vi.fn(async () => true);
+  const { get, find, drafts, start } = edit((editing) => Block9({ data: related, includes, general, owner: general.id,
+    editing: { ...editing, restore }, changed: vi.fn() }));
+  drafts.lists = { rows: [{ kind: "incluye", body: "Guía" }] };
+  find((props) => (props as { kind?: string }).kind === "condicion" && Boolean(props.change)).change?.(["Otra"] as never);
+  get("button", "Restaurar plantilla global").onClick?.();
+  get("button", "Restaurar").onClick?.();
+  await start.mock.results[0].value;
+  expect(restore).toHaveBeenCalledWith("conditions");
+  expect(drafts.lists).toEqual({ rows: [{ kind: "incluye", body: "Guía" }, { kind: "condicion", body: "Pago anticipado" }] });
+});
+
+test("passes the advanced version to the next restore and blocks stale writes without losing drafts", async () => {
+  const { find, get } = edit(() => Editor({ general, canEdit: true, canDelete: true, catalogs: {}, progress: emptyProgress,
+    children: null, content: { tours, related, includes, itinerary: [],
+      prices: { hotels: [], rates: [], supplements: [], hotelNotes: [], rateNotes: [], supplementNotes: [], categories: [] } } }));
+  const current = () => find((props) => Boolean(props.editing)).editing!;
+  vi.mocked(restoreProgramTemplateAction).mockResolvedValueOnce({ version: 8 }).mockResolvedValueOnce({ error: "conflict" });
+  current().stage("rateNotes", { value: ["Otra nota"] });
+  expect(await current().restore!("legalNotice")).toBe(true);
+  expect(get("span", "Cambios sin guardar · Aviso legal global activado")).toBeDefined();
+  expect(await current().restore!("rateNotes")).toBe(false);
+  expect(restoreProgramTemplateAction).toHaveBeenNthCalledWith(1, general.id, 7, "legalNotice");
+  expect(restoreProgramTemplateAction).toHaveBeenNthCalledWith(2, general.id, 8, "rateNotes");
+  expect(current().blocked).toBe(true);
+  expect(current().draft("rateNotes")).toEqual({ value: ["Otra nota"] });
+  expect(get("summary", "Ver datos actuales")).toBeDefined();
 });
 
 test("creates a reusable tour in the catalog and links it to the program", async () => {

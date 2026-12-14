@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { getDb } from "../../db/client";
-import { programs, users } from "../../db/schema";
+import { cmsAuditEvents, programs, users } from "../../db/schema";
 import { registerTestSchema } from "../../db/test-schema";
 import { clearDownload, getProgramDownloads, getPublicProgramDownloads, setDownloadLink, uploadProgramDownload } from "./downloads";
 import { deleteMediaObject, putMediaObject } from "./storage";
@@ -101,4 +101,7 @@ test("010 B5: replacement, conflict and removal keep public links and R2 in sync
   expect(await clearDownload({ programId, version: 3, kind: "word" }, actor)).toEqual({ version: 4 });
   expect(await getPublicProgramDownloads(programId)).toEqual({});
   expect((await db().select().from(programs).where(eq(programs.id, programId)))[0]).toMatchObject({ version: 4, updatedBy: actor });
+  const events = await db().select().from(cmsAuditEvents).where(eq(cmsAuditEvents.entityId, programId));
+  expect(events.map(({ action }) => action).sort()).toEqual(["alta", "baja", "cambio"]);
+  for (const event of events) expect(event).toMatchObject({ entity: "program", record: "MTPE-22002", summary: { fields: ["word"] } });
 });
