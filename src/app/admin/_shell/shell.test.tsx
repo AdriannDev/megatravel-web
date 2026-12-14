@@ -1,3 +1,4 @@
+import { Image, Newspaper } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { Children, isValidElement, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
@@ -8,7 +9,7 @@ import { PERMISSIONS, can, type Action } from "../../../lib/content/permissions"
 import { unreadAlerts } from "../../../lib/operations/alert-list";
 import AdminLayout from "../layout";
 import AdminTopbar from "./admin-topbar";
-import { CMS_FOOTER_LINKS, CMS_NAVIGATION, OPERATIONS_FOOTER_LINKS, OPERATIONS_NAVIGATION, operationsTrail } from "./navigation";
+import { CMS_FOOTER_LINKS, CMS_NAVIGATION, OPERATIONS_FOOTER_LINKS, OPERATIONS_NAVIGATION, cmsTrail, operationsTrail } from "./navigation";
 import { roleLabel } from "./role-label";
 import CmsShell from "./shell";
 import Sidebar from "./sidebar";
@@ -73,7 +74,7 @@ function find(node: ReactNode, match: (type: unknown, props: Props) => boolean):
 
 const links = (html: string) => html.match(/<a [^>]*>/g) ?? [];
 
-test("R7 renders the three groups and six entries of UX-2 with their routes, plus the public site", () => {
+test("R7 renders the three groups and eight entries of UX-2 (spec 010 §2 adds the blog and the library) with their routes, plus the public site", () => {
   const html = renderToStaticMarkup(sidebar());
 
   expect(CMS_NAVIGATION.map(({ title }) => title)).toEqual([
@@ -84,6 +85,8 @@ test("R7 renders the three groups and six entries of UX-2 with their routes, plu
     ["Programas (MTPE)", "/admin/programas"],
     ["Banners y popups", "/admin/banners"],
     ["Promociones", "/admin/promociones"],
+    ["Blog de portada", "/admin/mega-blog"],
+    ["Biblioteca multimedia", "/admin/medios"],
     ["Catálogos Maestros", "/admin/catalogos/paises"],
     ["Automatizaciones", "/admin/automatizaciones"],
   ]);
@@ -91,6 +94,8 @@ test("R7 renders the three groups and six entries of UX-2 with their routes, plu
     expect(html).toContain(`>${title}</`);
     for (const { label, href } of items) expect(html).toMatch(new RegExp(`href="${href}"[^>]*>.*?${label.replace(/[()]/g, "\\$&")}`));
   }
+  const icons = Object.fromEntries(CMS_NAVIGATION.flatMap(({ items }) => items.map(({ label, icon }) => [label, icon])));
+  expect([icons["Blog de portada"], icons["Biblioteca multimedia"]]).toEqual([Newspaper, Image]);
   expect(html).toMatch(/href="\/"[^>]*>.*?Ver sitio público/);
   expect(html).toMatch(/<a [^>]*href="\/admin"[^>]*><img[^>]+alt="Megatravel"/);
 });
@@ -101,6 +106,8 @@ test.each([
   ["/admin", "/admin"],
   ["/admin/catalogos/ciudades", "/admin/catalogos/paises"],
   ["/admin/promociones", "/admin/promociones"],
+  ["/admin/medios", "/admin/medios"],
+  ["/admin/mega-blog", "/admin/mega-blog"],
 ])("R9 marks only the active entry for %s with aria-current=page", (pathname, href) => {
   vi.mocked(usePathname).mockReturnValue(pathname);
   const current = links(renderToStaticMarkup(sidebar())).filter((link) => link.includes('aria-current="page"'));
@@ -144,7 +151,7 @@ test("R9 the collapse toggle exposes its state and every link keeps an accessibl
   expect(collapsed).toMatch(/data-sidebar="collapsed"/);
   expect(collapsed).toMatch(/aria-expanded="false"[^>]+aria-controls="menu-admin"[^>]+aria-label="Expandir menú"/);
   const navLinks = links(collapsed);
-  expect(navLinks).toHaveLength(9);
+  expect(navLinks).toHaveLength(11);
   for (const link of navLinks) expect(link).toMatch(/aria-label="[^"]+"/);
   expect(collapsed).toMatch(/aria-label="Programas \(MTPE\)" title="Programas \(MTPE\)"/);
 });
@@ -392,4 +399,11 @@ test("R8 a failed notice read keeps the frame and the bell without a count", asy
 
   expect(html).toMatch(/<button[^>]+aria-label="Avisos"/);
   expect(html).not.toContain("Private query details");
+});
+
+test.each([
+  ["/admin/mega-blog", "Blog de portada"],
+  ["/admin/medios", "Biblioteca multimedia"],
+])("spec 010 the top bar names %s like the other entries", (pathname, page) => {
+  expect(cmsTrail(pathname)).toEqual({ trail: [{ label: "CMS", href: "/admin" }], page });
 });
