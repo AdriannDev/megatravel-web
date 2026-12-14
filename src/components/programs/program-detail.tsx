@@ -5,6 +5,7 @@ import React from "react";
 import type { ProgramJson } from "../../lib/content/export";
 import { formatUsd, safeHttpsUrl } from "../../lib/content/format";
 import { formatMtpe } from "../../lib/content/mtpe";
+import type { PublishedProgramDetail } from "../../lib/content/public-detail";
 import { ProgramActionBar } from "./action-bar";
 import { DepartureDateSummary, DeparturesCalendar } from "./departures-calendar";
 import { buttonOrange, container, eyebrow, focusRing } from "./detail";
@@ -13,18 +14,12 @@ import { Gallery } from "./detail/gallery";
 import { MobileBooking } from "./detail/mobile-booking";
 import { ProgramNav } from "./detail/program-nav";
 import type { ProgramCardImage, ProgramCardProps } from "./program-card";
-import { DetailSections, detailSectionIds, photoUrl } from "./program-detail-sections";
+import { conditionsOf, DetailSections, detailSectionIds, photoUrl } from "./program-detail-sections";
 
 export type AgencyContact = {
   whatsapp?: string | null;
   email?: string | null;
   phone?: string | null;
-};
-
-type ProgramDownloads = {
-  wordUrl?: string | null;
-  pdfUrl?: string | null;
-  socialContentUrl?: string | null;
 };
 
 export type PassengerPhoto = ProgramCardImage & { caption: string };
@@ -44,7 +39,7 @@ export type ProgramDetailProps = {
   program: ProgramJson;
   contact?: AgencyContact;
   shareUrl?: string | null;
-  downloads?: ProgramDownloads;
+  downloads?: PublishedProgramDetail["downloads"];
   media?: ProgramDetailMedia;
   passengerPhotos?: PassengerPhoto[];
   relatedPrograms?: ProgramCardProps[];
@@ -76,7 +71,11 @@ export function ProgramDetail({
   const departures = [...program.departures].sort((a, b) => a.date.localeCompare(b.date));
   const tours = optionalTours ?? program.optionalTours.map((tour) => ({ ...tour, city: null, imageUrl: null }));
   const experiencePhotos = passengerPhotos.flatMap((photo) => photoUrl(photo.url) ? [{ ...photo, url: photoUrl(photo.url) ?? "" }] : []);
-  const sections = detailSectionIds({ program, media, tours, passengerPhotos: experiencePhotos, relatedPrograms, generalTermsUrl });
+  const sectionData = {
+    program, media, tours, passengerPhotos: experiencePhotos, relatedPrograms,
+    conditions: conditionsOf({ program, downloads, generalTermsUrl }),
+  };
+  const sections = detailSectionIds(sectionData);
 
   return (
     <article className="min-w-0 bg-home-surface font-home text-base leading-normal text-home-ink-body wrap-break-word
@@ -85,8 +84,7 @@ export function ProgramDetail({
         media={media} countries={countries} airlines={airlines} showPendingActions={showPendingActions} />
       <ProgramNav title={title} code={code} bookingUrl={bookingUrl} sections={sections} />
       <DeparturesCalendar code={code} title={title} departures={departures} bookingUrl={bookingUrl} whatsapp={contact?.whatsapp} />
-      <DetailSections program={program} media={media} tours={tours} passengerPhotos={experiencePhotos} relatedPrograms={relatedPrograms}
-        generalTermsUrl={generalTermsUrl} whatsapp={contact?.whatsapp} />
+      <DetailSections {...sectionData} whatsapp={contact?.whatsapp} />
       <MobileBooking title={title} code={code} fromPrice={program.fromPrice} bookingUrl={bookingUrl} whatsapp={contact?.whatsapp} />
     </article>
   );
@@ -154,7 +152,7 @@ function Presentation({ program, departures, contact, shareUrl, downloads, media
             </div>
           )}
           <div className="min-w-0 max-[760px]:order-7">
-            <ProgramActionBar title={title} shareUrl={shareUrl} downloads={downloads} showPendingActions={showPendingActions} />
+            <ProgramActionBar code={code} title={title} shareUrl={shareUrl} downloads={downloads} showPendingActions={showPendingActions} />
           </div>
         </div>
         <div aria-label="Resumen del programa" role="group" className="grid min-w-0 content-start gap-4 max-[760px]:contents print:my-4 print:block print:space-y-3">

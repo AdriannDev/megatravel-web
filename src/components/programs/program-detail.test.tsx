@@ -76,7 +76,7 @@ test("renders the spec §3 sections in the prototype order", () => {
   expect(html).toMatch(/<div id="descriptivo"[^>]*>.*id="incluye".*id="condiciones"/);
   const nav = between(html, 'aria-label="Secciones del programa"', "</nav>");
   expect([...nav.matchAll(/href="#([a-z]+)"/g)].map(([, id]) => id))
-    .toEqual(["salidas", "incluye", "itinerario", "tarifas", "opcionales", "experiencias", "relacionados"]);
+    .toEqual(["salidas", "incluye", "itinerario", "tarifas", "opcionales", "experiencias", "relacionados", "condiciones"]);
 });
 
 test("renders the presentation: eyebrow, code, actions, stats, price, flight and date summary", () => {
@@ -181,6 +181,34 @@ test("hides the general terms button without a URL", () => {
   const html = render({ generalTermsUrl: null });
   expect(html).toContain("Condiciones del programa");
   expect(html).not.toContain("términos y condiciones generales");
+});
+
+test("summarizes the first three nonblank conditions with a document and keeps the rest for print", () => {
+  const program = { ...complete.program, conditions: ["Depósito", "   ", "Saldo", "Cambios", "Anulaciones"] };
+  const downloads = { conditionsUrl: "https://docs.example/completo", conditionsMode: "link" } as const;
+  const section = between(render({ program, downloads }), 'id="condiciones"', "</section>");
+  expect(section.match(/<li /g)).toHaveLength(4);
+  expect(section).toMatch(/Ver términos y condiciones generales.*Depósito.*Saldo.*Cambios.*<li class="[^"]*hidden print:list-item[^"]*">Anulaciones/);
+  expect(section).toMatch(/Precios sujetos a cambio.*href="https:\/\/docs.example\/completo".*Ver documento completo de condiciones</);
+  expect(section).not.toContain("(PDF)");
+  expect(between(render({ program }), 'id="condiciones"', "</section>")).not.toContain("print:list-item");
+});
+
+test.each(["upload", "link"] as const)("keeps a standalone conditions %s and its navigation anchor", (conditionsMode) => {
+  const conditionsUrl = "https://docs.example/documento";
+  const html = markup(<ProgramDetail program={minimal} downloads={{ conditionsMode, conditionsUrl }} />);
+  expect(html).toMatch(/href="#condiciones".*Condiciones del programa.*href="https:\/\/docs.example\/documento"[^>]*target="_blank".*Ver documento completo de condiciones.*pestaña nueva/);
+  expect(html.includes("condiciones (PDF)")).toBe(conditionsMode === "upload");
+  expect(html).not.toContain("Ver términos");
+});
+
+test("keeps general terms alone and omits the section and anchor when all resources are empty or unsafe", () => {
+  const terms = markup(<ProgramDetail program={minimal} generalTermsUrl={complete.generalTermsUrl} />);
+  expect(terms).toMatch(/href="#condiciones".*Condiciones del programa.*Ver términos y condiciones generales/);
+  expect(terms).not.toContain("documento completo");
+  const empty = markup(<ProgramDetail program={{ ...minimal, conditions: [" "], legalNotice: " " }} generalTermsUrl="javascript:alert(1)"
+    downloads={{ conditionsMode: "link", conditionsUrl: "//example.org/doc" }} />);
+  expect(empty).not.toMatch(/href="#condiciones"|id="condiciones"/);
 });
 
 test("hides every empty section of a minimal program and never shows example content", () => {
