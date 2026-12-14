@@ -1,0 +1,113 @@
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { byName, findAll, mountHooks, queryByName, textOf, type Element } from "../../../../../components/programs/detail/hook-harness";
+import { useToast } from "../../../_ui/toast";
+import { OperationEditor } from "../../_editors/operation-editor";
+import { operationDeadlinesAction } from "../actions";
+import { Consolidated } from "./consolidated";
+import { operationRow } from "./test-row";
+
+vi.mock("react", { spy: true });
+const replace = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), replace }) }));
+vi.mock("../../../_ui/toast", () => ({ useToast: vi.fn() }));
+vi.mock("../actions", () => ({ saveOperationAction: vi.fn(), operationDeadlinesAction: vi.fn() }));
+
+const toast = vi.fn();
+const rows = [
+  operationRow(),
+  operationRow({ departureId: "dep-2", programName: "Japón Imperial", zone: { id: "z2", name: "Asia" }, date: "2027-01-20", status: "vendido", available: 0, sold: 20 }),
+  operationRow({ departureId: "dep-3", programName: "Turquía", date: "2027-02-20", status: "cerrada", opState: "cerrada", alertLevel: null }),
+];
+const props = { rows, today: "2026-12-13", range: {}, canEdit: true, canEditState: false, canSeePassengers: true };
+
+beforeEach(() => {
+  vi.mocked(useToast).mockReturnValue({ toast, dismiss: vi.fn() });
+});
+afterEach(() => {
+  vi.resetAllMocks();
+  vi.unstubAllGlobals();
+});
+
+const mount = (overrides: Partial<typeof props> = {}) => mountHooks(Consolidated, { ...props, ...overrides }, undefined, ["StockSummary"]);
+const select = (tree: Element, label: string) => {
+  const [found] = findAll(tree, (element) => element.props.label === label);
+  if (!found) throw new Error(`No select ${label}`);
+  return found.props.onChange as (value: string) => void;
+};
+const caption = (tree: Element) => textOf(findAll(tree, (element) => element.props["aria-live"] === "polite")[0]);
+const bodyRows = (tree: Element) => findAll(tree, (element) => element.type === "tr" && element.props["data-departure"] !== undefined)
+  .map((element) => element.props["data-departure"]);
+
+test("filters update the count legend and «Limpiar filtros» resets them", () => {
+  const harness = mount();
+  expect(caption(harness.tree)).toBe("3 salidas de 3");
+  harness.act(() => select(harness.tree, "Zona")("Asia"));
+  expect(caption(harness.tree)).toBe("1 salida de 3 · 1 filtro activo");
+  harness.act(() => select(harness.tree, "Estatus")("cerrada"));
+  expect(caption(harness.tree)).toBe("0 salidas de 3 · 2 filtros activos");
+  expect(queryByName(harness.tree, "Sin resultados para estos filtros.")).toBeDefined();
+  harness.act(() => (byName(harness.tree, "Limpiar filtros", "button").props.onClick as () => void)());
+  expect(caption(harness.tree)).toBe("3 salidas de 3");
+});
+
+test("the stock card buttons filter by grouped status and show it in the legend", () => {
+  const harness = mount();
+  const available = findAll(harness.tree, (element) => /^Filtrar \d+ bloqueos disponibles$/.test(String(element.props["aria-label"] ?? "")))[0];
+  harness.act(() => (available.props.onClick as () => void)());
+  expect(caption(harness.tree)).toBe("1 salida de 3 · 1 filtro activo · Disponibles");
+  expect(bodyRows(harness.tree)).toEqual(["dep-1"]);
+});
+
+test("sorting toggles direction and month separators show only when sorted by date", () => {
+  const harness = mount();
+  expect(bodyRows(harness.tree)).toEqual(["dep-2", "dep-1", "dep-3"]);
+  expect(findAll(harness.tree, (element) => element.props.scope === "rowgroup").map(textOf)).toEqual(["Enero de 2027", "Febrero de 2027"]);
+  const sortBy = (label: string) => harness.act(() => (byName(harness.tree, new RegExp(`^${label}`), "button").props.onClick as () => void)());
+  sortBy("Programa");
+  expect(bodyRows(harness.tree)).toEqual(["dep-1", "dep-2", "dep-3"]);
+  expect(findAll(harness.tree, (element) => element.props.scope === "rowgroup")).toEqual([]);
+  sortBy("Programa");
+  expect(bodyRows(harness.tree)).toEqual(["dep-3", "dep-2", "dep-1"]);
+  expect(findAll(harness.tree, (element) => element.props["aria-sort"] === "descending")).toHaveLength(1);
+});
+
+test("«Columnas» adds the optional columns to the grid and to the CSV", async () => {
+  const blobs: Blob[] = [];
+  const click = vi.fn();
+  vi.stubGlobal("URL", { createObjectURL: (blob: Blob) => { blobs.push(blob); return "blob:x"; }, revokeObjectURL: vi.fn() });
+  vi.stubGlobal("document", { createElement: () => ({ click, remove: vi.fn(), set href(_: string) {}, set download(value: string) { expect(value).toBe("Consolidado de salidas.csv"); } }), body: { append: vi.fn() } });
+  const harness = mount();
+  const checkbox = findAll(harness.tree, (element) => element.type === "input" && element.props.name === "column:public")[0];
+  harness.act(() => (checkbox.props.onChange as (event: unknown) => void)({ target: { checked: true } }));
+  expect(findAll(harness.tree, (element) => element.type === "th" && textOf(element).startsWith("Vista web"))).toHaveLength(1);
+  harness.act(() => (byName(harness.tree, "Exportar CSV", "button").props.onClick as () => void)());
+  expect(click).toHaveBeenCalledOnce();
+  const text = new TextDecoder().decode(await blobs[0].arrayBuffer());
+  expect(text.split("\r\n")[0]).toMatch(/"Alerta";"Vista web"$/);
+  expect(text.split("\r\n")).toHaveLength(4);
+});
+
+test("D8 «Desde/Hasta» move to the URL so the server reads past departures", () => {
+  const harness = mount();
+  const from = findAll(harness.tree, (element) => element.type === "input" && element.props.name === "from")[0];
+  harness.act(() => (from.props.onChange as (event: unknown) => void)({ target: { value: "2026-01-01" } }));
+  expect(replace).toHaveBeenLastCalledWith("/admin/operaciones/consolidado?desde=2026-01-01", { scroll: false });
+  harness.act(() => (byName(harness.tree, "Limpiar filtros", "button").props.onClick as () => void)());
+  expect(replace).toHaveBeenLastCalledWith("/admin/operaciones/consolidado", { scroll: false });
+});
+
+test("edit loads the open deadlines and opens the operation editor; a failed load shows a toast", async () => {
+  vi.mocked(operationDeadlinesAction).mockResolvedValue({ deadlines: [] });
+  const harness = mount();
+  harness.act(() => (byName(harness.tree, "Editar datos operativos de Europa Clásica, 10 feb. 2027", "button").props.onClick as () => void)());
+  await vi.waitFor(() => expect(findAll(harness.render(), (element) => element.type === OperationEditor)).toHaveLength(1));
+  const [editor] = findAll(harness.tree, (element) => element.type === OperationEditor);
+  expect(editor.props).toMatchObject({ row: rows[0], deadlines: [], canEditState: false });
+  harness.act(() => (editor.props.onClose as () => void)());
+  expect(findAll(harness.tree, (element) => element.type === OperationEditor)).toEqual([]);
+
+  vi.mocked(operationDeadlinesAction).mockResolvedValue({ error: "forbidden" });
+  harness.act(() => (byName(harness.tree, "Editar datos operativos de Japón Imperial, 20 ene. 2027", "button").props.onClick as () => void)());
+  await vi.waitFor(() => expect(toast).toHaveBeenCalledWith("No se pudieron cargar los plazos de la salida. Inténtalo de nuevo.", "error"));
+  expect(findAll(harness.render(), (element) => element.type === OperationEditor)).toEqual([]);
+});
