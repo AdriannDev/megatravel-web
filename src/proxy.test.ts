@@ -1,14 +1,16 @@
 import { getRewrittenUrl, isRewrite, unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { NextRequest, type NextResponse } from "next/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { validateSessionToken } from "./lib/auth/session";
+import { SESSION_COOKIE, validateSessionToken } from "./lib/auth/session";
 import { config, proxy } from "./proxy";
 
-vi.mock("./lib/auth/session", () => ({ SESSION_COOKIE: "session", validateSessionToken: vi.fn() }));
+vi.mock(import("./lib/auth/session"), async (original) => ({
+  ...(await original()), validateSessionToken: vi.fn(),
+}));
 
 const fetchMock = vi.fn<typeof fetch>();
 const request = (path: string, init: { method?: string; cookie?: string } = {}) => new NextRequest(`http://evil.example:8080${path}`, {
-  method: init.method ?? "GET", headers: init.cookie ? { cookie: `session=${init.cookie}` } : {},
+  method: init.method ?? "GET", headers: init.cookie ? { cookie: `${SESSION_COOKIE}=${init.cookie}` } : {},
 });
 const matches = (url: string, headers: Record<string, string> = {}) => unstable_doesMiddlewareMatch({ config, url, headers });
 const isNext = (response: NextResponse) => response.headers.get("x-middleware-next") === "1";
@@ -47,9 +49,23 @@ test("/admin without a valid session still redirects to login, and its exception
   }
   expect(isNext(await proxy(request("/admin/login")))).toBe(true);
   expect(isNext(await proxy(request("/admin/programas", { method: "POST" })))).toBe(true);
-  vi.mocked(validateSessionToken).mockResolvedValueOnce({} as Awaited<ReturnType<typeof validateSessionToken>>);
+  vi.mocked(validateSessionToken).mockResolvedValueOnce({ userId: "user", role: "administrador" });
   expect(isNext(await proxy(request("/admin", { cookie: "ok" })))).toBe(true);
   expect(fetchMock).not.toHaveBeenCalled();
+});
+
+test("restricted navigation redirects to the password change route without a loop", async () => {
+  const restricted = { userId: "user", role: "administrador", mustChangePassword: true } as const;
+  const target = "/admin/cambiar-contrasena";
+  vi.mocked(validateSessionToken).mockResolvedValue(restricted);
+  for (const path of ["/admin", "/admin/administracion", "/admin/programas/1"]) {
+    const response = await proxy(request(path, { method: "HEAD", cookie: "temp" }));
+    expect(response.headers.get("location")).toBe(`http://evil.example:8080${target}`);
+  }
+  expect(isNext(await proxy(request(target, { cookie: "temp" })))).toBe(true);
+  vi.mocked(validateSessionToken).mockResolvedValue({ userId: "user", role: "administrador" });
+  const response = await proxy(request(target, { cookie: "normal" }));
+  expect(response.headers.get("location")).toBe("http://evil.example:8080/admin");
 });
 
 test("an invalid code is rewritten to no-disponible without any I/O", async () => {

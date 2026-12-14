@@ -6,10 +6,12 @@ import { sessions, users } from "../../db/schema";
 // Server-only by convention (spec 001b §6): never import from a "use client" module.
 
 export const SESSION_COOKIE = "__Host-session";
+export const SESSION_COOKIE_OPTIONS = { httpOnly: true, secure: true, sameSite: "lax", path: "/" } as const;
+export const PASSWORD_CHANGE_PATH = "/admin/cambiar-contrasena";
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
 
 export type Role = (typeof users.$inferSelect)["role"];
-export type Session = { userId: string; role: Role };
+export type Session = { userId: string; role: Role; mustChangePassword?: true };
 type Db = Pick<ReturnType<typeof getDb>, "insert">;
 
 // The row id is the SHA-256 of the token, so a database leak does not yield usable cookies (ADR-003).
@@ -36,7 +38,13 @@ export function validateSessionToken(token: string): Promise<Session | null> {
   return redactDbErrors("validateSession", async () => {
     const id = hashToken(token);
     const [row] = await getDb()
-      .select({ userId: sessions.userId, role: users.role, expiresAt: sessions.expiresAt })
+      .select({
+        userId: sessions.userId,
+        role: users.role,
+        expiresAt: sessions.expiresAt,
+        active: users.active,
+        mustChangePassword: users.mustChangePassword,
+      })
       .from(sessions)
       .innerJoin(users, eq(users.id, sessions.userId))
       .where(eq(sessions.id, id));
@@ -45,7 +53,9 @@ export function validateSessionToken(token: string): Promise<Session | null> {
       await getDb().delete(sessions).where(eq(sessions.id, id));
       return null;
     }
-    return { userId: row.userId, role: row.role };
+    if (!row.active) return null;
+    const session = { userId: row.userId, role: row.role };
+    return row.mustChangePassword ? { ...session, mustChangePassword: true } : session;
   });
 }
 

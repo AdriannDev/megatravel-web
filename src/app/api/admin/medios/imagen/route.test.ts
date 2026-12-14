@@ -48,6 +48,13 @@ test("no cookie is 401 without a session lookup; service errors map to 400 and 5
   expect(uploadImage).toHaveBeenCalledTimes(2);
 });
 
+test("a temporary Administrator session cannot upload images", async () => {
+  const restricted = { userId: "u", role: "administrador", mustChangePassword: true } as const;
+  vi.mocked(validateSessionToken).mockResolvedValue(restricted);
+  expect(await outcome(post("programas"))).toEqual([403, "FORBIDDEN"]);
+  expect(uploadImage).not.toHaveBeenCalled();
+});
+
 test("without Content-Length the body is counted while read: past 10 MB it is 413 and the stream is not drained", async () => {
   as("administrador");
   let pulled = 0;

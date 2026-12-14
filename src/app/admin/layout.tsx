@@ -19,7 +19,7 @@ async function SessionShell() {
   if (!token) return null;
 
   const session = await validateSessionToken(token);
-  if (!session) return null;
+  if (!session || session.mustChangePassword) return null;
 
   const { retiringSoonCount, userEmail } = await import("@/lib/content/board");
   const { PERMISSIONS, can } = await import("../../lib/content/permissions");

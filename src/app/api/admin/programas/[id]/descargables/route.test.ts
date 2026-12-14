@@ -67,6 +67,16 @@ test("010 B5: unauthenticated uploads return 401 before reading the body", async
   expect(request.bodyUsed).toBe(false);
 });
 
+test("a temporary Administrator session cannot upload downloads", async () => {
+  const restricted = { userId, role: "administrador", mustChangePassword: true } as const;
+  session.mockResolvedValue(restricted);
+  vi.mocked(uploadProgramDownload).mockResolvedValue({ error: "storage" });
+  const request = upload("pdf", new File(["%PDF-1.7"], "programa.pdf"));
+  expect((await POST(request, context)).status).toBe(403);
+  expect(request.bodyUsed).toBe(false);
+  expect(uploadProgramDownload).not.toHaveBeenCalled();
+});
+
 test.each([["conflict", 409, "CONFLICT"], ["storage", 502, "STORAGE_ERROR"]] as const)(
   "010 B5: %s returns %i and keeps the cache",
   async (error, status, code) => {

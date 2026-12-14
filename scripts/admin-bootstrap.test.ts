@@ -1,6 +1,6 @@
 import { eq, sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, test } from "vitest";
-import { users } from "../src/db/schema";
+import { cmsAuditEvents, sessions, users } from "../src/db/schema";
 import { registerTestSchema } from "../src/db/test-schema";
 import { hashPassword, verifyPassword } from "../src/lib/auth/password";
 import { runNpmScript } from "./run-npm-script-test";
@@ -19,8 +19,9 @@ function adminBootstrap(
   passwordHash?: string,
   databaseUrl?: string,
   environment = "develop",
+  args: string[] = [],
 ) {
-  return runNpmScript(["run", "--silent", "admin:bootstrap"], {
+  return runNpmScript(["run", "--silent", "admin:bootstrap", "--", ...args], {
     ADMIN_BOOTSTRAP_EMAIL: email,
     ADMIN_BOOTSTRAP_PASSWORD_HASH: passwordHash,
     DATABASE_URL: databaseUrl,
@@ -87,9 +88,26 @@ describe("admin bootstrap with PostgreSQL", () => {
     expect(await verifyPassword(previewPassword, rows[0].passwordHash)).toBe(true);
   });
 
-  test("rotates and unlocks the same account while preserving the other administrator", async () => {
-    const passwordHash = await hashPassword("original password fixture");
-    expect(await adminBootstrap(email, passwordHash, url)).toEqual(ok);
+  test("a repeated pre-deploy preserves CMS-managed role, activation, password and sessions", async () => {
+    const [managed] = await db.insert(users).values({
+      email, passwordHash: previewHash, role: "marketing", active: false, mustChangePassword: true,
+      failedAttempts: 5, lockedUntil: new Date("2099-01-01T00:00:00Z"),
+    }).returning();
+    const [prior] = await db.insert(sessions).values({
+      id: "a".repeat(64), userId: managed.id, expiresAt: new Date("2099-01-01T00:00:00Z"),
+    }).returning();
+    const otherHash = await hashPassword("other preview fixture");
+    const result = await adminBootstrap(email, otherHash, url);
+    expect(result.code).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(await db.select().from(users)).toEqual([managed]);
+    expect(await db.select().from(sessions)).toEqual([prior]);
+    expect(await db.$count(cmsAuditEvents, eq(cmsAuditEvents.entityId, managed.id))).toBe(0);
+  });
+
+  test("explicit recovery reactivates and unlocks the same account and revokes its sessions", async () => {
+    const passwordHash = previewHash;
+    const [account] = await db.insert(users).values({ email, passwordHash, role: "marketing" }).returning();
     const [otherAdmin] = await db.insert(users).values({
       email: "other@megatravel.test",
       passwordHash,
@@ -97,14 +115,19 @@ describe("admin bootstrap with PostgreSQL", () => {
     }).returning();
     const [locked] = await db.update(users).set({
       role: "marketing",
+      active: false,
+      mustChangePassword: true,
       failedAttempts: 5,
       lockedUntil: new Date("2099-01-01T00:00:00Z"),
       updatedAt: new Date("2000-01-01T00:00:00Z"),
     }).where(eq(users.email, email)).returning();
-    const password = "rotated password fixture";
-    const newHash = await hashPassword(password);
+    await db.insert(sessions).values([
+      { id: "a".repeat(64), userId: account.id, expiresAt: new Date("2099-01-01T00:00:00Z") },
+      { id: "b".repeat(64), userId: otherAdmin.id, expiresAt: new Date("2099-01-01T00:00:00Z") },
+    ]);
+    const newHash = await hashPassword("rotated password fixture");
 
-    expect(await adminBootstrap(email, newHash, url)).toEqual(ok);
+    expect(await adminBootstrap(email, newHash, url, "develop", ["--recover"])).toEqual(ok);
     const rows = await db.select().from(users);
     expect(rows).toHaveLength(2);
     expect(rows).toContainEqual(otherAdmin);
@@ -113,11 +136,16 @@ describe("admin bootstrap with PostgreSQL", () => {
       email,
       passwordHash: newHash,
       role: "administrador",
+      active: true,
+      mustChangePassword: false,
       failedAttempts: 0,
       lockedUntil: null,
     });
     expect(updated.updatedAt.getTime()).toBeGreaterThan(locked.updatedAt.getTime());
-    expect(await verifyPassword(password, updated.passwordHash)).toBe(true);
+    expect(await db.select({ userId: sessions.userId }).from(sessions)).toEqual([{ userId: otherAdmin.id }]);
+    expect(await db.select().from(cmsAuditEvents).where(eq(cmsAuditEvents.entityId, account.id))).toMatchObject([
+      { actor: "admin-bootstrap", entity: "user", entityId: account.id, action: "recuperacion" },
+    ]);
   });
 
   test("reports a database failure with only the SQLSTATE", async () => {

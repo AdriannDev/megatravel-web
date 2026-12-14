@@ -1,18 +1,32 @@
-import { sql } from "drizzle-orm";
+import { registerHooks } from "node:module";
+import { eq, sql } from "drizzle-orm";
 import { getDb } from "../src/db/client.ts";
-import { users } from "../src/db/schema.ts";
+import { sessions, users } from "../src/db/schema.ts";
 import { PHC } from "../src/lib/auth/password.ts";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 async function main() {
-  const { ADMIN_BOOTSTRAP_EMAIL, ADMIN_BOOTSTRAP_PASSWORD_HASH, RAILWAY_ENVIRONMENT_NAME } = process.env;
-  if (!ADMIN_BOOTSTRAP_EMAIL || !ADMIN_BOOTSTRAP_PASSWORD_HASH) {
-    process.stdout.write("admin:bootstrap skipped\n");
+  const args = process.argv.slice(2);
+  const recover = args.length === 1 && args[0] === "--recover";
+  if (args.length && !recover) {
+    process.stderr.write("admin:bootstrap USAGE\n");
+    process.exitCode = 1;
     return;
   }
+  const { ADMIN_BOOTSTRAP_EMAIL, ADMIN_BOOTSTRAP_PASSWORD_HASH, RAILWAY_ENVIRONMENT_NAME } = process.env;
   if (RAILWAY_ENVIRONMENT_NAME === "production") {
     process.stdout.write("admin:bootstrap refused in production\n");
+    if (recover) process.exitCode = 1;
+    return;
+  }
+  if (!ADMIN_BOOTSTRAP_EMAIL || !ADMIN_BOOTSTRAP_PASSWORD_HASH) {
+    if (recover) {
+      process.stderr.write("admin:bootstrap MISSING_CONFIG\n");
+      process.exitCode = 1;
+    } else {
+      process.stdout.write("admin:bootstrap skipped\n");
+    }
     return;
   }
 
@@ -29,14 +43,41 @@ async function main() {
     return;
   }
 
+  // As in sync-mega-blog.ts, resolve extensionless imports when running TypeScript directly in Node.
+  registerHooks({
+    resolve(specifier, context, nextResolve) {
+      try {
+        return nextResolve(specifier, context);
+      } catch (error) {
+        if (!/^\.\.?\/(?:.*\/)?[^./]+$/.test(specifier)) throw error;
+        return nextResolve(`${specifier}.ts`, context);
+      }
+    },
+  });
+  const { recordCmsAudit } = await import("../src/lib/admin/audit.ts");
   const db = getDb();
   try {
-    await db.insert(users)
-      .values({ email, passwordHash, role: "administrador" })
-      .onConflictDoUpdate({
-        target: users.email,
-        set: { passwordHash, role: "administrador", failedAttempts: 0, lockedUntil: null, updatedAt: sql`now()` },
+    const found = await db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext('megatravel:admin:create'))`);
+      const [account] = recover
+        ? await tx.update(users).set({
+          passwordHash, role: "administrador", active: true, mustChangePassword: false,
+          failedAttempts: 0, lockedUntil: null,
+        }).where(eq(users.email, email)).returning({ id: users.id })
+        : await tx.insert(users).values({ email, passwordHash, role: "administrador" })
+          .onConflictDoNothing({ target: users.email }).returning({ id: users.id });
+      if (!account) return false;
+      if (recover) await tx.delete(sessions).where(eq(sessions.userId, account.id));
+      await recordCmsAudit(tx, {
+        actor: "admin-bootstrap", action: recover ? "recuperacion" : "alta", entity: "user", entityId: account.id,
       });
+      return true;
+    });
+    if (recover && !found) {
+      process.stderr.write("admin:bootstrap ACCOUNT_NOT_FOUND\n");
+      process.exitCode = 1;
+      return;
+    }
   } finally {
     await db.$client.end();
   }
