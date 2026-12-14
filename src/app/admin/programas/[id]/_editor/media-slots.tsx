@@ -14,7 +14,7 @@ export type MediaSlot = (typeof MEDIA_SLOTS)[number];
 export type ProgramMediaSlots = Record<MediaSlot, SlotItem[]>;
 
 const softButton = "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-mt-blue-soft px-3 text-xs font-bold text-mt-blue transition-colors hover:bg-mt-blue-selected disabled:cursor-not-allowed disabled:opacity-50";
-const overlayButton = "grid size-11 place-items-center rounded-lg bg-slate-900/75 text-white transition-colors hover:bg-slate-900 disabled:opacity-50";
+const overlayButton = "grid size-11 shrink-0 place-items-center rounded-lg bg-slate-900/75 text-white transition-colors hover:bg-slate-900 disabled:opacity-50";
 // UX6: tile actions show on hover and on keyboard focus.
 const reveal = "opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100";
 
@@ -71,7 +71,7 @@ function PhotoControls({ index, items, update, blocked }: { index: number; items
     [next[index], next[index + offset]] = [next[index + offset], next[index]];
     update(next);
   };
-  return <div className={`absolute inset-x-1.5 top-1.5 flex gap-1 ${reveal}`}>
+  return <div className={`absolute inset-x-1.5 top-1.5 flex flex-wrap gap-1 ${reveal}`}>
     {index > 0 && <button type="button" className={overlayButton} aria-label={`Subir foto ${n}`} disabled={blocked} onClick={() => move(-1)}>
       <ArrowLeft className="size-4" aria-hidden="true" /></button>}
     {index < items.length - 1 && <button type="button" className={overlayButton} aria-label={`Bajar foto ${n}`} disabled={blocked} onClick={() => move(1)}>
@@ -103,12 +103,12 @@ export function GallerySlot({ items: saved, editing }: { items: SlotItem[]; edit
         disabled={blocked} onClick={open}><Plus className="size-3.5" aria-hidden="true" />Añadir fotos</button>}
     </div>
     <ol aria-label="Orden de la galería" className="grid grid-cols-3 gap-2.5">
-      {items.map((item, index) => <li key={item.mediaAssetId} className="group relative aspect-4/3 overflow-hidden rounded-xl border border-mt-border">
+      {items.map((item, index) => <li key={item.mediaAssetId} className="group relative aspect-4/3 min-h-27 w-full overflow-hidden rounded-xl border border-mt-border">
         <SafeImage src={item.url ?? undefined} alt={item.alt || `Foto ${index + 1}`} className="size-full object-cover" />
         {editing && <PhotoControls index={index} items={items} update={update} blocked={blocked} />}
       </li>)}
       {editing && <li><button type="button" disabled={blocked} onClick={open}
-        className="flex aspect-4/3 w-full flex-col items-center justify-center rounded-xl border-2 border-dashed border-mt-border-strong text-xs font-bold text-mt-secondary transition-colors hover:border-mt-blue hover:text-mt-blue disabled:opacity-50">
+        className="flex aspect-4/3 min-h-27 w-full flex-col items-center justify-center rounded-xl border-2 border-dashed border-mt-border-strong text-xs font-bold text-mt-secondary transition-colors hover:border-mt-blue hover:text-mt-blue disabled:opacity-50">
         <Plus className="mb-1 size-5" aria-hidden="true" />Elegir</button></li>}
     </ol>
     {!editing && !items.length && <p className="text-sm text-mt-muted">Sin fotos en la galería.</p>}

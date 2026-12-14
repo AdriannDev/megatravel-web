@@ -1,3 +1,4 @@
+import { useTransition } from "react";
 import { renderToReadableStream } from "react-dom/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { verifySession } from "../../../lib/auth/dal";
@@ -158,6 +159,20 @@ test("D10 «Editar datos» saves title, alt and tags", async () => {
   expect(toast).toHaveBeenCalledWith("Datos del recurso guardados.");
   expect(dialog(harness)).toBeUndefined();
   expect(grid(harness)[0]).toContain("Capadocia al amanecer");
+});
+
+test("R9 UX3 Cancelar stays focusable when usage arrives before the transition settles", async () => {
+  vi.mocked(mediaUsageAction).mockResolvedValue(noUsage);
+  const harness = mount();
+  click(harness, "Eliminar Hero verano");
+  expect(textOf(dialog(harness).footer)).toBe("Cancelar");
+  await settle();
+  vi.mocked(useTransition).mockReturnValue([true, vi.fn()]);
+  harness.render();
+  const cancel = byName(dialog(harness).footer, "Cancelar", "button");
+  expect(cancel.props["data-initial-focus"]).toBe(true);
+  expect(cancel.props.disabled).toBeFalsy();
+  expect(byName(dialog(harness).footer, "Eliminando…", "button").props.disabled).toBe(true);
 });
 
 test("UX3 an unused asset is deleted after confirming, with «Cancelar» focused first", async () => {

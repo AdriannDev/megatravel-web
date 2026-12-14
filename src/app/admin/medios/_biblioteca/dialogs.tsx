@@ -53,11 +53,13 @@ export function DeleteDialog({ deleting: { asset, usage }, error, busy, onConfir
   deleting: Deleting; error: string; busy: boolean; onConfirm: (deleting: Deleting) => void; onClose: () => void;
 }) {
   const inUse = usage !== null && usage.programs.length + usage.banners.length + usage.tours.length > 0;
+  const locked = busy && usage !== null;
   return (
-    <AdminDialog title="¿Eliminar recurso?" alert busy={busy && usage !== null} onClose={onClose}
+    <AdminDialog title="¿Eliminar recurso?" alert busy={locked} onClose={onClose}
       description={inUse ? undefined : "Se elimina de la Biblioteca Visual y del almacenamiento. Esta acción es permanente."}
       footer={<>
-        <button type="button" data-initial-focus className={buttonSecondary} disabled={busy && usage !== null} onClick={onClose}>Cancelar</button>
+        <button type="button" data-initial-focus className={`${buttonSecondary} aria-disabled:opacity-50`}
+          aria-disabled={locked} onClick={locked ? undefined : onClose}>Cancelar</button>
         {usage !== null && !inUse && <button type="button" className={buttonDanger} disabled={busy} onClick={() => onConfirm({ asset, usage })}>
           {busy ? "Eliminando…" : "Eliminar"}</button>}
       </>}>

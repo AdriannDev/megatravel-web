@@ -153,7 +153,7 @@ export function MediaPicker(props: MediaPickerProps) {
         className={`flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-3 text-left text-xs font-semibold transition-colors ${
           active ? "bg-mt-blue text-white" : "text-mt-secondary hover:bg-white hover:text-mt-blue"}`}>
         <span className="flex min-w-0 items-center gap-2"><Folder className="size-3.5 shrink-0" aria-hidden="true" /><span className="truncate">{label}</span></span>
-        {count !== undefined && <span className={`text-xs ${active ? "text-white" : "text-mt-muted"}`}>{count}</span>}
+        {count !== undefined && <span>{count}</span>}
       </button>
     </li>;
   };

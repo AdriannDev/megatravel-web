@@ -64,6 +64,15 @@ test("R5 opens in the context's folder, lists the 6 folders with counts and page
   expect(findAll(byName(harness.tree, "Imágenes de la biblioteca", "ul"), (element) => element.type === "li")).toHaveLength(3);
 });
 
+test("R9 multi picker counts use the folder's AA text color on the canvas", async () => {
+  vi.mocked(listPickerMediaAction).mockResolvedValue({ items: [], nextPage: null });
+  const { harness } = await open({ context: "programas", multi: true });
+  const all = byName(harness.tree, /^Todas las carpetas/, "button");
+  const count = byName(all, "10", "span");
+  expect(all.props.className).toContain("text-mt-secondary");
+  expect(count.props.className ?? "").not.toMatch(/\btext-mt-/);
+});
+
 test("UX4 single mode: choosing closes the dialog; Banners and Tours keep receiving one image", async () => {
   vi.mocked(listPickerMediaAction).mockResolvedValue({ items: [image("c")], nextPage: null });
   const { harness, onSelect, onClose } = await open({ context: "banners", title: "Elegir imagen de banner" });

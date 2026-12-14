@@ -46,7 +46,7 @@ export default async function MegaBlogPage() {
         {failed && (
           <p className="flex items-center gap-2 font-semibold text-mt-alert-amber-ink">
             <TriangleAlert className="size-4 shrink-0" aria-hidden="true" />
-            {`La última sincronización falló el ${stamp(failed)}. Se mantienen los artículos anteriores.`}
+            {`La última sincronización falló el ${stamp(failed)} Se mantienen los artículos anteriores.`}
           </p>
         )}
       </section>

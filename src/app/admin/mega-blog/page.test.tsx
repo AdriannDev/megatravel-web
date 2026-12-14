@@ -57,6 +57,14 @@ test("R1 the stripe warns when the last run failed and keeps the last ok date", 
   expect(html).toContain("Se mantienen los artículos anteriores.");
 });
 
+test("UX8 the time abbreviation ends the failure sentence with a single period", async () => {
+  vi.mocked(getMegaBlogStatus).mockResolvedValue({
+    lastRun: { ...okRun, status: "error", itemsCount: 0, errorCode: "SYNC_FAILED", ranAt: new Date("2026-12-14T14:29:00Z") },
+    lastOkAt: okRun.ranAt,
+  });
+  expect(await render()).toMatch(/09:29\s+a\.\s+m\. Se mantienen/);
+});
+
 test("UX8 empty state without posts nor runs", async () => {
   vi.mocked(getMegaBlogPosts).mockResolvedValue([]);
   vi.mocked(getMegaBlogStatus).mockResolvedValue({ lastRun: null, lastOkAt: null } as never); // Drizzle types `[run]` as always present.

@@ -111,6 +111,15 @@ test("adds gallery photos in multi mode, removes and reorders them with named ar
   expect(() => named("Elegir")).not.toThrow();
 });
 
+test("R9 the three controls on the middle gallery photo cannot shrink below 44 px", () => {
+  const { named } = harness((editing) => <GallerySlot items={[photo("g1"), photo("g2"), photo("g3")]} editing={editing} />);
+  for (const action of ["Subir", "Bajar", "Quitar"]) {
+    const control = named(`${action} foto 2`);
+    expect(control.className).toContain("size-11");
+    expect(control.className).toContain("shrink-0");
+  }
+});
+
 test("a stale version saving the gallery comes back as a conflict on that group", async () => {
   vi.mocked(saveProgramMediaSlotAction).mockResolvedValue({ error: "conflict" });
   const result = await saveEditor(general.id, 7, new FormData(), ["gallery"], false, { gallery: { rows: [{ mediaAssetId: "g1" }] } });
