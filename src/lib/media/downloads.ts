@@ -2,15 +2,27 @@ import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import { recordCmsAudit } from "../admin/audit";
-import { programDownloadKind, programDownloads, programs } from "../../db/schema";
-import { safeHttpsUrl } from "../content/format";
+import { departures, programDownloadKind, programDownloads, programListItems, programs, settings } from "../../db/schema";
+import { plain, safeHttpsUrl } from "../content/format";
 import { type ContentError, VALIDATION, isId, isVersion } from "../content/programs";
+import { isDepartureAvailable } from "../content/rules";
+import { hoursSince } from "../content/time";
 import { removeR2Object } from "./assets";
 import { publicMediaUrl, putMediaObject } from "./storage";
 import { DOWNLOAD_MAX_BYTES, sniffDownload } from "./validate";
 
 export type DownloadKind = (typeof programDownloadKind.enumValues)[number];
-export type ProgramDownload = { kind: DownloadKind; mode: "upload" | "link"; url: string; fileName: string | null; bytes: number | null };
+type StoredMode = "upload" | "link";
+type DocumentKind = Exclude<DownloadKind, "social">;
+export type ProgramDownload<Mode extends StoredMode | "auto" = StoredMode> = Mode extends "auto"
+  ? { kind: DocumentKind; mode: Mode; url: string | null; available: boolean; unavailableReason: "not_public" | "no_text" | null }
+  : { kind: DownloadKind; mode: Mode; url: string; fileName: string | null; bytes: number | null };
+type ResolvedDownload = ProgramDownload<StoredMode | "auto"> & { available: boolean };
+type DownloadMap<T> = Partial<Record<DownloadKind, T>>;
+type DownloadContext = { code: number; eligible: boolean; conditions: string[]; legalNotice: string | null };
+type SelectDb = Pick<ReturnType<typeof getDb>, "select">;
+type DownloadSnapshot = { db: SelectDb; context: DownloadContext };
+type ResolveOptions = { resolveAvailability: true; snapshot?: DownloadSnapshot };
 type DownloadInput = { programId: unknown; version: unknown; kind: unknown };
 type Target = { programId: string; version: number; kind: DownloadKind };
 type DownloadValues = Required<Pick<typeof programDownloads.$inferInsert, "mode" | "objectKey" | "externalUrl" | "fileName" | "mimeType" | "bytes">>;
@@ -22,23 +34,82 @@ function isTarget(input: DownloadInput): input is Target {
   return isId(input.programId) && isVersion(input.version) && programDownloadKind.enumValues.some((kind) => kind === input.kind);
 }
 
-export async function getProgramDownloads(programId: string): Promise<Partial<Record<DownloadKind, ProgramDownload>>> {
-  const downloads: Partial<Record<DownloadKind, ProgramDownload>> = {};
-  if (!isId(programId)) return downloads;
-  const rows = await getDb().select().from(programDownloads).where(eq(programDownloads.programId, programId));
-  for (const { kind, mode, objectKey, externalUrl, fileName, bytes } of rows) {
-    const url = objectKey ? publicMediaUrl(objectKey) : safeHttpsUrl(externalUrl);
-    if (url) downloads[kind] = { kind, mode, url, fileName, bytes };
+function storedDownload({ kind, mode, objectKey, externalUrl, fileName, bytes }: typeof programDownloads.$inferSelect): ProgramDownload | null {
+  if (mode === "auto") return null;
+  const url = objectKey ? publicMediaUrl(objectKey) : safeHttpsUrl(externalUrl);
+  return url ? { kind, mode, url, fileName, bytes } : null;
+}
+
+function automaticDownload(kind: DocumentKind, { code, eligible }: DownloadContext, hasText: boolean): ResolvedDownload {
+  const unavailableReason = kind === "conditions" && !hasText ? "no_text" : eligible ? null : "not_public";
+  const available = unavailableReason === null;
+  const type = kind === "conditions" ? "condiciones" : kind;
+  return { kind, mode: "auto", available, unavailableReason, url: available ? `/programas/${code}/descargables/${type}` : null };
+}
+
+async function resolvedDownloads(programId: string, { db, context }: DownloadSnapshot): Promise<DownloadMap<ResolvedDownload>> {
+  const rows = await db.select().from(programDownloads).where(eq(programDownloads.programId, programId));
+  const hasText = Boolean(context.legalNotice?.trim()) || context.conditions.some((condition) => condition.trim() !== "");
+  const downloads: DownloadMap<ResolvedDownload> = {};
+  for (const row of rows) {
+    if (row.mode === "auto" && row.kind !== "social") {
+      downloads[row.kind] = automaticDownload(row.kind, context, hasText);
+    } else {
+      const stored = storedDownload(row);
+      if (stored) downloads[row.kind] = { ...stored, available: context.eligible };
+    }
+  }
+  if (hasText && !rows.some((row) => row.kind === "conditions")) {
+    downloads.conditions = automaticDownload("conditions", context, hasText);
   }
   return downloads;
 }
 
-export async function getPublicProgramDownloads(programId: string): Promise<{ wordUrl?: string; pdfUrl?: string; socialContentUrl?: string }> {
-  const { word, pdf, social } = await getProgramDownloads(programId);
+async function resolveEditorDownloads(programId: string) {
+  return getDb().transaction(async (db) => {
+    const [program] = await db.select().from(programs).where(eq(programs.id, programId));
+    if (!program) return {};
+    const [config] = await db.select({ timezone: settings.timezone, conditions: settings.defaultConditions, legalNotice: settings.legalNotice }).from(settings);
+    const local = program.useGlobalConditions ? [] : await db.select({ body: programListItems.body }).from(programListItems)
+      .where(and(eq(programListItems.programId, programId), eq(programListItems.kind, "condicion")));
+    const publishedDepartures = program.state === "publicado" ? await db.select({
+      state: departures.state, date: departures.date, quota: departures.quota, retirementLeadDays: departures.retirementLeadDays,
+    }).from(departures).where(and(eq(departures.programId, programId), eq(departures.state, "publicado"))) : [];
+    const now = new Date(Math.round(hoursSince(new Date(0)) * 3_600_000));
+    const clock = { timezone: config?.timezone ?? "America/Lima", now };
+    const conditions = program.useGlobalConditions ? config?.conditions ?? [] : local.map((row) => row.body);
+    return resolvedDownloads(programId, { db, context: {
+      code: program.mtpeCode,
+      eligible: publishedDepartures.some((departure) => isDepartureAvailable(departure, clock)),
+      conditions: conditions.map(plain),
+      legalNotice: plain(program.legalNotice ?? config?.legalNotice ?? ""),
+    } });
+  }, { isolationLevel: "repeatable read", accessMode: "read only" });
+}
+
+export function getProgramDownloads(programId: string): Promise<DownloadMap<ProgramDownload>>;
+export function getProgramDownloads(programId: string, options: ResolveOptions): Promise<DownloadMap<ResolvedDownload>>;
+export async function getProgramDownloads(programId: string, options?: ResolveOptions) {
+  if (!isId(programId)) return {};
+  if (options) {
+    return options.snapshot ? resolvedDownloads(programId, options.snapshot) : resolveEditorDownloads(programId);
+  }
+  const downloads: DownloadMap<ProgramDownload> = {};
+  const rows = await getDb().select().from(programDownloads).where(eq(programDownloads.programId, programId));
+  for (const row of rows) {
+    const stored = storedDownload(row);
+    if (stored) downloads[row.kind] = stored;
+  }
+  return downloads;
+}
+
+export async function getPublicProgramDownloads(programId: string, snapshot?: DownloadSnapshot) {
+  const { word, pdf, social, conditions } = await getProgramDownloads(programId, { resolveAvailability: true, snapshot });
   return {
-    ...(word && { wordUrl: word.url }),
-    ...(pdf && { pdfUrl: pdf.url }),
-    ...(social && { socialContentUrl: social.url }),
+    ...(word?.available && word.url && { wordUrl: word.url }),
+    ...(pdf?.available && pdf.url && { pdfUrl: pdf.url }),
+    ...(social?.available && social.url && { socialContentUrl: social.url }),
+    ...(conditions?.available && conditions.url && { conditionsUrl: conditions.url, conditionsMode: conditions.mode }),
   };
 }
 
@@ -50,7 +121,7 @@ async function writeDownload({ programId, version, kind }: Target, values: Downl
     const slot = and(eq(programDownloads.programId, programId), eq(programDownloads.kind, kind));
     if (!values) {
       const [previous] = await tx.delete(programDownloads).where(slot).returning({ objectKey: programDownloads.objectKey });
-      if (previous) await recordCmsAudit(tx, { entity: "program", entityId: programId, actor, action: "baja", summary: { fields: [kind] } });
+      await recordCmsAudit(tx, { entity: "program", entityId: programId, actor, action: "baja", summary: { fields: [kind] } });
       return { version: program.version, previous };
     }
     const [previous] = await tx.select({ objectKey: programDownloads.objectKey }).from(programDownloads).where(slot);
@@ -77,6 +148,13 @@ export async function setDownloadLink(input: DownloadInput & { url: unknown; mod
 
 export function clearDownload(input: DownloadInput, actor: string) {
   return isTarget(input) ? writeDownload(input, null, actor) : Promise.resolve(VALIDATION);
+}
+
+export async function setProgramDownloadAuto(input: DownloadInput, actor: string) {
+  if (!isTarget(input) || input.kind === "social") return VALIDATION;
+  const values = { mode: "auto", externalUrl: null, objectKey: null, fileName: null, mimeType: null, bytes: null } as const;
+  const result = await writeDownload(input, values, actor);
+  return "error" in result ? result : { ...result, kind: input.kind, mode: values.mode };
 }
 
 export async function uploadProgramDownload(input: DownloadInput & { file: File }, actor: string) {

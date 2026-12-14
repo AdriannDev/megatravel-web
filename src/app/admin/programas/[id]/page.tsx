@@ -42,7 +42,7 @@ async function ProgramEditor({ params, searchParams }: Props) {
     canEdit ? listCatalogItems("tour") : [],
     canEdit ? getContentSettings() : null,
     data.sharedTours.some(({ mediaAssetId }) => mediaAssetId) || canEdit ? listBannerMediaOptions() : [],
-    getProgramMediaForEditor(program.id), getProgramDownloads(program.id),
+    getProgramMediaForEditor(program.id), getProgramDownloads(program.id, { resolveAvailability: true }),
   ]).catch(() => null);
   if (!sources) return failure;
   const [rows, promotions, [zoneOptions, destinationOptions, categoryOptions, cruiseLineOptions, origins, countryOptions, airlineOptions],

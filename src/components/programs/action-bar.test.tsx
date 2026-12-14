@@ -45,12 +45,24 @@ test.each([null, "javascript:alert(1)", "https://example.com/admin/programas/100
 test("renders valid downloads and, on request, disabled pending ones", () => {
   const downloads = { wordUrl: "https://cdn.example.com/itinerario.docx", pdfUrl: "data:application/pdf,abc" };
   const markup = renderToStaticMarkup(<ProgramActionBar title={title} shareUrl={shareUrl} downloads={downloads} />);
-  expect(markup).toMatch(/href="https:\/\/cdn\.example\.com\/itinerario\.docx" download="">.*Word/);
+  expect(markup).toMatch(/href="https:\/\/cdn\.example\.com\/itinerario\.docx" download="">.*Descargar Word/);
   expect(markup).not.toMatch(/PDF|Contenido para redes/);
   const pending = renderToStaticMarkup(<ProgramActionBar title={title} shareUrl={shareUrl} downloads={downloads} showPendingActions />);
   expect(pending.match(/disabled=""/g)).toHaveLength(2);
   expect(pending).toContain("Disponible próximamente");
   expect(pending).not.toContain(downloads.pdfUrl);
+});
+
+test("keeps the configured PDF and social link before the existing actions", () => {
+  const downloads = { pdfUrl: "https://example.org/archivo", socialContentUrl: "https://example.org/redes" };
+  const html = renderToStaticMarkup(<ProgramActionBar title={title} shareUrl={shareUrl} downloads={downloads} />);
+  expect(html).toMatch(/href="https:\/\/example.org\/archivo".*Descargar PDF.*href="https:\/\/example.org\/redes".*Contenido para redes.*Imprimir.*Copiar enlace.*Compartir/);
+});
+
+test("rejects arbitrary relative paths, protocol-relative URLs and internal social links", () => {
+  const downloads = { wordUrl: "/admin", pdfUrl: "//example.org/file", socialContentUrl: "/programas/10038/descargables/pdf" };
+  const html = renderToStaticMarkup(<ProgramActionBar title={title} shareUrl={shareUrl} downloads={downloads} />);
+  expect(html).not.toContain("href=");
 });
 
 test("prints the page", () => {

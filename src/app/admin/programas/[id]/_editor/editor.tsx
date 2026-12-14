@@ -13,7 +13,8 @@ import { RetireDialog, report } from "../../../_inicio/edicion";
 import { AdminDialog } from "../../../_ui/dialog";
 import { StatePill } from "../../../_ui/state-pill";
 import { buttonPrimary, buttonSecondary } from "../../../_ui/styles";
-import type { DownloadKind, ProgramDownload } from "../../../../../lib/media/downloads";
+import type { DownloadKind, getProgramDownloads } from "../../../../../lib/media/downloads";
+import { DownloadContext } from "./downloads";
 import { saveProgramMediaSlotAction } from "../../../medios/actions";
 import { restoreProgramTemplateAction, saveBlockAction, setProgramState, updateProgram } from "../../actions";
 import Block4, { type IncludesData } from "./block-4";
@@ -53,7 +54,7 @@ export type BlockEditing = {
   commit?: <T extends { version: number }>(run: (version: number) => Promise<T | { error: string }>) => Promise<T | { error: string }>;
 };
 type Content = { includes: IncludesData; itinerary: PastedDay[]; prices: PricesData; tours: ToursData; related: RelatedData;
-  media?: ProgramMediaSlots; downloads?: Partial<Record<DownloadKind, ProgramDownload>> };
+  media?: ProgramMediaSlots; downloads?: Awaited<ReturnType<typeof getProgramDownloads>> };
 const positions: Partial<Record<DraftGroup, number>> = {
   lists: 3, embedUrl: 3, itinerary: 4, hotels: 5, rates: 5, supplements: 5, hotelNotes: 5, rateNotes: 5, supplementNotes: 5,
   tours: 6, sharedTours: 6, related: 8, card: 0, hero: 2, gallery: 2, passenger: 7,
@@ -74,7 +75,7 @@ function ContentBlock({ content, position, owner, editing, general, changed, can
   if (position === 5) return <Block6 data={content.prices} editing={editing} />;
   if (position === 6) return <Block7 data={content.tours} editing={editing} />;
   if (position === 7) return <Block8 items={(content.media ?? NO_MEDIA).passenger} editing={editing} />;
-  if (position === 2) return <Media data={general} media={content.media} downloads={content.downloads} programId={owner} />;
+  if (position === 2) return <Media data={general} media={content.media} programId={owner} />;
   if (position === 0) return <General data={general} card={<CardSlot media={content.media} />} />;
   return <Block9 data={content.related} includes={content.includes} general={general} owner={owner} editing={editing} changed={changed} canConfigure={canConfigure} />;
 }
@@ -141,7 +142,7 @@ const outline = "rounded-xl border border-mt-border bg-white";
 export default function Editor({ general, canEdit, canEditMedia = canEdit, canDelete, progress, catalogs, content, section, children }: {
   general: GeneralData; canEdit: boolean; canDelete: boolean; progress: Progress; catalogs: Catalogs; content?: Content;
   section?: string; children: ReactNode;
-  /** `program_media.write` (spec 010 R2): Marketing edits the images and downloads of sections 1, 3 and 8 only. */
+  /** Marketing edits media and documents independently of program text. */
   canEditMedia?: boolean;
 }) {
   const canWrite = canEdit || canEditMedia;
@@ -151,6 +152,9 @@ export default function Editor({ general, canEdit, canEditMedia = canEdit, canDe
   const drafts = useRef<Drafts>({});
   const saving = useRef(false);
   const [dirty, setDirty] = useState<(Group | GeneralTemplate)[]>([]);
+  const [unsavedDownloads, setUnsavedDownloads] = useState<DownloadKind[]>([]);
+  const unsaved = dirty.length > 0 || unsavedDownloads.length > 0;
+  const [downloadConflict, setDownloadConflict] = useState<DownloadKind>();
   const [error, setError] = useState<keyof typeof errors>();
   const [fieldErrors, setFieldErrors] = useState<GeneralErrors>({});
   const [failed, setFailed] = useState<DraftGroup>();
@@ -191,7 +195,7 @@ export default function Editor({ general, canEdit, canEditMedia = canEdit, canDe
     }
   }, [pending, fieldErrors, failed, error]);
   useEffect(() => {
-    if (!dirty.length || !canWrite) return;
+    if (!unsaved || !canWrite) return;
     const scope = new AbortController();
     const follow = (event: MouseEvent) => {
       const link = event.target instanceof Element && event.target.closest<HTMLAnchorElement>("a[href]");
@@ -204,7 +208,7 @@ export default function Editor({ general, canEdit, canEditMedia = canEdit, canDe
     window.addEventListener("beforeunload", (event) => event.preventDefault(), { signal: scope.signal });
     document.addEventListener("click", follow, { capture: true, signal: scope.signal });
     return () => scope.abort();
-  }, [dirty.length, canWrite]);
+  }, [unsaved, canWrite]);
   const submit = (target?: Group | "publish") => {
     const formElement = form.current;
     if ((!formElement && canEdit) || saving.current || review || !canWrite) return;
@@ -237,7 +241,7 @@ export default function Editor({ general, canEdit, canEditMedia = canEdit, canDe
     });
   };
   const editing: BlockEditing | undefined = canWrite ? {
-    blocked: review,
+    blocked: review || refreshing,
     failed,
     stage(group, write) {
       if (saving.current || review) return;
@@ -278,20 +282,20 @@ export default function Editor({ general, canEdit, canEditMedia = canEdit, canDe
       }
       version.current = result.version;
       setStatus("Cambios guardados");
-      router.refresh();
+      startRefresh(() => router.refresh());
       return result;
     },
   } : undefined;
   const mediaEditing = canEditMedia ? editing : undefined;
   const card = <CardSlot media={content?.media} editing={mediaEditing} />;
-  const recoveryPosition = failed ? positions[failed] : undefined;
+  const recoveryPosition = downloadConflict ? (downloadConflict === "conditions" ? 8 : 2) : failed ? positions[failed] : undefined;
   const complete = progress.ready === SECTIONS.length;
-  const note = pending ? "Guardando…" : refreshing ? "Cargando" : [dirty.length ? "Cambios sin guardar" : "", status].filter(Boolean).join(" · ");
+  const note = pending ? "Guardando…" : refreshing ? "Cargando" : [unsaved ? "Cambios sin guardar" : "", status].filter(Boolean).join(" · ");
   return <div className="grid min-w-0 gap-6 pb-16">
     {leaving && <AdminDialog title="¿Salir sin guardar los cambios?" description="Los cambios sin guardar de esta ficha se perderán."
       onClose={() => setLeaving(false)} footer={<>
         <button type="button" data-initial-focus className={buttonSecondary} onClick={() => setLeaving(false)}>Seguir editando</button>
-        <button type="button" className={buttonPrimary} onClick={() => { setLeaving(false); setDirty([]); router.push(destination.current); }}>Salir sin guardar</button>
+        <button type="button" className={buttonPrimary} onClick={() => { setLeaving(false); setDirty([]); setUnsavedDownloads([]); router.push(destination.current); }}>Salir sin guardar</button>
       </>} />}
     {retiring && <RetireDialog title="Retirar programa" description={`${formatMtpe(mtpeCode)} · ${title}`} busy={pending}
       close={() => setRetiring(false)} save={(reason) => start(async () => {
@@ -338,13 +342,17 @@ export default function Editor({ general, canEdit, canEditMedia = canEdit, canDe
       {error && <p role="alert" className="basis-full rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-700">{errors[error]}</p>}
       {review && <details className="min-w-0 basis-full" key={failed}><summary className={`${buttonSecondary} w-fit list-none`} onClick={(event) =>
         refreshCurrentData(event.currentTarget.closest("details")?.open ?? false, () => startRefresh(() => router.refresh()))
-      }>Ver datos actuales</summary>
+      }>{downloadConflict ? "Recargar versión actual" : "Ver datos actuales"}</summary>
         <div className="mt-3 grid max-h-[60vh] gap-3 overflow-auto rounded-2xl border border-mt-border bg-white p-4">
           {refreshing ? <p role="status">Cargando</p> : recoveryPosition !== undefined && content ?
-            <ContentBlock content={content} position={recoveryPosition} owner={id} general={general} /> : <General data={general} card={<CardSlot media={content?.media} />} />}
+            <DownloadContext value={{ items: content.downloads }}>
+              <ContentBlock content={content} position={recoveryPosition} owner={id} general={general} />
+            </DownloadContext> : <General data={general} card={<CardSlot media={content?.media} />} />}
+          {unsaved && <p>Al volver a editar se perderán los cambios sin guardar de esta ficha.</p>}
           <button type="button" disabled={pending || refreshing} className={`${buttonPrimary} justify-self-start`} onClick={(event) => {
             event.currentTarget.closest("details")?.removeAttribute("open");
             version.current = general.version; drafts.current = {}; setDirty([]); setFieldErrors({});
+            setDownloadConflict(undefined); setUnsavedDownloads([]);
             setError(undefined); setFailed(undefined); setReset(reset + 1);
             go(SECTIONS[recoveryPosition ?? 0].key, true);
           }}>Volver a editar</button>
@@ -353,6 +361,8 @@ export default function Editor({ general, canEdit, canEditMedia = canEdit, canDe
     </header>
     <div className="grid min-w-0 items-start gap-6 lg:grid-cols-12">
       <div className="lg:col-span-3"><SectionNav active={active} sections={progress.sections} go={go} /></div>
+      <DownloadContext value={{ items: content?.downloads, editing: mediaEditing, conflict: setDownloadConflict,
+        changed: (kind, changed) => setUnsavedDownloads((previous) => [...previous.filter((entry) => entry !== kind), ...(changed ? [kind] : [])]) }}>
       <div className="grid min-w-0 gap-5 lg:col-span-9">{SECTIONS.map(({ key }, position) => <SectionCard key={key} sectionKey={key} hidden={key !== active}>
         {key === "general" && (canEdit ? <form id="editor-general" ref={form} key={reset} noValidate onBlur={(event) => {
           const field = event.target;
@@ -376,13 +386,14 @@ export default function Editor({ general, canEdit, canEditMedia = canEdit, canDe
         {key === "departures" && children}
         {key === "media-resources" && <fieldset key={reset} disabled={pending} className="grid min-w-0 gap-4">
           <Media data={general} errors={fieldErrors} changed={canEdit ? () => mark("general") : undefined}
-            media={content?.media} downloads={content?.downloads} programId={id} editing={mediaEditing} /></fieldset>}
-        {content && position >= 3 && (canEdit || (key === "passengers" && canEditMedia) ?
+            media={content?.media} programId={id} editing={mediaEditing} /></fieldset>}
+        {content && position >= 3 && (canEdit || ((key === "passengers" || key === "related-conditions") && canEditMedia) ?
           <fieldset key={reset} disabled={pending} className="grid min-w-0 gap-4">
-            <ContentBlock content={content} position={position} owner={id} editing={editing} general={general} canConfigure={canDelete}
+            <ContentBlock content={content} position={position} owner={id} editing={canEdit || key === "passengers" ? editing : undefined} general={general} canConfigure={canDelete}
               changed={(target) => mark(target ?? "general")} />
           </fieldset> : <ContentBlock content={content} position={position} owner={id} general={general} />)}
       </SectionCard>)}</div>
+      </DownloadContext>
     </div>
   </div>;
 }

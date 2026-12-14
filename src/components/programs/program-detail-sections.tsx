@@ -1,4 +1,4 @@
-import { Check, ClipboardCheck, ExternalLink, FileText, ImageOff, Info, MapPin, Play, X } from "lucide-react";
+import { Check, ClipboardCheck, Download, ExternalLink, FileText, ImageOff, Info, MapPin, Play, X } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import React, { type ReactNode } from "react";
@@ -11,7 +11,7 @@ import { Carousel } from "./detail/carousel";
 import { ItineraryDialogButton, ItineraryTimeline, RelatedDetailsButton, SupplementsDialogButton } from "./detail/detail-dialogs";
 import { Experiences } from "./detail/experiences";
 import type { ProgramCardProps } from "./program-card";
-import type { DetailTour, PassengerPhoto, ProgramDetailMedia } from "./program-detail";
+import type { DetailTour, PassengerPhoto, ProgramDetailMedia, ProgramDetailProps } from "./program-detail";
 
 type SectionData = {
   program: ProgramJson;
@@ -19,7 +19,7 @@ type SectionData = {
   tours: DetailTour[];
   passengerPhotos: PassengerPhoto[];
   relatedPrograms: ProgramCardProps[];
-  generalTermsUrl?: string | null;
+  conditions: ReturnType<typeof conditionsOf>;
 };
 
 const RELATED_LIMIT = 8;
@@ -44,7 +44,19 @@ function reelOf(program: ProgramJson, media?: ProgramDetailMedia) {
 }
 
 /** Sticky-nav anchors of the sections that render, in page order (prototype `getSections`). */
-export function detailSectionIds({ program, media, tours, passengerPhotos, relatedPrograms }: SectionData) {
+export function conditionsOf({ program, downloads, generalTermsUrl }: Pick<ProgramDetailProps, "program" | "downloads" | "generalTermsUrl">) {
+  const items = nonEmpty(program.conditions);
+  const notice = program.legalNotice?.trim();
+  const terms = safeHttpsUrl(generalTermsUrl);
+  const mode = downloads?.conditionsMode;
+  const url = downloads?.conditionsUrl;
+  const href = mode === "auto"
+    ? (url === `/programas/${program.code}/descargables/condiciones` ? url : null)
+    : safeHttpsUrl(url);
+  return items.length || notice || terms || href ? { items, notice, terms, href, mode } : null;
+}
+
+export function detailSectionIds({ program, media, tours, passengerPhotos, relatedPrograms, conditions }: SectionData) {
   const visible: [string, string, unknown][] = [
     ["salidas", "Salidas", true],
     ["incluye", "Incluye", nonEmpty([...program.includes, ...program.excludes, ...program.requirements]).length || reelOf(program, media) || safeHttpsUrl(program.descriptionUrl)],
@@ -53,6 +65,7 @@ export function detailSectionIds({ program, media, tours, passengerPhotos, relat
     ["opcionales", "Opcionales", tours.length],
     ["experiencias", "Experiencias", passengerPhotos.length],
     ["relacionados", "Programas relacionados", relatedOf(relatedPrograms).length],
+    ["condiciones", "Condiciones", conditions],
   ];
   return visible.filter(([, , shown]) => shown).map(([id, label]) => ({ id, label }));
 }
@@ -118,7 +131,7 @@ function PriceTable({ rows, columns, visible = rows.length, roomRates = false }:
 type SectionsProps = SectionData & { whatsapp?: string | null };
 
 /** Sections under Salidas (spec 017 §3.8–14), each hidden without data; wrapped in `#descriptivo` (target of the card link). */
-export function DetailSections({ program, media, tours, passengerPhotos, relatedPrograms, generalTermsUrl, whatsapp }: SectionsProps) {
+export function DetailSections({ program, media, tours, passengerPhotos, relatedPrograms, conditions, whatsapp }: SectionsProps) {
   return (
     <div id="descriptivo" className="scroll-mt-[76px] max-[760px]:scroll-mt-4">
       <Inclusions program={program} media={media} />
@@ -127,7 +140,7 @@ export function DetailSections({ program, media, tours, passengerPhotos, related
       <OptionalTours tours={tours} />
       <Experiences title={program.title} photos={passengerPhotos.map(({ url, alt, width, height, caption }) => ({ url, alt, width, height, caption }))} />
       <RelatedPrograms programs={relatedOf(relatedPrograms)} subtitle={program.relatedSubtitle} whatsapp={whatsapp} />
-      <Conditions program={program} generalTermsUrl={safeHttpsUrl(generalTermsUrl)} />
+      {conditions && <Conditions {...conditions} />}
     </div>
   );
 }
@@ -399,23 +412,22 @@ function RelatedPrograms({ programs, subtitle, whatsapp }: { programs: ProgramCa
   );
 }
 
-function Conditions({ program, generalTermsUrl }: { program: ProgramJson; generalTermsUrl: string | null }) {
-  const conditions = nonEmpty(program.conditions);
-  const notice = program.legalNotice?.trim();
-  if (!conditions.length && !notice && !generalTermsUrl) return null;
+function Conditions({ items, notice, terms, href, mode }: NonNullable<SectionData["conditions"]>) {
   return (
     <Section id="condiciones" alt padding="pb-20 pt-[72px] max-[760px]:py-10">
       <header className="flex items-center justify-between gap-4 max-[760px]:flex-col max-[760px]:items-start">
-        <h2 id="condiciones-titulo" className="text-[28px] font-normal leading-[1.2] tracking-[-.6px] text-home-ink-body max-[760px]:text-[25px]">Condiciones del programa</h2>
-        {generalTermsUrl && (
-          <a href={generalTermsUrl} target="_blank" rel="noopener noreferrer" className={`${buttonOutline} min-h-[46px] max-[760px]:w-full print:hidden`}>
+        <h2 id="condiciones-titulo" className="text-[28px] font-bold leading-[1.2] tracking-[-.6px] text-home-ink-body max-[760px]:text-[25px]">Condiciones del programa</h2>
+        {terms && (
+          <a href={terms} target="_blank" rel="noopener noreferrer" className={`${buttonOutline} min-h-[46px] max-[760px]:w-full print:hidden`}>
             <FileText aria-hidden="true" size={17} />Ver términos y condiciones generales<span className="sr-only"> (se abre en una pestaña nueva)</span>
           </a>
         )}
       </header>
-      {conditions.length > 0 && (
+      {items.length > 0 && (
         <ul className="mt-6 list-disc columns-2 gap-x-[68px] ps-[18px] text-[13px] leading-[1.65] text-mt-secondary max-[760px]:mt-[18px] max-[760px]:columns-1 max-[760px]:space-y-1.5 max-[760px]:leading-[1.6]">
-          {conditions.map((text, index) => <li key={index} className="break-inside-avoid">{text}</li>)}
+          {items.map((text, index) => (
+            <li key={index} className={href && index >= 3 ? "break-inside-avoid hidden print:list-item" : "break-inside-avoid"}>{text}</li>
+          ))}
         </ul>
       )}
       {notice && (
@@ -423,6 +435,14 @@ function Conditions({ program, generalTermsUrl }: { program: ProgramJson; genera
           max-[760px]:items-start max-[760px]:gap-[9px] max-[760px]:px-3.5 max-[760px]:py-3 max-[760px]:text-[11px]">
           <Info aria-hidden="true" size={20} className="flex-none max-[760px]:mt-0.5" />{notice}
         </p>
+      )}
+      {href && (
+        <a href={href} target={mode === "auto" ? undefined : "_blank"} rel={mode === "auto" ? undefined : "noopener noreferrer"}
+          className={`${buttonOutline} mt-6 min-h-[46px] max-[760px]:w-full print:hidden`}>
+          {mode === "auto" ? <Download aria-hidden="true" size={17} className="shrink-0" /> : <ExternalLink aria-hidden="true" size={17} className="shrink-0" />}
+          {mode === "link" ? "Ver documento completo de condiciones" : "Ver documento completo de condiciones (PDF)"}
+          <span className="sr-only">{mode === "auto" ? " (se descarga)" : " (se abre en una pestaña nueva)"}</span>
+        </a>
       )}
     </Section>
   );

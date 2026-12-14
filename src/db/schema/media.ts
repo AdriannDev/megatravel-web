@@ -15,8 +15,8 @@ export const mediaFolder = pgEnum("media_folder", ["programas", "tours_opcionale
 export const mediaKind = pgEnum("media_kind", ["image", "video"]);
 export const mediaSource = pgEnum("media_source", ["r2", "external"]);
 export const programMediaSlot = pgEnum("program_media_slot", ["hero", "card", "gallery", "visual", "itinerary", "passenger"]);
-export const programDownloadKind = pgEnum("program_download_kind", ["word", "pdf", "social"]);
-export const programDownloadMode = pgEnum("program_download_mode", ["upload", "link"]);
+export const programDownloadKind = pgEnum("program_download_kind", ["word", "pdf", "social", "conditions"]);
+export const programDownloadMode = pgEnum("program_download_mode", ["upload", "link", "auto"]);
 export const bannerSlot = pgEnum("banner_slot", ["hero", "rompetrafico", "fin_catalogo", "fin_catalogo_contador", "popup"]);
 // Spec 013 R1: popup variants.
 export const popupFormat = pgEnum("popup_format", ["texto", "solo_imagen", "carrusel"]);
@@ -96,7 +96,7 @@ export const programMedia = pgTable(
   ],
 );
 
-// Spec 010 B5: one configured download per program and kind.
+// Specs 010 B5 and 006 B1: one configured download per program and kind.
 export const programDownloads = pgTable(
   "program_downloads",
   {
@@ -116,11 +116,14 @@ export const programDownloads = pgTable(
       (${table.mode} = 'link' AND ${table.externalUrl} IS NOT NULL AND ${table.objectKey} IS NULL
         AND ${table.fileName} IS NULL AND ${table.mimeType} IS NULL AND ${table.bytes} IS NULL)
       OR
+      (${table.mode} = 'auto' AND ${table.kind} <> 'social' AND ${table.externalUrl} IS NULL AND ${table.objectKey} IS NULL
+        AND ${table.fileName} IS NULL AND ${table.mimeType} IS NULL AND ${table.bytes} IS NULL)
+      OR
       (${table.mode} = 'upload' AND ${table.externalUrl} IS NULL AND ${table.objectKey} IS NOT NULL
         AND ${table.fileName} IS NOT NULL AND ${table.mimeType} IS NOT NULL AND ${table.bytes} IS NOT NULL
         AND ${table.bytes} BETWEEN 1 AND 20971520
         AND (${table.kind} = 'word' AND ${table.mimeType} = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-          OR ${table.kind} = 'pdf' AND ${table.mimeType} = 'application/pdf'))`),
+          OR ${table.kind} IN ('pdf', 'conditions') AND ${table.mimeType} = 'application/pdf'))`),
   ],
 );
 

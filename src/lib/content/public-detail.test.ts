@@ -6,6 +6,8 @@ import { airlines, countries, departures, mediaAssets, optionalTours, programAir
 import { getDb } from "../../db/client";
 import { registerTestSchema } from "../../db/test-schema";
 import { getAgencyConfig, getPublishedProgramDetail, parsePublicProgramCode } from "./public-detail";
+import * as programExport from "./export";
+import { getProgramDownloads } from "../media/downloads";
 import { loadPublishedCatalogSnapshot } from "./public-catalog";
 import { programTag } from "./cache";
 
@@ -48,7 +50,7 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: NOW });
   env();
   await conn().execute(sql`truncate ${programs}, ${zones}, ${mediaAssets}, ${countries}, ${airlines}, ${tourCatalog} cascade`);
-  await conn().update(settings).set({ timezone: "America/Lima", whatsapp: "+51 999 888 777", legalNotice: "  ", generalTermsUrl: null });
+  await conn().update(settings).set({ timezone: "America/Lima", whatsapp: "+51 999 888 777", defaultConditions: [], legalNotice: "  ", generalTermsUrl: null });
   const [orient, asia, med] = await conn().insert(zones).values([{ name: "Medio Oriente" }, { name: "Asia" }, { name: "Mediterráneo" }]).returning();
   const common = { state: "publicado", days: 8, nights: 7 } as const;
   const rows = await conn().insert(programs).values([
@@ -107,6 +109,41 @@ beforeEach(async () => {
 const img = (key: string) => ({ url: `https://media.test/develop/programas/${key}.webp`, alt: `Alt ${key}` });
 
 describe("getPublishedProgramDetail against PostgreSQL (R16, R18, R20, R22)", () => {
+  test("006 B3: an effective conditions template enables the same automatic download in the editor and public detail", async () => {
+    const db = conn();
+    const [program] = await db.update(programs).set({ useGlobalConditions: true, legalNotice: "<p>Aviso propio</p>" })
+      .where(eq(programs.mtpeCode, 10038)).returning();
+    await db.update(settings).set({ defaultConditions: ["<p></p>", "Sin cambios"], legalNotice: "Aviso global" });
+    await db.insert(programDownloads).values({ programId: program.id, kind: "word", mode: "auto" });
+
+    const href = "/programas/10038/descargables/condiciones";
+    expect((await getProgramDownloads(program.id, { resolveAvailability: true })).conditions)
+      .toMatchObject({ kind: "conditions", mode: "auto", url: href, available: true });
+    expect((await getPublishedProgramDetail(10038))?.downloads.conditionsUrl).toBe(href);
+    const getSource = programExport.getAutomaticDocumentSource;
+    expect(getSource).toBeTypeOf("function");
+    expect(await getSource(10038, "conditions")).toMatchObject({ program: { conditions: ["", "Sin cambios"], legalNotice: "Aviso propio" } });
+    expect(await getSource(10038, "word")).toMatchObject({ programVersion: program.version, program: { code: 10038 } });
+    await db.update(settings).set({ defaultConditions: ["Pago anticipado"] });
+    expect(await getSource(10038, "conditions")).toMatchObject({ program: { conditions: ["Pago anticipado"] } });
+    expect(await getSource(10038, "pdf")).toBeNull();
+
+    vi.setSystemTime(new Date("2027-03-12T04:59:59Z"));
+    expect(await getSource(10038, "conditions")).not.toBeNull();
+    vi.setSystemTime(new Date("2027-03-12T05:00:00Z"));
+    expect(await getSource(10038, "conditions")).toBeNull();
+    expect((await getProgramDownloads(program.id, { resolveAvailability: true })).conditions)
+      .toMatchObject({ mode: "auto", url: null, available: false });
+  });
+
+  test("006 B3: explicit link overrides automatic conditions even without text", async () => {
+    const db = conn();
+    const [{ id }] = await db.select({ id: programs.id }).from(programs).where(eq(programs.mtpeCode, 10038));
+    await db.insert(programDownloads).values({ programId: id, kind: "conditions", mode: "link", externalUrl: "https://example.com/condiciones" });
+    expect((await getPublishedProgramDetail(10038))?.downloads.conditionsUrl).toBe("https://example.com/condiciones");
+    expect(await programExport.getAutomaticDocumentSource(10038, "conditions")).toBeNull();
+  });
+
   test("010 B5: the published detail returns only configured download links", async () => {
     const db = conn();
     const [{ id }] = await db.select({ id: programs.id }).from(programs).where(eq(programs.mtpeCode, 10038));

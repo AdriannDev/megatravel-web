@@ -1,9 +1,9 @@
 import { eq } from "drizzle-orm";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { getDb } from "../../db/client";
-import { cmsAuditEvents, programs, users } from "../../db/schema";
+import { cmsAuditEvents, departures, programListItems, programs, users } from "../../db/schema";
 import { registerTestSchema } from "../../db/test-schema";
-import { clearDownload, getProgramDownloads, getPublicProgramDownloads, setDownloadLink, uploadProgramDownload } from "./downloads";
+import { clearDownload, getProgramDownloads, getPublicProgramDownloads, setDownloadLink, setProgramDownloadAuto, uploadProgramDownload } from "./downloads";
 import { deleteMediaObject, putMediaObject } from "./storage";
 
 vi.mock(import("./storage"), async (load) => ({ ...await load(), deleteMediaObject: vi.fn(), putMediaObject: vi.fn() }));
@@ -12,6 +12,40 @@ const db = () => getDb();
 let actor: string;
 let programId: string;
 const pdf = Buffer.from("%PDF-1.7\n");
+
+test("006 B2: Auto CMS is stored independently and a competing conditions upload is compensated", async () => {
+  await db().update(programs).set({ state: "borrador" }).where(eq(programs.id, programId));
+  await db().insert(programListItems).values({ programId, kind: "condicion", body: "Pago anticipado", position: 0 });
+  const url = "https://example.com/pdf";
+  await setDownloadLink({ programId, version: 1, kind: "pdf", url }, actor);
+  expect(await setProgramDownloadAuto({ programId, version: 2, kind: "social" }, actor)).toEqual({ error: "validation" });
+  expect(await setProgramDownloadAuto({ programId, version: 2, kind: "word" }, actor)).toMatchObject({ version: 3, kind: "word", mode: "auto" });
+  expect(await getProgramDownloads(programId, { resolveAvailability: true })).toMatchObject({
+    word: { mode: "auto", available: false, url: null }, pdf: { mode: "link", url },
+  });
+
+  const file = new File([pdf], "condiciones.pdf");
+  const [first, second] = await Promise.all([
+    uploadProgramDownload({ programId, version: 3, kind: "conditions", file }, actor),
+    uploadProgramDownload({ programId, version: 3, kind: "conditions", file }, actor),
+  ]);
+  expect([first, second]).toContainEqual({ error: "conflict" });
+  const saved = "error" in first ? second : first;
+  if ("error" in saved) throw new Error(saved.error);
+  expect(saved).toMatchObject({ version: 4, kind: "conditions", mode: "upload" });
+  expect(deleteMediaObject).toHaveBeenCalledTimes(1);
+  expect(deleteMediaObject).not.toHaveBeenCalledWith(new URL(saved.url).pathname.slice(1), expect.anything());
+  expect(await clearDownload({ programId, version: 4, kind: "conditions" }, actor)).toEqual({ version: 5 });
+  expect(deleteMediaObject).toHaveBeenLastCalledWith(new URL(saved.url).pathname.slice(1), expect.any(AbortSignal));
+  expect((await getProgramDownloads(programId, { resolveAvailability: true })).conditions)
+    .toMatchObject({ mode: "auto", available: false, unavailableReason: "not_public" });
+  const events = await db().select().from(cmsAuditEvents).where(eq(cmsAuditEvents.entityId, programId));
+  expect(events).toHaveLength(4);
+  expect(events.map(({ action, summary }) => [action, summary])).toEqual(expect.arrayContaining([
+    ["alta", { fields: ["pdf"] }], ["alta", { fields: ["word"] }],
+    ["alta", { fields: ["conditions"] }], ["baja", { fields: ["conditions"] }],
+  ]));
+});
 
 beforeAll(async () => {
   vi.stubEnv("R2_PUBLIC_BASE_URL", "https://media.test");
@@ -23,7 +57,9 @@ beforeAll(async () => {
 beforeEach(async () => {
   vi.resetAllMocks();
   await db().delete(programs);
-  [{ id: programId }] = await db().insert(programs).values({ mtpeCode: 22002, title: "Costa", days: 4, nights: 3 }).returning();
+  [{ id: programId }] = await db().insert(programs).values({ mtpeCode: 22002, title: "Costa", days: 4, nights: 3,
+    state: "publicado", useGlobalConditions: false, legalNotice: "" }).returning();
+  await db().insert(departures).values({ programId, date: "2099-01-01", priceDouble: "500", quota: 1, quotaVisible: true, state: "publicado" });
 });
 
 function zip(path: string) {

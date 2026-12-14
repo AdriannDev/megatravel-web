@@ -5,6 +5,7 @@ import { listDepartures, type BoardRow } from "../../../../../lib/content/board"
 import { completeness } from "../../../../../lib/content/completeness";
 import { formatShortDate } from "../../../../../lib/content/format";
 import { getProgramForEditor } from "../../../../../lib/content/editor";
+import { getProgramDownloads } from "../../../../../lib/media/downloads";
 import { getProgramMediaForEditor } from "../../../../../lib/media/program-media";
 import { submitProgram } from "../../_programas/new";
 import { cloneProgramAction, saveBlockAction, setProgramState, updateProgram } from "../../actions";
@@ -18,6 +19,7 @@ vi.mock("../../../../../lib/auth/dal", () => ({ verifySession: vi.fn() }));
 vi.mock("../../../../../lib/content/board", () => ({ listDepartures: vi.fn(async () => []), listPromotions: async () => [] }));
 vi.mock("../../../../../lib/content/catalogs", () => ({ listCatalogItems: async () => [] }));
 vi.mock("../../../../../lib/content/editor", () => ({ getProgramForEditor: vi.fn() }));
+vi.mock("../../../../../lib/media/downloads", () => ({ getProgramDownloads: vi.fn(async () => ({})) }));
 vi.mock("../../../../../lib/content/settings", () => ({ getContentSettings: async () => ({ defaultHotelNotes: ["Hoteles similares"],
   defaultRateNotes: [], defaultSupplementNotes: [] }) }));
 vi.mock("../../../../../lib/media/banners", () => ({ listBannerMediaOptions: async () => [] }));
@@ -93,6 +95,9 @@ test.each([
   ["administrador", true, true], ["producto", true, true], ["marketing", false, false], ["reservas", false, false], ["ventas", false, false],
 ] as const)("shows the content sections 4–9 with write controls only to %s", async (role, canEdit, canCreateTour) => {
   const html = await renderPage(role, "related-conditions");
+  expect(html.indexOf("Documento completo de condiciones")).toBeGreaterThan(html.indexOf("Aviso legal"));
+  expect(html.includes("Modo de Documento completo de condiciones")).toBe(canEdit || role === "marketing");
+  expect(html).toContain("Añade condiciones o un aviso legal para generar el PDF");
   expect(section(html, "related-conditions")).not.toContain("hidden");
   const content = html.slice(html.indexOf('data-section="includes"')).replaceAll("<!-- -->", "");
   for (const text of ["El viaje incluye (0)", "Días del viaje (0 días cargados)", "Hoteles previstos", "Tours del catálogo vinculados (0)",
@@ -111,6 +116,24 @@ test.each([
   const general = html.slice(html.indexOf('data-section="general"'), html.indexOf('data-section="departures"'));
   expect(general).not.toContain("Aviso legal");
   expect(general).not.toContain("useGlobalConditions");
+});
+
+test("read-only users see resolved public links and the saved mode without write controls", async () => {
+  vi.mocked(getProgramDownloads).mockResolvedValueOnce({
+    word: { kind: "word", mode: "auto", url: "/programas/10038/descargables/word", available: true, unavailableReason: null },
+    pdf: { kind: "pdf", mode: "auto", url: null, available: false, unavailableReason: "not_public" },
+    conditions: { kind: "conditions", mode: "auto", url: "/programas/10038/descargables/condiciones", available: true, unavailableReason: null },
+  });
+  const html = (await renderPage("ventas", "media-resources")).replaceAll("<!-- -->", "");
+  expect(getProgramDownloads).toHaveBeenLastCalledWith(program.id, { resolveAvailability: true });
+  for (const [name, type] of [["Word", "word"], ["condiciones", "condiciones"]]) {
+    expect(html).toContain(`href="/programas/10038/descargables/${type}"`);
+    expect(html).toContain(`Probar descarga de ${name}`);
+  }
+  expect(html).toContain("Disponible en la ficha pública");
+  expect(html).toContain("Disponible cuando el programa esté publicado y tenga una salida vigente");
+  expect(html).not.toContain("Probar descarga de PDF");
+  expect(html).not.toContain("Modo de Descriptivo");
 });
 
 test.each([

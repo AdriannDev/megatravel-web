@@ -7,19 +7,20 @@
  * Props:
  * - `title` (string): program title, sent to the share sheet.
  * - `shareUrl?` (string | null): public HTTPS address of the program; without it (or for an /admin URL) copy and share are disabled.
- * - `downloads?` ({ wordUrl?, pdfUrl?, socialContentUrl? }): valid HTTPS files are offered as downloads (spec 006).
+ * - `code?` and `downloads?`: generated Word/PDF routes for this program or configured HTTPS resources (spec 006).
  * - `showPendingActions?` (boolean): shows the missing downloads disabled with «Disponible próximamente».
  *
  * «Copiar enlace» copies the address and shows the «Enlace copiado» toast for 3.2 s; if the clipboard fails it opens a
  * dialog with the address selected. «Compartir» uses `navigator.share` and falls back to copying.
  */
-import { Download, Link2, Printer, Share2 } from "lucide-react";
+import { Clapperboard, FileText, FileType, Link2, Printer, Share2 } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { safeHttpsUrl } from "../../lib/content/format";
 import { buttonSubtle, focusRing } from "./detail";
 import { DetailDialog } from "./detail/dialog";
 
 type ProgramActionBarProps = {
+  code?: number;
   title: string;
   shareUrl?: string | null;
   downloads?: {
@@ -33,7 +34,7 @@ type ProgramActionBarProps = {
 const TOAST_MS = 3200;
 const action = `${buttonSubtle} min-h-11 px-3 py-2 text-[13px] disabled:cursor-not-allowed disabled:opacity-60 max-[760px]:justify-start max-[760px]:px-2.5 max-[760px]:text-left`;
 
-export function ProgramActionBar({ title, shareUrl, downloads, showPendingActions }: ProgramActionBarProps) {
+export function ProgramActionBar({ code, title, shareUrl, downloads, showPendingActions }: ProgramActionBarProps) {
   const url = safeHttpsUrl(shareUrl);
   const publicUrl = url && !/^\/admin(?:\/|$)/i.test(new URL(url).pathname) ? url : null;
   const [notice, setNotice] = useState("");
@@ -68,21 +69,23 @@ export function ProgramActionBar({ title, shareUrl, downloads, showPendingAction
     }
   }
 
+  const base = `/programas/${code}/descargables`;
   const downloadActions = [
-    ["Word", safeHttpsUrl(downloads?.wordUrl)],
-    ["PDF", safeHttpsUrl(downloads?.pdfUrl)],
-    ["Contenido para redes", safeHttpsUrl(downloads?.socialContentUrl)],
+    ["Descargar Word", code && downloads?.wordUrl === `${base}/word` ? downloads.wordUrl : safeHttpsUrl(downloads?.wordUrl), FileType],
+    ["Descargar PDF", code && downloads?.pdfUrl === `${base}/pdf` ? downloads.pdfUrl : safeHttpsUrl(downloads?.pdfUrl), FileText],
+    ["Contenido para redes", safeHttpsUrl(downloads?.socialContentUrl), Clapperboard],
   ] as const;
   const hasPendingDownloads = showPendingActions && downloadActions.some(([, href]) => !href);
   const unavailable = publicUrl ? undefined : unavailableId;
 
   return (
     <div className="grid gap-2 print:hidden">
-      <div role="group" aria-label="Material del programa" className="flex flex-wrap gap-2 max-[760px]:grid max-[760px]:grid-cols-2">
-        {downloadActions.map(([label, href]) => {
-          if (href) return <a key={label} className={action} href={href} download><Download aria-hidden="true" size={16} />{label}</a>;
+      <div data-program-actions role="group" aria-label="Material del programa" className="flex flex-wrap gap-2 max-[760px]:grid max-[760px]:grid-cols-2">
+        {downloadActions.map(([label, href, Icon]) => {
+          // Generated routes set Content-Disposition on success and can return a readable error page.
+          if (href) return <a key={label} className={action} href={href} download={!href.startsWith("/")}><Icon aria-hidden="true" size={16} className="shrink-0" />{label}</a>;
           return showPendingActions
-            ? <button key={label} className={action} type="button" disabled aria-describedby={pendingId}><Download aria-hidden="true" size={16} />{label}</button>
+            ? <button key={label} className={action} type="button" disabled aria-describedby={pendingId}><Icon aria-hidden="true" size={16} className="shrink-0" />{label}</button>
             : null;
         })}
         <button className={action} type="button" onClick={() => window.print()}><Printer aria-hidden="true" size={16} />Imprimir</button>

@@ -114,9 +114,9 @@ function isDocx(bytes: Buffer): boolean {
   return false;
 }
 
-export function sniffDownload(kind: "word" | "pdf", bytes: Buffer, originalName: string) {
+export function sniffDownload(kind: "word" | "pdf" | "conditions", bytes: Buffer, originalName: string) {
   if (kind === "word" && /\.docx$/i.test(originalName) && isDocx(bytes)) return { extension: "docx", mimeType: DOCX_MIME };
-  if (kind === "pdf" && bytes.subarray(0, 1024).includes("%PDF-")) return { extension: "pdf", mimeType: "application/pdf" };
+  if (kind !== "word" && bytes.subarray(0, 1024).includes("%PDF-")) return { extension: "pdf", mimeType: "application/pdf" };
   return null;
 }
 

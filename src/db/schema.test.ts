@@ -1075,6 +1075,51 @@ test("0013 upgrades existing accounts, sessions and settings, then rolls back an
   }
 });
 
+test("0014 preserves legacy downloads, constrains automatic resources, and rolls back without deleting legacy uploads", async () => {
+  const { db, create, migrate, migrationsFolder, migrateNext, dispose, rewriteSql } = ownSchema(14);
+  try {
+    await create();
+    await migrate(migrationsFolder);
+    const { rows: [program] } = await db.execute<{ id: string }>(sql`
+      insert into programs (mtpe_code, title, days, nights) values (22014, 'Lima', 2, 1) returning id
+    `);
+    const id = program.id;
+    const key = `develop/descargables/${id}/00000000-0000-4000-8000-000000000001.docx`;
+    await db.execute(sql`insert into program_downloads (program_id, kind, mode, object_key, file_name, mime_type, bytes)
+      values (${id}, 'word', 'upload', ${key}, 'lima.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 10)`);
+    await db.execute(sql`insert into program_downloads (program_id, kind, mode, external_url)
+      values (${id}, 'social', 'link', 'https://example.com/social')`);
+    const resources = () => db.execute(sql`select kind, mode, object_key, external_url from program_downloads order by kind::text`);
+    const legacy = (await resources()).rows;
+
+    await migrateNext();
+    expect((await resources()).rows).toEqual(legacy);
+    expect(await constraintOf(db.execute(sql`update program_downloads set mode = 'auto' where kind = 'social'`)))
+      .toBe("program_downloads_mode");
+    expect(await constraintOf(db.execute(sql`update program_downloads set mode = 'auto' where kind = 'word'`)))
+      .toBe("program_downloads_mode");
+    await db.execute(sql`insert into program_downloads (program_id, kind, mode) values (${id}, 'pdf', 'auto'), (${id}, 'conditions', 'auto')`);
+    expect(await constraintOf(db.execute(sql`update program_downloads set mode = 'upload', object_key = 'key',
+      file_name = 'lima.docx', mime_type = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', bytes = 10
+      where kind = 'conditions'`))).toBe("program_downloads_mode");
+    await db.execute(sql`update program_downloads set mode = 'upload', object_key = 'conditions-key',
+      file_name = 'lima.pdf', mime_type = 'application/pdf', bytes = 20971520 where kind = 'conditions'`);
+
+    const down = readFileSync("drizzle/rollback/0014_documentos.down.sql", "utf8").split("--> statement-breakpoint");
+    await db.transaction(async (tx) => {
+      for (const statement of down) await tx.execute(sql.raw(rewriteSql(statement)));
+    });
+    expect((await resources()).rows).toEqual(legacy);
+    await expect(db.execute(sql`insert into program_downloads (program_id, kind, mode) values (${id}, 'pdf', 'auto')`))
+      .rejects.toMatchObject({ cause: { code: "22P02" } });
+    await migrateNext();
+    await db.execute(sql`insert into program_downloads (program_id, kind, mode) values (${id}, 'pdf', 'auto')`);
+    expect((await resources()).rows).toEqual([{ kind: "pdf", mode: "auto", object_key: null, external_url: null }, ...legacy]);
+  } finally {
+    await dispose();
+  }
+});
+
 test("spec 015 R1: defaults settings and country lists to empty arrays", async () => {
   const { rows: defaults } = await getDb().execute(sql`
     insert into settings default values

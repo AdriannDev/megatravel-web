@@ -92,6 +92,8 @@ test("streams an accessible loading state before rendering the program", async (
       loading += new TextDecoder().decode(value);
     }
     expect(loading).toMatch(/role="status"[^>]*>Cargando programa…<\/p>/);
+    expect(loading).toContain("<noscript>");
+    expect(loading).toContain("div[hidden]:has(#detalle, [data-program-actions], #condiciones)");
     expect(loading).toContain('aria-hidden="true"');
     expect(loading).not.toContain(program.title);
   } finally {
@@ -176,13 +178,26 @@ test("010 R6: shows configured downloads and updates the public links after repl
   const initial = await renderPage();
   expect(initial).toContain(`href="${previous}"`);
   expect(initial).toContain(`href="${social}"`);
-  expect(initial).not.toContain(">PDF<");
+  expect(initial).not.toContain("Descargar PDF");
   const replacement = "https://media.example/actualizado.docx";
   loadDetail.mockResolvedValue({ ...minimal, downloads: { wordUrl: replacement } });
   const refreshed = await renderPage();
   expect(refreshed).toContain(`href="${replacement}"`);
   expect(refreshed).not.toContain(previous);
   expect(refreshed).not.toContain("Contenido para redes");
+});
+
+test("006 R5–R6: serves all three automatic links in the initial HTML in their own sections", async () => {
+  const base = "/programas/10038/descargables";
+  loadDetail.mockResolvedValue({
+    ...minimal, program,
+    downloads: { wordUrl: `${base}/word`, pdfUrl: `${base}/pdf`, conditionsUrl: `${base}/condiciones`, conditionsMode: "auto" },
+  });
+  const markup = (await renderPage()).replace(/\s*\n\s*/g, " ");
+  const actions = markup.split('aria-label="Material del programa"')[1].split("</div>")[0];
+  expect(actions).toMatch(/href="\/programas\/10038\/descargables\/word">.*Descargar Word.*href="\/programas\/10038\/descargables\/pdf">.*Descargar PDF.*Imprimir.*Copiar enlace.*Compartir/);
+  expect(actions).not.toContain("condiciones");
+  expect(markup).toMatch(/href="#condiciones".*id="condiciones".*Aviso propio del programa.*href="\/programas\/10038\/descargables\/condiciones".*Ver documento completo de condiciones \(PDF\).*descarga/);
 });
 
 test("renders the published hero, gallery, visual, itinerary and passenger photos", async () => {
