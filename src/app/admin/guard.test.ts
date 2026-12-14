@@ -11,6 +11,7 @@ import { PERMISSIONS } from "../../lib/content/permissions";
 import { proxy } from "../../proxy";
 import { searchProgramsAction, updateQuota } from "./programas/actions";
 import { markAlertsReadAction } from "./operaciones/actions";
+import { listLibraryAction, mediaUsageAction } from "./medios/actions";
 import {
   addMovementAction, addNoteAction, cancelBookingAction, cancelPassengerAction, closeDeadlineAction, saveBookingAction,
 } from "./operaciones/salidas/[id]/[[...vista]]/actions";
@@ -76,7 +77,8 @@ test("CMS pages and server action files check the session or a permission", () =
 
 const actionFiles = import.meta.glob<Record<string, () => Promise<unknown>>>(["./**/actions.ts", "!./login/**"], { eager: true });
 const writeActions = Object.entries(actionFiles).flatMap(([file, actions]) =>
-  Object.entries(actions).filter(([, action]) => action !== searchProgramsAction && action !== markAlertsReadAction)
+  Object.entries(actions).filter(([, action]) => action !== searchProgramsAction && action !== markAlertsReadAction
+    && action !== listLibraryAction && action !== mediaUsageAction)
     .map(([name, action]) => ({ name: `${file} ${name}`, action })),
 );
 
@@ -115,6 +117,13 @@ test.each(["administrador", "producto", "marketing", "ventas", "reservas"] as co
   await expect(searchProgramsAction("MTPE-10038")).resolves.toEqual(rows);
   expect(validateSessionToken).toHaveBeenCalledExactlyOnceWith("session-token");
   expect(searchPrograms).toHaveBeenCalledExactlyOnceWith("MTPE-10038");
+});
+
+test.each(["administrador", "producto", "marketing", "ventas", "reservas"] as const)("%s reaches both visual library reads through requireRole", async (role) => {
+  vi.mocked(validateSessionToken).mockResolvedValue({ userId: "user-id", role });
+  await expect(listLibraryAction({ page: 0 })).resolves.toEqual({ error: "validation" });
+  await expect(mediaUsageAction("invalid")).resolves.toEqual({ error: "validation" });
+  expect(vi.mocked(requireRole).mock.calls).toEqual([PERMISSIONS["media.read"], PERMISSIONS["media.read"]]);
 });
 
 test.each([

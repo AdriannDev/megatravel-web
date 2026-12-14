@@ -39,6 +39,6 @@ async function PublishedProgram({ params }: Props) {
     <DetailFocus code={program.code} />
     <ProgramDetail program={program} contact={agency.contact} shareUrl={rest.shareUrl} relatedPrograms={rest.relatedPrograms}
       media={rest.media} passengerPhotos={rest.passengerPhotos} countries={rest.countries} airlines={rest.airlines}
-      optionalTours={rest.optionalTours} generalTermsUrl={rest.generalTermsUrl} showPendingActions={false} />
+      optionalTours={rest.optionalTours} generalTermsUrl={rest.generalTermsUrl} downloads={rest.downloads} showPendingActions={false} />
   </PublicShell>;
 }

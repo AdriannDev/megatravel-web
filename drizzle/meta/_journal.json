@@ -85,6 +85,13 @@
       "when": 1797059549940,
       "tag": "0011_terminos_generales",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797233047594,
+      "tag": "0012_descargables",
+      "breakpoints": true
     }
   ]
 }

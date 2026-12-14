@@ -19,7 +19,9 @@ export const PERMISSIONS = {
   "promotions.assign": ["producto", "administrador"],
   "settings.write": ["administrador"],
   // Spec 014 D5 extends banner and Mega Blog writes to Producto.
+  "media.read": ["administrador", "producto", "marketing", "ventas", "reservas"],
   "media.write": ["marketing", "producto", "administrador"],
+  "media.delete": ["administrador"],
   "program_media.write": ["marketing", "producto", "administrador"],
   "banners.write": ["marketing", "producto", "administrador"],
   "banners.state": ["marketing", "producto", "administrador"],

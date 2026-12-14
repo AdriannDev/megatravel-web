@@ -77,12 +77,47 @@ export function sniffVideo(bytes: Uint8Array): VideoMime | null {
 
 const KEY_SEGMENT = /^[a-z0-9][a-z0-9_.-]{0,127}$/;
 const UUID_FILE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(webp|mp4|webm)$/;
+const UUID_KEY = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
+const DOWNLOAD_PATH = new RegExp(`^descargables/${UUID_KEY}/${UUID_KEY}\\.(docx|pdf)$`);
 
 /** R8: relative, normalised R2 key ("develop/programas/x.webp"); no scheme, leading slash, "..", "\" or empty segment. */
 export function isSafeObjectKey(key: string): boolean {
   if (key.length > 512) return false;
   const segments = key.split("/");
+  if (segments[1] === "descargables" && !DOWNLOAD_PATH.test(segments.slice(1).join("/"))) return false;
   return segments.length >= 2 && segments.every((segment) => KEY_SEGMENT.test(segment) && !segment.includes(".."));
+}
+
+export const DOWNLOAD_MAX_BYTES = 20 * 1024 * 1024;
+const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+
+/** A DOCX is a ZIP containing the Word document entry. Inspect only the central directory. */
+function isDocx(bytes: Buffer): boolean {
+  if (bytes.length < 22 || bytes.readUInt32LE() !== 0x04034b50) return false;
+  for (let end = bytes.length - 22; end >= Math.max(0, bytes.length - 22 - 65_535); end -= 1) {
+    if (bytes.readUInt32LE(end) !== 0x06054b50 || end + 22 + bytes.readUInt16LE(end + 20) !== bytes.length) continue;
+    const entries = bytes.readUInt16LE(end + 10);
+    const size = bytes.readUInt32LE(end + 12);
+    let entry = bytes.readUInt32LE(end + 16);
+    if (bytes.readUInt32LE(end + 4) !== 0 || bytes.readUInt16LE(end + 8) !== entries || entry + size !== end) return false;
+    let found = false;
+    for (let index = 0; index < entries; index += 1) {
+      if (entry + 46 > end || bytes.readUInt32LE(entry) !== 0x02014b50) return false;
+      const nameEnd = entry + 46 + bytes.readUInt16LE(entry + 28);
+      const next = nameEnd + bytes.readUInt16LE(entry + 30) + bytes.readUInt16LE(entry + 32);
+      if (next > end) return false;
+      if (bytes.toString("utf8", entry + 46, nameEnd) === "word/document.xml") found = true;
+      entry = next;
+    }
+    return found && entry === end;
+  }
+  return false;
+}
+
+export function sniffDownload(kind: "word" | "pdf", bytes: Buffer, originalName: string) {
+  if (kind === "word" && /\.docx$/i.test(originalName) && isDocx(bytes)) return { extension: "docx", mimeType: DOCX_MIME };
+  if (kind === "pdf" && bytes.subarray(0, 1024).includes("%PDF-")) return { extension: "pdf", mimeType: "application/pdf" };
+  return null;
 }
 
 /** R2/R3: the immutable `{env}/{folder}/{uuid}.{ext}` key of a library upload. */

@@ -7,7 +7,8 @@ type SectionKey = "general" | "departures" | "media-resources" | "includes" | "i
 
 /** Both editor read paths supply the collections used to measure completeness. */
 export type CompletenessInput = {
-  program: { mtpeCode: number; title: string; days: number; cities: readonly string[]; useGlobalConditions: boolean };
+  program: { mtpeCode: number; title: string; days: number; cities: readonly string[]; useGlobalConditions: boolean; reelUrl?: string | null };
+  media?: { hero: boolean; gallery: number; passengers: number };
   countries: readonly unknown[];
   departures: readonly { state: ContentState }[];
   listItems: readonly { kind: ListKind }[];
@@ -24,21 +25,22 @@ export type Completeness = { sections: Record<SectionKey, SectionStatus>; percen
 
 const status = (complete: boolean, partial: boolean): SectionStatus => complete ? "complete" : partial ? "partial" : "empty";
 
-/** Spec 018 B4. Sections 3 and 8 await the media editor in spec 010. */
-export function completeness({ program, countries, departures, listItems, itinerary, hotels, rates, supplements, optionalTours, sharedTours }: CompletenessInput): Completeness {
+/** Specs 018 B4 and 010 B6. */
+export function completeness({ program, media, countries, departures, listItems, itinerary, hotels, rates, supplements, optionalTours, sharedTours }: CompletenessInput): Completeness {
   const hasTitle = program.title.trim().length > 0;
   const hasCode = program.mtpeCode > 0;
   const includes = listItems.filter(({ kind }) => kind === "incluye").length;
   const excludes = listItems.filter(({ kind }) => kind === "no_incluye").length;
+  const { hero = false, gallery = 0, passengers = 0 } = media ?? {};
   const sections: Completeness["sections"] = {
     general: status(hasTitle && hasCode && countries.length > 0 && program.cities.length > 0 && program.days > 0, hasTitle || hasCode),
     departures: status(departures.some(({ state }) => state === "publicado"), departures.length > 0),
-    "media-resources": "empty",
+    "media-resources": status(hero && gallery >= 2, hero || Boolean(program.reelUrl?.trim())),
     includes: status(includes >= 3 && excludes >= 2, includes + excludes > 0),
     itinerary: status(itinerary.length >= 3, itinerary.length > 0),
     tables: status(hotels.length > 0 && rates.length > 0, hotels.length + rates.length + supplements.length > 0),
     optionals: optionalTours.length + sharedTours.length > 0 ? "complete" : "empty",
-    passengers: "empty",
+    passengers: status(passengers >= 2, passengers > 0),
     // With no hand-picked related programs, the catalog selects them automatically by zone.
     "related-conditions": program.useGlobalConditions || listItems.some(({ kind }) => kind === "condicion") ? "complete" : "partial",
   };

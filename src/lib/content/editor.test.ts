@@ -59,6 +59,26 @@ describe("getProgramForEditor", () => {
 });
 
 describe("listPrograms (R9)", () => {
+  test("010 B6: counts media by program and gives a partial status to a reel on its own", async () => {
+    const [hero, gallery, passenger] = await conn().insert(mediaAssets).values(
+      ["hero", "gallery", "passenger"].map((title) => ({
+        folder: "programas" as const, kind: "image" as const, source: "r2" as const, title,
+        objectKey: `develop/programas/${title}.webp`, mimeType: "image/webp", bytes: 10, width: 8, height: 6, sha256: "a".repeat(64),
+      })),
+    ).returning({ id: mediaAssets.id });
+    await conn().insert(programMedia).values([
+      { programId: peru, mediaAssetId: hero.id, slot: "hero", position: 0 },
+      { programId: peru, mediaAssetId: gallery.id, slot: "gallery", position: 0 },
+      { programId: peru, mediaAssetId: hero.id, slot: "gallery", position: 1 },
+      { programId: peru, mediaAssetId: passenger.id, slot: "passenger", position: 0 },
+    ]);
+    await conn().execute(sql`update ${programs} set reel_url = 'https://example.com/reel' where mtpe_code = 20001`);
+    const [withPhotos, withReel, withoutMedia] = await listPrograms();
+    expect(withPhotos.completeness.sections).toMatchObject({ "media-resources": "complete", passengers: "partial" });
+    expect(withReel.completeness.sections).toMatchObject({ "media-resources": "partial", passengers: "empty" });
+    expect(withoutMedia.completeness.sections).toMatchObject({ "media-resources": "empty", passengers: "empty" });
+  });
+
   test("018 B3: program cards get duration, country codes, card media and ordered promotions", async () => {
     const [image] = await conn().insert(mediaAssets).values({ folder: "programas", kind: "image", source: "r2",
       objectKey: "develop/programas/peru.webp", title: "Perú", alt: "Cusco", mimeType: "image/webp", bytes: 10, width: 800,

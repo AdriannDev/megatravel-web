@@ -105,3 +105,24 @@ test("018 B7: checks the session before reading and rejects oversized or invalid
   expect((await handlePickerImageUpload("tours", uploadRequest(new Uint8Array([1, 2, 3])))).status).toBe(400);
   expect(putMediaObject).not.toHaveBeenCalled();
 });
+
+test.each(["administrador", "producto", "marketing", "ventas", "reservas"] as const)(
+  "010 B4: %s can search or upload in program pickers according to program_media.write", async (role) => {
+    vi.mocked(validateSessionToken).mockResolvedValue({ userId, role });
+    for (const [context, folder] of [["programas", "programas"], ["pasajeros", "experiencias_pasajeros"]] as const) {
+      const response = await handlePickerImageUpload(context, uploadRequest());
+      if (role === "ventas" || role === "reservas") {
+        expect(response.status).toBe(403);
+        expect(await listPickerMediaAction(context, { search: "SELECTOR" })).toEqual({ error: "forbidden" });
+      } else {
+        expect(response.status).toBe(201);
+        const { data } = await response.json();
+        expect(data.folder).toBe(folder);
+        expect(await listPickerMediaAction(context, { folder, search: "SELECTOR" })).toMatchObject({
+          items: expect.arrayContaining([expect.objectContaining({ id: data.id })]),
+        });
+        expect(await listPickerMediaAction(context, { folder, search: "%" })).toEqual({ items: [], nextPage: null });
+      }
+    }
+  },
+);

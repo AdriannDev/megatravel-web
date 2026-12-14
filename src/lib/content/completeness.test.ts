@@ -34,3 +34,13 @@ test("018 B4: an empty program can inherit global conditions and automatic relat
   expect(result.sections).toMatchObject({ general: "empty", departures: "empty", includes: "empty", itinerary: "empty",
     tables: "empty", optionals: "empty", "related-conditions": "complete" });
 });
+
+test.each([
+  [false, false, 2, 0, "empty", "empty"],
+  [false, true, 0, 1, "partial", "partial"],
+  [true, false, 1, 1, "partial", "partial"],
+  [true, false, 2, 2, "complete", "complete"],
+] as const)("010 B6: hero=%s reel=%s gallery=%i passengers=%i", (hero, reel, gallery, passengers, resources, photos) => {
+  const input = { ...full, program: { ...full.program, reelUrl: reel ? "https://example.com/reel" : null }, media: { hero, gallery, passengers } };
+  expect(completeness(input).sections).toMatchObject({ "media-resources": resources, passengers: photos });
+});

@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, date, index, integer, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, date, index, integer, pgEnum, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { users } from "../schema.ts";
 import { audit, programs } from "./catalog.ts";
 
@@ -15,6 +15,8 @@ export const mediaFolder = pgEnum("media_folder", ["programas", "tours_opcionale
 export const mediaKind = pgEnum("media_kind", ["image", "video"]);
 export const mediaSource = pgEnum("media_source", ["r2", "external"]);
 export const programMediaSlot = pgEnum("program_media_slot", ["hero", "card", "gallery", "visual", "itinerary", "passenger"]);
+export const programDownloadKind = pgEnum("program_download_kind", ["word", "pdf", "social"]);
+export const programDownloadMode = pgEnum("program_download_mode", ["upload", "link"]);
 export const bannerSlot = pgEnum("banner_slot", ["hero", "rompetrafico", "fin_catalogo", "fin_catalogo_contador", "popup"]);
 // Spec 013 R1: popup variants.
 export const popupFormat = pgEnum("popup_format", ["texto", "solo_imagen", "carrusel"]);
@@ -91,6 +93,34 @@ export const programMedia = pgTable(
     uniqueIndex("program_media_single_slot_idx").on(table.programId, table.slot).where(sql`${table.slot} IN ('hero', 'card', 'visual')`),
     index("program_media_program_slot_position_idx").on(table.programId, table.slot, table.position),
     index("program_media_media_asset_id_idx").on(table.mediaAssetId),
+  ],
+);
+
+// Spec 010 B5: one configured download per program and kind.
+export const programDownloads = pgTable(
+  "program_downloads",
+  {
+    programId: uuid("program_id").notNull().references(() => programs.id, { onDelete: "cascade" }),
+    kind: programDownloadKind("kind").notNull(),
+    mode: programDownloadMode("mode").notNull(),
+    objectKey: text("object_key"),
+    externalUrl: text("external_url"),
+    fileName: text("file_name"),
+    mimeType: text("mime_type"),
+    bytes: integer("bytes"),
+    ...audit(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.programId, table.kind] }),
+    check("program_downloads_mode", sql`
+      (${table.mode} = 'link' AND ${table.externalUrl} IS NOT NULL AND ${table.objectKey} IS NULL
+        AND ${table.fileName} IS NULL AND ${table.mimeType} IS NULL AND ${table.bytes} IS NULL)
+      OR
+      (${table.mode} = 'upload' AND ${table.externalUrl} IS NULL AND ${table.objectKey} IS NOT NULL
+        AND ${table.fileName} IS NOT NULL AND ${table.mimeType} IS NOT NULL AND ${table.bytes} IS NOT NULL
+        AND ${table.bytes} BETWEEN 1 AND 20971520
+        AND (${table.kind} = 'word' AND ${table.mimeType} = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+          OR ${table.kind} = 'pdf' AND ${table.mimeType} = 'application/pdf'))`),
   ],
 );
 
