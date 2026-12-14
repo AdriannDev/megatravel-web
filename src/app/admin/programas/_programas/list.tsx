@@ -1,9 +1,10 @@
 "use client";
 
-import { Search } from "lucide-react";
+import { Search, Upload } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ProgramListItem } from "../../../../lib/content/editor";
-import { segmented, segmentedItem } from "../../_ui/styles";
+import { ImportCsvDialog } from "../../_components/import-csv-dialog";
+import { buttonSecondary, segmented, segmentedItem } from "../../_ui/styles";
 import { searchProgramsAction } from "../actions";
 import { ProgramCard } from "./card";
 
@@ -18,6 +19,7 @@ export default function ProgramList({ programs, canWrite, canDelete }: {
   programs: ProgramListItem[]; canWrite: boolean; canDelete: boolean;
 }) {
   const [query, setQuery] = useState("");
+  const [importing, setImporting] = useState(false);
   const [status, setStatus] = useState<Status>("todos");
   const [search, setSearch] = useState<Matches | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -57,7 +59,14 @@ export default function ProgramList({ programs, canWrite, canDelete }: {
             <button key={key} type="button" aria-pressed={status === key} className={segmentedItem} onClick={() => setStatus(key)}>{label}</button>
           ))}
         </div>
+        {canWrite && <button type="button" className={buttonSecondary} onClick={() => setImporting(true)}>
+          <Upload className="size-4" aria-hidden="true" />Importar programas (CSV)
+        </button>}
       </div>
+      {canWrite && importing && <ImportCsvDialog dataset="programs" onClose={() => {
+        setImporting(false);
+        if (text) setAttempt((value) => value + 1);
+      }} />}
 
       <p role="status" className="sr-only">{text && !fresh ? "Buscando…" : `${rows.length} programas`}</p>
       {failed ? (

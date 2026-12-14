@@ -6,7 +6,7 @@ import { can } from "../../lib/content/permissions";
 import { todayIn } from "../../lib/content/time";
 import { QuickAdd } from "./_inicio/alta";
 import { BoardControls, BoardRetry } from "./_inicio/controles";
-import { ExportCsv } from "./_inicio/exportar";
+import { CsvDialog } from "./_inicio/csv-dialog";
 import { DepartureList } from "./_inicio/salidas";
 import { PageHeader } from "./_ui/page-header";
 import { buttonSecondary } from "./_ui/styles";
@@ -78,10 +78,15 @@ async function Board({ searchParams, role, readOnly }: { searchParams: Promise<S
   }
   const promotions = catalog.map(({ id, label }): [string, string] => [id, label]);
   const shown = results.flatMap((result) => "rows" in result ? result.rows : [result]);
+  const filterLabel = [
+    filters.tab === "proximas" ? "Próximas a retirarse" : filters.tab[0].toUpperCase() + filters.tab.slice(1),
+    destinations.get(filters.destinationId ?? ""), catalog.find((promo) => promo.id === filters.promotionId)?.label,
+    filters.month, filters.q,
+  ].filter(Boolean).join(" · ");
 
   return <>
     <PageHeader {...HEADER} readOnly={readOnly} actions={<>
-      <ExportCsv rows={shown} view={filters.tab} />
+      <CsvDialog rows={shown} view={filters.tab} filterLabel={filterLabel} canWrite={access.edit} />
       {access.edit && <QuickAdd programs={[...programs].map(([mtpeCode, title]) => ({ mtpeCode, title }))}
         promotions={access.promote ? promotions : []} canPublish={can("departures.state", role)} />}
     </>} />
