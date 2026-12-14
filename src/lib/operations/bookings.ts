@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, max } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import { assistCardStatus, bookings, departures, passengers, passengerTitle, passportStatus } from "../../db/schema";
 import { invalidatePublicCatalog } from "../content/cache";
@@ -45,23 +45,23 @@ function parsePassenger(input: Partial<PassengerDetails>) {
   return Object.values(changes).some((value) => value !== undefined) ? changes : null;
 }
 
-async function lockBooking(tx: OperationsTx, bookingId: string) {
+async function lockBooking(tx: OperationsTx, bookingId: string, expectedDepartureId?: string) {
   const [location] = await tx.select({ departureId: bookings.departureId }).from(bookings).where(eq(bookings.id, bookingId));
-  if (!location) return null;
+  if (!location || (expectedDepartureId !== undefined && location.departureId !== expectedDepartureId)) return null;
   const locked = await lockOperation(tx, location.departureId);
   if (!locked) return null;
   const [booking] = await tx.select().from(bookings).where(eq(bookings.id, bookingId));
   return booking ? { ...locked, booking } : null;
 }
 
-async function lockActiveBooking(tx: OperationsTx, { bookingId, version }: VersionedBooking) {
-  const locked = await lockBooking(tx, bookingId);
+async function lockActiveBooking(tx: OperationsTx, { bookingId, version }: VersionedBooking, expectedDepartureId?: string) {
+  const locked = await lockBooking(tx, bookingId, expectedDepartureId);
   return locked?.booking.version === version && locked.booking.status === "activa" ? locked : null;
 }
 
-async function lockPassenger(tx: OperationsTx, passengerId: string) {
+async function lockPassenger(tx: OperationsTx, passengerId: string, expectedBookingId?: string) {
   const [location] = await tx.select({ bookingId: passengers.bookingId }).from(passengers).where(eq(passengers.id, passengerId));
-  if (!location) return null;
+  if (!location || (expectedBookingId !== undefined && location.bookingId !== expectedBookingId)) return null;
   const locked = await lockBooking(tx, location.bookingId);
   if (!locked) return null;
   const [passenger] = await tx.select().from(passengers).where(eq(passengers.id, passengerId));
@@ -78,6 +78,12 @@ async function canAddSeats(tx: OperationsTx, { departure, operation }: NonNullab
 export async function createBooking(input: BookingCreation) {
   const actor = await operationActor("bookings.write");
   if (!actor) return FORBIDDEN;
+  const result = await getDb().transaction((tx) => createBookingInTransaction(tx, actor, input));
+  if (!("error" in result) && result.passengers.length > 0) invalidatePublicCatalog();
+  return result;
+}
+
+export async function createBookingInTransaction(tx: OperationsTx, actor: string, input: BookingCreation) {
   const { departureId, version, passengers: requested = [] } = input;
   if (!validTarget(departureId, version) || !Array.isArray(requested) || requested.length > 9999) return VALIDATION;
   const details = parseBooking(input);
@@ -85,44 +91,43 @@ export async function createBooking(input: BookingCreation) {
     value && requiredText(value.name, 100) ? parsePassenger(value) : null);
   if (!details?.agency || travelers.some((value) => !value?.name)) return VALIDATION;
 
-  const result = await getDb().transaction(async (tx) => {
-    const locked = await lockOperation(tx, departureId);
-    if (!locked || locked.departure.version !== version) return CONFLICT;
-    if (!await canAddSeats(tx, locked, travelers.length)) return VALIDATION;
-    const [booking] = await tx.insert(bookings).values({ ...details, agency: details.agency!, departureId, ...stamps(actor) }).returning();
-    const values = travelers.map((value) => ({
-      ...value, name: value!.name!, bookingId: booking.id, ...stamps(actor),
-    }));
-    const created: Passenger[] = [];
-    // Keep large groups within PostgreSQL's per-statement parameter limit.
-    for (let i = 0; i < values.length; i += 1000) {
-      created.push(...await tx.insert(passengers).values(values.slice(i, i + 1000)).returning());
-    }
-    if (created.length > 0) await recalculateQuota(tx, departureId, actor);
-    else {
-      await tx.update(departures).set(versionedBy(actor, version)).where(eq(departures.id, departureId));
-    }
-    await recordAudit(tx, { entity: "booking", entityId: booking.id, action: "alta", actor, before: null, after: { ...booking, passengers: created } });
-    return { booking, passengers: created, departureVersion: version + 1 };
+  const locked = await lockOperation(tx, departureId);
+  if (!locked || locked.departure.version !== version) return CONFLICT;
+  if (!await canAddSeats(tx, locked, travelers.length)) return VALIDATION;
+  const [booking] = await tx.insert(bookings).values({ ...details, agency: details.agency!, departureId, ...stamps(actor) }).returning();
+  const values = travelers.map((value, index) => {
+    const createdAt = new Date(booking.createdAt.getTime() + index);
+    return { ...value, name: value!.name!, bookingId: booking.id, createdAt, updatedAt: createdAt, ...stamps(actor) };
   });
-  if (!("error" in result) && travelers.length > 0) invalidatePublicCatalog();
-  return result;
+  const created: Passenger[] = [];
+  // Keep large groups within PostgreSQL's per-statement parameter limit.
+  for (let i = 0; i < values.length; i += 1000) {
+    created.push(...await tx.insert(passengers).values(values.slice(i, i + 1000)).returning());
+  }
+  if (created.length > 0) await recalculateQuota(tx, departureId, actor);
+  else {
+    await tx.update(departures).set(versionedBy(actor, version)).where(eq(departures.id, departureId));
+  }
+  await recordAudit(tx, { entity: "booking", entityId: booking.id, action: "alta", actor, before: null, after: { ...booking, passengers: created } });
+  return { booking, passengers: created, departureVersion: version + 1 };
 }
 
 export async function updateBooking(input: VersionedBooking & Partial<BookingDetails>) {
   const actor = await operationActor("bookings.write");
   if (!actor) return FORBIDDEN;
+  return getDb().transaction((tx) => updateBookingInTransaction(tx, actor, input));
+}
+
+export async function updateBookingInTransaction(tx: OperationsTx, actor: string, input: VersionedBooking & Partial<BookingDetails>, expectedDepartureId?: string) {
   const { bookingId, version } = input;
   const changes = parseBooking(input);
   if (!validTarget(bookingId, version) || !changes) return VALIDATION;
 
-  return getDb().transaction(async (tx) => {
-    const locked = await lockActiveBooking(tx, input);
-    if (!locked) return CONFLICT;
-    const [booking] = await tx.update(bookings).set({ ...changes, ...versionedBy(actor, version) }).where(eq(bookings.id, bookingId)).returning();
-    await recordAudit(tx, { entity: "booking", entityId: bookingId, action: "cambio", actor, before: locked.booking, after: booking });
-    return { booking };
-  });
+  const locked = await lockActiveBooking(tx, input, expectedDepartureId);
+  if (!locked) return CONFLICT;
+  const [booking] = await tx.update(bookings).set({ ...changes, ...versionedBy(actor, version) }).where(eq(bookings.id, bookingId)).returning();
+  await recordAudit(tx, { entity: "booking", entityId: bookingId, action: "cambio", actor, before: locked.booking, after: booking });
+  return { booking };
 }
 
 export async function cancelBooking(input: VersionedBooking & { reason: string }) {
@@ -150,39 +155,49 @@ export async function cancelBooking(input: VersionedBooking & { reason: string }
 export async function addPassenger(input: VersionedBooking & PassengerDetails) {
   const actor = await operationActor("bookings.write");
   if (!actor) return FORBIDDEN;
+  const result = await getDb().transaction((tx) => addPassengerInTransaction(tx, actor, input));
+  if (!("error" in result)) invalidatePublicCatalog();
+  return result;
+}
+
+export async function addPassengerInTransaction(tx: OperationsTx, actor: string, input: VersionedBooking & PassengerDetails) {
   const { bookingId, version } = input;
   const details = parsePassenger(input);
   if (!validTarget(bookingId, version) || !details?.name) return VALIDATION;
 
-  const result = await getDb().transaction(async (tx) => {
-    const locked = await lockActiveBooking(tx, input);
-    if (!locked) return CONFLICT;
-    if (!await canAddSeats(tx, locked, 1)) return VALIDATION;
-    const [passenger] = await tx.insert(passengers).values({ ...details, name: details.name!, bookingId, ...stamps(actor) }).returning();
-    const [booking] = await tx.update(bookings).set(versionedBy(actor, version)).where(eq(bookings.id, bookingId)).returning();
-    await recalculateQuota(tx, booking.departureId, actor);
-    await recordAudit(tx, { entity: "passenger", entityId: passenger.id, action: "alta", actor, before: null, after: passenger });
-    return { passenger, booking, departureVersion: locked.departure.version + 1 };
-  });
-  if (!("error" in result)) invalidatePublicCatalog();
-  return result;
+  const locked = await lockActiveBooking(tx, input);
+  if (!locked) return CONFLICT;
+  if (!await canAddSeats(tx, locked, 1)) return VALIDATION;
+  // With the departure locked, append after any existing passengers, including earlier inserts in this transaction.
+  const [{ latest }] = await tx.select({ latest: max(passengers.createdAt) }).from(passengers)
+    .where(eq(passengers.bookingId, bookingId));
+  const createdAt = new Date(Math.max(Date.now(), (latest?.getTime() ?? 0) + 1));
+  const [passenger] = await tx.insert(passengers).values({
+    ...details, name: details.name!, bookingId, createdAt, updatedAt: createdAt, ...stamps(actor),
+  }).returning();
+  const [booking] = await tx.update(bookings).set(versionedBy(actor, version)).where(eq(bookings.id, bookingId)).returning();
+  await recalculateQuota(tx, booking.departureId, actor);
+  await recordAudit(tx, { entity: "passenger", entityId: passenger.id, action: "alta", actor, before: null, after: passenger });
+  return { passenger, booking, departureVersion: locked.departure.version + 1 };
 }
 
 export async function updatePassenger(input: VersionedPassenger & Partial<PassengerDetails>) {
   const actor = await operationActor("bookings.write");
   if (!actor) return FORBIDDEN;
+  return getDb().transaction((tx) => updatePassengerInTransaction(tx, actor, input));
+}
+
+export async function updatePassengerInTransaction(tx: OperationsTx, actor: string, input: VersionedPassenger & Partial<PassengerDetails>, expectedBookingId?: string) {
   const { passengerId, version } = input;
   const changes = parsePassenger(input);
   if (!validTarget(passengerId, version) || !changes) return VALIDATION;
 
-  return getDb().transaction(async (tx) => {
-    const locked = await lockPassenger(tx, passengerId);
-    if (!locked || locked.passenger.version !== version || locked.passenger.status !== "activo" || locked.booking.status !== "activa") return CONFLICT;
-    const [passenger] = await tx.update(passengers).set({ ...changes, ...versionedBy(actor, version) })
-      .where(eq(passengers.id, passengerId)).returning();
-    await recordAudit(tx, { entity: "passenger", entityId: passengerId, action: "cambio", actor, before: locked.passenger, after: passenger });
-    return { passenger };
-  });
+  const locked = await lockPassenger(tx, passengerId, expectedBookingId);
+  if (!locked || locked.passenger.version !== version || locked.passenger.status !== "activo" || locked.booking.status !== "activa") return CONFLICT;
+  const [passenger] = await tx.update(passengers).set({ ...changes, ...versionedBy(actor, version) })
+    .where(eq(passengers.id, passengerId)).returning();
+  await recordAudit(tx, { entity: "passenger", entityId: passengerId, action: "cambio", actor, before: locked.passenger, after: passenger });
+  return { passenger };
 }
 
 export async function cancelPassenger({ passengerId, version, reason }: VersionedPassenger & { reason: string }) {

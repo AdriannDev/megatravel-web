@@ -94,68 +94,72 @@ function parseOperation(input: OperationInput) {
 export async function updateOperation(input: OperationInput) {
   const actor = await operationActor("operations.write");
   if (!actor) return FORBIDDEN;
-  const { departureId, version } = input;
-  const changes = parseOperation(input);
-  if (!validTarget(departureId, version) || !changes) return VALIDATION;
-
-  const result = await getDb().transaction(async (tx) => {
-    const locked = await lockOperation(tx, departureId);
-    if (!locked || locked.operation.version !== version) return CONFLICT;
-    const { operation: before, departure } = locked;
-    const changedQuota = changes.initialQuota !== undefined && changes.initialQuota !== before.initialQuota;
-    if (changedQuota) {
-      const { current, sold } = await quotaBalance(tx, departureId, changes.initialQuota!);
-      if (current < sold || current > MAX_QUOTA) return VALIDATION;
-    }
-    const [operation] = await tx.update(departureOperations).set({ ...changes, ...versionedBy(actor, version) })
-      .where(eq(departureOperations.departureId, departureId)).returning();
-    const quota = changedQuota ? await recalculateQuota(tx, departureId, actor) : departure.quota;
-    await recordAudit(tx, { entity: "operation", entityId: departureId, action: "cambio", actor, before, after: operation });
-    return {
-      operation, quota, departureVersion: departure.version + Number(changedQuota),
-      publishChanged: changedQuota || before.lastSeatsThreshold !== operation.lastSeatsThreshold,
-    };
-  });
+  const result = await getDb().transaction((tx) => updateOperationInTransaction(tx, actor, input));
   if ("error" in result) return result;
   const { publishChanged, ...updated } = result;
   if (publishChanged) invalidatePublicCatalog();
   return updated;
 }
 
-export async function setOperationalState({ departureId, version, opState, reason }: StateInput) {
+export async function updateOperationInTransaction(tx: OperationsTx, actor: string, input: OperationInput) {
+  const { departureId, version } = input;
+  const changes = parseOperation(input);
+  if (!validTarget(departureId, version) || !changes) return VALIDATION;
+
+  const locked = await lockOperation(tx, departureId);
+  if (!locked || locked.operation.version !== version) return CONFLICT;
+  const { operation: before, departure } = locked;
+  const changedQuota = changes.initialQuota !== undefined && changes.initialQuota !== before.initialQuota;
+  if (changedQuota) {
+    const { current, sold } = await quotaBalance(tx, departureId, changes.initialQuota!);
+    if (current < sold || current > MAX_QUOTA) return VALIDATION;
+  }
+  const [operation] = await tx.update(departureOperations).set({ ...changes, ...versionedBy(actor, version) })
+    .where(eq(departureOperations.departureId, departureId)).returning();
+  const quota = changedQuota ? await recalculateQuota(tx, departureId, actor) : departure.quota;
+  await recordAudit(tx, { entity: "operation", entityId: departureId, action: "cambio", actor, before, after: operation });
+  return {
+    operation, quota, departureVersion: departure.version + Number(changedQuota),
+    publishChanged: changedQuota || before.lastSeatsThreshold !== operation.lastSeatsThreshold,
+  };
+}
+
+export async function setOperationalState(input: StateInput) {
   const actor = await operationActor("operations.state");
   if (!actor) return FORBIDDEN;
+  const result = await getDb().transaction((tx) => setOperationalStateInTransaction(tx, actor, input));
+  if ("error" in result) return result;
+  const { publishChanged, ...updated } = result;
+  if (publishChanged) invalidatePublicCatalog();
+  return updated;
+}
+
+export async function setOperationalStateInTransaction(tx: OperationsTx, actor: string, { departureId, version, opState, reason }: StateInput) {
   const inactive = opState === "cerrada" || opState === "anulada";
   if (!validTarget(departureId, version) || !operationState.enumValues.includes(opState) ||
       !optionalText(reason, 200) || (inactive && !requiredText(reason, 200))) return VALIDATION;
   const stateReason = reason?.trim() || null;
 
-  const result = await getDb().transaction(async (tx) => {
-    const locked = await lockOperation(tx, departureId);
-    if (!locked || locked.operation.version !== version) return CONFLICT;
-    const { departure, operation: before } = locked;
-    let state: Departure["state"] = inactive ? "retirado" : departure.state;
-    if (!inactive && (before.opState === "cerrada" || before.opState === "anulada")) {
-      const [setting] = await tx.select({ timezone: settings.timezone }).from(settings).where(eq(settings.id, 1));
-      if (todayIn(setting?.timezone ?? "America/Lima") <= retirementDate(departure)) state = "publicado";
-    }
-    if (departure.state !== state) {
-      await tx.update(departures).set({ state, ...versionedBy(actor, departure.version) }).where(eq(departures.id, departureId));
-      await tx.insert(stateChanges).values({
-        entity: "departure", entityId: departureId, fromState: departure.state, toState: state,
-        reason: stateReason, actor, source: "operaciones", ...stamps(actor),
-      });
-    }
-    const [operation] = await tx.update(departureOperations).set({ opState, stateReason, ...versionedBy(actor, version) })
-      .where(eq(departureOperations.departureId, departureId)).returning();
-    await recordAudit(tx, {
-      entity: "operation", entityId: departureId, action: opState === "anulada" ? "anulacion" : inactive ? "cierre" : "cambio",
-      actor, before, after: operation,
+  const locked = await lockOperation(tx, departureId);
+  if (!locked || locked.operation.version !== version) return CONFLICT;
+  const { departure, operation: before } = locked;
+  let state: Departure["state"] = inactive ? "retirado" : departure.state;
+  if (!inactive && (before.opState === "cerrada" || before.opState === "anulada")) {
+    const [setting] = await tx.select({ timezone: settings.timezone }).from(settings).where(eq(settings.id, 1));
+    if (todayIn(setting?.timezone ?? "America/Lima") <= retirementDate(departure)) state = "publicado";
+  }
+  if (departure.state !== state) {
+    await tx.update(departures).set({ state, ...versionedBy(actor, departure.version) }).where(eq(departures.id, departureId));
+    await tx.insert(stateChanges).values({
+      entity: "departure", entityId: departureId, fromState: departure.state, toState: state,
+      reason: stateReason, actor, source: "operaciones", ...stamps(actor),
     });
-    return { operation, state, departureVersion: departure.version + Number(departure.state !== state), publishChanged: departure.state !== state };
+  }
+  const [operation] = await tx.update(departureOperations).set({ opState, stateReason, ...versionedBy(actor, version) })
+    .where(eq(departureOperations.departureId, departureId)).returning();
+  await recordAudit(tx, {
+    entity: "operation", entityId: departureId, action: opState === "anulada" ? "anulacion" : inactive ? "cierre" : "cambio",
+    actor, before, after: operation,
   });
-  if ("error" in result) return result;
-  const { publishChanged, ...updated } = result;
-  if (publishChanged) invalidatePublicCatalog();
-  return updated;
+  return { operation, state, departureVersion: departure.version + Number(departure.state !== state), publishChanged: departure.state !== state };
 }

@@ -1,0 +1,192 @@
+import { notFound, redirect } from "next/navigation";
+import { readFileSync } from "node:fs";
+import { renderToReadableStream } from "react-dom/server";
+import { beforeEach, expect, test, vi } from "vitest";
+import { verifySession } from "../../../../../../lib/auth/dal";
+import type { Role } from "../../../../../../lib/auth/session";
+import { departureDetail, type DepartureDetail } from "../../../../../../lib/operations/detail";
+import { operationRow } from "../../../consolidado/_consolidado/test-row";
+import DepartureDetailPage from "./page";
+
+vi.mock("next/navigation", () => ({
+  redirect: vi.fn(), notFound: vi.fn(), useRouter: () => ({ refresh: vi.fn() }),
+}));
+vi.mock("../../../../../../lib/auth/dal", () => ({ verifySession: vi.fn() }));
+vi.mock("../../../../../../lib/operations/detail", () => ({ departureDetail: vi.fn() }));
+vi.mock("../../../../../../lib/content/time", () => ({ todayIn: () => "2026-12-13" }));
+vi.mock("./actions", () => ({ saveBookingAction: vi.fn(), cancelBookingAction: vi.fn(), cancelPassengerAction: vi.fn() }));
+
+const ID = "00000000-0000-4000-8000-000000000001";
+const at = new Date("2026-12-01T15:00:00Z");
+const stamps = { createdAt: at, updatedAt: at, createdBy: "user-1", updatedBy: "user-1" };
+const booking = (id: string, overrides: object, passengers: object[]) => ({
+  id, departureId: ID, advisor: "Carla Ruiz", agency: "Viajes Sol", agencyCity: "Lima", externalId: "R-77", bookedOn: "2026-11-20",
+  status: "activa", reservationStatus: "Pago confirmado", version: 2, cancelReason: null, cancelledAt: null, cancelledBy: null, ...stamps, ...overrides,
+  passengers: passengers.map((passenger, index) => ({
+    id: `${id}-p${index}`, bookingId: id, name: "Pasajero", title: "MR", birthDate: "1980-05-04", passport: "PA123", passportExpires: "2030-01-01",
+    passportStatus: "ok", room: "Doble", assistCard: "emitida", document: null, observations: null, advisor: null, status: "activo", version: 1,
+    cancelReason: null, cancelledAt: null, cancelledBy: null, ...stamps, ...passenger,
+  })),
+});
+const detail = (overrides: Partial<DepartureDetail> = {}): DepartureDetail => ({
+  row: operationRow({
+    departureId: ID, programId: "prog-1", programName: "Europa Clásica", mtpe: "MTPE-0101", route: "LIM-MAD-LIM", date: "2027-02-10",
+    initialQuota: 20, guaranteed: 22, sold: 3, available: 19, webLabel: "19 disponibles", notesCount: 2, attachmentsCount: 1,
+  }),
+  movements: [], deadlines: [],
+  notes: [{ id: "note-2", departureId: ID, body: "Confirmar habitaciones triples", ...stamps }, { id: "note-1", departureId: ID, body: "Nota antigua", ...stamps }],
+  attachments: [{ id: "img-1", departureId: ID, storageKey: "k", name: "rooming.jpg", mime: "image/jpeg", bytes: 1, width: 1, height: 1, url: "https://signed.example/rooming.jpg?X-Amz-Expires=300", ...stamps }],
+  attachmentsUnavailable: false,
+  bookings: [
+    booking("b-1", {}, [{ name: "Ana Pérez" }, { name: "Luis Pérez", title: "CHD", birthDate: "2018-03-01", passportStatus: "vencido", assistCard: "pendiente" }]),
+    booking("b-2", { agency: "Mundo Tours", externalId: null }, [{ name: "Rosa Vega", passportStatus: "pendiente" }]),
+    booking("b-3", { status: "anulada", cancelReason: "Cliente desiste" }, [{ name: "Marco Díaz" }]),
+    booking("b-4", { agency: "Andes Travel" }, [{ name: "Sofía Quispe", status: "anulado", cancelReason: "Prueba" }]),
+  ],
+  ...overrides,
+} as DepartureDetail);
+const withoutBookings = () => {
+  const rest = detail({ notes: [], attachments: [] });
+  delete rest.bookings;
+  return rest;
+};
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.mocked(redirect).mockImplementation(() => { throw new Error("NEXT_REDIRECT"); });
+  vi.mocked(notFound).mockImplementation(() => { throw new Error("NEXT_NOT_FOUND"); });
+  vi.mocked(departureDetail).mockResolvedValue(detail());
+});
+
+async function render(role: Role, vista?: string[], id = ID) {
+  vi.mocked(verifySession).mockResolvedValue({ userId: "user", role });
+  const errors: unknown[] = [];
+  const page = await DepartureDetailPage({ params: Promise.resolve({ id, vista }) });
+  const stream = await renderToReadableStream(page, { onError: (error) => { errors.push(error); } });
+  await stream.allReady;
+  const html = await new Response(stream).text();
+  if (errors.length) throw errors[0];
+  return html;
+}
+const tabs = (html: string) => [...html.matchAll(/<nav aria-label="Ficha de salida".*?<\/nav>/g)].flatMap(([nav]) =>
+  [...nav.matchAll(/<a [^>]*>(.*?)<\/a>/g)].map(([, text]) => text.replace(/<!-- -->/g, "")));
+
+test("header and cards come from the OperationRow", async () => {
+  const html = (await render("producto")).replace(/<!-- -->/g, "");
+  expect(html).toMatch(/<h1[^>]*>Europa Clásica<\/h1>/);
+  expect(html).toContain("MTPE-0101 · 10 feb. 2027 · Iberia · LIM-MAD-LIM");
+  expect(html).toContain("Abierto");
+  expect(html).toContain('href="/admin/programas/prog-1?seccion=departures"');
+  expect(html).toContain("Ver salidas en CMS");
+  expect(html).toMatch(/href="\/admin\/operaciones\/consolidado"[^>]*>.*Consolidado<\/a>/);
+  expect(html).toMatch(/Cupo inicial.*>20<.*Bloqueo.*Cupo vigente.*>22<.*Incluye movimientos.*PAX vendidos.*>3<.*Reservas activas.*Disponibles.*>19<.*Web · 19 disponibles/);
+  expect(departureDetail).toHaveBeenCalledExactlyOnceWith(ID);
+});
+
+test.each([
+  ["producto", ["Pasajeros", "Notas e imágenes (3)", "Movimientos", "Datos de la salida"], false],
+  ["administrador", ["Pasajeros", "Notas e imágenes (3)", "Movimientos", "Datos de la salida"], true],
+  ["reservas", ["Pasajeros", "Notas e imágenes (3)", "Movimientos", "Datos de la salida"], true],
+  ["ventas", ["Pasajeros", "Notas e imágenes (3)", "Movimientos", "Datos de la salida"], false],
+] as const)("R2 %s opens Pasajeros by default with its tabs; booking controls only with bookings.write", async (role, expected, writes) => {
+  const html = (await render(role)).replace(/<!-- -->/g, "");
+  expect(tabs(html)).toEqual(expected);
+  expect(html).toMatch(/<a [^>]*aria-current="page"[^>]*href="[^"]*\/pasajeros"|<a [^>]*href="[^"]*\/pasajeros"[^>]*aria-current="page"/);
+  expect(html).toContain("Registro de pasajeros");
+  expect(html).toContain("3 reservas · 3 PAX vendidos");
+  expect(html.includes('aria-label="Editar reserva de Sofía Quispe"')).toBe(writes);
+  expect(html.includes("Registrar reserva")).toBe(writes);
+  expect(html.includes('aria-label="Editar reserva de Ana Pérez"')).toBe(writes);
+  expect(html.includes('aria-label="Editar reserva de Rosa Vega"')).toBe(writes);
+  expect(html).not.toContain('aria-label="Editar reserva de Luis Pérez"');
+  expect(html).not.toContain('aria-label="Editar reserva de Marco Díaz"');
+});
+
+test("Pasajeros shows the 15 prototype columns, one row per passenger and the side column", async () => {
+  const html = (await render("reservas")).replace(/<!-- -->/g, "");
+  const headers = [...html.matchAll(/<th scope="col"[^>]*>(.*?)<\/th>/g)].map(([, text]) => text);
+  expect(headers).toEqual([
+    "N.º", "Asesor", "N.º ID", "Pasajero", "Título", "Fecha de nacimiento", "Edad", "N.º de pasaporte",
+    "Vencimiento del pasaporte", "Estatus del pasaporte", "Acomodación", "Agencia", "Ciudad de la agencia", "Estado de reserva", "AssistCard",
+  ]);
+  expect(html).toMatch(/role="region"[^>]*aria-label="Lista de pasajeros"[^>]*tabindex="0"|aria-label="Lista de pasajeros"[^>]*tabindex="0"/i);
+  expect(html).toMatch(/>1<.*Carla Ruiz.*R-77.*Ana Pérez.*MR.*4 may\. 1980.*>46<.*PA123.*1 ene\. 2030.*OK.*Doble.*Viajes Sol.*Lima.*Pago confirmado.*Emitido/);
+  expect(html).toMatch(/Luis Pérez.*CHD.*>8<.*Vencido.*Pendiente/);
+  expect(html).toMatch(/Rosa Vega.*Pendiente.*Mundo Tours/);
+  expect(html).toMatch(/Marco Díaz.*Anulada · Cliente desiste/);
+  expect(html).toMatch(/Sofía Quispe.*Pasajero anulado · Prueba/);
+  expect(html).toContain("Confirmar habitaciones triples");
+  expect(html).not.toContain("Nota antigua");
+  expect(html).toContain("rooming.jpg");
+  expect(html).toContain("https://signed.example/rooming.jpg?X-Amz-Expires=300");
+  expect(html).toContain(`href="/admin/operaciones/salidas/${ID}/notas"`);
+  expect(html).toContain("Gestionar notas e imágenes");
+  expect(html).not.toMatch(/eliminar/i);
+});
+
+test("Pasajeros without bookings nor materials shows the prototype empty states", async () => {
+  vi.mocked(departureDetail).mockResolvedValue(detail({ bookings: [], notes: [], attachments: [] }));
+  const html = await render("reservas");
+  expect(html).toContain("Todavía no hay reservas en esta salida.");
+  expect(html).toContain("Todavía no hay materiales adjuntos.");
+});
+
+test("signed images that could not be read are announced instead of hidden", async () => {
+  vi.mocked(departureDetail).mockResolvedValue(detail({ attachments: [], attachmentsUnavailable: true }));
+  expect(await render("reservas")).toContain("Las imágenes no están disponibles en este momento.");
+});
+
+test("Review Focus 1: Marketing only gets Movimientos and Datos, opens Datos by default and never receives passenger data", async () => {
+  vi.mocked(departureDetail).mockResolvedValue(withoutBookings());
+  const html = (await render("marketing")).replace(/<!-- -->/g, "");
+  expect(tabs(html)).toEqual(["Movimientos", "Datos de la salida"]);
+  expect(html).toMatch(/aria-current="page"[^>]*>Datos de la salida|href="[^"]*\/datos"[^>]*aria-current="page"/);
+  expect(html).not.toMatch(/Registro de pasajeros|Registrar reserva|Notas e imágenes|pasaporte/i);
+});
+
+test.each([["pasajeros"], ["notas"]])("Review Focus 1: Marketing opening /%s by URL is redirected to /datos before any read", async (view) => {
+  await expect(render("marketing", [view])).rejects.toThrow("NEXT_REDIRECT");
+  expect(redirect).toHaveBeenCalledExactlyOnceWith(`/admin/operaciones/salidas/${ID}/datos`);
+  expect(departureDetail).not.toHaveBeenCalled();
+});
+
+test.each([["notas", "Notas de la salida"], ["movimientos", "Movimientos de cupo"], ["datos", "Datos de la salida"], ["plazos", "Plazos de devolución"]])(
+  "the %s view renders inside the frame", async (view, title) => {
+    const html = (await render("producto", [view])).replace(/<!-- -->/g, "");
+    expect(html).toContain(`>${title}</h2>`);
+    expect(html).not.toContain("Registro de pasajeros");
+    if (view === "plazos") expect(html).not.toContain('aria-current="page"');
+  });
+
+test.each([[["otra"]], [["datos", "extra"]]])("an unknown view %j is a 404", async (vista) => {
+  await expect(render("producto", vista)).rejects.toThrow("NEXT_NOT_FOUND");
+  expect(departureDetail).not.toHaveBeenCalled();
+});
+
+test("an unknown departure is a 404", async () => {
+  vi.mocked(departureDetail).mockResolvedValue(null);
+  await expect(render("producto")).rejects.toThrow("NEXT_NOT_FOUND");
+});
+
+test("D8 a past departure still opens by URL", async () => {
+  vi.mocked(departureDetail).mockResolvedValue(detail({ row: operationRow({ departureId: ID, date: "2026-01-15", programName: "Salida pasada" }) }));
+  const html = (await render("producto", ["datos"])).replace(/<!-- -->/g, "");
+  expect(html).toMatch(/<h1[^>]*>Salida pasada<\/h1>/);
+  expect(html).toContain("15 ene. 2026");
+});
+
+test("a failed read shows «Reintentar»", async () => {
+  vi.mocked(departureDetail).mockRejectedValue(new Error("db"));
+  const html = await render("producto");
+  expect(html).toContain("No se pudo cargar la salida.");
+  expect(html).toContain(`href="/admin/operaciones/salidas/${ID}"`);
+});
+
+test("Review Focus 5: the page reads (and signs) per request and is never cached", async () => {
+  await render("reservas");
+  await render("reservas");
+  expect(departureDetail).toHaveBeenCalledTimes(2);
+  const source = readFileSync(new URL("./page.tsx", import.meta.url), "utf8");
+  expect(source).not.toMatch(/["']use cache|unstable_cache|revalidate\s*=|force-static|generateStaticParams/);
+  expect(source).toMatch(/export const instant = false/);
+});

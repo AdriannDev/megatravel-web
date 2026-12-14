@@ -192,6 +192,25 @@
   --color-mt-grid-row: #e0e7ef;
   --color-mt-grid-hover: #edf3fa;
   --color-mt-grid-header: #f3f7fb;
+  /* Spec 019 UX3: niveles de alerta de Operaciones (operaciones-next operations.css): relleno, texto AA y borde. */
+  --color-mt-alert-black: #242c3c;
+  --color-mt-alert-black-ink: #ffffff;
+  --color-mt-alert-black-accent: #111522;
+  --color-mt-alert-red: #b92e46;
+  --color-mt-alert-red-ink: #ffffff;
+  --color-mt-alert-red-accent: #781c2e;
+  --color-mt-alert-amber: #ffd36a;
+  --color-mt-alert-amber-ink: #513205;
+  --color-mt-alert-amber-accent: #875506;
+  --color-mt-alert-gray: #cbd6e4;
+  --color-mt-alert-gray-ink: #253854;
+  --color-mt-alert-gray-accent: #536981;
+  --color-mt-alert-missing: #f0e7f9;
+  --color-mt-alert-missing-ink: #654182;
+  --color-mt-alert-done: #d9f2e5;
+  --color-mt-alert-done-ink: #14623d;
+  --color-mt-alert-outside: #edf1f7;
+  --color-mt-alert-outside-ink: #425571;
 }
 
 :root {

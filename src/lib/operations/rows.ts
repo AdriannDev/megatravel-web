@@ -1,0 +1,149 @@
+import { and, asc, eq, gte, lte, sql, type SQL } from "drizzle-orm";
+import { getDb } from "../../db/client";
+import {
+  airlines, bookings, departureOperations, departures, destinations, operationAttachments, operationDeadlines, operationNotes,
+  passengers, programAirlines, programs, programZones, quotaMovements, settings, zones,
+} from "../../db/schema";
+import { formatMtpe } from "../content/mtpe";
+import { isDate, isId } from "../content/programs";
+import { isDepartureAvailable } from "../content/rules";
+import { todayIn } from "../content/time";
+import { operationActor } from "./audit";
+import {
+  airDeadline, alertsFor, availableSeats, currentQuota, derivedStatus, ptDeadline, showsLastSeats, soldSeats,
+  type AlertLevel, type DerivedStatus,
+} from "./rules";
+
+export type OperationRow = {
+  departureId: string;
+  programId: string;
+  mtpe: string;
+  programName: string;
+  zone: { id: string; name: string } | null;
+  airline: { iata: string; name: string } | null;
+  route: string;
+  date: string;
+  days: number;
+  nights: number;
+  type: "bloqueo" | "tarifa_publicada";
+  opState: "abierta" | "reduccion" | "cerrada" | "anulada";
+  stateReason: string | null;
+  initialQuota: number;
+  guaranteed: number;
+  sold: number;
+  available: number;
+  status: DerivedStatus;
+  alertLevel: AlertLevel | null;
+  airDeadline: string | null;
+  ptDeadline: string | null;
+  internalPrice: number | null;
+  pt: string | null;
+  ptQty: number | null;
+  threshold: number;
+  webVisible: boolean;
+  webLabel: string;
+  notesCount: number;
+  attachmentsCount: number;
+  departureVersion: number;
+  operationVersion: number;
+};
+
+type RulesInput = Parameters<typeof alertsFor>[0];
+type DateRange = { from?: string; to?: string };
+
+const lima = "America/Lima";
+
+async function queryOperationRows(now: Date, today: string, scope: SQL | undefined) {
+  const db = getDb();
+  const primaryZone = db.select({ id: zones.id, name: zones.name }).from(programZones)
+    .innerJoin(zones, eq(programZones.zoneId, zones.id)).where(eq(programZones.programId, programs.id))
+    .orderBy(programZones.position, zones.id).limit(1).as("primary_zone");
+  const primaryAirline = db.select({ iata: airlines.iata, name: airlines.name }).from(programAirlines)
+    .innerJoin(airlines, eq(programAirlines.targetId, airlines.id))
+    .where(and(eq(programAirlines.programId, programs.id), sql`${airlines.iata} is not null`))
+    .orderBy(airlines.name, airlines.id).limit(1).as("primary_airline");
+
+  // Combine the source data and inventory in one snapshot. Passenger data is limited to seat statuses.
+  const rows = await db.select({
+    departure: departures, operation: departureOperations, program: {
+      mtpe: programs.mtpeCode, name: programs.title, state: programs.state, route: programs.airRoute,
+      days: programs.days, nights: programs.nights,
+    },
+    zone: { id: primaryZone.id, name: primaryZone.name },
+    destinationZone: { id: zones.id, name: zones.name },
+    airline: { iata: primaryAirline.iata, name: primaryAirline.name },
+    timezone: settings.timezone,
+    notesCount: db.$count(operationNotes, eq(operationNotes.departureId, departures.id)),
+    attachmentsCount: db.$count(operationAttachments, eq(operationAttachments.departureId, departures.id)),
+    movements: sql<RulesInput["movements"]>`(
+      select coalesce(jsonb_agg(jsonb_build_object('delta', ${quotaMovements.delta})), '[]'::jsonb)
+      from ${quotaMovements} where ${quotaMovements.departureId} = ${departures.id}
+    )`,
+    activeSeats: sql<RulesInput["bookings"][number]["passengers"]>`(
+      select coalesce(jsonb_agg(jsonb_build_object('status', ${passengers.status})), '[]'::jsonb)
+      from ${passengers} inner join ${bookings} on ${passengers.bookingId} = ${bookings.id}
+      where ${bookings.departureId} = ${departures.id} and ${bookings.status} = 'activa' and ${passengers.status} = 'activo'
+    )`,
+    deadlines: sql<RulesInput["deadlines"]>`(
+      select coalesce(jsonb_agg(jsonb_build_object('id', ${operationDeadlines.id}, 'label', ${operationDeadlines.label},
+        'dueOn', ${operationDeadlines.dueOn}, 'closedAt', ${operationDeadlines.closedAt})), '[]'::jsonb)
+      from ${operationDeadlines} where ${operationDeadlines.departureId} = ${departures.id}
+    )`,
+  }).from(departures)
+    .innerJoin(departureOperations, eq(departureOperations.departureId, departures.id))
+    .innerJoin(programs, eq(departures.programId, programs.id))
+    .leftJoin(destinations, eq(programs.destinationId, destinations.id))
+    .leftJoin(zones, eq(destinations.name, zones.name))
+    .leftJoinLateral(primaryZone, sql`true`)
+    .leftJoinLateral(primaryAirline, sql`true`)
+    .leftJoin(settings, eq(settings.id, 1))
+    .where(scope).orderBy(asc(departures.date), asc(programs.mtpeCode), asc(departures.id));
+
+  return rows.map(({ departure, operation, program, zone, destinationZone, airline, timezone, movements, activeSeats, deadlines, notesCount, attachmentsCount }) => {
+    const data = {
+      ...operation, id: departure.id, date: departure.date, movements, bookings: [{ status: "activa" as const, passengers: activeSeats }], deadlines,
+    };
+    const available = availableSeats(data);
+    const air = airDeadline(data);
+    const alerts = alertsFor(data, today);
+    const alertLevel = alerts.find(({ level }) => level !== "done" && level !== "outside" && level !== "missing")?.level
+      ?? alerts.find(({ deadline, level }) => deadline?.id === air?.id || level === "missing")?.level ?? null;
+    const webVisible = program.state === "publicado" && isDepartureAvailable(departure, { timezone: timezone ?? lima, now });
+    const lastSeats = showsLastSeats({ ...data, lastSeats: departure.lastSeats });
+    const webLabel = !webVisible ? "No visible en web" : lastSeats ? "Últimos cupos" : departure.quotaVisible
+      ? `${available} ${operation.type === "tarifa_publicada" ? "referenciales" : "disponibles"}` : "Visible en web";
+
+    const row: OperationRow = {
+      departureId: departure.id, programId: departure.programId, mtpe: formatMtpe(program.mtpe), programName: program.name,
+      zone: zone ?? destinationZone, airline: airline?.iata ? { iata: airline.iata, name: airline.name } : null,
+      route: program.route ?? "", date: departure.date, days: program.days, nights: program.nights,
+      type: operation.type, opState: operation.opState, stateReason: operation.stateReason, initialQuota: operation.initialQuota,
+      guaranteed: currentQuota(data), sold: soldSeats(data), available, status: derivedStatus(data), alertLevel,
+      airDeadline: air?.dueOn ?? null, ptDeadline: ptDeadline(data) ?? null, internalPrice: operation.internalPrice === null ? null : Number(operation.internalPrice),
+      pt: operation.pt, ptQty: operation.ptQty, threshold: operation.lastSeatsThreshold, webVisible, webLabel,
+      notesCount, attachmentsCount,
+      departureVersion: departure.version, operationVersion: operation.version,
+    };
+    return { row, alerts, today };
+  });
+}
+
+/** Shared read for the row and alert views. */
+export async function operationRowsWithAlerts({ from, to }: DateRange = {}) {
+  if (!await operationActor("operations.view")) return [];
+  if ((from !== undefined && !isDate(from)) || (to !== undefined && !isDate(to))) return [];
+  const now = new Date();
+  const today = todayIn(lima, now);
+  return queryOperationRows(now, today, and(gte(departures.date, from ?? today), to ? lte(departures.date, to) : undefined));
+}
+
+export async function listOperationRows(opts?: DateRange): Promise<OperationRow[]> {
+  return (await operationRowsWithAlerts(opts)).map(({ row }) => row);
+}
+
+export async function operationRowByDeparture(departureId: string): Promise<OperationRow | null> {
+  if (!await operationActor("operations.view") || !isId(departureId)) return null;
+  const now = new Date();
+  const [data] = await queryOperationRows(now, todayIn(lima, now), eq(departures.id, departureId));
+  return data?.row ?? null;
+}

@@ -7,8 +7,13 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { requireRole } from "../../lib/auth/dal";
 import { SESSION_COOKIE, validateSessionToken } from "../../lib/auth/session";
 import { searchPrograms } from "../../lib/content/editor";
+import { PERMISSIONS } from "../../lib/content/permissions";
 import { proxy } from "../../proxy";
 import { searchProgramsAction, updateQuota } from "./programas/actions";
+import { markAlertsReadAction } from "./operaciones/actions";
+import {
+  addMovementAction, addNoteAction, cancelBookingAction, cancelPassengerAction, closeDeadlineAction, saveBookingAction,
+} from "./operaciones/salidas/[id]/[[...vista]]/actions";
 import { updateQuotasAction } from "./salidas/actions";
 
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => ({ value: "session-token" }) }) }));
@@ -71,18 +76,36 @@ test("CMS pages and server action files check the session or a permission", () =
 
 const actionFiles = import.meta.glob<Record<string, () => Promise<unknown>>>(["./**/actions.ts", "!./login/**"], { eager: true });
 const writeActions = Object.entries(actionFiles).flatMap(([file, actions]) =>
-  Object.entries(actions).filter(([, action]) => action !== searchProgramsAction)
+  Object.entries(actions).filter(([, action]) => action !== searchProgramsAction && action !== markAlertsReadAction)
     .map(([name, action]) => ({ name: `${file} ${name}`, action })),
 );
+
+// Spec 019: booking-scoped actions that Reservas may call (bookings.write); an empty input is then a validation error.
+const BOOKING_WRITE_ACTIONS: readonly unknown[] = [
+  saveBookingAction, cancelBookingAction, cancelPassengerAction, addNoteAction, closeDeadlineAction,
+];
+// Spec 019: quota movements of the departure detail (operations.movements, which Reservas also holds).
+const MOVEMENT_ACTIONS: readonly unknown[] = [addMovementAction];
 
 test.each(writeActions)("$name checks the role before accepting writes", async ({ action }) => {
   for (const role of ["ventas", "reservas"] as const) {
     vi.mocked(requireRole).mockClear();
     vi.mocked(validateSessionToken).mockResolvedValue({ userId: "user-id", role });
     const canMoveQuota = role === "reservas" && (action === updateQuota || action === updateQuotasAction);
-    await expect(action()).resolves.toEqual({ error: canMoveQuota ? "validation" : "forbidden" });
+    const canWriteBookings = role === "reservas" && BOOKING_WRITE_ACTIONS.includes(action);
+    const canMoveOperationsQuota = role === "reservas" && MOVEMENT_ACTIONS.includes(action);
+    await expect(action()).resolves.toEqual({ error: canMoveQuota || canWriteBookings || canMoveOperationsQuota ? "validation" : "forbidden" });
     expect(requireRole).toHaveBeenCalled();
+    if (BOOKING_WRITE_ACTIONS.includes(action)) expect(requireRole).toHaveBeenCalledWith(...PERMISSIONS["bookings.write"]);
+    if (MOVEMENT_ACTIONS.includes(action)) expect(requireRole).toHaveBeenCalledWith(...PERMISSIONS["operations.movements"]);
   }
+});
+
+// Spec 019 R8: every role marks its own notices read, so the role check passes and the missing keys are a validation error.
+test.each(["administrador", "producto", "marketing", "ventas", "reservas"] as const)("%s reaches markAlertsReadAction through requireRole", async (role) => {
+  vi.mocked(validateSessionToken).mockResolvedValue({ userId: "user-id", role });
+  await expect((markAlertsReadAction as () => Promise<unknown>)()).resolves.toEqual({ error: "validation" });
+  expect(requireRole).toHaveBeenCalledWith(...PERMISSIONS["operations.alerts.read"]);
 });
 
 test.each(["administrador", "producto", "marketing", "ventas", "reservas"] as const)("%s can read global search results", async (role) => {

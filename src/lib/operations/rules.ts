@@ -18,7 +18,8 @@ type AirSchedule = Pick<Operation, "airLeadDays"> & {
   date: string;
   deadlines: readonly Deadline[];
 };
-type AlertLevel = "black" | "red" | "amber" | "gray" | "outside" | "done" | "missing";
+export type AlertLevel = "black" | "red" | "amber" | "gray" | "outside" | "done" | "missing";
+export type DerivedStatus = ReturnType<typeof derivedStatus>;
 type Alert = { key: string; departureId: string; deadline?: Deadline; level: AlertLevel };
 
 export const AIR_DEADLINE_LABEL = "T/L aéreo";

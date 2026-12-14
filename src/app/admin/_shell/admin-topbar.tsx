@@ -88,7 +88,7 @@ export default function AdminTopbar({
         <ol className="flex flex-wrap items-center gap-1.5">
           {trail.map(({ label, href }) => (
             <li key={href} className="flex items-center gap-1.5">
-              <Link href={href} className="hover:text-mt-blue-dark hover:underline">{label}</Link>
+              <Link href={href} className="relative before:absolute before:-inset-x-2.5 before:-inset-y-[13px] before:content-[''] hover:text-mt-blue-dark hover:underline">{label}</Link>
               <ChevronRight size={13} aria-hidden="true" />
             </li>
           ))}
