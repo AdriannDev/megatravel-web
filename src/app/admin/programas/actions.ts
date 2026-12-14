@@ -1,12 +1,15 @@
 "use server";
 
+import { eq } from "drizzle-orm";
+import { getDb } from "../../../db/client";
+import { programs as programTable } from "../../../db/schema";
 import { ForbiddenError, requireRole, verifySession } from "../../../lib/auth/dal";
 import { redactDbErrors } from "../../../lib/auth/session";
 import { invalidateOnSuccess } from "../../../lib/content/cache";
 import { updateQuotas } from "../../../lib/content/batch";
 import * as blocks from "../../../lib/content/blocks";
 import * as clone from "../../../lib/content/clone";
-import { type Action, PERMISSIONS } from "../../../lib/content/permissions";
+import { type Action, can, PERMISSIONS } from "../../../lib/content/permissions";
 import * as remove from "../../../lib/content/delete";
 import * as departures from "../../../lib/content/departures";
 import { searchPrograms } from "../../../lib/content/editor";
@@ -17,9 +20,10 @@ import * as programs from "../../../lib/content/programs";
 const FORBIDDEN: programs.ContentError = { error: "forbidden" };
 
 // Same check as assertCan; the call stays literal here because guard.test.ts looks for requireRole in action files.
-async function actor(action: Action) {
+async function actor(action: Action, extra?: Action) {
   try {
-    return (await requireRole(...PERMISSIONS[action])).userId;
+    const { userId, role } = await requireRole(...PERMISSIONS[action]);
+    return !extra || can(extra, role) ? userId : null;
   } catch (error) {
     if (error instanceof ForbiddenError) return null;
     throw error;
@@ -38,6 +42,46 @@ export async function createProgram(data: unknown): Promise<Awaited<ReturnType<t
   if (!userId) return FORBIDDEN;
   const input = programs.parseProgramInput(data, "create");
   return input ? invalidateOnSuccess(redactDbErrors("createProgram", () => programs.createProgram(input, userId))) : programs.VALIDATION;
+}
+
+/** Spec 011 R5: saves the first draft and its selected Word blocks in one transaction. */
+export async function createProgramFromWordAction(data: unknown, selection: unknown) {
+  const userId = await actor("programs.write", blocks.wordRatesPermission(selection));
+  if (!userId) return FORBIDDEN;
+  return invalidateOnSuccess(redactDbErrors("createProgramFromWord", () => blocks.saveWordDraft(data, selection, userId)));
+}
+
+/** Spec 011 R4: returns editor changes to stage, preserving unselected local list kinds. */
+export async function prepareWordBlocksAction(selection: unknown, currentLists: unknown = []) {
+  const userId = await actor("programs.write", blocks.wordRatesPermission(selection));
+  if (!userId) return FORBIDDEN;
+  const changes = blocks.prepareWordBlocks(selection, currentLists);
+  return changes && (Object.keys(changes.general).length || Object.keys(changes.groups).length) ? changes : programs.VALIDATION;
+}
+
+/** Spec 011 R4: saves an editor group after explicitly confirming any public effect. */
+export async function saveWordProgramGroupAction(id: unknown, version: unknown, group: unknown, data: unknown, confirmPublicEffect: unknown = false) {
+  const known = blocks.isWordGroup(group) ? group : null;
+  const extra = known === "hotels" || known === "rates" ? blocks.blockAction(known) : undefined;
+  const userId = await actor("programs.write", extra);
+  if (!userId) return FORBIDDEN;
+  if (!programs.isId(id) || !programs.isVersion(version) || typeof confirmPublicEffect !== "boolean") return programs.VALIDATION;
+
+  const programId = id.toLowerCase();
+  const general = group === "general" ? programs.parseProgramInput(data, "update") : null;
+  const rows = known ? blocks.parseWordGroupRows(known, data) : null;
+  const write = general ? () => programs.updateProgram(programId, version, general, userId)
+    : known && rows ? () => blocks.saveBlock(programId, version, known, rows, userId) : null;
+  if (!write) return programs.VALIDATION;
+
+  return invalidateOnSuccess(redactDbErrors("saveWordProgramGroup", async () => {
+    const [current] = await getDb().select({ state: programTable.state, version: programTable.version })
+      .from(programTable).where(eq(programTable.id, programId));
+    if (!current || current.version !== version) return { error: "conflict" } as const;
+    if (current.state === "publicado" && !confirmPublicEffect) return { error: "confirmation_required" } as const;
+    // State transitions also increment the version checked by the group write.
+    return write();
+  }));
 }
 
 export async function updateProgram(id: unknown, version: unknown, data: unknown) {

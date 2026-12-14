@@ -1,0 +1,75 @@
+type WordConfidence = "Alta" | "Revisar" | "No detectado";
+
+const issueMessages = {
+  missing: "Completa el dato que falta en el editor.",
+  invalid: "Revisa el formato o el rango del dato en el editor.",
+  ambiguous: "Hay varios valores posibles. Elige el correcto en el editor.",
+  catalog_missing: "No se encontró una coincidencia en el catálogo.",
+  catalog_ambiguous: "Hay varias coincidencias en el catálogo. Elige la correcta en el editor.",
+  currency: "Comprueba que el importe esté expresado en USD.",
+  not_detected: "No se encontró contenido aplicable para este bloque.",
+  forbidden: "Tu rol no permite proponer este bloque.",
+  departure_dates: "Se detectaron fechas de salida. Usa la plantilla CSV de salidas con el cupo inicial obligatorio.",
+};
+
+export type WordIssue = {
+  code: keyof typeof issueMessages;
+  field?: string;
+  row?: number;
+  message: string;
+};
+
+export function wordIssue(code: WordIssue["code"], field?: string, row?: number): WordIssue {
+  return { code, message: issueMessages[code], ...(field ? { field } : {}), ...(row === undefined ? {} : { row }) };
+}
+
+export type WordBlock<T> = { data: T; confidence: WordConfidence; issues: WordIssue[] };
+export type WordGeneral = {
+  mtpeCode?: number;
+  title?: string;
+  days?: number;
+  nights?: number;
+  recorrido?: string;
+  cities?: string[];
+  countries?: string[];
+  airlines?: string[];
+  flightLabel?: string;
+  airRoute?: string;
+  countryIds?: string[];
+  airlineIds?: string[];
+};
+export type WordItineraryDay = { day: number; title: string; body: string };
+export type WordListRow<K extends "incluye" | "no_incluye"> = { kind: K; body: string };
+export type WordHotel = {
+  country: string;
+  city: string;
+  hotel: string;
+  hotelCategory: string;
+  countryId?: string;
+  hotelCategoryId?: string;
+};
+export type WordRate = { label: string; amount: number };
+
+type WordBlocks = {
+  general: WordBlock<WordGeneral>;
+  includes: WordBlock<WordListRow<"incluye">[]>;
+  excludes: WordBlock<WordListRow<"no_incluye">[]>;
+  itinerary: WordBlock<WordItineraryDay[]>;
+  hotels: WordBlock<WordHotel[]>;
+  rates: WordBlock<WordRate[]>;
+};
+
+export type WordBlockId = keyof WordBlocks;
+export type WordPreview = { blocks: WordBlocks; issues: WordIssue[] };
+
+type CatalogItem = { id: string; name: string };
+export type WordCatalogs = {
+  countries: (CatalogItem & { iso2?: string | null; cities: string[] })[];
+  airlines: (CatalogItem & { iata?: string | null })[];
+  hotelCategories: CatalogItem[];
+};
+
+export function wordBlock<T>(data: T, detected: boolean, issues: WordIssue[]): WordBlock<T> {
+  if (!detected) return { data, confidence: "No detectado", issues: issues.length ? issues : [wordIssue("not_detected")] };
+  return { data, confidence: issues.length ? "Revisar" : "Alta", issues };
+}
