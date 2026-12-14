@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, CheckCircle2, ExternalLink, Save, Undo2 } from "lucide-react";
+import { ArrowLeft, CheckCircle2, ExternalLink, FileText, Save, Undo2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
@@ -16,7 +16,8 @@ import { buttonPrimary, buttonSecondary } from "../../../_ui/styles";
 import type { DownloadKind, getProgramDownloads } from "../../../../../lib/media/downloads";
 import { DownloadContext } from "./downloads";
 import { saveProgramMediaSlotAction } from "../../../medios/actions";
-import { restoreProgramTemplateAction, saveBlockAction, setProgramState, updateProgram } from "../../actions";
+import { prepareWordBlocksAction, restoreProgramTemplateAction, saveBlockAction, saveWordProgramGroupAction, setProgramState, updateProgram } from "../../actions";
+import WordDialog, { type WordFile, type WordSelection } from "./word-dialog";
 import Block4, { type IncludesData } from "./block-4";
 import Block5 from "./block-5";
 import Block6, { type PricesData } from "./block-6";
@@ -29,6 +30,7 @@ import { MEDIA_SLOTS, SingleSlot, type MediaSlot, type ProgramMediaSlots } from 
 import { SECTIONS, SectionCard, SectionNav, isSectionKey, sectionHref, type SectionKey } from "./sections";
 import type { PastedDay } from "../../../../../lib/content/paste";
 export const errors = { conflict: "Los datos cambiaron. Revisa la versión actual antes de guardar",
+  confirmation_required: "Confirma los cambios que aparecerán en la ficha pública.",
   forbidden: "Tu rol no permite realizar esta acción", validation: "Revisa los campos indicados antes de guardar",
   connection: "No pudimos confirmar el guardado. Revisa los datos actuales antes de reintentar" };
 type GeneralGroup = "general" | (typeof collections | typeof orderedCollections)[number][0];
@@ -61,6 +63,56 @@ const positions: Partial<Record<DraftGroup, number>> = {
 };
 const isMediaSlot = (group: string): group is MediaSlot => MEDIA_SLOTS.some((slot) => slot === group);
 
+/** Rebuild only the sections that have to be remounted, including their unrelated local edits. */
+function wordSnapshot(general: GeneralData, content: Content, catalogs: Catalogs, form: HTMLFormElement, drafts: Drafts):
+  { general: GeneralData; content: Content } {
+  const data = new FormData(form);
+  const selected = [...collections, ...orderedCollections].map(([key]) => [key, data.getAll(key).map((id) =>
+    catalogs[key]?.find((item) => item.id === id) ?? general[key].find((item) => item.id === id)).filter(Boolean)]);
+  const fields: GeneralData = { ...general, ...Object.fromEntries(data), ...Object.fromEntries(selected),
+    cities: data.getAll("cities").map(String), newBadgeEnabled: data.getAll("newBadgeEnabled").includes("on") };
+  const includes = { ...content.includes };
+  if (drafts.lists && "rows" in drafts.lists) includes.items = drafts.lists.rows as IncludesData["items"];
+  if (drafts.embedUrl && "value" in drafts.embedUrl) includes.embedUrl = drafts.embedUrl.value as string | null;
+  if (drafts.embedUrl === null) includes.embedUrl = document.querySelector<HTMLInputElement>('[data-editor-group="embedUrl"] input')?.value ?? null;
+  const prices = { ...content.prices };
+  for (const key of ["hotelNotes", "rateNotes", "supplementNotes"] as const) {
+    const draft = drafts[key];
+    if (draft && "value" in draft) prices[key] = draft.value as string[];
+  }
+  // Incomplete table rows are staged as null. Keep the actual cell text, including in-progress amounts.
+  for (const key of ["hotels", "rates", "supplements"] as const) {
+    if (drafts[key] === undefined) continue;
+    const rows = Array.from(document.querySelectorAll(`[data-editor-group="${key}"] tbody tr`), (row) =>
+      Array.from(row.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input,select"), (cell) => cell.value));
+    if (key === "hotels") prices.hotels = rows.map(([country, city, hotel, hotelCategory]) => ({ country, city, hotel, hotelCategory }));
+    else prices[key] = rows.map(([label, amount]) => ({ label, amount }));
+  }
+  let itinerary = content.itinerary;
+  if (drafts.itinerary && "rows" in drafts.itinerary) itinerary = drafts.itinerary.rows as PastedDay[];
+  if (drafts.itinerary === null) itinerary = Array.from(document.querySelectorAll('[data-editor-group="itinerary"] > fieldset'), (row) => ({
+    day: Number(row.querySelector("legend")?.textContent.split(" ").at(-1)), title: row.querySelector("input")!.value, body: row.querySelector("textarea")!.value,
+  }));
+  let media = content.media;
+  if (drafts.card && "rows" in drafts.card) {
+    const image = document.querySelector<HTMLImageElement>('[data-editor-group="card"] img');
+    const rows = drafts.card.rows as Pick<ProgramMediaSlots["card"][number], "mediaAssetId" | "caption">[];
+    media = { ...(media ?? NO_MEDIA), card: rows.map((item) => ({ ...item, url: image?.src ?? null, title: item.caption, alt: image?.alt ?? item.caption })) };
+  }
+  return { general: fields, content: { ...content, includes, itinerary, prices, media } };
+}
+
+function wordComparison({ general, content }: ReturnType<typeof wordSnapshot>) {
+  const { mtpeCode, title, days, nights, cities, countries, airlines, airRoute, flightLabel } = general;
+  const list = <K extends "incluye" | "no_incluye">(kind: K) =>
+    content.includes.items.filter((item) => item.kind === kind).map(({ body }) => ({ kind, body }));
+  return {
+    general: { mtpeCode, title, days, nights, cities, countries: countries.map(({ name }) => name), airlines: airlines.map(({ name }) => name),
+      airRoute: airRoute ?? undefined, flightLabel: flightLabel ?? undefined },
+    includes: list("incluye"), excludes: list("no_incluye"), itinerary: content.itinerary, hotels: content.prices.hotels, rates: content.prices.rates,
+  };
+}
+
 /** «Tarjeta de la portada» image (spec 010 D9), shown over the hero image while it has none. */
 function CardSlot({ media = NO_MEDIA, editing }: { media?: ProgramMediaSlots; editing?: BlockEditing }) {
   return <SingleSlot slot="card" items={media.card} fallback={media.hero[0]} label="Imagen de la tarjeta" editing={editing} />;
@@ -84,7 +136,8 @@ export function refreshCurrentData(open: boolean, refresh: () => void) {
   if (!open) refresh();
 }
 
-export async function saveEditor(id: string, version: number, data: FormData, dirty: Group[], publish: boolean, drafts: Drafts = {}, badInputs: string[] = []) {
+export async function saveEditor(id: string, version: number, data: FormData, dirty: Group[], publish: boolean, drafts: Drafts = {}, badInputs: string[] = [],
+  wordGroups: Group[] = [], confirmed = false) {
   const saved: Group[] = [];
   if (dirty.includes("general")) {
     const fieldErrors = validateGeneral(data, badInputs);
@@ -100,8 +153,10 @@ export async function saveEditor(id: string, version: number, data: FormData, di
   let active: DraftGroup | undefined;
   try {
     for (const group of groups.filter((group) => dirty.includes(group))) {
-      const result = await (group === "general" ? updateProgram(id, version, { ...general,
-        cities: data.getAll("cities").map((value) => String(value).trim()).filter(Boolean) }) : saveBlockAction(id, version, group, data.getAll(group)));
+      const values = { ...general, cities: data.getAll("cities").map((value) => String(value).trim()).filter(Boolean) };
+      const result = await (wordGroups.includes(group) ?
+        saveWordProgramGroupAction(id, version, group, group === "general" ? values : data.getAll(group), confirmed) :
+        group === "general" ? updateProgram(id, version, values) : saveBlockAction(id, version, group, data.getAll(group)));
       if ("error" in result) {
         const invalidCruise = result.error === "validation" && group === "general" && general.cruiseLineId;
         return { version, saved, error: result.error, fieldErrors: invalidCruise ? { cruiseLineId: "Elige una naviera disponible" } : undefined };
@@ -114,7 +169,9 @@ export async function saveEditor(id: string, version: number, data: FormData, di
       active = group;
       const draft = drafts[group];
       if (!draft) return { version, saved, error: "validation" as const, failed: group };
-      const result = await (isMediaSlot(group) && "rows" in draft ?
+      const result = await (wordGroups.includes(group) && "rows" in draft ?
+        saveWordProgramGroupAction(id, version, group, draft.rows, confirmed) :
+        isMediaSlot(group) && "rows" in draft ?
         saveProgramMediaSlotAction({ programId: id, version, slot: group, items: draft.rows }) :
         "rows" in draft ? saveBlockAction(id, version, group, draft.rows) :
         updateProgram(id, version, { [group]: draft.value }));
@@ -160,6 +217,11 @@ export default function Editor({ general, canEdit, canEditMedia = canEdit, canDe
   const [failed, setFailed] = useState<DraftGroup>();
   const [status, setStatus] = useState("");
   const [reset, setReset] = useState(general.version);
+  const [reviewing, setReviewing] = useState<ReturnType<typeof wordSnapshot>>();
+  const [staged, setStaged] = useState<ReturnType<typeof wordSnapshot> & { keys: number[] }>();
+  const [wordFile, setWordFile] = useState<WordFile>();
+  const [wordGroups, setWordGroups] = useState<Group[]>([]);
+  const [confirmation, setConfirmation] = useState<{ target?: Group | "publish" }>();
   const [active, setActive] = useState<SectionKey>(isSectionKey(section) ? section : "general");
   const [leaving, setLeaving] = useState(false);
   const [retiring, setRetiring] = useState(false);
@@ -209,7 +271,45 @@ export default function Editor({ general, canEdit, canEditMedia = canEdit, canDe
     document.addEventListener("click", follow, { capture: true, signal: scope.signal });
     return () => scope.abort();
   }, [unsaved, canWrite]);
-  const submit = (target?: Group | "publish") => {
+  async function stageWord(selection: WordSelection, file: WordFile) {
+    if (!reviewing) return errors.validation;
+    const changes = await prepareWordBlocksAction(selection, reviewing.content.includes.items);
+    if ("error" in changes) return errors[changes.error];
+    const next = { ...reviewing.general, ...changes.general } as GeneralData;
+    const { groups } = changes;
+    const applied: Group[] = [];
+    if (Object.keys(changes.general).length) applied.push("general");
+    for (const [key] of collections) {
+      const ids = groups[key];
+      if (!ids) continue;
+      Object.assign(next, { [key]: catalogs[key]?.filter(({ id }) => ids.includes(id)) ?? [] });
+      applied.push(key);
+    }
+    const { includes, prices, itinerary } = reviewing.content;
+    const sections = { ...reviewing.content,
+      includes: { ...includes, items: (groups.lists ?? includes.items) as IncludesData["items"] },
+      itinerary: selection.itinerary ?? itinerary,
+      prices: { ...prices, hotels: selection.hotels ?? prices.hotels,
+        rates: selection.rates?.map(({ label, amount }) => ({ label, amount: String(amount) })) ?? prices.rates },
+    };
+    for (const key of ["lists", "itinerary", "hotels", "rates"] as const) {
+      const rows = groups[key];
+      if (!rows) continue;
+      drafts.current[key] = { rows };
+      applied.push(key);
+    }
+    applied.forEach(mark);
+    const keys = SECTIONS.map((_, index) => (staged?.keys[index] ?? 0) +
+      Number(applied.some((key) => (positions[key as DraftGroup] ?? 0) === index)));
+    setStaged({ general: next, content: sections, keys });
+    setWordGroups([...new Set([...wordGroups, ...applied])]);
+    setWordFile(file);
+    setReviewing(undefined);
+    setError(undefined);
+    setStatus("");
+    setFieldErrors((previous) => Object.fromEntries(Object.entries(previous).filter(([key]) => !Object.hasOwn(changes.general, key))));
+  }
+  const submit = (target?: Group | "publish", confirmed = false) => {
     const formElement = form.current;
     if ((!formElement && canEdit) || saving.current || review || !canWrite) return;
     const data = formElement ? new FormData(formElement) : new FormData();
@@ -220,10 +320,19 @@ export default function Editor({ general, canEdit, canEditMedia = canEdit, canDe
       if (field instanceof HTMLInputElement && field.validity.badInput) badInputs.push(name);
     }
     const publish = target === "publish";
+    const requested = dirty.map(saveGroup).filter((group) => !target || publish || group === target);
+    if (!confirmed && (state === "publicado" || error === "confirmation_required") && requested.some((group) => wordGroups.includes(group))) {
+      setConfirmation({ target });
+      return;
+    }
     saving.current = true;
     start(async () => {
-      const result = await saveEditor(id, version.current, data, dirty.map(saveGroup).filter((group) => !target || publish || group === target), publish, drafts.current, badInputs);
+      const result = await saveEditor(id, version.current, data, requested, publish, drafts.current, badInputs, wordGroups, confirmed);
       version.current = result.version;
+      const remaining = wordGroups.filter((group) => !result.saved.includes(group));
+      setWordGroups(remaining);
+      if (!remaining.length) setWordFile(undefined);
+      if (result.error === "confirmation_required") setConfirmation({ target });
       for (const group of result.saved) if (Object.hasOwn(drafts.current, group)) delete drafts.current[group as DraftGroup];
       setDirty((previous) => previous.filter((group) => !result.saved.includes(saveGroup(group))));
       const firstField = Object.keys(result.fieldErrors ?? {})[0];
@@ -287,11 +396,19 @@ export default function Editor({ general, canEdit, canEditMedia = canEdit, canDe
     },
   } : undefined;
   const mediaEditing = canEditMedia ? editing : undefined;
-  const card = <CardSlot media={content?.media} editing={mediaEditing} />;
+  const card = <CardSlot media={staged && dirty.includes("card") ? staged.content.media : content?.media} editing={mediaEditing} />;
   const recoveryPosition = downloadConflict ? (downloadConflict === "conditions" ? 8 : 2) : failed ? positions[failed] : undefined;
   const complete = progress.ready === SECTIONS.length;
   const note = pending ? "Guardando…" : refreshing ? "Cargando" : [unsaved ? "Cambios sin guardar" : "", status].filter(Boolean).join(" · ");
   return <div className="grid min-w-0 gap-6 pb-16">
+    {reviewing && <WordDialog current={wordComparison(reviewing)} dirty={unsaved} initial={wordFile}
+      onClose={() => setReviewing(undefined)} onApply={stageWord} />}
+    {confirmation && <AdminDialog alert title="¿Guardar los cambios en la ficha pública?"
+      description={`${formatMtpe(mtpeCode)} ya está publicado. Al guardar, los cambios de los bloques seleccionados serán visibles para los visitantes.`}
+      onClose={() => setConfirmation(undefined)} footer={<>
+        <button type="button" className={buttonSecondary} data-initial-focus onClick={() => setConfirmation(undefined)}>Cancelar</button>
+        <button type="button" className={buttonPrimary} onClick={() => { setConfirmation(undefined); submit(confirmation.target, true); }}>Guardar cambios</button>
+      </>} />}
     {leaving && <AdminDialog title="¿Salir sin guardar los cambios?" description="Los cambios sin guardar de esta ficha se perderán."
       onClose={() => setLeaving(false)} footer={<>
         <button type="button" data-initial-focus className={buttonSecondary} onClick={() => setLeaving(false)}>Seguir editando</button>
@@ -329,6 +446,9 @@ export default function Editor({ general, canEdit, canEditMedia = canEdit, canDe
           className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-mt-border bg-white px-3 text-xs font-bold text-mt-blue transition-colors hover:bg-mt-blue-soft">
           <ExternalLink className="size-3.5" aria-hidden="true" />Ver ficha pública</a>}
         {canEdit && <fieldset disabled={pending} className="contents">
+          {content && <button type="button" className={buttonSecondary} disabled={review || refreshing}
+            onClick={() => setReviewing(wordSnapshot(general, content, catalogs, form.current!, drafts.current))}>
+            <FileText className="size-4" aria-hidden="true" />Importar Word</button>}
           <span className={outline}><NewProgram cloneId={id} returnHref="/admin/programas" /></span>
           {canDelete && <span className="rounded-xl border border-rose-200 bg-white"><DeleteProgram program={general} returnHref="/admin/programas" /></span>}
           {state === "publicado" && <button type="button" className={buttonSecondary} onClick={() => setRetiring(true)}>
@@ -352,6 +472,9 @@ export default function Editor({ general, canEdit, canEditMedia = canEdit, canDe
           <button type="button" disabled={pending || refreshing} className={`${buttonPrimary} justify-self-start`} onClick={(event) => {
             event.currentTarget.closest("details")?.removeAttribute("open");
             version.current = general.version; drafts.current = {}; setDirty([]); setFieldErrors({});
+            setStaged(undefined);
+            setWordGroups([]);
+            if (content && wordFile) setReviewing({ general, content });
             setDownloadConflict(undefined); setUnsavedDownloads([]);
             setError(undefined); setFailed(undefined); setReset(reset + 1);
             go(SECTIONS[recoveryPosition ?? 0].key, true);
@@ -380,7 +503,7 @@ export default function Editor({ general, canEdit, canEditMedia = canEdit, canDe
           const target = ((event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value;
           submit((target || undefined) as Group | "publish" | undefined);
         }}>
-          <fieldset disabled={pending} className="grid min-w-0 gap-4"><General data={general} catalogs={catalogs} blocked={review}
+          <fieldset key={staged?.keys[0] ?? 0} disabled={pending} className="grid min-w-0 gap-4"><General data={staged?.general ?? general} catalogs={catalogs} blocked={review}
             errors={fieldErrors} changed={() => mark("general")} changedCollection={mark} card={card} /></fieldset>
         </form> : <General data={general} card={card} />)}
         {key === "departures" && children}
@@ -388,8 +511,8 @@ export default function Editor({ general, canEdit, canEditMedia = canEdit, canDe
           <Media data={general} errors={fieldErrors} changed={canEdit ? () => mark("general") : undefined}
             media={content?.media} programId={id} editing={mediaEditing} /></fieldset>}
         {content && position >= 3 && (canEdit || ((key === "passengers" || key === "related-conditions") && canEditMedia) ?
-          <fieldset key={reset} disabled={pending} className="grid min-w-0 gap-4">
-            <ContentBlock content={content} position={position} owner={id} editing={canEdit || key === "passengers" ? editing : undefined} general={general} canConfigure={canDelete}
+          <fieldset key={`${reset}-${staged?.keys[position] ?? 0}`} disabled={pending} className="grid min-w-0 gap-4">
+            <ContentBlock content={staged && position <= 5 ? staged.content : content} position={position} owner={id} editing={canEdit || key === "passengers" ? editing : undefined} general={general} canConfigure={canDelete}
               changed={(target) => mark(target ?? "general")} />
           </fieldset> : <ContentBlock content={content} position={position} owner={id} general={general} />)}
       </SectionCard>)}</div>
