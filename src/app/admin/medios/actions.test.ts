@@ -1,13 +1,15 @@
 import { updateTag } from "next/cache";
 import { beforeEach, expect, test, vi } from "vitest";
 import { type Role, validateSessionToken } from "../../../lib/auth/session";
+import { setProgramDownloadAuto } from "../../../lib/media/downloads";
 import { deleteMediaAsset, listLibrary, mediaUsage } from "../../../lib/media/library";
-import { deleteMediaAssetAction, listLibraryAction, mediaUsageAction } from "./actions";
+import { deleteMediaAssetAction, listLibraryAction, mediaUsageAction, setProgramDownloadAutoAction } from "./actions";
 
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => ({ value: "token" }) }) }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn(() => { throw new Error("NEXT_REDIRECT"); }) }));
 vi.mock("next/cache", () => ({ updateTag: vi.fn() }));
 vi.mock(import("../../../lib/auth/session"), async (load) => ({ ...await load(), validateSessionToken: vi.fn() }));
+vi.mock(import("../../../lib/media/downloads"), async (load) => ({ ...await load(), setProgramDownloadAuto: vi.fn() }));
 vi.mock(import("../../../lib/media/library"), async (load) => ({
   ...await load(), listLibrary: vi.fn(), mediaUsage: vi.fn(), deleteMediaAsset: vi.fn(),
 }));
@@ -57,4 +59,29 @@ test("010 A1/A3: input validation runs before querying the library", async () =>
   expect(listLibrary).not.toHaveBeenCalled();
   expect(mediaUsage).not.toHaveBeenCalled();
   expect(deleteMediaAsset).not.toHaveBeenCalled();
+});
+
+test.each(["administrador", "producto", "marketing"] as const)("006 B2: %s can save Auto CMS and only success invalidates the catalog", async (role) => {
+  vi.mocked(validateSessionToken).mockResolvedValue({ role, userId: "user-id" });
+  vi.mocked(setProgramDownloadAuto).mockResolvedValueOnce({ error: "conflict" })
+    .mockResolvedValueOnce({ version: 3, kind: "word", mode: "auto" });
+
+  expect(await setProgramDownloadAutoAction(ASSET, 2, "word")).toEqual({ error: "conflict" });
+  expect(updateTag).not.toHaveBeenCalled();
+  expect(await setProgramDownloadAutoAction(ASSET, 2, "word")).toEqual({ version: 3, kind: "word", mode: "auto" });
+  expect(setProgramDownloadAuto).toHaveBeenLastCalledWith({ programId: ASSET, version: 2, kind: "word" }, "user-id");
+  expect(updateTag).toHaveBeenCalledExactlyOnceWith("public-catalog");
+});
+
+test("006 B2: Auto CMS denies read-only roles and redirects restricted or missing sessions", async () => {
+  for (const role of ["ventas", "reservas"] as const) {
+    vi.mocked(validateSessionToken).mockResolvedValueOnce({ role, userId: "user-id" });
+    expect(await setProgramDownloadAutoAction(ASSET, 2, "conditions")).toEqual({ error: "forbidden" });
+  }
+  vi.mocked(validateSessionToken).mockResolvedValueOnce({ role: "administrador", userId: "user-id", mustChangePassword: true })
+    .mockResolvedValueOnce(null);
+  await expect(setProgramDownloadAutoAction(ASSET, 2, "conditions")).rejects.toThrow("NEXT_REDIRECT");
+  await expect(setProgramDownloadAutoAction(ASSET, 2, "conditions")).rejects.toThrow("NEXT_REDIRECT");
+  expect(setProgramDownloadAuto).not.toHaveBeenCalled();
+  expect(updateTag).not.toHaveBeenCalled();
 });

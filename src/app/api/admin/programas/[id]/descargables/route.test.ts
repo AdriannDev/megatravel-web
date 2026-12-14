@@ -20,13 +20,28 @@ beforeEach(() => {
   session.mockResolvedValue({ userId, role: "marketing" });
 });
 
-function upload(kind: string, file: File) {
+function upload(kind: string, file: File, headers?: HeadersInit) {
   const form = new FormData();
   form.set("kind", kind);
   form.set("version", "1");
   form.set("file", file);
-  return new Request(url, { method: "POST", body: form });
+  return new Request(url, { method: "POST", body: form, headers });
 }
+
+test("006 B2: a cross-site conditions upload is rejected before multipart parsing", async () => {
+  const request = upload("conditions", new File(["%PDF-1.7"], "condiciones.pdf"), { Origin: "https://elsewhere.test", "Sec-Fetch-Site": "cross-site" });
+  expect((await POST(request, context)).status).toBe(403);
+  expect(request.bodyUsed).toBe(false);
+  expect(uploadProgramDownload).not.toHaveBeenCalled();
+});
+
+test("006 B2: the multipart endpoint accepts conditions PDFs and invalidates the catalog", async () => {
+  vi.mocked(uploadProgramDownload).mockResolvedValue({ kind: "conditions", mode: "upload", url: "https://media.test/condiciones.pdf", fileName: "condiciones.pdf", bytes: 8, version: 2 });
+  const request = upload("conditions", new File(["%PDF-1.7"], "condiciones.pdf"), { Origin: "http://localhost", "Sec-Fetch-Site": "same-origin" });
+  expect((await POST(request, context)).status).toBe(201);
+  expect(uploadProgramDownload).toHaveBeenCalledWith({ programId: (await context.params).id, version: 1, kind: "conditions", file: expect.any(File) }, userId);
+  expect(revalidateTag).toHaveBeenCalledWith(PUBLIC_CATALOG_TAG, { expire: 0 });
+});
 
 test("010 D4: caps a 26 MiB stream without Content-Length and cancels it before reading to the end", async () => {
   const chunk = new Uint8Array(1024 * 1024);

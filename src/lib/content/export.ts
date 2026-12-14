@@ -1,10 +1,12 @@
 import { and, asc, eq } from "drizzle-orm";
+import { unionAll } from "drizzle-orm/pg-core";
 import { getDb } from "../../db/client";
 import {
   airlines, categories, countries, cruiseLines, departureOperations, departures, destinations, itineraryDays, optionalTours, programAirlines, programZones,
-  programCardPromotions, programCountries, programHotels, programListItems, programRates, programs, promotions, settings, supplements, zones,
+  programCardPromotions, programCountries, programHotels, programListItems, programOptionalTours, programRates, programs, promotions, settings, supplements,
+  tourCatalog, zones,
 } from "../../db/schema";
-import { listProgramTours } from "./blocks";
+import { type DownloadKind, getProgramDownloads, getPublicProgramDownloads } from "../media/downloads";
 import { plain } from "./format";
 import { showsLastSeats } from "../operations/rules";
 import { type Clock, fromPrice, isDepartureAvailable, isPromotionActive, retirementDate, returnDate } from "./rules";
@@ -188,9 +190,7 @@ export function serializeProgram(rows: ProgramRows, clock: Clock): ProgramJson {
 /** Current instant, read through time.ts (the only module that reads the clock, spec §6). */
 const now = () => new Date(Math.round(hoursSince(new Date(0)) * 3_600_000));
 
-/** R15: the published program with this MTPE code as ProgramJson, or null (missing or not published). */
-export async function getPublishedProgramJson(code: number): Promise<ProgramJson | null> {
-  const db = getDb();
+async function readPublishedProgram(db: Pick<ReturnType<typeof getDb>, "select">, code: number) {
   const [program] = await db.select().from(programs).where(and(eq(programs.mtpeCode, code), eq(programs.state, "publicado")));
   if (!program) return null;
   const id = program.id;
@@ -226,7 +226,13 @@ export async function getPublishedProgramJson(code: number): Promise<ProgramJson
       db.select({ kind: programListItems.kind, body: programListItems.body }).from(programListItems)
         .where(eq(programListItems.programId, id)).orderBy(asc(programListItems.position)),
       db.select().from(programHotels).where(eq(programHotels.programId, id)).orderBy(asc(programHotels.position)),
-      listProgramTours(id),
+      unionAll(
+        db.select({ id: optionalTours.id, name: optionalTours.name, body: optionalTours.body, amount: optionalTours.amount, position: optionalTours.position })
+          .from(optionalTours).where(eq(optionalTours.programId, id)),
+        db.select({ id: tourCatalog.id, name: tourCatalog.name, body: tourCatalog.body, amount: tourCatalog.amount, position: programOptionalTours.position })
+          .from(programOptionalTours).innerJoin(tourCatalog, eq(programOptionalTours.tourId, tourCatalog.id))
+          .where(eq(programOptionalTours.programId, id)),
+      ),
     ]);
   const zoneNames = linkedZones.map(({ name }) => name);
   if (!zoneNames.length && destination?.matchingZone) zoneNames.push(destination.matchingZone);
@@ -236,7 +242,37 @@ export async function getPublishedProgramJson(code: number): Promise<ProgramJson
     defaultConditions: config.defaultConditions, defaultLegalNotice: config.legalNotice,
     cardPromotions: cardPromotions.map(({ promotion }) => promotion),
     departures: departureRows.map(({ departure, promotion, lastSeatsThreshold }) => ({ ...departure, promotion, lastSeatsThreshold })),
-    rates, supplements: supplementLines, itinerary, listItems, hotels, optionalTours: tours,
+    rates, supplements: supplementLines, itinerary, listItems, hotels,
+    optionalTours: tours.sort((a, b) => a.position - b.position || a.id.localeCompare(b.id)),
   };
-  return serializeProgram(rows, { timezone: config.timezone, now: now() });
+  return { id, programVersion: program.version, program: serializeProgram(rows, { timezone: config.timezone, now: now() }) };
+}
+
+/** R15: the published program with this MTPE code as ProgramJson, or null (missing or not published). */
+export async function getPublishedProgramJson(code: number): Promise<ProgramJson | null> {
+  return (await readPublishedProgram(getDb(), code))?.program ?? null;
+}
+
+const consistentRead = { isolationLevel: "repeatable read", accessMode: "read only" } as const;
+
+export function getPublishedProgramWithDownloads(code: number) {
+  return getDb().transaction(async (db) => {
+    const source = await readPublishedProgram(db, code);
+    if (!source?.program.departures.length) return null;
+    const { id, program } = source;
+    const downloads = await getPublicProgramDownloads(id, { db, context: { ...program, eligible: true } });
+    return { id, program, downloads };
+  }, consistentRead);
+}
+
+/** B3/B5: read again after rendering and compare the rendered projection to detect freshness changes. */
+export function getAutomaticDocumentSource(code: number, kind: Exclude<DownloadKind, "social">) {
+  return getDb().transaction(async (db) => {
+    const source = await readPublishedProgram(db, code);
+    if (!source?.program.departures.length) return null;
+    const { id, program, programVersion } = source;
+    const downloads = await getProgramDownloads(id, { resolveAvailability: true, snapshot: { db, context: { ...program, eligible: true } } });
+    const download = downloads[kind];
+    return download?.mode === "auto" && download.available ? { program, programVersion } : null;
+  }, consistentRead);
 }

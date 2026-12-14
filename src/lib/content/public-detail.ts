@@ -9,7 +9,7 @@ import { getProgramMedia } from "../media/program-media";
 import { publicMediaUrl } from "../media/storage";
 import { listProgramTours } from "./blocks";
 import { PUBLIC_CATALOG_TAG, programTag } from "./cache";
-import { getPublishedProgramJson, type ProgramJson } from "./export";
+import { getPublishedProgramWithDownloads, type ProgramJson } from "./export";
 import { plain, safeHttpsUrl } from "./format";
 import { parseMtpe } from "./mtpe";
 import { type CatalogEntry, loadPublishedCatalogSnapshot } from "./public-catalog";
@@ -97,13 +97,11 @@ async function getProgramDetailRecord(code: number) {
   "use cache";
   cacheTag(PUBLIC_CATALOG_TAG, programTag(code));
   cacheLife({ stale: 30, revalidate: 60, expire: 60 });
-  const program = await getPublishedProgramJson(code);
-  if (!program || program.departures.length === 0) return null;
-  const db = getDb();
-  const [own] = await db.select({ id: programs.id }).from(programs)
-    .where(and(eq(programs.mtpeCode, code), eq(programs.state, "publicado")));
+  const own = await getPublishedProgramWithDownloads(code);
   if (!own) return null;
-  const [{ media, passengerPhotos }, manual, countryRows, airlineRows, tours, images, [config], downloads] = await Promise.all([
+  const { program, downloads } = own;
+  const db = getDb();
+  const [{ media, passengerPhotos }, manual, countryRows, airlineRows, tours, images, [config]] = await Promise.all([
     getProgramMedia(own.id),
     db.select({ code: programs.mtpeCode }).from(programRelated).innerJoin(programs, eq(programRelated.relatedId, programs.id))
       .where(eq(programRelated.programId, own.id)).orderBy(asc(programRelated.position)),
@@ -117,7 +115,6 @@ async function getProgramDetailRecord(code: number) {
       .innerJoin(mediaAssets, eq(tourCatalog.mediaAssetId, mediaAssets.id))
       .where(and(eq(programOptionalTours.programId, own.id), eq(mediaAssets.kind, "image"))),
     db.select({ generalTermsUrl: settings.generalTermsUrl }).from(settings),
-    getPublicProgramDownloads(own.id),
   ]);
   const imageUrls = new Map(images.map(({ id, key }) => [id, key ? publicMediaUrl(key) : null]));
   return {

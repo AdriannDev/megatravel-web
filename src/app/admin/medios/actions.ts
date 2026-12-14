@@ -6,7 +6,7 @@ import { invalidateOnSuccess } from "../../../lib/content/cache";
 import { type Action, can, PERMISSIONS } from "../../../lib/content/permissions";
 import { type ContentError, VALIDATION, isId, isVersion } from "../../../lib/content/programs";
 import * as assets from "../../../lib/media/assets";
-import { clearDownload, setDownloadLink } from "../../../lib/media/downloads";
+import { clearDownload, setDownloadLink, setProgramDownloadAuto } from "../../../lib/media/downloads";
 import { LIBRARY_PAGE_SIZE, deleteMediaAsset, listLibrary, mediaUsage } from "../../../lib/media/library";
 import { saveProgramMedia, saveProgramMediaSlot } from "../../../lib/media/program-media";
 import { isMediaFolder } from "../../../lib/media/rules";
@@ -102,4 +102,10 @@ export async function clearDownloadAction(input: unknown) {
   if (!session) return FORBIDDEN;
   const { programId, version, kind } = record(input) ?? {};
   return invalidateOnSuccess(redactDbErrors("clearDownload", () => clearDownload({ programId, version, kind }, session.userId)));
+}
+
+export async function setProgramDownloadAutoAction(programId: unknown, version: unknown, kind: unknown) {
+  const session = await allowed("program_media.write");
+  if (!session) return FORBIDDEN;
+  return invalidateOnSuccess(redactDbErrors("setProgramDownloadAuto", () => setProgramDownloadAuto({ programId, version, kind }, session.userId)));
 }
