@@ -1,12 +1,43 @@
-import { ChevronLeft, Plane, Plus, X } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { ChevronLeft, Plane, Plus, RotateCcw, X } from "lucide-react";
+import { useState, useTransition, type ReactNode } from "react";
 import type { getProgramForEditor } from "../../../../../lib/content/editor";
 import { safeHttpsUrl } from "../../../../../lib/content/format";
 import { addDays } from "../../../../../lib/content/time";
 import { SafeImage } from "../../../_ui/safe-image";
-import { buttonSecondary, field as fieldClass } from "../../../_ui/styles";
+import { AdminDialog } from "../../../_ui/dialog";
+import { buttonPrimary, buttonSecondary, field as fieldClass } from "../../../_ui/styles";
+import type { BlockEditing, TemplateTarget } from "./editor";
 import { flagEmoji } from "../../_programas/card";
 import OrderedSelection, { type Selection } from "./ordered-selection";
+
+export function RestoreButton({ editing, target, label, dirty, onRestored }: {
+  editing: BlockEditing; target: TemplateTarget; label: string; dirty: boolean; onRestored: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [busy, start] = useTransition();
+  const legal = target === "legalNotice";
+  const action = legal ? "Usar aviso legal global" : "Restaurar plantilla global";
+  const effect = legal ? "Se eliminará el aviso de este programa y se mostrará el aviso global." :
+    target === "conditions" ? "El programa usará las condiciones globales. Las condiciones propias guardadas seguirán disponibles." :
+    "Se reemplazarán estas notas por una copia de la plantilla global vigente.";
+  return <>
+    <button type="button" aria-disabled={editing.blocked || busy} aria-label={legal ? action : `${action} de ${label}`}
+      className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-xs font-bold text-mt-blue hover:bg-mt-blue-soft aria-disabled:opacity-50"
+      onClick={() => { if (!editing.blocked && !busy) setOpen(true); }}><RotateCcw className="size-3.5" aria-hidden="true" />{action}</button>
+    {(open || busy) && <AdminDialog alert title={legal ? "¿Usar aviso legal global?" : `¿Restaurar ${label}?`}
+      description={effect} busy={busy} onClose={() => setOpen(false)} footer={<>
+        <button type="button" data-initial-focus disabled={busy} className={buttonSecondary} onClick={() => setOpen(false)}>Cancelar</button>
+        <button type="button" className={buttonPrimary} disabled={busy} onClick={() => start(async () => {
+          if (await editing.restore?.(target)) onRestored();
+          setOpen(false);
+        })}>{busy ? "Guardando…" : legal ? "Usar aviso global" : "Restaurar"}</button>
+      </>}>
+      {dirty && <p className="text-sm font-semibold text-mt-orange-ink">Se sustituirán los cambios sin guardar de este grupo.</p>}
+      <span className="sr-only" role="status">{busy && "Guardando…"}</span>
+    </AdminDialog>}
+  </>;
+}
+
 const requiredFields = [["title", "Nombre del programa"], ["days", "Días", 1], ["nights", "Noches", 0]] as const;
 const optionalFields = [
   ["newBadgeLabel", "Texto del distintivo"], ["newBadgeEndsOn", "Vigente hasta"],

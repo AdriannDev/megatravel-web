@@ -15,7 +15,7 @@ import { StatePill } from "../../../_ui/state-pill";
 import { buttonPrimary, buttonSecondary } from "../../../_ui/styles";
 import type { DownloadKind, ProgramDownload } from "../../../../../lib/media/downloads";
 import { saveProgramMediaSlotAction } from "../../../medios/actions";
-import { saveBlockAction, setProgramState, updateProgram } from "../../actions";
+import { restoreProgramTemplateAction, saveBlockAction, setProgramState, updateProgram } from "../../actions";
 import Block4, { type IncludesData } from "./block-4";
 import Block5 from "./block-5";
 import Block6, { type PricesData } from "./block-6";
@@ -35,6 +35,9 @@ const groups: GeneralGroup[] = ["general", ...[...orderedCollections, ...collect
 type ProgramField = "embedUrl" | "hotelNotes" | "rateNotes" | "supplementNotes";
 type DraftGroup = Exclude<Block, GeneralGroup> | ProgramField | MediaSlot;
 type Group = GeneralGroup | DraftGroup;
+type GeneralTemplate = "conditions" | "legalNotice";
+export type TemplateTarget = Exclude<ProgramField, "embedUrl"> | GeneralTemplate;
+const saveGroup = (group: Group | GeneralTemplate) => group === "conditions" || group === "legalNotice" ? "general" : group;
 type Write = { rows: unknown[] } | { value: string | string[] | null };
 type Drafts = Partial<Record<DraftGroup, Write | null>>;
 export type BlockEditing = {
@@ -42,7 +45,8 @@ export type BlockEditing = {
   failed: DraftGroup | undefined;
   stage: (group: DraftGroup, write: Write | null | undefined) => void;
   save: (group: Group) => void;
-  isDirty: (group: Group) => boolean;
+  isDirty: (group: Group | GeneralTemplate) => boolean;
+  restore?: (target: TemplateTarget) => Promise<boolean>;
   /** The staged write of a group, so two sections sharing one group (lists: 4 and 9) build on each other's edits. */
   draft: (group: DraftGroup) => Write | null | undefined;
   /** A write saved at once (downloads, spec 010 D13): `run` gets the current version; success advances it and refreshes. */
@@ -61,8 +65,9 @@ function CardSlot({ media = NO_MEDIA, editing }: { media?: ProgramMediaSlots; ed
   return <SingleSlot slot="card" items={media.card} fallback={media.hero[0]} label="Imagen de la tarjeta" editing={editing} />;
 }
 
-function ContentBlock({ content, position, owner, editing, general, changed }: {
-  content: Content; position: number; owner: string; editing?: BlockEditing; general: GeneralData; changed?: () => void;
+function ContentBlock({ content, position, owner, editing, general, changed, canConfigure }: {
+  content: Content; position: number; owner: string; editing?: BlockEditing; general: GeneralData;
+  changed?: (target?: GeneralTemplate) => void; canConfigure?: boolean;
 }) {
   if (position === 3) return <Block4 data={content.includes} editing={editing} />;
   if (position === 4) return <Block5 itinerary={content.itinerary} editing={editing} />;
@@ -71,7 +76,7 @@ function ContentBlock({ content, position, owner, editing, general, changed }: {
   if (position === 7) return <Block8 items={(content.media ?? NO_MEDIA).passenger} editing={editing} />;
   if (position === 2) return <Media data={general} media={content.media} downloads={content.downloads} programId={owner} />;
   if (position === 0) return <General data={general} card={<CardSlot media={content.media} />} />;
-  return <Block9 data={content.related} includes={content.includes} general={general} owner={owner} editing={editing} changed={changed} />;
+  return <Block9 data={content.related} includes={content.includes} general={general} owner={owner} editing={editing} changed={changed} canConfigure={canConfigure} />;
 }
 
 export function refreshCurrentData(open: boolean, refresh: () => void) {
@@ -145,7 +150,7 @@ export default function Editor({ general, canEdit, canEditMedia = canEdit, canDe
   const version = useRef(general.version);
   const drafts = useRef<Drafts>({});
   const saving = useRef(false);
-  const [dirty, setDirty] = useState<Group[]>([]);
+  const [dirty, setDirty] = useState<(Group | GeneralTemplate)[]>([]);
   const [error, setError] = useState<keyof typeof errors>();
   const [fieldErrors, setFieldErrors] = useState<GeneralErrors>({});
   const [failed, setFailed] = useState<DraftGroup>();
@@ -160,7 +165,7 @@ export default function Editor({ general, canEdit, canEditMedia = canEdit, canDe
   const [pending, start] = useTransition();
   const [refreshing, startRefresh] = useTransition();
   const review = error === "conflict" || error === "connection";
-  const mark = (group: Group) => setDirty((previous) => previous.includes(group) ? previous : [...previous, group]);
+  const mark = (group: Group | GeneralTemplate) => setDirty((previous) => previous.includes(group) ? previous : [...previous, group]);
   const go = (key: SectionKey, focus: boolean) => {
     setActive(key);
     if (new URLSearchParams(location.search).get("seccion") !== key) history.pushState(null, "", `${location.pathname}${sectionHref(key)}`);
@@ -213,10 +218,10 @@ export default function Editor({ general, canEdit, canEditMedia = canEdit, canDe
     const publish = target === "publish";
     saving.current = true;
     start(async () => {
-      const result = await saveEditor(id, version.current, data, dirty.filter((group) => !target || publish || group === target), publish, drafts.current, badInputs);
+      const result = await saveEditor(id, version.current, data, dirty.map(saveGroup).filter((group) => !target || publish || group === target), publish, drafts.current, badInputs);
       version.current = result.version;
       for (const group of result.saved) if (Object.hasOwn(drafts.current, group)) delete drafts.current[group as DraftGroup];
-      setDirty((previous) => previous.filter((group) => !result.saved.includes(group)));
+      setDirty((previous) => previous.filter((group) => !result.saved.includes(saveGroup(group))));
       const firstField = Object.keys(result.fieldErrors ?? {})[0];
       focusField.current = firstField;
       if (firstField) setActive(mediaFields.some((key) => key === firstField) ? "media-resources" : "general");
@@ -245,7 +250,22 @@ export default function Editor({ general, canEdit, canEditMedia = canEdit, canDe
       mark(group);
     },
     save: submit,
-    isDirty: (group) => dirty.includes(group),
+    isDirty: (group) => dirty.includes(group) || (group === "general" && dirty.some((entry) => saveGroup(entry) === "general")),
+    async restore(target) {
+      if (!canEdit || !editing?.commit) return false;
+      const result = await editing.commit((current) => restoreProgramTemplateAction(id, current, target));
+      if ("error" in result) {
+        setStatus("");
+        setFailed(target === "conditions" || target === "legalNotice" ? "related" : target);
+        if (result.error === "validation" || result.error === "forbidden") setError(result.error);
+        return false;
+      }
+      setError(undefined);
+      setFailed(undefined);
+      setStatus(target === "legalNotice" ? "Aviso legal global activado" : "Plantilla global restaurada");
+      if (target === "conditions" || target === "legalNotice") setDirty((previous) => previous.filter((entry) => entry !== target));
+      return true;
+    },
     draft: (group) => drafts.current[group],
     async commit(run) {
       if (saving.current || review) return { error: "connection" };
@@ -359,7 +379,8 @@ export default function Editor({ general, canEdit, canEditMedia = canEdit, canDe
             media={content?.media} downloads={content?.downloads} programId={id} editing={mediaEditing} /></fieldset>}
         {content && position >= 3 && (canEdit || (key === "passengers" && canEditMedia) ?
           <fieldset key={reset} disabled={pending} className="grid min-w-0 gap-4">
-            <ContentBlock content={content} position={position} owner={id} editing={editing} general={general} changed={() => mark("general")} />
+            <ContentBlock content={content} position={position} owner={id} editing={editing} general={general} canConfigure={canDelete}
+              changed={(target) => mark(target ?? "general")} />
           </fieldset> : <ContentBlock content={content} position={position} owner={id} general={general} />)}
       </SectionCard>)}</div>
     </div>
