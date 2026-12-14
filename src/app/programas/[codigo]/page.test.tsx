@@ -57,6 +57,7 @@ const minimal: PublishedProgramDetail = {
   relatedPrograms: [],
   media: { heroImage: null, gallery: [], visualImage: null, itineraryPhotos: [] },
   passengerPhotos: [],
+  downloads: {},
   countries: [],
   airlines: [],
   optionalTours: [],
@@ -166,6 +167,22 @@ test("keeps a working breadcrumb and calendar when optional public data is absen
   expect(markup).toContain("Galería en preparación");
   expect(markup).toMatch(/<button[^>]*disabled=""[^>]*>(<svg[^]*?<\/svg>)?Compartir<\/button>/);
   expect(markup).toMatch(/<button[^>]*disabled=""[^>]*>(<svg[^]*?<\/svg>)?Copiar enlace<\/button>/);
+});
+
+test("010 R6: shows configured downloads and updates the public links after replacement", async () => {
+  const previous = "https://media.example/antiguo.docx";
+  const social = "https://example.com/social";
+  loadDetail.mockResolvedValue({ ...minimal, downloads: { wordUrl: previous, socialContentUrl: social } });
+  const initial = await renderPage();
+  expect(initial).toContain(`href="${previous}"`);
+  expect(initial).toContain(`href="${social}"`);
+  expect(initial).not.toContain(">PDF<");
+  const replacement = "https://media.example/actualizado.docx";
+  loadDetail.mockResolvedValue({ ...minimal, downloads: { wordUrl: replacement } });
+  const refreshed = await renderPage();
+  expect(refreshed).toContain(`href="${replacement}"`);
+  expect(refreshed).not.toContain(previous);
+  expect(refreshed).not.toContain("Contenido para redes");
 });
 
 test("renders the published hero, gallery, visual, itinerary and passenger photos", async () => {

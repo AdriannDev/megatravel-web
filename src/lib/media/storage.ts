@@ -58,11 +58,11 @@ function assertKey(key: string) {
 }
 
 /** R2: stores an immutable public object (`Cache-Control: immutable`). */
-export async function putMediaObject(key: string, body: Uint8Array, contentType: string): Promise<void> {
+export async function putMediaObject(key: string, body: Uint8Array, contentType: string, contentDisposition?: string): Promise<void> {
   assertKey(key);
   const { client, bucket } = connection();
   const input = { Bucket: bucket, Key: key, Body: body, ContentType: contentType, ContentLength: body.byteLength };
-  await client.send(new PutObjectCommand({ ...input, CacheControl: "public, max-age=31536000, immutable" }));
+  await client.send(new PutObjectCommand({ ...input, ContentDisposition: contentDisposition, CacheControl: "public, max-age=31536000, immutable" }));
 }
 
 /**

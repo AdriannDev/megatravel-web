@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vit
 import { cacheLife, cacheTag } from "next/cache";
 import { readFileSync } from "node:fs";
 import { eq, sql } from "drizzle-orm";
-import { airlines, countries, departures, mediaAssets, optionalTours, programAirlines, programCountries, programMedia, programOptionalTours, programRelated, programs, programZones, settings, tourCatalog, zones } from "../../db/schema";
+import { airlines, countries, departures, mediaAssets, optionalTours, programAirlines, programCountries, programDownloads, programMedia, programOptionalTours, programRelated, programs, programZones, settings, tourCatalog, zones } from "../../db/schema";
 import { getDb } from "../../db/client";
 import { registerTestSchema } from "../../db/test-schema";
 import { getAgencyConfig, getPublishedProgramDetail, parsePublicProgramCode } from "./public-detail";
@@ -107,6 +107,22 @@ beforeEach(async () => {
 const img = (key: string) => ({ url: `https://media.test/develop/programas/${key}.webp`, alt: `Alt ${key}` });
 
 describe("getPublishedProgramDetail against PostgreSQL (R16, R18, R20, R22)", () => {
+  test("010 B5: the published detail returns only configured download links", async () => {
+    const db = conn();
+    const [{ id }] = await db.select({ id: programs.id }).from(programs).where(eq(programs.mtpeCode, 10038));
+    await db.insert(programDownloads).values([
+      { programId: id, kind: "word", mode: "upload", fileName: "programa.docx", bytes: 20,
+        objectKey: `develop/descargables/${id}/00000000-0000-4000-8000-000000000001.docx`,
+        mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" },
+      { programId: id, kind: "social", mode: "link", externalUrl: "https://example.com/social" },
+    ]);
+    expect((await getPublishedProgramDetail(10038))?.downloads).toEqual({
+      wordUrl: `https://media.test/develop/descargables/${id}/00000000-0000-4000-8000-000000000001.docx`,
+      socialContentUrl: "https://example.com/social",
+    });
+    expect((await getPublishedProgramDetail(10039))?.downloads).toEqual({});
+  });
+
   test("R16: a published program available today in the agency time zone loads without internal data", async () => {
     env({ NEXT_PUBLIC_SITE_URL: "https://bloqueosmegatravel.pe/" });
     const detail = await getPublishedProgramDetail(10038);

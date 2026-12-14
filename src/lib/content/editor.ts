@@ -1,9 +1,9 @@
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import type { ProgramCardImage } from "../../components/programs/program-card";
 import { getDb } from "../../db/client";
 import {
   airlines, categories, countries, cruiseLines, departures, destinations, itineraryDays, programAirlines, programCardPromotions, programZones,
-  optionalTours, programCountries, programHotels, programListItems, programOptionalTours, programRates, programRelated, programs, promotions, settings, supplements, zones,
+  mediaAssets, optionalTours, programCountries, programHotels, programListItems, programMedia, programOptionalTours, programRates, programRelated, programs, promotions, settings, supplements, zones,
 } from "../../db/schema";
 import { getProgramCardImages } from "../media/program-media";
 import { listProgramTours } from "./blocks";
@@ -95,7 +95,7 @@ export async function listPrograms(): Promise<ProgramListItem[]> {
   const perProgram = (table: typeof programHotels | typeof programRates | typeof optionalTours | typeof programOptionalTours) =>
     db.selectDistinct({ programId: table.programId }).from(table);
   const [{ rows, images }, departureRows, countryRows, listRows, itineraryRows, hotelRows, rateRows, supplementRows, optionalRows,
-    sharedRows, zoneRows, promotionRows, at] = await Promise.all([
+    sharedRows, zoneRows, promotionRows, mediaRows, at] = await Promise.all([
     db.select().from(programs).orderBy(asc(programs.mtpeCode)).then(async (rows) => ({
       rows, images: await getProgramCardImages(rows.map(({ id }) => id)),
     })),
@@ -115,8 +115,16 @@ export async function listPrograms(): Promise<ProgramListItem[]> {
     db.select({ programId: programCardPromotions.programId, id: promotions.id, label: promotions.label, color: promotions.color })
       .from(programCardPromotions).innerJoin(promotions, eq(programCardPromotions.promotionId, promotions.id))
       .orderBy(programCardPromotions.position, promotions.id),
+    db.select({
+      programId: programMedia.programId,
+      hero: sql<boolean>`count(*) filter (where ${programMedia.slot} = 'hero') > 0`,
+      gallery: sql<number>`count(*) filter (where ${programMedia.slot} = 'gallery')`.mapWith(Number),
+      passengers: sql<number>`count(*) filter (where ${programMedia.slot} = 'passenger')`.mapWith(Number),
+    }).from(programMedia).innerJoin(mediaAssets, eq(programMedia.mediaAssetId, mediaAssets.id))
+      .where(eq(mediaAssets.kind, "image")).groupBy(programMedia.programId),
     clock(),
   ]);
+  const mediaByProgram = new Map(mediaRows.map((media) => [media.programId, media]));
   return rows.map((program) => {
     const owns = (row: { programId: string }) => row.programId === program.id;
     const ownZones = zoneRows.filter(owns);
@@ -128,7 +136,7 @@ export async function listPrograms(): Promise<ProgramListItem[]> {
       days: program.days, nights: program.nights, countries: programCountries, cardImage: images.get(program.id) ?? null,
       cardPromotions: promotionRows.filter(owns).map(({ id, label, color }) => ({ id, label, color })),
       completeness: completeness({
-        program, departures: own,
+        program, departures: own, media: mediaByProgram.get(program.id),
         countries: programCountries, listItems: listRows.filter(owns), itinerary: itineraryRows.filter(owns),
         hotels: hotelRows.filter(owns), rates: rateRows.filter(owns), supplements: supplementRows.filter(owns),
         optionalTours: optionalRows.filter(owns), sharedTours: sharedRows.filter(owns),

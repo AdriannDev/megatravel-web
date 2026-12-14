@@ -1,5 +1,5 @@
 import {
-  ArrowLeft, Bell, BookOpen, Briefcase, ChartNoAxesColumnIncreasing, Globe, LayoutDashboard, Megaphone, Plane, Table2, Tag, Users,
+  ArrowLeft, Bell, BookOpen, Briefcase, ChartNoAxesColumnIncreasing, Globe, Image, LayoutDashboard, Megaphone, Newspaper, Plane, Table2, Tag, Users,
   Workflow, type LucideIcon,
 } from "lucide-react";
 import type { Action } from "@/lib/content/permissions";
@@ -37,11 +37,14 @@ export const CMS_NAVIGATION: NavGroup[] = [
     items: [
       { label: "Banners y popups", href: "/admin/banners", icon: Megaphone, match: "section" },
       { label: "Promociones", href: "/admin/promociones", icon: Tag, match: "section" },
+      // Spec 010 §2: prototype `Sidebar.tsx:29-30, 66-75`.
+      { label: "Blog de portada", href: "/admin/mega-blog", icon: Newspaper, match: "section" },
     ],
   },
   {
     title: "Recursos y configuración",
     items: [
+      { label: "Biblioteca multimedia", href: "/admin/medios", icon: Image, match: "section" },
       { label: "Catálogos Maestros", href: "/admin/catalogos/paises", icon: BookOpen, match: "section", section: "/admin/catalogos" },
       { label: "Automatizaciones", href: "/admin/automatizaciones", icon: Workflow, match: "section" },
     ],

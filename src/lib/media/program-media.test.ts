@@ -3,7 +3,7 @@ import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { getDb } from "../../db/client";
 import { registerTestSchema } from "../../db/test-schema";
 import * as s from "../../db/schema";
-import { getProgramCardImages, getProgramMedia, saveProgramMedia } from "./program-media";
+import { getProgramCardImages, getProgramMedia, getProgramMediaForEditor, saveProgramMedia, saveProgramMediaSlot } from "./program-media";
 
 registerTestSchema();
 const db = () => getDb();
@@ -104,4 +104,27 @@ test("getProgramCardImages returns the card image per program and leaves out pro
   const third = (await db().insert(s.programs).values({ mtpeCode: 20003, title: "Cusco", days: 2, nights: 1 }).returning())[0].id;
   expect(await getProgramCardImages([program, other, third])).toEqual(new Map([[program, img("card")], [other, img("hero")]]));
   expect(await getProgramCardImages([])).toEqual(new Map());
+});
+
+test("010 B3: saving the gallery preserves the other five slots and publishes array order", async () => {
+  await saveProgramMedia(program, 1, ITEMS(), ACTOR);
+  const before = await getProgramMedia(program);
+  const updated = await saveProgramMediaSlot(program, 2, "gallery", [{ mediaAssetId: asset.g2 }, { mediaAssetId: asset.g1 }], ACTOR);
+  expect(updated).toEqual({ version: 3 });
+  expect(await getProgramMedia(program)).toEqual({ ...before, media: { ...before.media, gallery: [img("g2"), img("g1")] } });
+  expect(await getProgramMediaForEditor(program)).toMatchObject({
+    gallery: [
+      { ...img("g2"), mediaAssetId: asset.g2, caption: "", position: 0 },
+      { ...img("g1"), mediaAssetId: asset.g1, caption: "", position: 1 },
+    ],
+  });
+  expect(await saveProgramMediaSlot(program, 2, "gallery", [], ACTOR)).toEqual({ error: "conflict" });
+  expect((await getProgramMedia(program)).media.gallery).toHaveLength(2);
+});
+
+test("010 B3: rejects video and long captions, and uses the title for a new passenger photo", async () => {
+  expect(await saveProgramMediaSlot(program, 1, "passenger", [{ mediaAssetId: asset.video }], ACTOR)).toEqual({ error: "validation" });
+  expect(await saveProgramMediaSlot(program, 1, "passenger", [{ mediaAssetId: asset.pax, caption: "a".repeat(161) }], ACTOR)).toEqual({ error: "validation" });
+  expect(await saveProgramMediaSlot(program, 1, "passenger", [{ mediaAssetId: asset.pax }], ACTOR)).toEqual({ version: 2 });
+  expect((await getProgramMediaForEditor(program)).passenger).toMatchObject([{ caption: "develop/experiencias_pasajeros/pax", title: "develop/experiencias_pasajeros/pax" }]);
 });

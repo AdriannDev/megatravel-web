@@ -4,6 +4,7 @@ import type { ProgramCardProps } from "../../components/programs/program-card";
 import type { AgencyContact, PassengerPhoto, ProgramDetailMedia } from "../../components/programs/program-detail";
 import { getDb } from "../../db/client";
 import { airlines, countries, mediaAssets, programAirlines, programCountries, programOptionalTours, programRelated, programs, settings, tourCatalog } from "../../db/schema";
+import { getPublicProgramDownloads } from "../media/downloads";
 import { getProgramMedia } from "../media/program-media";
 import { publicMediaUrl } from "../media/storage";
 import { listProgramTours } from "./blocks";
@@ -36,6 +37,7 @@ export type PublishedProgramDetail = {
   /** 005 R14: images of the program, always set; empty slots hide their block in ProgramDetail (RF-09). */
   media: ProgramDetailMedia;
   passengerPhotos: PassengerPhoto[];
+  downloads: Awaited<ReturnType<typeof getPublicProgramDownloads>>;
 };
 
 const RELATED_LIMIT = 8;
@@ -101,7 +103,7 @@ async function getProgramDetailRecord(code: number) {
   const [own] = await db.select({ id: programs.id }).from(programs)
     .where(and(eq(programs.mtpeCode, code), eq(programs.state, "publicado")));
   if (!own) return null;
-  const [{ media, passengerPhotos }, manual, countryRows, airlineRows, tours, images, [config]] = await Promise.all([
+  const [{ media, passengerPhotos }, manual, countryRows, airlineRows, tours, images, [config], downloads] = await Promise.all([
     getProgramMedia(own.id),
     db.select({ code: programs.mtpeCode }).from(programRelated).innerJoin(programs, eq(programRelated.relatedId, programs.id))
       .where(eq(programRelated.programId, own.id)).orderBy(asc(programRelated.position)),
@@ -115,10 +117,11 @@ async function getProgramDetailRecord(code: number) {
       .innerJoin(mediaAssets, eq(tourCatalog.mediaAssetId, mediaAssets.id))
       .where(and(eq(programOptionalTours.programId, own.id), eq(mediaAssets.kind, "image"))),
     db.select({ generalTermsUrl: settings.generalTermsUrl }).from(settings),
+    getPublicProgramDownloads(own.id),
   ]);
   const imageUrls = new Map(images.map(({ id, key }) => [id, key ? publicMediaUrl(key) : null]));
   return {
-    program, manualCodes: manual.map((row) => row.code), media, passengerPhotos,
+    program, manualCodes: manual.map((row) => row.code), media, passengerPhotos, downloads,
     countries: countryRows.map(({ name, iso2, flagKey }) => ({ name: plain(name), iso2, flagUrl: flagKey ? publicMediaUrl(flagKey) : null })),
     airlines: airlineRows.map(({ name, iata, logoKey, logoBg }) => ({ name: plain(name), iata, logoUrl: logoKey ? publicMediaUrl(logoKey) : null, logoBg })),
     optionalTours: tours.map(({ name, body, amount, city, mediaAssetId }) => ({

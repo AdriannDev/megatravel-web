@@ -33,6 +33,15 @@ test("R2: putMediaObject stores an immutable object in the configured bucket", a
   });
 });
 
+test("010 D4: downloads use their own key prefix and carry an attachment header", async () => {
+  send.mockResolvedValue({} as never);
+  const key = "develop/descargables/0f8fad5b-d9cb-469f-a165-70867728950e/0f8fad5b-d9cb-469f-a165-70867728950e.pdf";
+  await putMediaObject(key, new Uint8Array([1]), "application/pdf", 'attachment; filename="Viaje.pdf"');
+  expect(sent().input).toMatchObject({ Key: key, ContentDisposition: 'attachment; filename="Viaje.pdf"' });
+  await expect(putMediaObject(key.replace("descargables/0f8fad5b-d9cb-469f-a165-70867728950e", "descargables/otro"),
+    new Uint8Array([1]), "application/pdf")).rejects.toThrow("Unsafe");
+});
+
 test.each(["../programas/x.webp", "/develop/x.webp", "https://evil.example/x.webp", "develop//x.webp"])(
   "R8: unsafe key %s never reaches R2",
   async (key) => {
