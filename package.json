@@ -15,6 +15,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "admin:create": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/admin-create.ts",
+    "admin:bootstrap": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/admin-bootstrap.ts",
     "retire:departures": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/retire-departures.ts",
     "sync:blog": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/sync-mega-blog.ts"
   },

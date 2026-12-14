@@ -34,8 +34,33 @@ El manifiesto del build `.next/server/app-paths-manifest.json` confirma que se r
 2. Si el fallo aparece tras activar un release, elige **Rollback** en el menú del último despliegue sano de Railway y comprueba de nuevo el healthcheck. Antes de volver a una versión anterior, verifica su compatibilidad con el esquema aplicado.
 
 ## Migraciones
-- En Railway, el servicio web ejecuta `npm run db:migrate` desde **Settings → Deploy → Pre-Deploy Command**. Railway cancela el despliegue si falla el comando.
+- En Railway, el servicio web ejecuta las migraciones desde **Settings → Deploy → Pre-Deploy Command**. En `production` el comando es `npm run db:migrate`. Railway cancela el despliegue si falla el comando.
 - Cada migración es reversible o lleva su estrategia en dos pasos en la spec. El rollback de la app conserva las migraciones aplicadas.
+
+## Administrador de la preview (develop)
+
+Configura estas variables en el servicio web de `develop` en Railway. Producción debe dejar ambas sin definir.
+
+- `ADMIN_BOOTSTRAP_EMAIL` identifica la cuenta Administrador de la preview.
+- `ADMIN_BOOTSTRAP_PASSWORD_HASH` contiene el hash Argon2id en formato PHC generado por `hashPassword`. Guarda el valor completo, incluidos los caracteres `$`.
+
+El **Pre-Deploy Command** de `develop` ejecuta `npm run db:migrate && npm run admin:bootstrap`. Cada despliegue con ambas variables configura y desbloquea la cuenta.
+
+Para rotar la contraseña, genera el hash desde la raíz del repo con Bash y Node 24.7 o posterior.
+
+```bash
+(
+  IFS= read -rs -p 'Nueva contraseña: ' preview_password &&
+    printf '\n' >&2 &&
+    printf '%s' "$preview_password" | node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --input-type=module -e '
+      import { readFileSync } from "node:fs";
+      import { hashPassword } from "./src/lib/auth/password.ts";
+      console.log(await hashPassword(readFileSync(0, "utf8")));
+    '
+)
+```
+
+Actualiza `ADMIN_BOOTSTRAP_PASSWORD_HASH` en Railway con el hash generado y vuelve a desplegar el servicio web de `develop`.
 
 ## Variables de entorno
 Ver `.env.example`: nombre, formato y si es obligatoria.
