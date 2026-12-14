@@ -11,7 +11,9 @@ import { PERMISSIONS } from "../../lib/content/permissions";
 import { proxy } from "../../proxy";
 import { searchProgramsAction, updateQuota } from "./programas/actions";
 import { markAlertsReadAction } from "./operaciones/actions";
-import { cancelBookingAction, cancelPassengerAction, saveBookingAction } from "./operaciones/salidas/[id]/[[...vista]]/actions";
+import {
+  addMovementAction, addNoteAction, cancelBookingAction, cancelPassengerAction, closeDeadlineAction, saveBookingAction, uploadAttachmentAction,
+} from "./operaciones/salidas/[id]/[[...vista]]/actions";
 import { updateQuotasAction } from "./salidas/actions";
 
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => ({ value: "session-token" }) }) }));
@@ -79,7 +81,11 @@ const writeActions = Object.entries(actionFiles).flatMap(([file, actions]) =>
 );
 
 // Spec 019: booking-scoped actions that Reservas may call (bookings.write); an empty input is then a validation error.
-const BOOKING_WRITE_ACTIONS: readonly unknown[] = [saveBookingAction, cancelBookingAction, cancelPassengerAction];
+const BOOKING_WRITE_ACTIONS: readonly unknown[] = [
+  saveBookingAction, cancelBookingAction, cancelPassengerAction, addNoteAction, uploadAttachmentAction, closeDeadlineAction,
+];
+// Spec 019: quota movements of the departure detail (operations.movements, which Reservas also holds).
+const MOVEMENT_ACTIONS: readonly unknown[] = [addMovementAction];
 
 test.each(writeActions)("$name checks the role before accepting writes", async ({ action }) => {
   for (const role of ["ventas", "reservas"] as const) {
@@ -87,9 +93,11 @@ test.each(writeActions)("$name checks the role before accepting writes", async (
     vi.mocked(validateSessionToken).mockResolvedValue({ userId: "user-id", role });
     const canMoveQuota = role === "reservas" && (action === updateQuota || action === updateQuotasAction);
     const canWriteBookings = role === "reservas" && BOOKING_WRITE_ACTIONS.includes(action);
-    await expect(action()).resolves.toEqual({ error: canMoveQuota || canWriteBookings ? "validation" : "forbidden" });
+    const canMoveOperationsQuota = role === "reservas" && MOVEMENT_ACTIONS.includes(action);
+    await expect(action()).resolves.toEqual({ error: canMoveQuota || canWriteBookings || canMoveOperationsQuota ? "validation" : "forbidden" });
     expect(requireRole).toHaveBeenCalled();
     if (BOOKING_WRITE_ACTIONS.includes(action)) expect(requireRole).toHaveBeenCalledWith(...PERMISSIONS["bookings.write"]);
+    if (MOVEMENT_ACTIONS.includes(action)) expect(requireRole).toHaveBeenCalledWith(...PERMISSIONS["operations.movements"]);
   }
 });
 

@@ -150,7 +150,7 @@ test.each([["pasajeros"], ["notas"]])("Review Focus 1: Marketing opening /%s by 
   expect(departureDetail).not.toHaveBeenCalled();
 });
 
-test.each([["notas", "Notas e imágenes"], ["movimientos", "Movimientos de cupo"], ["datos", "Datos de la salida"], ["plazos", "Plazos de devolución"]])(
+test.each([["notas", "Notas de la salida"], ["movimientos", "Movimientos de cupo"], ["datos", "Datos de la salida"], ["plazos", "Plazos de devolución"]])(
   "the %s view renders inside the frame", async (view, title) => {
     const html = (await render("producto", [view])).replace(/<!-- -->/g, "");
     expect(html).toContain(`>${title}</h2>`);
