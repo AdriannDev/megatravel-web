@@ -1,6 +1,6 @@
 # Spec 006 · Documentos
 
-Estado: **borrador** (2026-12-14, pendiente de aprobación del responsable)
+Estado: **aprobada** por el responsable (2026-12-14; preguntas 1–4 resueltas en D8)
 Diseño de origen: [Prototipo, fidelidad y Operaciones](../../superpowers/specs/2026-12-11-prototipo-fidelidad-y-operaciones-design.md) (§4 roles y §9, «006 (reescrita)»). Desarrolla la fila 006 del [roadmap](../../roadmap.md) ([RF-17, RF-41 y RF-42](../../producto/requisitos.md)) sobre la barra de acciones de RF-55 y los recursos de RF-40.\
 Referencia: `prototipos-mega-web` @ `7ab149e` · `cms-prototipo/src/components/programs/{ProgramEditorView,ProgramEditorRichSections}.tsx` y `prototipo landing/src/{download.ts,components/Presentation.tsx,components/ProgramSections.tsx,components/GeneralTermsLink.tsx}`. Capturas [10 Galería y recursos](../../diseno/cms/capturas/10-programa-editar-03-galeria-recursos.png), [16 Relacionados y condiciones](../../diseno/cms/capturas/16-programa-editar-09-relacionados-condiciones.png) y [18 Detalle público](../../diseno/cms/capturas/18-vista-previa-detalle-hero.png).\
 UX: [ux.md](ux.md). Plan: [2026-12-14-006-documentos.md](../../superpowers/plans/2026-12-14-006-documentos.md).\
@@ -89,9 +89,8 @@ En `src/lib/media/`, `src/lib/content/` y las rutas de descargables, con tests s
 
 **D7 (responsable, 2026-12-14, 010 D1, D15 y D16) · Recursos y permisos.** Se conservan subida y enlace para Word y PDF, redes como enlace y el permiso `program_media.write`. Se mantiene la validación de 010 D4. 006 añade la generación y el recurso de condiciones.
 
+- **D8 · Respuestas del responsable** (responsable, 2026-12-14): (1) a, Word y PDF completos con el contenido y orden de D1; (2) a, generación al descargar con la lectura actual, sin caché; (3) a, PDF propio de condiciones en Relacionados y condiciones, automático por defecto con subida y enlace como alternativas; (4) a, `docx` + `pdfkit` según [ADR-010](../../arquitectura/adr/ADR-010-generacion-documentos.md), aceptado.
+
 ## 7. Preguntas abiertas
 
-1. **Formatos y contenido (D1).** (a) Word y PDF con el contenido y orden propuestos, con condiciones efectivas y aviso legal en el PDF completo. (b) Solo PDF automático y Word como subida/enlace. (c) Ambos formatos con una ficha abreviada de itinerario, incluye y no incluye. **Recomendación: (a)**, por las dos entradas de Auto CMS del prototipo y la paridad entre formatos. Confirmar el tratamiento editorial de referencias de marca dentro del texto de condiciones.
-2. **Momento de generación (D2).** (a) Bajo demanda con lectura actual. (b) Al publicar, con regeneración por cambios en textos, plantillas y vigencia. (c) Bajo demanda con caché en R2, con clave por versión del programa, configuración y salidas efectivas, e invalidación al retirar o cambiar de modo. **Recomendación: (a)**, por consistencia con la ficha y coste operativo inicial.
-3. **Documento completo (D4).** (a) PDF propio en Relacionados y condiciones, automático por defecto cuando hay texto, con subida y enlace como alternativas. (b) Seleccionar el descriptivo PDF de Galería y recursos si incluye todas las condiciones y el aviso. **Recomendación: (a)**, para controlar el documento por separado y cubrir programas sin descriptivo configurado.
-4. **Dependencias (D5).** (a) `docx` + `pdfkit` con etiquetas PDF. (b) `docx` + `jspdf`, cercano al prototipo. (c) `docx` + Playwright/Chromium con PDF etiquetado. **Recomendación: (a)**, por el soporte de estructura PDF y el despliegue sin un navegador adicional. Aprobar el [ADR-010](../../arquitectura/adr/ADR-010-generacion-documentos.md) antes de instalar.
+Ninguna: resueltas en D8.

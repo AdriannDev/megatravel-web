@@ -1,6 +1,6 @@
 # Spec 006 · UX
 
-Estado: **borrador** (2026-12-14, pendiente de aprobación del responsable)
+Estado: **aprobado** (2026-12-14)
 
 | ID | Criterio de UX |
 |---|---|

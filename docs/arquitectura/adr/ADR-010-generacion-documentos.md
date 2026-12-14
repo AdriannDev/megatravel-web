@@ -1,6 +1,6 @@
 # ADR-010 · Generación de documentos Word y PDF
 
-- Estado: **Propuesto** (borrador, pendiente de aprobación del responsable)
+- Estado: **aceptado** (responsable, 2026-12-14, opción A con la spec 006): `docx@9.16.2`, `pdfkit@0.21.0` y, si hace falta, `@types/pdfkit@0.17.7` como desarrollo, con versión exacta
 - Fecha: 2026-12-14 · Revisar en: al fijar versiones para 006 o al cambiar el runtime de la web
 
 ## Decisión
@@ -32,5 +32,6 @@ Retirar la ruta automática y las referencias a los generadores siguiendo el rol
 
 ## Fuentes (consultadas el 2026-12-14)
 
+- https://www.npmjs.com/package/docx · https://www.npmjs.com/package/pdfkit · https://www.npmjs.com/package/jspdf · https://www.npmjs.com/package/playwright (versión, licencia, `engines` y tamaño verificados con `npm view` el 2026-12-14: docx 9.16.2 MIT 20,6 MB; pdfkit 0.21.0 MIT 4,8 MB; jspdf 4.2.1 MIT 30,2 MB; playwright 1.66.0 Apache-2.0 Node ≥ 20).
 - Metadatos npm de las versiones indicadas (`license`, `engines`, `dist.unpackedSize`, `exports` y dependencias), releases oficiales y documentación enlazada en las opciones.
 - Prueba de compatibilidad de aplicación y despliegue pendiente del ADR aprobado y de la implementación.
