@@ -54,6 +54,23 @@ const validation = { error: "validation" };
 const forbidden = { error: "forbidden" };
 const conflict = { error: "conflict" };
 
+test("lists passengers in booking order and appends later arrivals", async () => {
+  const departureId = await departure();
+  const initial = [{ name: "Luis" }, { name: "Ana" }, { name: "Carla" }];
+  const created = await createBooking({ departureId, version: 1, agency: "Agencia", passengers: initial });
+  if ("error" in created) throw new Error(created.error);
+  const { id: bookingId, version } = created.booking;
+  const expected = { bookings: [{ id: bookingId, passengers: initial }] };
+  expect(await listBookings(departureId)).toMatchObject(expected);
+  expect(await listBookings(departureId)).toMatchObject(expected);
+
+  const fourth = { name: "Beatriz" };
+  expect(await addPassenger({ bookingId, version, ...fourth })).toHaveProperty("passenger");
+  expect(await listBookings(departureId)).toMatchObject({
+    bookings: [{ id: bookingId, passengers: [...initial, fourth] }],
+  });
+});
+
 test("R3 stores available seats, history and audit before invalidating public cache", async () => {
   const departureId = await departure();
   let committed: ReturnType<typeof publicRow> | undefined;

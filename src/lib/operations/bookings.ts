@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, max } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import { assistCardStatus, bookings, departures, passengers, passengerTitle, passportStatus } from "../../db/schema";
 import { invalidatePublicCatalog } from "../content/cache";
@@ -95,9 +95,10 @@ export async function createBookingInTransaction(tx: OperationsTx, actor: string
   if (!locked || locked.departure.version !== version) return CONFLICT;
   if (!await canAddSeats(tx, locked, travelers.length)) return VALIDATION;
   const [booking] = await tx.insert(bookings).values({ ...details, agency: details.agency!, departureId, ...stamps(actor) }).returning();
-  const values = travelers.map((value) => ({
-    ...value, name: value!.name!, bookingId: booking.id, ...stamps(actor),
-  }));
+  const values = travelers.map((value, index) => {
+    const createdAt = new Date(booking.createdAt.getTime() + index);
+    return { ...value, name: value!.name!, bookingId: booking.id, createdAt, updatedAt: createdAt, ...stamps(actor) };
+  });
   const created: Passenger[] = [];
   // Keep large groups within PostgreSQL's per-statement parameter limit.
   for (let i = 0; i < values.length; i += 1000) {
@@ -167,7 +168,13 @@ export async function addPassengerInTransaction(tx: OperationsTx, actor: string,
   const locked = await lockActiveBooking(tx, input);
   if (!locked) return CONFLICT;
   if (!await canAddSeats(tx, locked, 1)) return VALIDATION;
-  const [passenger] = await tx.insert(passengers).values({ ...details, name: details.name!, bookingId, ...stamps(actor) }).returning();
+  // With the departure locked, append after any existing passengers, including earlier inserts in this transaction.
+  const [{ latest }] = await tx.select({ latest: max(passengers.createdAt) }).from(passengers)
+    .where(eq(passengers.bookingId, bookingId));
+  const createdAt = new Date(Math.max(Date.now(), (latest?.getTime() ?? 0) + 1));
+  const [passenger] = await tx.insert(passengers).values({
+    ...details, name: details.name!, bookingId, createdAt, updatedAt: createdAt, ...stamps(actor),
+  }).returning();
   const [booking] = await tx.update(bookings).set(versionedBy(actor, version)).where(eq(bookings.id, bookingId)).returning();
   await recalculateQuota(tx, booking.departureId, actor);
   await recordAudit(tx, { entity: "passenger", entityId: passenger.id, action: "alta", actor, before: null, after: passenger });

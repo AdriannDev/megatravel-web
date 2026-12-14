@@ -5,6 +5,7 @@ import { getDb } from "../../db/client";
 import { bookings, departureOperations, departures, operationAudit, operationDeadlines, passengers, programs, quotaHistory, stateChanges, users } from "../../db/schema";
 import { registerTestSchema } from "../../db/test-schema";
 import type { Role } from "../auth/session";
+import { listBookings } from "./bookings";
 import { saveBooking, saveOperation } from "./composite";
 
 registerTestSchema();
@@ -72,6 +73,21 @@ test("closing retires and reopening republishes in the CMS", async () => {
   expect(operation).toMatchObject({ internalPrice: "500.00", stateReason: "Fin de ventas" });
   expect(await saveOperation({ departureId, operationVersion: operation.version, opState: "abierta" })).toEqual({ ok: true });
   expect(await db.select().from(departures).where(eq(departures.id, departureId))).toMatchObject([{ state: "publicado" }]);
+});
+
+test("appends passengers in the order supplied in a single booking edit", async () => {
+  const departureId = await publishedDeparture();
+  const first = { name: "Ada" };
+  expect(await saveBooking({ departureId, departureVersion: 1, agency: "Agencia", passengers: [first] })).toEqual({ ok: true });
+  const [booking] = await getDb().select().from(bookings).where(eq(bookings.departureId, departureId));
+
+  const added = [{ name: "Luis" }, { name: "Carla" }, { name: "Beatriz" }];
+  expect(await saveBooking({
+    departureId, bookingId: booking.id, bookingVersion: booking.version, agency: "Agencia", passengers: added,
+  })).toEqual({ ok: true });
+  expect(await listBookings(departureId)).toMatchObject({
+    bookings: [{ id: booking.id, passengers: [first, ...added] }],
+  });
 });
 
 test("a stale passenger rolls back booking edits, passenger additions and available quota", async () => {
