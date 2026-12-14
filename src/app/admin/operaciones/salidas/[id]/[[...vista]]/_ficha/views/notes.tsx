@@ -1,6 +1,8 @@
-import type { ReactNode } from "react";
-import { Panel } from "../../../../../_ui/panel";
+import { can } from "../../../../../../../../lib/content/permissions";
 import type { FichaViewProps } from "../frame";
+import { NotesBoard } from "../notes-board";
 
-/** «Notas e imágenes» of the departure detail: placeholder of task 6a; 6b replaces the body and keeps the name and props. */
-export const NotesView: (props: FichaViewProps) => ReactNode = () => <Panel title="Notas e imágenes"><></></Panel>;
+/** «Notas e imágenes» (spec 019 §2): the page only renders it with `bookings.view`; writing only with `bookings.write` (UX5). */
+export function NotesView({ detail, role }: FichaViewProps) {
+  return <NotesBoard detail={detail} canWrite={can("bookings.write", role)} />;
+}
