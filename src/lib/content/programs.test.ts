@@ -1,10 +1,14 @@
 import { eq, sql } from "drizzle-orm";
+import { updateTag } from "next/cache";
 import { beforeEach, expect, test, vi } from "vitest";
-import { createProgram, setProgramState, updateProgram } from "../../app/admin/programas/actions";
+import { createProgram, restoreProgramTemplateAction, setProgramState, updateProgram } from "../../app/admin/programas/actions";
+import { updateContentSettingsAction } from "../../app/admin/catalogos/actions";
+import { programQuoteUrl } from "../../components/programs/detail";
 import { getDb } from "../../db/client";
 import { registerTestSchema } from "../../db/test-schema";
 import { categories, cruiseLines, destinations, programListItems, programs, settings, stateChanges, users } from "../../db/schema";
 import type { Role } from "../auth/session";
+import { formatDepartureDate } from "./format";
 import { getContentSettings, updateContentSettings } from "./settings";
 
 registerTestSchema();
@@ -17,6 +21,7 @@ vi.mock("next/headers", async () => {
   return { cookies: () => Promise.resolve(jar) };
 });
 vi.mock(import("../auth/session"), async (original) => Object.assign({}, await original(), { validateSessionToken: session }));
+vi.mock(import("next/cache"), async (original) => ({ ...await original(), updateTag: vi.fn() }));
 
 // Well-formed but unusable hash: these users never log in, the session is mocked.
 const HASH = `$argon2id$v=19$m=19456,t=2,p=1$${"A".repeat(22)}$${"A".repeat(43)}`;
@@ -45,23 +50,72 @@ beforeEach(async () => {
 
 test("017 R9: only administrators can set or clear an absolute HTTPS terms URL", async () => {
   const url = "https://example.com/terminos?version=2#condiciones";
-  expect(await updateContentSettings({ generalTermsUrl: url })).toStrictEqual({ error: "forbidden" });
+  expect(await updateContentSettings({ version: 1, generalTermsUrl: url })).toStrictEqual({ error: "forbidden" });
   signInAs("administrador");
-  expect(await updateContentSettings({ generalTermsUrl: ` ${url} ` })).toMatchObject({ generalTermsUrl: url, updatedBy: ids.administrador });
+  expect(await updateContentSettings({ version: 1, generalTermsUrl: ` ${url} ` })).toMatchObject({ generalTermsUrl: url, updatedBy: ids.administrador });
   for (const value of ["http://example.com", "https://user@example.com", "//example.com", 42]) {
-    expect(await updateContentSettings({ generalTermsUrl: value })).toStrictEqual({ error: "validation" });
+    expect(await updateContentSettings({ version: 2, generalTermsUrl: value })).toStrictEqual({ error: "validation" });
   }
   expect((await getContentSettings()).generalTermsUrl).toBe(url);
-  expect(await updateContentSettings({ generalTermsUrl: "  " })).toMatchObject({ generalTermsUrl: null });
-  expect(await updateContentSettings({ generalTermsUrl: null })).toMatchObject({ generalTermsUrl: null });
+  expect(await updateContentSettings({ version: 2, generalTermsUrl: "  " })).toMatchObject({ generalTermsUrl: null });
+  expect(await updateContentSettings({ version: 3, generalTermsUrl: null })).toMatchObject({ generalTermsUrl: null });
+});
+
+test("008 R5: the guarded settings action versions changes and accepts international WhatsApp", async () => {
+  vi.mocked(updateTag).mockClear();
+  expect(await updateContentSettingsAction({ version: 1, whatsapp: "+51 987 654 321" })).toEqual({ error: "forbidden" });
+  expect(updateTag).not.toHaveBeenCalled();
+  signInAs("administrador");
+  expect(await updateContentSettingsAction({ version: 1, whatsapp: "+51 987 654 321" })).toEqual({ version: 2 });
+  expect(await updateContentSettingsAction({ version: 1, legalNotice: "Obsoleto" })).toEqual({ error: "conflict" });
+  expect(updateTag).toHaveBeenCalledOnce();
+  const saved = await getContentSettings();
+  expect(saved).toMatchObject({ version: 2, whatsapp: "51987654321", legalNotice: "" });
+  const date = "2027-02-12";
+  for (const selection of [undefined, date]) {
+    const quote = new URL(programQuoteUrl(saved.whatsapp, PERU.title, PERU.mtpeCode, selection)!);
+    expect(quote.href).toMatch(/^https:\/\/wa\.me\/51987654321\?/);
+    expect(quote.searchParams.get("text")).toBe(
+      `Hola, quiero cotizar Perú mágico (MTPE-10038)${selection ? ` con salida el ${formatDepartureDate(selection)}` : ""}.`);
+  }
+  expect((await db().execute(sql`select summary from cms_audit_events where entity = 'settings' and actor = ${ids.administrador}`)).rows)
+    .toEqual([{ summary: { fields: ["whatsapp"] } }]);
+});
+
+test("008 R6: restores independent groups and retains local condition rows", async () => {
+  const program = await created();
+  expect(await updateProgram(program.id, 1, {
+    hotelNotes: ["Hotel propio"], rateNotes: ["Tarifa propia"], supplementNotes: ["Suplemento propio"],
+    useGlobalConditions: false, legalNotice: "Aviso propio",
+  })).toEqual({ version: 2 });
+  await db().insert(programListItems).values({ programId: program.id, kind: "condicion", body: "Condición propia", position: 0,
+    createdBy: ids.producto, updatedBy: ids.producto });
+  await db().update(settings).set({ defaultHotelNotes: ["Hotel global"], defaultRateNotes: ["Tarifa global"],
+    defaultSupplementNotes: ["Suplemento global"], defaultConditions: ["Condición global"], legalNotice: "Aviso global" });
+  vi.mocked(updateTag).mockClear();
+  signInAs("marketing");
+  expect(await restoreProgramTemplateAction(program.id, 2, "hotelNotes")).toEqual({ error: "forbidden" });
+  signInAs("producto");
+  expect(await restoreProgramTemplateAction(program.id, 1, "hotelNotes")).toEqual({ error: "conflict" });
+  expect(updateTag).not.toHaveBeenCalled();
+  expect(await restoreProgramTemplateAction(program.id, 2, "hotelNotes")).toEqual({ version: 3 });
+  expect(await allPrograms()).toMatchObject([{ hotelNotes: ["Hotel global"], rateNotes: ["Tarifa propia"], useGlobalConditions: false }]);
+  expect(await restoreProgramTemplateAction(program.id, 3, "rateNotes")).toEqual({ version: 4 });
+  expect(await restoreProgramTemplateAction(program.id, 4, "supplementNotes")).toEqual({ version: 5 });
+  expect(await restoreProgramTemplateAction(program.id, 5, "conditions")).toEqual({ version: 6 });
+  expect(await restoreProgramTemplateAction(program.id, 6, "legalNotice")).toEqual({ version: 7 });
+  expect(updateTag).toHaveBeenCalledTimes(5);
+  expect(await allPrograms()).toMatchObject([{ rateNotes: ["Tarifa global"], supplementNotes: ["Suplemento global"], useGlobalConditions: true, legalNotice: null }]);
+  expect(await db().select().from(programListItems)).toMatchObject([{ body: "Condición propia" }]);
+  expect((await db().execute(sql`select action from cms_audit_events where entity_id = ${program.id} and action = 'restauracion'`)).rows).toHaveLength(5);
 });
 
 test("R13: a program keeps the MTPE code it was given, and notes copy the current templates", async () => {
-  const defaults = { defaultHotelNotes: [" Hotel v1 "], defaultRateNotes: ["Tarifa v1"],
+  const defaults = { version: 1, defaultHotelNotes: [" Hotel v1 "], defaultRateNotes: ["Tarifa v1"],
     defaultSupplementNotes: ["Suplemento v1"], defaultConditions: ["Condiciones v1"], contactLabel: " Reservar " };
   expect(await updateContentSettings(defaults)).toEqual({ error: "forbidden" });
   signInAs("administrador");
-  expect(await updateContentSettings({ defaultConditions: [" "] })).toEqual({ error: "validation" });
+  expect(await updateContentSettings({ version: 1, defaultConditions: [" "] })).toEqual({ error: "validation" });
   expect(await updateContentSettings(defaults)).toMatchObject({ contactLabel: "Reservar", updatedBy: ids.administrador });
   expect(await getContentSettings()).toMatchObject({ defaultHotelNotes: ["Hotel v1"] });
   signInAs("producto");
@@ -82,7 +136,7 @@ test("R13: a program keeps the MTPE code it was given, and notes copy the curren
     createdBy: ids.producto,
   });
   signInAs("administrador");
-  await updateContentSettings({ defaultConditions: ["Condiciones v2"], defaultHotelNotes: ["Hotel v2"] });
+  await updateContentSettings({ version: 2, defaultConditions: ["Condiciones v2"], defaultHotelNotes: ["Hotel v2"] });
   expect(await db().select().from(programListItems).where(eq(programListItems.programId, second.id)))
     .toMatchObject([{ kind: "condicion", body: "Condiciones v1", position: 0 }]);
   expect(await allPrograms()).toMatchObject([{ hotelNotes: ["Hotel v1"] }, { hotelNotes: ["Hotel v1"] }]);

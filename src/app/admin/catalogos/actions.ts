@@ -43,5 +43,5 @@ export async function updateContentSettingsAction(input: unknown) {
     throw error;
   }
   const result = await invalidateOnSuccess(redactDbErrors("updateContentSettings", () => updateContentSettings(input)));
-  return "error" in result ? result : { saved: true } as const;
+  return "error" in result ? result : { version: result.version };
 }

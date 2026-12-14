@@ -1,9 +1,9 @@
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { updateTag } from "next/cache";
 import { beforeEach, expect, test, vi } from "vitest";
 import * as salidas from "../../app/admin/salidas/actions";
 import { getDb } from "../../db/client";
-import { bookings, departureOperations, departures, passengers, programs, promotions, quotaHistory, quotaMovements, stateChanges, users } from "../../db/schema";
+import { bookings, cmsAuditEvents, departureOperations, departures, passengers, programs, promotions, quotaHistory, quotaMovements, stateChanges, users } from "../../db/schema";
 import { registerTestSchema } from "../../db/test-schema";
 import { type Role, SESSION_COOKIE } from "../auth/session";
 import { PUBLISH_REASON, QUICK_ADD_REASON, type QuickDepartureCommon, type QuickDepartureDate, createDepartures, publishDepartures, retireDepartures, setDepartureStateVersioned } from "./batch";
@@ -68,6 +68,11 @@ test("R6: updateQuotas sets quota and «Últimas plazas» on all, bumps versions
   ]);
   expect(await salidas.updateQuotasAction([{ ...a, version: 2 }], 0, "Devolución")).toMatchObject({ departures: [{ version: 3 }] });
   expect((await all())[0]).toMatchObject({ quota: 0, lastSeats: true });
+  const events = await pg().select().from(cmsAuditEvents).where(and(
+    eq(cmsAuditEvents.actor, staff.producto!), eq(cmsAuditEvents.action, "cambio"),
+  ));
+  expect(events.map(({ entityId }) => entityId).sort()).toEqual([a.id, b.id, c.id].sort());
+  for (const event of events) expect(event).toMatchObject({ entity: "departure", action: "cambio", summary: { fields: ["lastSeats"] } });
 });
 
 test("R6: one stale version in the batch is a conflict and nothing changes in any action", async () => {
@@ -275,6 +280,9 @@ test("R6 «Eliminar»: the Administrador previews the aggregated cascade and del
   expect(await pg().$count(quotaHistory)).toBe(1);
   expect(await pg().select().from(departureOperations)).toMatchObject([{ departureId: c.id }]);
   expect(await salidas.deleteDeparturesAction(targets, preview)).toEqual({ error: "conflict" });
+  const events = await pg().select().from(cmsAuditEvents).where(eq(cmsAuditEvents.actor, staff.administrador!));
+  expect(events.map(({ entityId }) => entityId).sort()).toEqual([a.id, b.id].sort());
+  for (const event of events) expect(event).toMatchObject({ entity: "departure", action: "baja", record: expect.stringMatching(/^MTPE-10001 · /) });
 });
 
 test("R6 «Eliminar»: a stale version, another count, token or target set is a conflict and nothing is deleted", async () => {

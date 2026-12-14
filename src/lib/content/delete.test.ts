@@ -116,6 +116,9 @@ test("the right confirmation deletes the program and its cascade; the state log 
   await q().insert(s.stateChanges).values({ entity: "program", entityId: program, fromState: "borrador", toState: "publicado", source: "manual", actor: "x" });
   expect(await confirmDelete("program", program, await preview("program", program))).toEqual({ deleted: PROGRAM_CASCADE });
   expect([...(await sizes()), await q().$count(s.stateChanges)]).toEqual([0, 0, 0, 0, 0, 1, 1]);
+  const events = await q().select().from(s.cmsAuditEvents).where(eq(s.cmsAuditEvents.action, "baja"));
+  expect(events).toContainEqual(expect.objectContaining({ entity: "program", entityId: program, record: expect.stringMatching(/^MTPE-/) }));
+  expect(events).toContainEqual(expect.objectContaining({ entity: "departure", record: expect.stringMatching(/^MTPE-\d+ · \d{4}-/) }));
 });
 
 test("a quota change in flight during the confirmation is waited for and counted: conflict, nothing deleted", async () => {
@@ -316,6 +319,9 @@ test("013 R2: a banner goes with its slides and keeps its media; a slide change 
   expect(await confirmDelete("banner", banner.id, atV2)).toEqual({ error: "conflict" });
   expect(await confirmDelete("banner", banner.id, await preview("banner", banner.id))).toEqual({ deleted: { banners: 1, banner_slides: 2 } });
   expect([await q().$count(s.banners), await q().$count(s.bannerSlides), await q().$count(s.mediaAssets)]).toEqual([0, 0, 2]);
+  expect(await q().select().from(s.cmsAuditEvents).where(eq(s.cmsAuditEvents.entityId, banner.id))).toMatchObject([
+    { entity: "banner", action: "baja", record: "C2", summary: { fields: ["slides"] } },
+  ]);
   expect(deleteMediaObject).not.toHaveBeenCalled();
 });
 

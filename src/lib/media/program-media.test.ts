@@ -120,6 +120,11 @@ test("010 B3: saving the gallery preserves the other five slots and publishes ar
   });
   expect(await saveProgramMediaSlot(program, 2, "gallery", [], ACTOR)).toEqual({ error: "conflict" });
   expect((await getProgramMedia(program)).media.gallery).toHaveLength(2);
+  const events = await db().select().from(s.cmsAuditEvents).where(eq(s.cmsAuditEvents.entityId, program));
+  expect(events).toHaveLength(2);
+  expect(events).toContainEqual(expect.objectContaining({
+    actor: ACTOR, entity: "program", action: "cambio", summary: { fields: ["gallery"] },
+  }));
 });
 
 test("010 B3: rejects video and long captions, and uses the title for a new passenger photo", async () => {

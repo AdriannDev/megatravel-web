@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import type { AnyPgColumn, PgTable } from "drizzle-orm/pg-core";
 import { getDb } from "../../db/client";
 import * as t from "../../db/schema";
+import { recordCmsAudit, recordCmsAudits } from "../admin/audit";
 import { assertCan, type Action } from "./permissions";
 import { type ContentError, VALIDATION, isId } from "./programs";
 
@@ -126,13 +127,17 @@ export async function saveBlock(programId: string, version: number, block: Block
           .insert(t.tourCatalog)
           .values(created.map(({ name, body, city, amount: price }) => ({ name, body, city, amount: price, ...audit }) as typeof t.tourCatalog.$inferInsert))
           .onConflictDoNothing({ target: t.tourCatalog.name })
-          .returning({ id: t.tourCatalog.id });
+          .returning({ id: t.tourCatalog.id, name: t.tourCatalog.name });
         if (inserted.length !== created.length) throw new ValidationRollback();
+        await recordCmsAudits(tx, inserted.map(({ id: entityId, name }) => ({
+          entity: "catalog", entityId, actor, action: "alta", record: name, summary: { fields: ["tours"] },
+        })));
       }
       await tx.delete(table).where(eq(table.programId, id));
       if (rows.length > 0) {
         await tx.insert(table).values(rows.map((row, index) => ({ ...insert(row as never, index), programId: id, ...audit })));
       }
+      await recordCmsAudit(tx, { entity: "program", entityId: id, actor, action: "cambio", summary: { fields: [block] } });
       return updated;
     });
   } catch (error) {
@@ -156,6 +161,7 @@ export async function linkOptionalTour(programId: string, tourId: string, positi
       .onConflictDoUpdate({ target: [t.programOptionalTours.programId, t.programOptionalTours.tourId], set: { position } });
     const [updated] = await tx.update(t.programs).set({ updatedBy: actor, version: program.version + 1 })
       .where(eq(t.programs.id, programId)).returning({ version: t.programs.version });
+    await recordCmsAudit(tx, { entity: "program", entityId: programId, actor, action: "cambio", summary: { fields: ["sharedTours"] } });
     return updated;
   });
 }

@@ -122,6 +122,9 @@ test("ADR-005: a stale version is a conflict in update, state and reorder", asyn
   const positions = await db().select({ position: s.banners.position, version: s.banners.version }).from(s.banners).orderBy(s.banners.position);
   expect(positions).toEqual([{ position: 1, version: 3 }, { position: 2, version: 1 }]);
   expect(await reorderBanners("hero", [{ id: other.id, version: 1, position: 1 }, { id, version: 3, position: 2 }], actor)).toEqual({ updated: 2 });
+  const events = await db().select().from(s.cmsAuditEvents).where(sql`${s.cmsAuditEvents.entityId} = ${id}`);
+  expect(events.map(({ action }) => action).sort()).toEqual(["alta", "cambio", "cambio", "estado"]);
+  expect(events).toContainEqual(expect.objectContaining({ entity: "banner", record: "Otoño", summary: { fields: ["position"] } }));
 });
 
 test("ADR-005: two reorders of the same banners in reverse order do not deadlock", async () => {
@@ -226,6 +229,9 @@ test("013 R2: the carrusel and its 3 slides are saved, replaced and dropped with
   expect(await slideCount()).toBe(3);
   expect(await updateBanner(id, 2, input({ slot: "popup", popupFormat: "solo_imagen" }), actor)).toEqual({ id, version: 3 });
   expect(await slideCount()).toBe(0);
+  const events = await db().select().from(s.cmsAuditEvents).where(sql`${s.cmsAuditEvents.entityId} = ${id}`);
+  expect(events).toHaveLength(3);
+  for (const event of events) expect(event.summary?.fields).toContain("slides");
 });
 
 test("013 R2: a failure while writing the slides rolls back the banner and every slide", async () => {

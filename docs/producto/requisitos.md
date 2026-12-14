@@ -86,7 +86,7 @@ Spec: número del `docs/roadmap.md`. Si hay dos, la primera hace el modelo y la 
 | RF-59 | THE SYSTEM SHALL ofrecer en la barra superior del CMS una búsqueda global por código MTPE, nombre, destino o ciudad, y accesos a «Importar Word», «Nuevo programa» y la web pública (bloqueosmegatravel.pe). Captura: `01-inicio-salidas-tabla.png`. | Must | CMS | 009 |
 | RF-61 | THE SYSTEM SHALL ofrecer en Inicio una tabla operativa de salidas con 4 indicadores, pestañas (publicadas, próximas a retirarse, cupos por revisar, borradores, retiradas, todas), filtros por destino, promoción y mes, y vista plana o agrupada por MTPE. No tiene filtro ni columna de origen. Capturas: `01-inicio-salidas-tabla.png`, `02-inicio-salidas-agrupada-mtpe.png`. | Must | CMS | 009 |
 | RF-62 | THE SYSTEM SHALL permitir editar en la tabla de salidas el precio, el precio anterior, el cupo, «Últimas plazas», la promoción y el estado. Un cupo 0 oculta la salida (RF-21) y no muestra «Agotado». Captura: `01-inicio-salidas-tabla.png`. | Must | CMS | 009 |
-| RF-63 | IF el cupo de una salida no se ha revisado dentro de la vigencia configurada (48 h por defecto) THEN THE SYSTEM SHALL listarla en «Cupos por revisar». El botón «Revisar» confirma el cupo y renueva la vigencia. Capturas: `01-inicio-salidas-tabla.png`, `30-administracion-configuracion.png`. | Must | CMS | 002 · 009 |
+| RF-63 | ~~IF el cupo de una salida no se ha revisado dentro de la vigencia configurada (48 h por defecto) THEN THE SYSTEM SHALL listarla en «Cupos por revisar». El botón «Revisar» confirma el cupo y renueva la vigencia.~~ **Retirado (Board, 2026-12-14):** Operaciones gestiona el cupo disponible (016 R4) y el inicio del CMS prescinde de la revisión por vigencia (018 C12). Capturas históricas: `01-inicio-salidas-tabla.png`, `30-administracion-configuracion.png`. | Retirado | CMS | 002 · 009 · 016 · 018 |
 | RF-64 | THE SYSTEM SHALL permitir acciones en lote sobre salidas: asignar cupo, confirmar cupos, aplicar o quitar promoción, retirar con motivo y eliminar (solo el Administrador). Captura: `01-inicio-salidas-tabla.png`. | Must | CMS | 009 |
 | RF-65 | THE SYSTEM SHALL permitir añadir una salida desde un formulario rápido, con la fecha de retiro calculada (RF-20), y duplicar una salida 14 días después. Captura: `03-inicio-salidas-modal-nueva-salida.png`. | Must | CMS | 009 |
 | RF-66 | THE SYSTEM SHALL permitir pegar el itinerario y dividirlo por días, y pegar desde Excel las tarifas y los hoteles. Capturas: `12-programa-editar-05-itinerario.png`, `13-programa-editar-06-hoteles-tarifas.png`. | Must | CMS | 009 |
@@ -127,7 +127,7 @@ Spec: número del `docs/roadmap.md`. Si hay dos, la primera hace el modelo y la 
 ### Administración del CMS
 | ID | Requisito | Prioridad | Parte | Spec |
 |---|---|---|---|---|
-| RF-60 | THE SYSTEM SHALL permitir al Administrador mantener las plantillas globales: condiciones, notas «Ten en cuenta», aviso legal, vigencia de cupos (RF-63) y WhatsApp comercial (RF-14). Cada programa las hereda y puede restaurarlas. Capturas: `30-administracion-configuracion.png`, `13-programa-editar-06-hoteles-tarifas.png`, `16-programa-editar-09-relacionados-condiciones.png`. | Must | CMS | 008 |
+| RF-60 | THE SYSTEM SHALL permitir al Administrador mantener las plantillas globales: condiciones, notas «Ten en cuenta», aviso legal y WhatsApp comercial (RF-14). Cada programa las hereda y puede restaurarlas. Capturas: `30-administracion-configuracion.png`, `13-programa-editar-06-hoteles-tarifas.png`, `16-programa-editar-09-relacionados-condiciones.png`. | Must | CMS | 008 |
 | RF-72 | THE SYSTEM SHALL mostrar al Administrador el historial de auditoría del CMS: quién cambió qué y cuándo (RNF-06). Captura: `32-administracion-historial.png`. | Must | CMS | 008 |
 
 ### Descartado con el prototipo (MEG-56)
@@ -149,7 +149,7 @@ Bloques libres (RF-08 y su parte de RF-30); estado «programado» y publicación
 | RNF-11 | **Responsive:** web pública mobile-first desde 360 px. CMS optimizado para escritorio. | QA en 360, 768 y 1280 px | Must | WEB |
 | RNF-12 | **Accesibilidad** de la web pública. | WCAG 2.1 AA en listado y detalle (axe sin errores críticos) | Should | WEB |
 | RNF-13 | **Localización:** solo español; precios en USD con un formato único. | Revisión de copy y formato | Must | WEB |
-| RNF-14 | **Zona horaria única** (la de la agencia) para la fecha de retiro de RF-20, la vigencia de cupos de RF-63 y las fechas de vigencia de RF-39 y RF-69. | Tests de los cortes de fecha | Must | TRANS |
+| RNF-14 | **Zona horaria única** (la de la agencia) para la fecha de retiro de RF-20 y las fechas de vigencia de RF-39 y RF-69. | Tests de los cortes de fecha | Must | TRANS |
 | RNF-15 | **Privacidad:** la web pública no recoge datos personales. Si la analítica usa cookies, se muestra un aviso de consentimiento, que también cubre los embeds de redes de RF-56. | Revisión en la spec 007 | Must | WEB |
 | RNF-16 | **Copias de seguridad** de la base de datos y de los medios, con restauración probada. | Runbook con prueba de restauración | Should | TRANS |
 | RNF-17 | **Navegadores:** últimas 2 versiones de Chrome, Safari, Edge y Firefox. | QA | Should | TRANS |

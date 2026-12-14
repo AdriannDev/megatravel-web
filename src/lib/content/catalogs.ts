@@ -1,6 +1,7 @@
 import { and, asc, eq } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import * as t from "../../db/schema";
+import { recordCmsAudit } from "../admin/audit";
 import { isSafeObjectKey } from "../media/validate";
 import { assertCan } from "./permissions";
 import { type ContentError, VALIDATION, isId, textList } from "./programs";
@@ -124,9 +125,14 @@ export async function upsertCatalogItem(kind: CatalogKind, id: string | null, in
           .where(and(eq(m.id, input.mediaAssetId), eq(m.kind, "image"))).for("share");
         if (!image) return VALIDATION;
       }
-      if (id === null) return (await tx.insert(table).values({ ...input, createdBy: actor, updatedBy: actor } as typeof table.$inferInsert).returning({ id: table.id }))[0];
-      const [updated] = await tx.update(table).set({ ...input, updatedBy: actor }).where(eq(table.id, id)).returning({ id: table.id });
-      return updated ?? CONFLICT;
+      const result = { id: table.id, name: table.name };
+      const [updated] = id === null
+        ? await tx.insert(table).values({ ...input, createdBy: actor, updatedBy: actor } as typeof table.$inferInsert).returning(result)
+        : await tx.update(table).set({ ...input, updatedBy: actor }).where(eq(table.id, id)).returning(result);
+      if (!updated) return CONFLICT;
+      await recordCmsAudit(tx, { entity: "catalog", entityId: updated.id, actor, action: id === null ? "alta" : "cambio",
+        record: updated.name, summary: { fields: Object.keys(input) } });
+      return { id: updated.id };
     });
   } catch (error) {
     if (isUniqueViolation(error)) return VALIDATION;

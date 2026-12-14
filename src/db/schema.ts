@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   check,
   index,
   integer,
@@ -21,6 +22,10 @@ export const users = pgTable(
     email: text("email").notNull().unique(),
     passwordHash: text("password_hash").notNull(),
     role: userRole("role").notNull(),
+    displayName: text("display_name"),
+    lastLoginAt: timestamptz("last_login_at"),
+    active: boolean("active").notNull().default(true),
+    mustChangePassword: boolean("must_change_password").notNull().default(false),
     failedAttempts: integer("failed_attempts").notNull().default(0),
     lockedUntil: timestamptz("locked_until"),
     createdAt: timestamptz("created_at").notNull().defaultNow(),
@@ -61,3 +66,4 @@ export * from "./schema/catalog.ts";
 export * from "./schema/taxonomy.ts";
 export * from "./schema/media.ts";
 export * from "./schema/operations.ts";
+export * from "./schema/administration.ts";

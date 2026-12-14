@@ -1,5 +1,6 @@
 import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "../../db/client";
+import { recordCmsAudit, recordCmsAudits } from "../admin/audit";
 import { departureOperations, departures, programs, quotaHistory, stateChanges } from "../../db/schema";
 import type { OperationsTx } from "../operations/audit";
 import { type ContentError, MANUAL_STATES, VALIDATION } from "./programs";
@@ -66,8 +67,12 @@ export function parseDepartureInput(raw: unknown, mode: "create" | "update"): De
 }
 
 export async function initializeDepartureOperations(tx: OperationsTx, rows: { id: string; quota: number }[], actor: string) {
+  if (!rows.length) return;
   await tx.insert(departureOperations).values(rows.map(({ id, quota }) => ({
     departureId: id, initialQuota: quota, type: "bloqueo" as const, opState: "abierta" as const, createdBy: actor, updatedBy: actor,
+  })));
+  await recordCmsAudits(tx, rows.map(({ id: entityId }) => ({
+    entity: "departure", entityId, actor, action: "alta", summary: { fields: REQUIRED_ON_CREATE },
   })));
 }
 
@@ -90,13 +95,16 @@ export async function createDeparture(programId: string, input: NewDeparture, ac
 }
 
 /** ADR-005: writes only if `version` is still current; otherwise nothing changes and the result is a conflict. */
-export async function updateDeparture(id: string, version: number, input: DepartureInput, actor: string) {
-  const [updated] = await getDb()
-    .update(departures)
-    .set({ ...input, updatedBy: actor, version: sql`${departures.version} + 1` })
-    .where(and(eq(departures.id, id), eq(departures.version, version)))
-    .returning({ version: departures.version });
-  return updated ?? CONFLICT;
+export function updateDeparture(id: string, version: number, input: DepartureInput, actor: string) {
+  return getDb().transaction(async (tx) => {
+    const [updated] = await tx.update(departures)
+      .set({ ...input, updatedBy: actor, version: sql`${departures.version} + 1` })
+      .where(and(eq(departures.id, id), eq(departures.version, version)))
+      .returning({ version: departures.version });
+    if (!updated) return CONFLICT;
+    await recordCmsAudit(tx, { entity: "departure", entityId: id, actor, action: "cambio", summary: { fields: Object.keys(input) } });
+    return updated;
+  });
 }
 
 /** Read after locking the departure, which also serializes Operations state changes. */

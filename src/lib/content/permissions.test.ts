@@ -27,6 +27,8 @@ const expected: readonly (readonly [Action, readonly Role[]])[] = [
   ["taxonomies.write", ["producto", "administrador"]],
   ["promotions.assign", ["producto", "administrador"]],
   ["settings.write", ["administrador"]],
+  ["users.manage", ["administrador"]],
+  ["audit.read", ["producto", "administrador"]],
   ["media.read", roles],
   ["media.write", ["marketing", "producto", "administrador"]],
   ["media.delete", ["administrador"]],

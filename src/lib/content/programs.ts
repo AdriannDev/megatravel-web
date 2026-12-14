@@ -1,6 +1,8 @@
 import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import { categories, cruiseLines, destinations, programListItems, programs, settings, stateChanges } from "../../db/schema";
+import { recordCmsAudit } from "../admin/audit";
+import type { Action } from "./permissions";
 import { safeHttpsUrl } from "./format";
 import { addDays } from "./time";
 
@@ -8,7 +10,7 @@ import { addDays } from "./time";
 
 export type ContentError = { error: "conflict" | "forbidden" | "validation" };
 export const VALIDATION: ContentError = { error: "validation" };
-const CONFLICT: ContentError = { error: "conflict" };
+export const CONFLICT: ContentError = { error: "conflict" };
 
 type ProgramRow = typeof programs.$inferInsert;
 type Editable = Pick<
@@ -161,21 +163,64 @@ export function createProgram(input: NewProgram, actor: string, options?: { tx?:
         programId: created.id, kind: "condicion" as const, body, position, createdBy: actor, updatedBy: actor,
       })));
     }
+    await recordCmsAudit(tx, { entity: "program", entityId: created.id, actor,
+      action: options?.preserveNotes ? "clonacion" : "alta",
+      summary: { fields: options?.preserveNotes ? ["blocks"] : Object.keys(input) } });
     return created;
   };
   return options?.tx ? run(options.tx) : getDb().transaction(run);
+}
+
+function writeProgram(tx: DbTx, id: string, version: number, input: ProgramInput & Pick<ProgramRow, "state">, actor: string) {
+  return tx.update(programs).set({ ...input, updatedBy: actor, version: sql`${programs.version} + 1` })
+    .where(and(eq(programs.id, id), eq(programs.version, version))).returning({ version: programs.version });
 }
 
 /** ADR-005: writes only if `version` is still current; otherwise nothing changes and the result is a conflict. */
 export function updateProgram(id: string, version: number, input: ProgramInput, actor: string) {
   return getDb().transaction(async (tx) => {
     if (await missingTaxonomy(tx, input)) return VALIDATION;
-    const [updated] = await tx
-      .update(programs)
-      .set({ ...input, updatedBy: actor, version: sql`${programs.version} + 1` })
-      .where(and(eq(programs.id, id), eq(programs.version, version)))
-      .returning({ version: programs.version });
-    return updated ?? CONFLICT;
+    const [updated] = await writeProgram(tx, id, version, input, actor);
+    if (!updated) return CONFLICT;
+    await recordCmsAudit(tx, { entity: "program", entityId: id, actor, action: "cambio",
+      summary: { fields: Object.keys(input) } });
+    return updated;
+  });
+}
+
+const NOTE_TEMPLATES = {
+  hotelNotes: settings.defaultHotelNotes,
+  rateNotes: settings.defaultRateNotes,
+  supplementNotes: settings.defaultSupplementNotes,
+};
+const TEMPLATE_ACTIONS = {
+  hotelNotes: "rates.write", rateNotes: "rates.write", supplementNotes: "rates.write",
+  conditions: "programs.write", legalNotice: "programs.write",
+} as const satisfies Record<string, Action>;
+type TemplateTarget = keyof typeof TEMPLATE_ACTIONS;
+
+export function isTemplateTarget(target: unknown): target is TemplateTarget {
+  return typeof target === "string" && Object.hasOwn(TEMPLATE_ACTIONS, target);
+}
+
+export function templateAction(target: TemplateTarget) {
+  return TEMPLATE_ACTIONS[target];
+}
+
+export function restoreProgramTemplate(id: string, version: number, target: TemplateTarget, actor: string) {
+  return getDb().transaction(async (tx) => {
+    let input: ProgramInput;
+    if (target === "conditions") input = { useGlobalConditions: true };
+    else if (target === "legalNotice") input = { legalNotice: null };
+    else {
+      const [current] = await tx.select({ notes: NOTE_TEMPLATES[target] }).from(settings).where(eq(settings.id, 1));
+      if (!current) throw new Error("restoreProgramTemplate: settings row is missing");
+      input = { [target]: current.notes };
+    }
+    const [updated] = await writeProgram(tx, id, version, input, actor);
+    if (!updated) return CONFLICT;
+    await recordCmsAudit(tx, { entity: "program", entityId: id, actor, action: "restauracion", summary: { fields: [target] } });
+    return updated;
   });
 }
 
@@ -191,11 +236,7 @@ export function setProgramState(id: string, state: (typeof MANUAL_STATES)[number
       .for("update");
     if (!current) return CONFLICT;
     if (current.state === state) return VALIDATION;
-    const [updated] = await tx
-      .update(programs)
-      .set({ state, updatedBy: actor, version: sql`${programs.version} + 1` })
-      .where(and(eq(programs.id, id), eq(programs.version, current.version)))
-      .returning({ version: programs.version });
+    const [updated] = await writeProgram(tx, id, current.version, { state }, actor);
     if (!updated) return CONFLICT;
     await tx.insert(stateChanges).values({
       entity: "program",

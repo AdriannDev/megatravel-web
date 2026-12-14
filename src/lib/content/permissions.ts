@@ -18,6 +18,8 @@ export const PERMISSIONS = {
   "taxonomies.write": ["producto", "administrador"],
   "promotions.assign": ["producto", "administrador"],
   "settings.write": ["administrador"],
+  "users.manage": ["administrador"],
+  "audit.read": ["producto", "administrador"],
   // Spec 014 D5 extends banner and Mega Blog writes to Producto.
   "media.read": ["administrador", "producto", "marketing", "ventas", "reservas"],
   "media.write": ["marketing", "producto", "administrador"],

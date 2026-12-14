@@ -3,6 +3,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { cacheLife, cacheTag } from "next/cache";
 import { getDb } from "../../db/client";
 import { bannerSlides, bannerSlot, banners, mediaAssets, popupFormat, popupFrequency, popupKind, settings } from "../../db/schema";
+import { recordCmsAudit, recordCmsAudits } from "../admin/audit";
 import { PUBLIC_CATALOG_TAG } from "../content/cache";
 import type { ContentState } from "../content/rules";
 import { type ContentError, VALIDATION, isId, isVersion } from "../content/programs";
@@ -135,6 +136,8 @@ export function createBanner({ slides, ...input }: BannerInput, actor: string) {
     const [created] = await tx.insert(banners).values({ ...input, countdownEndsAt: storedCountdown(input.countdownEndsAt), createdBy: actor, updatedBy: actor })
       .returning({ id: banners.id, version: banners.version });
     await insertSlides(tx, created.id, slides, actor);
+    await recordCmsAudit(tx, { entity: "banner", entityId: created.id, actor, action: "alta",
+      summary: { fields: [...Object.keys(input), ...(slides.length ? ["slides"] : [])] } });
     return created;
   });
 }
@@ -154,15 +157,21 @@ export function updateBanner(id: string, version: number, { slides, ...input }: 
     // The slides are replaced as a whole, so leaving carrusel drops them.
     await tx.delete(bannerSlides).where(eq(bannerSlides.bannerId, id));
     await insertSlides(tx, id, slides, actor);
+    await recordCmsAudit(tx, { entity: "banner", entityId: id, actor, action: "cambio",
+      summary: { fields: [...Object.keys(input), "slides"] } });
     return updated;
   });
 }
 
 /** borrador, publicado or retirado; a stale version or missing banner is a conflict. */
-export async function setBannerState(id: string, version: number, state: ContentState, actor: string) {
-  const [updated] = await getDb().update(banners).set({ state, ...bump(actor) }).where(current(id, version))
-    .returning({ id: banners.id, state: banners.state, version: banners.version });
-  return updated ?? CONFLICT;
+export function setBannerState(id: string, version: number, state: ContentState, actor: string) {
+  return getDb().transaction(async (tx) => {
+    const [updated] = await tx.update(banners).set({ state, ...bump(actor) }).where(current(id, version))
+      .returning({ id: banners.id, state: banners.state, version: banners.version });
+    if (!updated) return CONFLICT;
+    await recordCmsAudit(tx, { entity: "banner", entityId: id, actor, action: "estado", summary: { fields: ["state"] } });
+    return updated;
+  });
 }
 
 /** New positions inside one slot, all or nothing: any banner missing, in another slot or stale is a conflict. */
@@ -175,6 +184,9 @@ export function reorderBanners(slot: BannerSlot, items: ReorderItem[], actor: st
         .returning({ id: banners.id });
       if (updated.length === 0) tx.rollback();
     }
+    await recordCmsAudits(tx, items.map(({ id: entityId }) => ({
+      entity: "banner", entityId, actor, action: "cambio", summary: { fields: ["position"] },
+    })));
     return { updated: items.length };
   }).catch((error: unknown) => {
     if (error instanceof TransactionRollbackError) return CONFLICT;

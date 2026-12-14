@@ -3,6 +3,7 @@ import { asc, eq, exists, getTableName, inArray, or, sql, type SQL } from "drizz
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { getDb } from "../../db/client";
 import * as t from "../../db/schema";
+import { type CmsAuditEntry, recordCmsAudit, recordCmsAudits } from "../admin/audit";
 import { removeR2Object } from "../media/assets";
 import { lock } from "./batch";
 import type { ContentError } from "./programs";
@@ -49,6 +50,33 @@ export type Entity = (typeof ENTITIES)[number];
 type Root = typeof t.programs | typeof t.departures | typeof t.mediaAssets | (typeof LEAVES)[keyof typeof LEAVES][0];
 const ROOTS = { program: t.programs, departure: t.departures, mediaAsset: t.mediaAssets, ...Object.fromEntries(Object.entries(LEAVES).map(([k, v]) => [k, v[0]])) } as Record<Entity, Root>;
 
+async function recordDeletion(tx: Tx, entity: Entity, id: string, actor: string, counts: Cascade) {
+  const root = ROOTS[entity];
+  const fields: string[] = [];
+  if (entity === "program") {
+    if (counts.departures) fields.push("departures");
+    if (PROGRAM_PARTS.some((table) => table !== t.departures && counts[getTableName(table)]) || counts.program_related) fields.push("blocks");
+    const [resources] = await tx.select({
+      media: exists(tx.select({ id: t.programMedia.id }).from(t.programMedia).where(eq(t.programMedia.programId, id))),
+      downloads: exists(tx.select({ programId: t.programDownloads.programId }).from(t.programDownloads).where(eq(t.programDownloads.programId, id))),
+    }).from(t.programs).where(eq(t.programs.id, id));
+    if (resources.media) fields.push("media");
+    if (resources.downloads) fields.push("downloads");
+  } else if (entity === "banner" && counts.banner_slides) fields.push("slides");
+  let auditEntity: CmsAuditEntry["entity"] = "catalog";
+  let title: SQL | undefined;
+  if (entity === "program" || entity === "departure" || entity === "banner") auditEntity = entity;
+  else if (entity === "mediaAsset") auditEntity = "media";
+  else {
+    if (entity === "promotion") auditEntity = "promotion";
+    title = sql`name`;
+  }
+  const record = title
+    ? (await tx.select({ title: sql<string>`${title}` }).from(root).where(eq(root.id, id)))[0]?.title
+    : undefined;
+  await recordCmsAudit(tx, { entity: auditEntity, entityId: id, actor, action: "baja", record, summary: { fields } });
+}
+
 /**
  * What deleting `id` removes and the version it was counted at (013: promotions and banners, ADR-005); null if it does not
  * exist or is still in use. Locks the row when `lock` is set.
@@ -81,11 +109,12 @@ async function cascade(tx: Tx, entity: Entity, id: string, lock: boolean): Promi
     // Spec 005 R7 and 013 R2: in use by a program, a banner, its mobile art or a slide (FK RESTRICT, held off by the row lock)
     // or a flag or logo key.
     const key = tx.select({ key: t.mediaAssets.objectKey }).from(t.mediaAssets).where(eq(t.mediaAssets.id, id));
-    for (const [table, where] of [[t.programMedia, eq(t.programMedia.mediaAssetId, id)], [t.banners, eq(t.banners.mediaAssetId, id)],
+    const references = [[t.programMedia, eq(t.programMedia.mediaAssetId, id)], [t.banners, eq(t.banners.mediaAssetId, id)],
       [t.banners, eq(t.banners.mobileMediaAssetId, id)], [t.bannerSlides, eq(t.bannerSlides.mediaAssetId, id)],
-      [t.tourCatalog, eq(t.tourCatalog.mediaAssetId, id)], [t.countries, inArray(t.countries.flagKey, key)], [t.airlines, inArray(t.airlines.logoKey, key)]] as const) {
-      if ((await tx.$count(table, where)) > 0) return null;
-    }
+      [t.tourCatalog, eq(t.tourCatalog.mediaAssetId, id)], [t.countries, inArray(t.countries.flagKey, key)], [t.airlines, inArray(t.airlines.logoKey, key)]] as const;
+    const blocked = references.map(([table, where]) => exists(tx.select({ id: table.id }).from(table).where(where)));
+    const { rows: [result] } = await tx.execute<{ blocked: boolean }>(sql`select ${or(...blocked)} as blocked`);
+    if (result.blocked) return null;
   } else {
     if (entity === "promotion" && await tx.$count(t.programCardPromotions, eq(t.programCardPromotions.promotionId, id))) return null;
     const [, users, column] = LEAVES[entity];
@@ -147,9 +176,12 @@ export async function confirmDelete(entity: Entity, id: string, confirmation: Co
     const found = await cascade(tx, entity, id, true);
     if (!found || found.version !== version || !sameCounts(found.counts, confirmation.counts)) return CONFLICT;
     const { counts } = found;
+    await recordDeletion(tx, entity, id, actor, counts);
     if (entity === "program") {
-      const ownDepartures = tx.select({ id: t.departures.id }).from(t.departures).where(eq(t.departures.programId, id));
-      await tx.delete(t.departureOperations).where(inArray(t.departureOperations.departureId, ownDepartures));
+      const ownDepartures = await tx.select({ id: t.departures.id }).from(t.departures).where(eq(t.departures.programId, id));
+      const ids = ownDepartures.map(({ id: departureId }) => departureId);
+      await recordCmsAudits(tx, ids.map((entityId) => ({ entity: "departure", entityId, actor, action: "baja" })));
+      await tx.delete(t.departureOperations).where(inArray(t.departureOperations.departureId, ids));
     } else if (entity === "departure") {
       await tx.delete(t.departureOperations).where(eq(t.departureOperations.departureId, id));
     }
@@ -193,6 +225,7 @@ export function confirmDeleteDepartures(targets: Target[], confirmation: Confirm
     const counts = await batchCascade(tx, targets);
     if (!counts || !sameCounts(counts, confirmation.counts)) return CONFLICT;
     const ids = targets.map(({ id }) => id);
+    await recordCmsAudits(tx, ids.map((entityId) => ({ entity: "departure", entityId, actor, action: "baja" })));
     await tx.delete(t.departureOperations).where(inArray(t.departureOperations.departureId, ids));
     await tx.delete(t.departures).where(inArray(t.departures.id, ids));
     return { deleted: counts };

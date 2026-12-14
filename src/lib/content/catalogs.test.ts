@@ -85,6 +85,12 @@ test("rename changes only the given fields; an unknown id is a conflict", async 
     .toEqual([{ name: "Iberia Express", iata: "IB", by: staff.administrador }]);
   expect(await upsert("airline", id, { iata: null })).toEqual({ id });
   expect(await upsert("zone", "00000000-0000-4000-8000-000000000000", { name: "Asia" })).toEqual({ error: "conflict" });
+  const events = await db().select().from(s.cmsAuditEvents).where(eq(s.cmsAuditEvents.entityId, id));
+  expect(events).toHaveLength(3);
+  expect(events).toContainEqual(expect.objectContaining({
+    entity: "catalog", action: "cambio", actor: staff.administrador, record: "Iberia Express",
+    summary: { fields: ["name"] },
+  }));
 });
 
 test("a repeated name or code is validation and nothing is written", async () => {
