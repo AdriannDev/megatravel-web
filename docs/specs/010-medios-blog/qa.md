@@ -131,3 +131,15 @@ Sin P0 ni P1. Los P2 van al issue de ajustes de la spec y los P3 al backlog.
 - **Sincronización correcta del Mega Blog** (`ok` y «Se sincronizaron N artículos»). La fuente no es accesible desde local; se verificaron `sync_failed` y `rate_limited`.
 - **Stream de más de 20 MB sin `Content-Length`**. Playwright siempre envía la cabecera; se verificaron 26 MB con cabecera (413). Lo cubre el test de la ruta.
 - «Cargar más» (página 49+): la BD de QA tiene 21 imágenes.
+
+## Correcciones tras el QA
+
+| ID | Estado | Commit | Evidencia |
+|---|---|---|---|
+| Q1 | Corregido | `fc8e673` | «Cancelar» queda con `aria-disabled` en vez de `disabled` durante el borrado y conserva el foco; test de regresión en `medios/page.test.tsx`. |
+| Q2 | Corregido | `fc8e673` | El contador hereda el color del botón: 7,12:1 medido con Playwright; test en `_picker/media-picker.test.tsx`. |
+| Q3 | Corregido | `fc8e673` | 19 controles de foto ≥ 44×44 px a 1280 y 1440 sin solapes; `editor-s3-{1280,1440}-app.png` rehechas; test en `blocks-3-8.test.tsx`. |
+| Q6 | Corregido | `fc8e673` | Sin doble punto tras «a. m.»; test en `mega-blog/page.test.tsx`. |
+| Q4, Q5, Q7 | Abiertos (P3) | — | Backlog. |
+
+Tras las correcciones: tests de medios, selector, editor y Mega Blog 118/118; lint, typecheck, dup y knip 0. Suite completa antes de las correcciones 2056/2056 (126 archivos) y build 0. Lo marcado «no verificado (sin R2)» se comprueba en la preview de develop tras el merge.
