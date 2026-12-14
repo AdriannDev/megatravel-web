@@ -1,6 +1,6 @@
 # Spec 019 · QA consolidado de Operaciones
 
-Fecha: 2026-12-14 · Rama `AdriannDev/s019-qa` sobre `feat/019-operaciones-ui` (incluye `14f6d79`, subida de imágenes por route handler) · Veredicto: **CAMBIOS REQUERIDOS** (Q0, P1: la CI no pasa `npm run dup`).
+Fecha: 2026-12-14 · Rama `AdriannDev/s019-qa` sobre `feat/019-operaciones-ui` (incluye `14f6d79`, subida de imágenes por route handler) · Veredicto inicial: CAMBIOS REQUERIDOS (Q0). **Veredicto final: APROBADO CON NOTAS** tras `1c20a56` (Q0), `563fc7c` (Q1) y `1c77c13` (Q2); ver «Cierre».
 
 ## Entorno
 
@@ -106,16 +106,16 @@ Coincide con `permissions.ts` y la tabla de la 016 (`bookings.write` incluye las
 
 | ID | Nivel | Hallazgo | Dónde | Estado |
 |---|---|---|---|---|
-| Q0 | P1 | `npm run dup` (`jscpd --threshold 3 --exit-code 1 src`, dentro de `npm run check`) termina con código 1: hay 1 clon de 7 líneas entre el pie del visor de imágenes de las notas y el panel lateral de pasajeros. Ya falla en la integración `8fa4ca0`, antes de `14f6d79`. La CI de la rama de la spec no pasa. | `src/app/admin/operaciones/salidas/[id]/[[...vista]]/_ficha/notes-board.tsx:166-172` y `_ficha/passenger-board.tsx:126-132` | Abierto, bloquea |
-| Q1 | P2 | Al reabrir una salida, el campo «Motivo» está oculto pero se envía el motivo del cierre anterior: `state_changes` y `state_reason` registran la reapertura con el motivo del cierre («QA 019: cierre de prueba»). La auditoría queda confusa, pero no se pierde ningún dato. | `src/app/admin/operaciones/_editors/operation-editor.tsx:79,119` | Abierto → issue de ajustes |
-| Q2 | P2 | Objetivos < 44 px (R10/UX7): enlaces de programa en tablas de alertas de 16–32 px de alto, migas de 18 px, «Contraer menú» de 28×28 y campana de 34×34. | `_ui/alert-table.tsx`, marco `_shell` | Abierto (019-followups, T3/T5) |
+| Q0 | P1 | `npm run dup` (`jscpd --threshold 3 --exit-code 1 src`, dentro de `npm run check`) termina con código 1: hay 1 clon de 7 líneas entre el pie del visor de imágenes de las notas y el panel lateral de pasajeros. Ya falla en la integración `8fa4ca0`, antes de `14f6d79`. La CI de la rama de la spec no pasa. | `src/app/admin/operaciones/salidas/[id]/[[...vista]]/_ficha/notes-board.tsx:166-172` y `_ficha/passenger-board.tsx:126-132` | **Corregido** en `1c20a56` (`attachment-dialog.tsx` compartido; `npm run dup` = 0 en `563fc7c`) |
+| Q1 | P2 | Al reabrir una salida, el campo «Motivo» está oculto pero se envía el motivo del cierre anterior: `state_changes` y `state_reason` registran la reapertura con el motivo del cierre («QA 019: cierre de prueba»). La auditoría queda confusa, pero no se pierde ningún dato. | `src/app/admin/operaciones/_editors/operation-editor.tsx:79,119` | **Corregido** en `563fc7c`: la reapertura envía `reason: null` y el campo oculto se vacía (tests del editor) |
+| Q2 | P2 | Objetivos < 44 px (R10/UX7): enlaces de programa en tablas de alertas de 16–32 px de alto, migas de 18 px, «Contraer menú» de 28×28 y campana de 34×34. | `_ui/alert-table.tsx`, marco `_shell` | **Corregido** en `1c77c13` (T2b): área de pulsación de 44 px medida en enlaces de alertas, migas, «Contraer menú» y campana |
 | Q3 | P3 | La leyenda del anillo «Distribución de salidas» no muestra «Vendidos» cuando vale 0, mientras que el Consolidado sí muestra «Vendidos 0» (no se comprobó cómo se comporta el prototipo con 0). Además, «Salidas totales» roza el anillo a 1280 px. | `_dashboard/charts.tsx` | Abierto → backlog |
 | Q4 | P3 | Marketing en `/reservas` recibe HTTP 200 con redirección en el cliente hacia el Dashboard (`/pasajeros` y `/notas` sí devuelven 307). No se filtran datos. | `reservas/page.tsx` | Abierto → backlog |
 | Q5 | P3 | El contador de la campana (no leídos con fecha) y el del menú (negras y rojas) difieren por diseño; el catálogo de Programas lista solo programas con salidas desde hoy (D8). | — | Por diseño (019-followups) |
 | F1 | P2 | «MTPE MTPE-18302» en AlertTable. | `_ui/alert-table.tsx` | **Corregido**: muestra «MTPE-18302» (`dashboard-1280-app.png`) |
 | F2 | — | La ficha debe aceptar `/datos` para Marketing (Ventas enlaza allí). | ficha | **Verificado**: 200, y `/pasajeros` y `/notas` redirigen a `/datos` |
 
-Sin P0. Un P1 (Q0), ajeno a las pantallas: el comportamiento probado en la UI no tiene P0 ni P1.
+Sin P0. El único P1 (Q0) y los P2 Q1 y Q2 están corregidos; quedan abiertos solo P3 (Q3, Q4) y Q5 por diseño.
 
 ## Sensores (sin cambios en `src/`)
 
@@ -132,3 +132,17 @@ Sin P0. Un P1 (Q0), ajeno a las pantallas: el comportamiento probado en la UI no
 - Cambio de `?mes=` en vivo en el Dashboard y en Ventas, y los tooltips al pasar el ratón por los gráficos (pendiente de T3).
 - «Exportar CSV» descargado y abierto (R9): lo cubre el test de la función de exportación.
 - Anulación de un pasajero individual de principio a fin: se capturó su diálogo, pero el round trip anuló la reserva completa.
+
+## Cierre (coordinador, 2026-12-14)
+
+Sobre `feat/019-operaciones-ui` @ `563fc7c` (todas las tareas, la QA y las correcciones integradas), con `npm ci`:
+
+| Comprobación | Resultado |
+|---|---|
+| `npm run lint`, `typecheck`, `dup`, `knip` | 0, 0, 0 (0 clones), 0 |
+| `npm run build` | 0 |
+| `npm run db:generate` | «No schema changes» |
+| Suite completa con la BD de pruebas (`1c20a56`) | 118/118 archivos, 1930/1930 tests |
+| `src/lib/operations`, `src/app/admin`, `src/app/api` con la BD de pruebas (`563fc7c`) | 57/57 archivos, 699/699 tests |
+
+Recuento abierto: **P0 0 · P1 0 · P2 0 · P3 2** (Q3, Q4) + Q5 por diseño. Veredicto: **APROBADO CON NOTAS**.
