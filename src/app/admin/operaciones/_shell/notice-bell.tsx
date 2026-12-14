@@ -16,7 +16,7 @@ export type UnreadAlerts = Awaited<ReturnType<typeof unreadAlerts>>;
 type MarkRead = (keys: string[] | "all") => Promise<unknown>;
 
 const toggle =
-  "relative grid size-[34px] place-items-center rounded-xl border border-mt-border text-mt-ink transition-colors before:absolute before:-inset-[5px] before:content-[''] hover:border-mt-border-strong hover:bg-mt-blue-soft";
+  "relative grid size-[34px] place-items-center rounded-xl border border-mt-border text-mt-ink transition-colors before:absolute before:-inset-[6px] before:content-[''] hover:border-mt-border-strong hover:bg-mt-blue-soft";
 const action =
   "inline-flex min-h-11 items-center justify-center rounded-xl border px-2.5 text-xs font-bold transition-colors hover:border-mt-border-strong hover:bg-mt-blue-soft";
 
@@ -44,7 +44,7 @@ export function NoticeMenu({ notices, markRead }: { notices: UnreadAlerts | null
         ref={bell}
         type="button"
         className={toggle}
-        aria-label={count ? `Avisos (${count} sin leer)` : "Avisos"}
+        aria-label={count ? `${count} avisos sin leer` : "Avisos"}
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
         onClick={() => setOpen(!open)}

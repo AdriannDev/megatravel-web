@@ -46,14 +46,19 @@ function mount(data: UnreadAlerts | null) {
     const [toggle] = findAll(tree, (element) => element.props["aria-haspopup"] === "true" || element.props["aria-controls"] !== undefined && element.type === "button");
     if (toggle) (toggle.props.ref as { current: unknown }).current = { focus };
   });
-  const open = () => harness.act(() => (byName(harness.tree, /^Avisos/, "button").props.onClick as () => void)());
+  const open = () => harness.act(() => (byName(harness.tree, /avisos/i, "button").props.onClick as () => void)());
   return { harness, open, focus };
 }
 
 test("R8 the bell announces the unread count and shows it as a badge", () => {
   const html = renderToStaticMarkup(<NoticeMenu notices={notices(7)} markRead={markRead} />);
-  expect(html).toMatch(/<button[^>]+aria-label="Avisos \(7 sin leer\)"[^>]+aria-expanded="false"/);
+  expect(html).toMatch(/<button[^>]+aria-label="7 avisos sin leer"[^>]+aria-expanded="false"/);
   expect(html).toMatch(/aria-hidden="true"[^>]*>7<\/span>/);
+});
+
+test("UX7 the 34 px bell keeps a 44 px hit area (6 px past its 1 px border)", () => {
+  const html = renderToStaticMarkup(<NoticeMenu notices={notices(0)} markRead={markRead} />);
+  expect(html).toMatch(/<button[^>]+class="[^"]*relative[^"]*size-\[34px\][^"]*before:absolute before:-inset-\[6px\]/);
 });
 
 test("R8 without unread notices the bell has no badge and the menu says the user is up to date", () => {

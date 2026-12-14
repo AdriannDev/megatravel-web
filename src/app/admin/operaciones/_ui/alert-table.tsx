@@ -31,9 +31,10 @@ export function AlertTable({ rows, limit }: { rows: AlertItem[]; limit?: number 
         <tbody>
           {rows.slice(0, limit).map((row) => (
             <tr key={row.key} className="mt-excel-data-row bg-white">
-              <td className={cell}>
-                <Link href={`/admin/operaciones/salidas/${encodeURIComponent(row.departureId)}/plazos`} className="font-[690] text-mt-blue hover:underline">{row.programName}</Link>
-                <small className={meta}>{`MTPE ${row.mtpe} · ${formatShortDate(row.date)}`}</small>
+              {/* UX7: the link covers its whole cell (≥ 44 px tall), its text keeps the look. */}
+              <td className={`${cell} relative`}>
+                <Link href={`/admin/operaciones/salidas/${encodeURIComponent(row.departureId)}/plazos`} className="font-[690] text-mt-blue before:absolute before:inset-0 before:content-[''] hover:underline">{row.programName}</Link>
+                <small className={meta}>{`${row.mtpe} · ${formatShortDate(row.date)}`}</small>
               </td>
               <td className={cell}>
                 <span className="inline-flex min-h-[21px] items-center rounded-[5px] bg-mt-blue-soft px-1.5 py-0.5 text-xs font-bold text-mt-blue-dark">

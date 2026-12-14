@@ -184,12 +184,25 @@ test.each<[Role, string]>([
   expect(html).toMatch(new RegExp(`equipo@megatravel\\.pe</[^>]+>.*?${label}<`));
 });
 
-test("UX-3 the trail of the program editor is CMS › Programas (MTPE) › Editar programa", () => {
-  vi.mocked(usePathname).mockReturnValue("/admin/programas/abc");
+function renderTrail(pathname: string) {
+  vi.mocked(usePathname).mockReturnValue(pathname);
   const html = renderToStaticMarkup(<CmsShell retirementCount={Promise.resolve(0)} user={user} allowed={allowedFor(user.role)} />);
-  const trail = html.match(/<nav aria-label="Ruta de navegación".*?<\/nav>/)?.[0] ?? "";
+  return { html, trail: html.match(/<nav aria-label="Ruta de navegación".*?<\/nav>/)?.[0] ?? "" };
+}
+
+test("UX-3 the trail of the program editor is CMS › Programas (MTPE) › Editar programa", () => {
+  const { trail } = renderTrail("/admin/programas/abc");
 
   expect(trail).toMatch(/href="\/admin"[^>]*>CMS<\/a>.*href="\/admin\/programas"[^>]*>Programas \(MTPE\)<\/a>.*aria-current="page"[^>]*>.*Editar programa/);
+});
+
+test("UX7 the trail links and the collapse toggle keep a 44 px hit area without changing their size", () => {
+  const { html, trail } = renderTrail("/admin/programas/abc");
+
+  // 18 px line + 2 × 13 px = 44 px; the 12 px text widens by 2 × 10 px.
+  for (const link of links(trail)) expect(link).toMatch(/class="[^"]*relative[^"]*before:absolute before:-inset-x-2\.5 before:-inset-y-\[13px\]/);
+  // 16 px icon + 2 × 6 px padding + 2 × 8 px = 44 px.
+  expect(html).toMatch(/<button[^>]+aria-label="Contraer menú"[^>]+class="[^"]*relative[^"]*p-1\.5[^"]*before:absolute before:-inset-2\b/);
 });
 
 test.each([
@@ -197,9 +210,7 @@ test.each([
   ["/admin/catalogos/paises", "Catálogos Maestros"],
   ["/admin/automatizaciones", "Automatizaciones"],
 ])("UX-3 the trail of %s is CMS › %s", (pathname, page) => {
-  vi.mocked(usePathname).mockReturnValue(pathname);
-  const html = renderToStaticMarkup(<CmsShell retirementCount={Promise.resolve(0)} user={user} allowed={allowedFor(user.role)} />);
-  const trail = html.match(/<nav aria-label="Ruta de navegación".*?<\/nav>/)?.[0] ?? "";
+  const { trail } = renderTrail(pathname);
 
   expect(trail.match(/<a /g)).toHaveLength(1);
   expect(trail).toMatch(new RegExp(`aria-current="page"[^>]*><strong[^>]*>${page}</strong>`));
@@ -369,7 +380,7 @@ test("R8 the layout streams the user's unread notices into the bell and the «Al
   const html = await renderLayout("Dashboard");
 
   expect(unreadAlerts).toHaveBeenCalledExactlyOnceWith("user");
-  expect(html).toContain('aria-label="Avisos (4 sin leer)"');
+  expect(html).toContain('aria-label="4 avisos sin leer"');
   expect(html).toMatch(/href="\/admin\/operaciones\/alertas".*?2 alertas prioritarias/);
 });
 

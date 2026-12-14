@@ -10,7 +10,7 @@ import { Panel } from "./panel";
 const alert = (overrides: Partial<AlertItem> = {}): AlertItem => ({
   key: "dep-1:dl-1:red",
   departureId: "dep-1",
-  mtpe: "MT-0101",
+  mtpe: "MTPE-0101",
   programName: "Turquía Clásica",
   date: "2027-03-10",
   label: "Devolución parcial",
@@ -69,8 +69,14 @@ test("AlertTable lists the prototype columns with a link to the departure deadli
   ]);
   expect(html).toMatch(/role="region"[^>]*aria-label="Alertas por plazo"[^>]*tabindex="0"|tabindex="0"[^>]*role="region"[^>]*aria-label="Alertas por plazo"/);
   expect(html).toMatch(/href="\/admin\/operaciones\/salidas\/dep-1\/plazos"[^>]*>Turquía Clásica<\/a>/);
-  expect(html).toContain("MTPE MT-0101 · 10 mar. 2027");
+  expect(html).toContain(">MTPE-0101 · 10 mar. 2027<");
+  expect(html).not.toContain("MTPE MTPE");
   expect(html).toMatch(/Bloqueo.*5 ene. 2027.*Devolución parcial.*Roja.*En 12 días.*>14<.*>30<.*>16<.*Revisar devolución o reducción/);
+});
+
+test("UX7 the AlertTable program link covers its whole cell as a 44 px target without changing its look", () => {
+  const html = renderToStaticMarkup(<AlertTable rows={[alert()]} />);
+  expect(html).toMatch(/<td class="[^"]*\brelative\b[^"]*"><a [^>]*class="[^"]*before:absolute before:inset-0[^"]*"[^>]*>Turquía Clásica<\/a>/);
 });
 
 test("AlertTable shows «T/L aéreo por definir» without a due date and honours limit", () => {
