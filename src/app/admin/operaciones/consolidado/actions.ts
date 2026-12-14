@@ -1,17 +1,12 @@
 "use server";
 
-import { asc, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { ForbiddenError, requireRole } from "../../../../lib/auth/dal";
 import { redactDbErrors, type Role } from "../../../../lib/auth/session";
 import { PERMISSIONS } from "../../../../lib/content/permissions";
 import { VALIDATION, isId, type ContentError } from "../../../../lib/content/programs";
-import { todayIn } from "../../../../lib/content/time";
-import { getDb } from "../../../../db/client";
-import { operationDeadlines } from "../../../../db/schema";
 import { saveOperation, type SaveOperationInput } from "../../../../lib/operations/composite";
-import type { DeadlineView } from "../../../../lib/operations/detail";
-import { AIR_DEADLINE_LABEL, alertLevel } from "../../../../lib/operations/rules";
+import { operationDeadlines, type DeadlineView } from "../../../../lib/operations/detail";
 
 // Spec 019 B5/B6. Errors are codes, never UI text; DB errors keep only operation + SQLSTATE (A-01).
 const FORBIDDEN: ContentError = { error: "forbidden" };
@@ -46,13 +41,5 @@ export async function saveOperationAction(input: SaveOperationInput) {
 export async function operationDeadlinesAction(departureId: string): Promise<{ deadlines: DeadlineView[] } | ContentError> {
   if (!await mayRun(PERMISSIONS["operations.write"])) return FORBIDDEN;
   if (!isId(departureId)) return VALIDATION;
-  const today = todayIn("America/Lima");
-  const rows = await redactDbErrors("operationDeadlines", () => getDb().select().from(operationDeadlines)
-    .where(eq(operationDeadlines.departureId, departureId)).orderBy(asc(operationDeadlines.dueOn), asc(operationDeadlines.id)));
-  return {
-    deadlines: rows.filter(({ label }) => label !== AIR_DEADLINE_LABEL).map((deadline) => ({
-      id: deadline.id, label: deadline.label, dueOn: deadline.dueOn, level: alertLevel(deadline, today),
-      resolution: deadline.resolution, closedAt: deadline.closedAt?.toISOString() ?? null, version: deadline.version,
-    })),
-  };
+  return { deadlines: await operationDeadlines(departureId) };
 }
