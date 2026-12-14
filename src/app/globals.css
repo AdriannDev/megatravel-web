@@ -37,7 +37,7 @@
   --color-home-muted: #52677f;
   --color-home-nav-muted: #65758a;
   --color-home-contact-hover: #f5f8fd;
-  --color-home-eyebrow: #6f8198;
+  --color-home-eyebrow: #566b84;
   --color-home-benefit: #203b56;
   --color-home-benefit-tools: #64748b;
   --color-home-benefit-scrollbar: #b9c9db;
@@ -80,7 +80,7 @@
 
   /* Catálogo de la home (sección 3 del prototipo): encabezado, filtros, barra y tarjetas. */
   --color-home-catalog-line: #eaf0f5;
-  --color-home-eyebrow: #6f8198;
+  --color-home-eyebrow: #566b84;
   --color-home-catalog-muted: #64748b;
   --color-home-counter-border: #dfe7f0;
   --color-home-counter-ink: #63748c;

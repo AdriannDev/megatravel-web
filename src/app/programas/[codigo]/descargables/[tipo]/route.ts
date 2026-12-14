@@ -25,15 +25,15 @@ const messages = {
 };
 
 function downloadError(status: keyof typeof messages, backHref = "/", retryHref?: string) {
-  const backLabel = backHref === "/" ? "Volver al catálogo" : "Volver a la ficha";
+  const backLabel = backHref === "/" ? "Volver al catálogo" : "Volver al programa";
   const retry = retryHref && (status === 409 || status === 503) ? `<p><a href="${retryHref}">Reintentar descarga</a></p>` : "";
   return new Response(`<!doctype html>
 <html lang="es-PE">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Descarga no disponible</title>
+<title>No pudimos generar el documento</title>
 <main>
-  <h1>Descarga no disponible</h1>
+  <h1>No pudimos generar el documento</h1>
   <p>${messages[status]}</p>
   ${retry}
   <p><a href="${backHref}">${backLabel}</a></p>

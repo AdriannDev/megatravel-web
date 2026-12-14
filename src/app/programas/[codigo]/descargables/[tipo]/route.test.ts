@@ -23,7 +23,10 @@ async function expectError(response: Response, status: number, href: string) {
   expect(response.headers.get("x-content-type-options")).toBe("nosniff");
   const html = await response.text();
   expect(html).toContain('lang="es-PE"');
-  expect(html).toContain(`href="${href}"`);
+  expect(html).toContain("<title>No pudimos generar el documento</title>");
+  expect(html).toContain("<h1>No pudimos generar el documento</h1>");
+  const label = href === "/" ? "Volver al catálogo" : "Volver al programa";
+  expect(html).toContain(`<a href="${href}">${label}</a>`);
   return html;
 }
 

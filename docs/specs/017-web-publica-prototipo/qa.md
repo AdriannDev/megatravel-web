@@ -42,7 +42,7 @@ Fecha: 2026-12-12 · Rama `AdriannDev/s017-detail` · Prototipo `prototipos-mega
 | H-03 | Portada | P3 | Filtros en hoja inferior, beneficios con desplazamiento automático y proporción del hero (H20–H22 de `brechas.md`). | Se mantienen (decisión de la tarea 2). |
 | D-01 | Ficha | P1 | Error de Next en desarrollo: «unstable value `new Date()` while prerendering» (año del pie dentro del fallback de Suspense). | Corregido: render en tiempo de petición con `connection()`, como en la portada, y fallback sin pie. |
 | D-02 | Ficha | P2 | Se mostraban 0 países y 0 ciudades en programas sin esos datos. | Corregido: se ocultan; días y noches se muestran siempre. |
-| D-03 | Ambas | P2 | El antetítulo `#6f8198` a 11 px tiene un contraste de 3,98:1 sobre blanco y 3,74:1 sobre `#f6f8fb` (WCAG AA pide 4,5:1). | Abierto: es el token de la tarea 1 (D4a). La decisión es del Board: oscurecer el token o aceptarlo. |
+| D-03 | Ambas | P2 | El antetítulo `#6f8198` a 11 px tiene un contraste de 3,98:1 sobre blanco y 3,74:1 sobre `#f6f8fb` (WCAG AA pide 4,5:1). | Resuelto en la spec 006 por decisión del Board del 2026-12-14. El token `--color-home-eyebrow` pasa a `#566b84`. |
 | D-04 | Ambas | P3 | axe `region`: la franja superior azul está fuera de los landmarks. | Abierto (shell heredado). |
 | D-05 | Ficha | P3 | En Windows, las banderas emoji se ven como letras («TR», «GR»). | Solo en el entorno: con `flagUrl` de R2 se muestra la imagen. |
 | D-06 | Ficha | P3 | A 360 px, la cabecera muestra «Equipo comercial» en lugar del menú hamburguesa del prototipo. | Decisión de la tarea 2 (no hay menú móvil en el alcance). |
