@@ -11,6 +11,7 @@ import { PERMISSIONS } from "../../lib/content/permissions";
 import { proxy } from "../../proxy";
 import { searchProgramsAction, updateQuota } from "./programas/actions";
 import { markAlertsReadAction } from "./operaciones/actions";
+import { cancelBookingAction, cancelPassengerAction, saveBookingAction } from "./operaciones/salidas/[id]/[[...vista]]/actions";
 import { updateQuotasAction } from "./salidas/actions";
 
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => ({ value: "session-token" }) }) }));
@@ -77,13 +78,18 @@ const writeActions = Object.entries(actionFiles).flatMap(([file, actions]) =>
     .map(([name, action]) => ({ name: `${file} ${name}`, action })),
 );
 
+// Spec 019: booking-scoped actions that Reservas may call (bookings.write); an empty input is then a validation error.
+const BOOKING_WRITE_ACTIONS: readonly unknown[] = [saveBookingAction, cancelBookingAction, cancelPassengerAction];
+
 test.each(writeActions)("$name checks the role before accepting writes", async ({ action }) => {
   for (const role of ["ventas", "reservas"] as const) {
     vi.mocked(requireRole).mockClear();
     vi.mocked(validateSessionToken).mockResolvedValue({ userId: "user-id", role });
     const canMoveQuota = role === "reservas" && (action === updateQuota || action === updateQuotasAction);
-    await expect(action()).resolves.toEqual({ error: canMoveQuota ? "validation" : "forbidden" });
+    const canWriteBookings = role === "reservas" && BOOKING_WRITE_ACTIONS.includes(action);
+    await expect(action()).resolves.toEqual({ error: canMoveQuota || canWriteBookings ? "validation" : "forbidden" });
     expect(requireRole).toHaveBeenCalled();
+    if (BOOKING_WRITE_ACTIONS.includes(action)) expect(requireRole).toHaveBeenCalledWith(...PERMISSIONS["bookings.write"]);
   }
 });
 
