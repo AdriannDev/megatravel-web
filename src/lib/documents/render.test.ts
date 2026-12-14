@@ -1,0 +1,141 @@
+import { inflateRawSync } from "node:zlib";
+import PDFDocument from "pdfkit";
+import { afterEach, expect, test, vi } from "vitest";
+import { projectProgramDocument } from "./program";
+import { sampleProgram } from "./program-fixture";
+import { renderProgramDocument } from "./render";
+
+function entry(zip: Buffer, name: string): string {
+  // Packer writes the entry sizes in the ZIP central directory.
+  const end = zip.lastIndexOf(Buffer.from("504b0506", "hex"));
+  let offset = zip.readUInt32LE(end + 16);
+  const entries = zip.readUInt16LE(end + 10);
+  for (let index = 0; index < entries; index++) {
+    const nameSize = zip.readUInt16LE(offset + 28);
+    const filename = zip.toString("utf8", offset + 46, offset + 46 + nameSize);
+    if (name === filename) {
+      const size = zip.readUInt32LE(offset + 20);
+      const local = zip.readUInt32LE(offset + 42);
+      const start = local + 30 + zip.readUInt16LE(local + 26) + zip.readUInt16LE(local + 28);
+      const data = zip.subarray(start, start + size);
+      return (zip.readUInt16LE(offset + 10) === 8 ? inflateRawSync(data) : data).toString("utf8");
+    }
+    offset += 46 + nameSize + zip.readUInt16LE(offset + 30) + zip.readUInt16LE(offset + 32);
+  }
+  throw new Error(`Missing DOCX entry ${name}`);
+}
+
+function expectOrdered(text: string, fragments: string[]) {
+  let end = 0;
+  for (const fragment of fragments) {
+    const start = text.indexOf(fragment, end);
+    expect(start, `ordered fragment "${fragment}"`).toBeGreaterThanOrEqual(end);
+    end = start + fragment.length;
+  }
+}
+
+function pdfTextCalls() {
+  const text = vi.spyOn(PDFDocument.prototype, "text");
+  const list = vi.spyOn(PDFDocument.prototype, "list");
+  // Keep the order between PDFKit's two native writing APIs.
+  return () => [
+    ...text.mock.calls.map(([value], i) => ({ value, order: text.mock.invocationCallOrder[i] })),
+    ...list.mock.calls.map(([value], i) => ({
+      value: Array.isArray(value) ? value.join("\n") : String(value),
+      order: list.mock.invocationCallOrder[i],
+    })),
+  ].sort((a, b) => a.order - b.order).map(({ value }) => value).join("\n");
+}
+
+const noDeadline = () => {};
+const privateText = /mega\s*travel|logo\.png|\/admin\/|#fa6620|retirementDate|quota/i;
+
+afterEach(() => vi.restoreAllMocks());
+
+test("DOCX y PDF comparten el descriptivo público en el orden de D1", async () => {
+  const renderedPdfText = pdfTextCalls();
+  const projected = projectProgramDocument(sampleProgram, "word");
+  expect(projectProgramDocument(sampleProgram, "pdf")).toEqual(projected);
+  const [word, pdf] = await Promise.all([
+    renderProgramDocument(projected, "word", noDeadline),
+    renderProgramDocument(projected, "pdf", noDeadline),
+  ]);
+
+  const xml = entry(word, "word/document.xml");
+  const wordText = xml.replace(/<[^>]+>/g, "\n");
+  const expected = [
+    "Perú en otoño", "MTPE-1234", "5 días / 4 noches", "Cusco · Andes · Perú · Pisac",
+    "Itinerario", "Día 1 · Llegada a Cusco", "Recepción en el aeropuerto.", "Traslado al hotel.",
+    "Incluye", "Desayuno", "No incluye", "Gastos personales", "Requisitos", "Identificación vigente",
+    "Salidas vigentes", "12 oct. 2030", "16 oct. 2030", "USD 1,299.50", "Por persona en habitación doble",
+    "Hoteles", "Portal de los Andes", "Alojamiento o similar", "Tarifas", "Habitación triple",
+    "Precios por persona", "Suplementos", "Habitación individual", "Sujeto a confirmación",
+    "Tours opcionales", "Visita al valle", "Visita guiada a Pisac.", "USD 89.50",
+    "Condiciones", ...sampleProgram.conditions,
+  ];
+  for (const text of [wordText, renderedPdfText()]) {
+    expectOrdered(text, expected);
+    expect(text).not.toMatch(privateText);
+    expect(text).not.toContain(sampleProgram.legalNotice);
+  }
+  expect(xml).toContain('<w:pStyle w:val="Heading1"/>');
+  expect(xml).toContain('<w:pStyle w:val="Heading2"/>');
+  expect(xml).toContain('<w:pStyle w:val="Heading3"/>');
+  expect(xml).toContain("<w:numPr>");
+  expect(xml).toContain('<w:lang w:val="es-PE"/>');
+  expect(entry(word, "word/numbering.xml")).toContain('w:val="bullet"');
+  const core = entry(word, "docProps/core.xml");
+  expect(core).toContain("<dc:title>Descriptivo de viaje</dc:title>");
+  expect(core).not.toMatch(privateText);
+  expect(entry(word, "word/_rels/document.xml.rels")).not.toMatch(/image|hyperlink/i);
+
+  const pdfBytes = pdf.toString("latin1");
+  expect(pdfBytes).toMatch(/^%PDF-1\.7/);
+  expect(pdfBytes).toContain("(Descriptivo de viaje)");
+  expect(pdfBytes).toContain("/Lang (es-PE)");
+  expect(pdfBytes).toContain("/Marked true");
+  expect(pdfBytes).toContain("/StructTreeRoot");
+  for (const tag of ["Document", "H1", "H2", "H3", "P", "L", "LI", "LBody"]) {
+    expect(pdfBytes).toContain(`/S /${tag}\n`);
+  }
+  expect(pdfBytes).toMatch(/\/FontFile[23]/);
+  expect(pdfBytes).toContain("/ToUnicode");
+  expect(pdfBytes).not.toMatch(privateText);
+});
+
+test("PDF de condiciones completo y multipágina, con aviso y acentos", async () => {
+  const renderedPdfText = pdfTextCalls();
+  const long = `Sección extensa. ${"La información se confirmará según la disponibilidad de la excursión. ".repeat(200)} Última línea.`;
+  const conditions = projectProgramDocument({ ...sampleProgram, conditions: [...sampleProgram.conditions, long] }, "conditions");
+  const pdf = (await renderProgramDocument(conditions, "conditions", noDeadline)).toString("latin1");
+  expect(pdf).toMatch(/\/Count [2-9]\d*/);
+  expect(pdf).toContain("(Condiciones del programa)");
+  expect(pdf.match(/\/S \/LI\n/g)).toHaveLength(5);
+  const rendered = renderedPdfText();
+  expectOrdered(rendered, [
+    "Condiciones", "Perú en otoño", "MTPE-1234", ...sampleProgram.conditions, "Sección extensa.",
+    "Última línea.", "Aviso legal", sampleProgram.legalNotice!,
+  ]);
+  expect(rendered).not.toMatch(/Itinerario|USD|Hotel/i);
+  expect(rendered).not.toMatch(privateText);
+});
+
+test("el descriptivo multipágina conserva el último día y omite secciones vacías", async () => {
+  const program = {
+    ...sampleProgram,
+    itinerary: Array.from({ length: 12 }, (_, index) => ({
+      day: index + 1, title: `Visita ${index + 1}`, body: "Caminata por un sendero de montaña. ".repeat(50),
+    })),
+    hotels: [], hotelNotes: [" "], optionalTours: [],
+  };
+  const document = projectProgramDocument(program, "pdf");
+  const [word, pdf] = await Promise.all([
+    renderProgramDocument(document, "word", noDeadline),
+    renderProgramDocument(document, "pdf", noDeadline),
+  ]);
+  expect(pdf.toString("latin1")).toMatch(/\/Count [2-9]\d*/);
+  const xml = entry(word, "word/document.xml");
+  expect(xml).toContain("Día 12 · Visita 12");
+  expect(xml.match(/Caminata por un sendero de montaña\./g)).toHaveLength(600);
+  expect(xml).not.toMatch(/Hoteles|Tours opcionales/);
+});

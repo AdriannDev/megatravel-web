@@ -69,14 +69,12 @@ async function resolveEditorDownloads(programId: string) {
   return getDb().transaction(async (db) => {
     const [program] = await db.select().from(programs).where(eq(programs.id, programId));
     if (!program) return {};
-    const [[config], local, publishedDepartures] = await Promise.all([
-      db.select({ timezone: settings.timezone, conditions: settings.defaultConditions, legalNotice: settings.legalNotice }).from(settings),
-      program.useGlobalConditions ? [] : db.select({ body: programListItems.body }).from(programListItems)
-        .where(and(eq(programListItems.programId, programId), eq(programListItems.kind, "condicion"))),
-      program.state === "publicado" ? db.select({ state: departures.state, date: departures.date, quota: departures.quota,
-        retirementLeadDays: departures.retirementLeadDays }).from(departures)
-        .where(and(eq(departures.programId, programId), eq(departures.state, "publicado"))) : [],
-    ]);
+    const [config] = await db.select({ timezone: settings.timezone, conditions: settings.defaultConditions, legalNotice: settings.legalNotice }).from(settings);
+    const local = program.useGlobalConditions ? [] : await db.select({ body: programListItems.body }).from(programListItems)
+      .where(and(eq(programListItems.programId, programId), eq(programListItems.kind, "condicion")));
+    const publishedDepartures = program.state === "publicado" ? await db.select({
+      state: departures.state, date: departures.date, quota: departures.quota, retirementLeadDays: departures.retirementLeadDays,
+    }).from(departures).where(and(eq(departures.programId, programId), eq(departures.state, "publicado"))) : [];
     const now = new Date(Math.round(hoursSince(new Date(0)) * 3_600_000));
     const clock = { timezone: config?.timezone ?? "America/Lima", now };
     const conditions = program.useGlobalConditions ? config?.conditions ?? [] : local.map((row) => row.body);
