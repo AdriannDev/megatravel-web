@@ -41,7 +41,7 @@ export function AuditHistory({ history, options, filters }: Props) {
         <button type="submit" className={buttonPrimary}><Filter className="size-4" aria-hidden="true" />Aplicar filtros</button>
       </div>
     </form>
-    <section id="resultados" tabIndex={-1} aria-label={`Historial de cambios (${history.total})`}
+    <section id="resultados" tabIndex={-1} autoFocus={filters.size > 0} aria-label={`Historial de cambios (${history.total})`}
       className="overflow-hidden rounded-2xl border border-mt-border bg-white focus-visible:outline-2 focus-visible:outline-mt-blue">
       {history.items.length === 0 ? <p role="status" className="p-8 text-center text-sm text-mt-secondary">{empty}</p> :
         <table className="w-full table-fixed text-left text-xs wrap-anywhere text-mt-ink [&_td]:px-4 [&_td]:py-3 [&_th]:px-4 [&_th]:py-3">

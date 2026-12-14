@@ -85,6 +85,14 @@ test("Administrador has three linked tabs and the settings default", async () =>
   expect(users).toContain("Crear usuario");
 });
 
+test("history focuses filtered results without taking focus on the initial tab", async () => {
+  const initial = await page({ pestana: "historial" });
+  expect(initial).toContain('action="/admin/administracion#resultados"');
+  expect(initial).not.toMatch(/<section id="resultados"[^>]*autofocus/i);
+  const filtered = await page({ pestana: "historial", registro: "MTPE" });
+  expect(filtered).toMatch(/<section id="resultados"[^>]*tabindex="-1"[^>]*autofocus/i);
+});
+
 test("history distinguishes empty states and carries filters only on next-page links", async () => {
   const params = { pestana: "historial", desde: "2026-03-01", hasta: "2026-03-02", accion: "alta", responsable: "actor", registro: "MTPE", cursor: "prev" };
   expect(await page({ pestana: "historial" })).toContain("Aún no hay cambios registrados");

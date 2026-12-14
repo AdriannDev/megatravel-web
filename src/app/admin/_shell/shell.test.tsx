@@ -268,6 +268,7 @@ test.each([0, 7, 1234])("UX-4 the layout renders the retirement count %i next to
   expect(getCookie).toHaveBeenCalledWith(SESSION_COOKIE);
   expect(userEmail).toHaveBeenCalledWith("user");
   expect(retiringSoonCount).toHaveBeenCalledOnce();
+  expect(links(html).find(link => link.includes('aria-current="page"'))).not.toContain("aria-label");
   expect(html).toMatch(new RegExp(`aria-current="page"[^>]*>.*?Salidas y cupos.*?aria-hidden="true">${count}</span><span class="sr-only">${count} salidas próximas a retirarse`));
   expect(html).toContain(user.email);
 });
@@ -388,6 +389,8 @@ test.each([[3, true], [0, false]])("D2 «Alertas de acción» shows %i urgent al
   await stream.allReady;
   const html = await new Response(stream).text();
   const link = html.match(/<a [^>]*href="\/admin\/operaciones\/alertas".*?<\/a>/)?.[0] ?? "";
+  expect(link).toContain("Alertas de acción");
+  expect(link).not.toContain("aria-label");
   expect(link.includes(`${urgentCount} alertas prioritarias`)).toBe(shown);
 });
 
