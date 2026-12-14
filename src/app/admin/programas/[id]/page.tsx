@@ -8,6 +8,8 @@ import { getProgramForEditor } from "../../../../lib/content/editor";
 import { can } from "../../../../lib/content/permissions";
 import { getContentSettings } from "../../../../lib/content/settings";
 import { listBannerMediaOptions } from "../../../../lib/media/banners";
+import { getProgramDownloads } from "../../../../lib/media/downloads";
+import { getProgramMediaForEditor } from "../../../../lib/media/program-media";
 import Departures from "./_editor/departures";
 import Editor from "./_editor/editor";
 
@@ -40,10 +42,11 @@ async function ProgramEditor({ params, searchParams }: Props) {
     canEdit ? listCatalogItems("tour") : [],
     canEdit ? getContentSettings() : null,
     data.sharedTours.some(({ mediaAssetId }) => mediaAssetId) || canEdit ? listBannerMediaOptions() : [],
+    getProgramMediaForEditor(program.id), getProgramDownloads(program.id),
   ]).catch(() => null);
   if (!sources) return failure;
   const [rows, promotions, [zoneOptions, destinationOptions, categoryOptions, cruiseLineOptions, origins, countryOptions, airlineOptions],
-    hotelCategories, tourCatalog, settings, media] = sources;
+    hotelCategories, tourCatalog, settings, media, slots, downloads] = sources;
   const eligiblePromotions = new Map(data.departures.flatMap(({ state, promotion }) =>
     state !== "retirado" && promotion ? [[promotion.id, { id: promotion.id, name: promotion.name }] as const] : []));
   const catalogs = { zones: zoneOptions, destination: destinationOptions, category: categoryOptions, cruiseLine: cruiseLineOptions,
@@ -78,12 +81,16 @@ async function ProgramEditor({ params, searchParams }: Props) {
     related: {
       programs: data.related.map(({ id, mtpeCode, title }) => ({ id, mtpeCode, title })),
     },
+    media: slots,
+    downloads,
   };
+  // Spec 010 B6: sections 3 and 8 measure the hero, the gallery and the passenger photos.
+  const progress = completeness({ ...data, media: { hero: slots.hero.length > 0, gallery: slots.gallery.length, passengers: slots.passenger.length } });
   const canDelete = role === "administrador";
   const departureCan = { edit: can("departures.write", role), quota: can("operations.movements", role), promote: canAssign,
     publish: can("departures.state", role), remove: canDelete };
-  return <Editor key={program.id} general={general} canEdit={canEdit} canDelete={canDelete} section={typeof seccion === "string" ? seccion : undefined}
-    progress={completeness(data)} catalogs={catalogs} content={content}>
+  return <Editor key={program.id} general={general} canEdit={canEdit} canEditMedia={can("program_media.write", role)} canDelete={canDelete}
+    section={typeof seccion === "string" ? seccion : undefined} progress={progress} catalogs={catalogs} content={content}>
     <Departures rows={rows.filter((row) => row.program.id === program.id)} program={program}
       can={departureCan} promotions={promotions.map(({ id, label }) => [id, label])} />
   </Editor>;

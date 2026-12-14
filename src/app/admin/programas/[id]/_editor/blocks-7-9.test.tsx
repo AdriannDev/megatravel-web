@@ -171,15 +171,15 @@ test("E-02 the linked tour line reaches AA and its thumbnail is decorative", () 
   expect(line.className).not.toContain("text-mt-muted");
 });
 
-test.each([true, false])("shows the passenger experiences notice with canEdit=%s", (canEdit) => {
+test.each([true, false])("shows the passenger experiences empty state with canEdit=%s", (canEdit) => {
   const markup = renderToStaticMarkup(<Editor general={general} canEdit={canEdit} canDelete={false} catalogs={{}} progress={emptyProgress}
     content={{ tours, related, includes: { items: [], embedUrl: null, defaultConditions: [], useGlobalConditions: false }, itinerary: [],
       prices: { hotels: [], rates: [], supplements: [], hotelNotes: [], rateNotes: [], supplementNotes: [], categories: [] } }}>{null}</Editor>);
   const block = markup.match(/data-section="passengers"[^>]*>[^]*?<\/section>/)?.[0];
 
   expect(block).toContain("Experiencias de pasajeros");
-  expect(block).toContain("Llega con la Biblioteca Visual");
-  expect(block).not.toMatch(/<(button|input|select|textarea)\b/);
+  expect(block).toContain("Aún no hay fotos de pasajeros asignadas.");
+  expect(/<(button|input|select|textarea)\b/.test(block ?? "")).toBe(canEdit);
 });
 
 test("stages the lists of sections 4 and 9 together and splits pasted lines", () => {

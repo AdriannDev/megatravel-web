@@ -5,6 +5,7 @@ import { listDepartures, type BoardRow } from "../../../../../lib/content/board"
 import { completeness } from "../../../../../lib/content/completeness";
 import { formatShortDate } from "../../../../../lib/content/format";
 import { getProgramForEditor } from "../../../../../lib/content/editor";
+import { getProgramMediaForEditor } from "../../../../../lib/media/program-media";
 import { submitProgram } from "../../_programas/new";
 import { cloneProgramAction, saveBlockAction, setProgramState, updateProgram } from "../../actions";
 import EditorPage from "../page";
@@ -20,6 +21,7 @@ vi.mock("../../../../../lib/content/editor", () => ({ getProgramForEditor: vi.fn
 vi.mock("../../../../../lib/content/settings", () => ({ getContentSettings: async () => ({ defaultHotelNotes: ["Hoteles similares"],
   defaultRateNotes: [], defaultSupplementNotes: [] }) }));
 vi.mock("../../../../../lib/media/banners", () => ({ listBannerMediaOptions: async () => [] }));
+vi.mock("../../../../../lib/media/program-media", () => ({ getProgramMediaForEditor: vi.fn(async () => ({ hero: [], card: [], gallery: [], passenger: [] })) }));
 vi.mock("../../../catalogos/actions", () => ({ upsertCatalogItemAction: vi.fn() }));
 vi.mock("../../actions", () => ({ cloneProgramAction: vi.fn(),
   saveBlockAction: vi.fn(), setProgramState: vi.fn(), updateProgram: vi.fn() }));
@@ -66,7 +68,8 @@ test.each([
   expect(html.includes("Clonar")).toBe(canEdit);
   expect(html.includes(">Publicar programa<")).toBe(canEdit);
   expect(html.includes('id="editor-general" noValidate=""')).toBe(canEdit);
-  expect(html.includes("Solo lectura")).toBe(!canEdit);
+  // Marketing edits the program media (spec 010 R2), so only Ventas and Reservas are read only.
+  expect(html.includes("Solo lectura")).toBe(!canEdit && role !== "marketing");
   expect(html).toContain("Se usa también para el enlace «Ver descriptivo» en la portada pública.");
   expect(html).not.toContain("Ver ficha pública");
   if (!canEdit) {
@@ -270,4 +273,14 @@ test("validates both spellings of the clone code and keeps duplicates in place",
   await submit("20001");
   expect(vi.mocked(cloneProgramAction).mock.calls).toEqual([[program.id, 20001], [program.id, 20001]]);
   expect(navigate).toHaveBeenCalledExactlyOnceWith("/admin/programas/clon");
+});
+
+test("measures sections 3 and 8 in the header with the hero, gallery and passenger photos (spec 010 B6)", async () => {
+  const photo = (id: string) => ({ mediaAssetId: id, url: null, alt: id, title: id, caption: id, position: 0 });
+  vi.mocked(getProgramMediaForEditor).mockResolvedValueOnce({ hero: [photo("h")], card: [], gallery: [photo("g1"), photo("g2")], passenger: [photo("p")] });
+  const html = await renderPage("marketing", "media-resources");
+
+  expect(html).toMatch(/Galería, video y archivos<span class="sr-only">, <!-- -->completa/);
+  expect(html).toMatch(/Experiencias de pasajeros<span class="sr-only">, <!-- -->parcial/);
+  expect(html).toContain("Seleccionar de Biblioteca Visual");
 });

@@ -13,6 +13,8 @@ import { RetireDialog, report } from "../../../_inicio/edicion";
 import { AdminDialog } from "../../../_ui/dialog";
 import { StatePill } from "../../../_ui/state-pill";
 import { buttonPrimary, buttonSecondary } from "../../../_ui/styles";
+import type { DownloadKind, ProgramDownload } from "../../../../../lib/media/downloads";
+import { saveProgramMediaSlotAction } from "../../../medios/actions";
 import { saveBlockAction, setProgramState, updateProgram } from "../../actions";
 import Block4, { type IncludesData } from "./block-4";
 import Block5 from "./block-5";
@@ -21,7 +23,8 @@ import Block7, { type ToursData } from "./block-7";
 import Block8 from "./block-8";
 import Block9, { type RelatedData } from "./block-9";
 import General, { collections, mediaFields, orderedCollections, validateGeneral, validateGeneralField, type Catalogs, type GeneralData, type GeneralErrors } from "./general";
-import Media from "./media";
+import Media, { NO_MEDIA } from "./media";
+import { MEDIA_SLOTS, SingleSlot, type MediaSlot, type ProgramMediaSlots } from "./media-slots";
 import { SECTIONS, SectionCard, SectionNav, isSectionKey, sectionHref, type SectionKey } from "./sections";
 import type { PastedDay } from "../../../../../lib/content/paste";
 export const errors = { conflict: "Los datos cambiaron. Revisa la versión actual antes de guardar",
@@ -30,7 +33,7 @@ export const errors = { conflict: "Los datos cambiaron. Revisa la versión actua
 type GeneralGroup = "general" | (typeof collections | typeof orderedCollections)[number][0];
 const groups: GeneralGroup[] = ["general", ...[...orderedCollections, ...collections].map(([key]) => key)];
 type ProgramField = "embedUrl" | "hotelNotes" | "rateNotes" | "supplementNotes";
-type DraftGroup = Exclude<Block, GeneralGroup> | ProgramField;
+type DraftGroup = Exclude<Block, GeneralGroup> | ProgramField | MediaSlot;
 type Group = GeneralGroup | DraftGroup;
 type Write = { rows: unknown[] } | { value: string | string[] | null };
 type Drafts = Partial<Record<DraftGroup, Write | null>>;
@@ -42,12 +45,21 @@ export type BlockEditing = {
   isDirty: (group: Group) => boolean;
   /** The staged write of a group, so two sections sharing one group (lists: 4 and 9) build on each other's edits. */
   draft: (group: DraftGroup) => Write | null | undefined;
+  /** A write saved at once (downloads, spec 010 D13): `run` gets the current version; success advances it and refreshes. */
+  commit?: <T extends { version: number }>(run: (version: number) => Promise<T | { error: string }>) => Promise<T | { error: string }>;
 };
-type Content = { includes: IncludesData; itinerary: PastedDay[]; prices: PricesData; tours: ToursData; related: RelatedData };
+type Content = { includes: IncludesData; itinerary: PastedDay[]; prices: PricesData; tours: ToursData; related: RelatedData;
+  media?: ProgramMediaSlots; downloads?: Partial<Record<DownloadKind, ProgramDownload>> };
 const positions: Partial<Record<DraftGroup, number>> = {
   lists: 3, embedUrl: 3, itinerary: 4, hotels: 5, rates: 5, supplements: 5, hotelNotes: 5, rateNotes: 5, supplementNotes: 5,
-  tours: 6, sharedTours: 6, related: 8,
+  tours: 6, sharedTours: 6, related: 8, card: 0, hero: 2, gallery: 2, passenger: 7,
 };
+const isMediaSlot = (group: string): group is MediaSlot => MEDIA_SLOTS.some((slot) => slot === group);
+
+/** «Tarjeta de la portada» image (spec 010 D9), shown over the hero image while it has none. */
+function CardSlot({ media = NO_MEDIA, editing }: { media?: ProgramMediaSlots; editing?: BlockEditing }) {
+  return <SingleSlot slot="card" items={media.card} fallback={media.hero[0]} label="Imagen de la tarjeta" editing={editing} />;
+}
 
 function ContentBlock({ content, position, owner, editing, general, changed }: {
   content: Content; position: number; owner: string; editing?: BlockEditing; general: GeneralData; changed?: () => void;
@@ -56,7 +68,9 @@ function ContentBlock({ content, position, owner, editing, general, changed }: {
   if (position === 4) return <Block5 itinerary={content.itinerary} editing={editing} />;
   if (position === 5) return <Block6 data={content.prices} editing={editing} />;
   if (position === 6) return <Block7 data={content.tours} editing={editing} />;
-  if (position === 7) return <Block8 />;
+  if (position === 7) return <Block8 items={(content.media ?? NO_MEDIA).passenger} editing={editing} />;
+  if (position === 2) return <Media data={general} media={content.media} downloads={content.downloads} programId={owner} />;
+  if (position === 0) return <General data={general} card={<CardSlot media={content.media} />} />;
   return <Block9 data={content.related} includes={content.includes} general={general} owner={owner} editing={editing} changed={changed} />;
 }
 
@@ -94,7 +108,9 @@ export async function saveEditor(id: string, version: number, data: FormData, di
       active = group;
       const draft = drafts[group];
       if (!draft) return { version, saved, error: "validation" as const, failed: group };
-      const result = await ("rows" in draft ? saveBlockAction(id, version, group, draft.rows) :
+      const result = await (isMediaSlot(group) && "rows" in draft ?
+        saveProgramMediaSlotAction({ programId: id, version, slot: group, items: draft.rows }) :
+        "rows" in draft ? saveBlockAction(id, version, group, draft.rows) :
         updateProgram(id, version, { [group]: draft.value }));
       if ("error" in result) return { version, saved, error: result.error, failed: group };
       version = result.version;
@@ -117,10 +133,13 @@ const outline = "rounded-xl border border-mt-border bg-white";
  * one visible section at a time (`?seccion=<key>`, keys in `sections.tsx`). Hidden sections stay mounted so the general form
  * keeps unsaved fields while the user moves between sections; saving stays sequential with `version` (`saveEditor`).
  */
-export default function Editor({ general, canEdit, canDelete, progress, catalogs, content, section, children }: {
+export default function Editor({ general, canEdit, canEditMedia = canEdit, canDelete, progress, catalogs, content, section, children }: {
   general: GeneralData; canEdit: boolean; canDelete: boolean; progress: Progress; catalogs: Catalogs; content?: Content;
   section?: string; children: ReactNode;
+  /** `program_media.write` (spec 010 R2): Marketing edits the images and downloads of sections 1, 3 and 8 only. */
+  canEditMedia?: boolean;
 }) {
+  const canWrite = canEdit || canEditMedia;
   const { id, title, mtpeCode, state } = general;
   const router = useRouter();
   const version = useRef(general.version);
@@ -167,7 +186,7 @@ export default function Editor({ general, canEdit, canDelete, progress, catalogs
     }
   }, [pending, fieldErrors, failed, error]);
   useEffect(() => {
-    if (!dirty.length || !canEdit) return;
+    if (!dirty.length || !canWrite) return;
     const scope = new AbortController();
     const follow = (event: MouseEvent) => {
       const link = event.target instanceof Element && event.target.closest<HTMLAnchorElement>("a[href]");
@@ -180,15 +199,15 @@ export default function Editor({ general, canEdit, canDelete, progress, catalogs
     window.addEventListener("beforeunload", (event) => event.preventDefault(), { signal: scope.signal });
     document.addEventListener("click", follow, { capture: true, signal: scope.signal });
     return () => scope.abort();
-  }, [dirty.length, canEdit]);
+  }, [dirty.length, canWrite]);
   const submit = (target?: Group | "publish") => {
     const formElement = form.current;
-    if (!formElement || saving.current || review || !canEdit) return;
-    const data = new FormData(formElement);
+    if ((!formElement && canEdit) || saving.current || review || !canWrite) return;
+    const data = formElement ? new FormData(formElement) : new FormData();
     const badInputs: string[] = [];
     for (const [name, value] of data) {
       if (value !== "") continue;
-      const field = formElement.elements.namedItem(name);
+      const field = formElement?.elements.namedItem(name);
       if (field instanceof HTMLInputElement && field.validity.badInput) badInputs.push(name);
     }
     const publish = target === "publish";
@@ -212,7 +231,7 @@ export default function Editor({ general, canEdit, canDelete, progress, catalogs
       saving.current = false;
     });
   };
-  const editing: BlockEditing | undefined = canEdit ? {
+  const editing: BlockEditing | undefined = canWrite ? {
     blocked: review,
     failed,
     stage(group, write) {
@@ -228,7 +247,23 @@ export default function Editor({ general, canEdit, canDelete, progress, catalogs
     save: submit,
     isDirty: (group) => dirty.includes(group),
     draft: (group) => drafts.current[group],
+    async commit(run) {
+      if (saving.current || review) return { error: "connection" };
+      saving.current = true;
+      const result = await run(version.current).catch(() => ({ error: "connection" as const }));
+      saving.current = false;
+      if ("error" in result) {
+        if (result.error === "conflict" || result.error === "connection") setError(result.error);
+        return result;
+      }
+      version.current = result.version;
+      setStatus("Cambios guardados");
+      router.refresh();
+      return result;
+    },
   } : undefined;
+  const mediaEditing = canEditMedia ? editing : undefined;
+  const card = <CardSlot media={content?.media} editing={mediaEditing} />;
   const recoveryPosition = failed ? positions[failed] : undefined;
   const complete = progress.ready === SECTIONS.length;
   const note = pending ? "Guardando…" : refreshing ? "Cargando" : [dirty.length ? "Cambios sin guardar" : "", status].filter(Boolean).join(" · ");
@@ -253,7 +288,7 @@ export default function Editor({ general, canEdit, canDelete, progress, catalogs
             <span className="rounded bg-mt-blue px-2 py-0.5 font-mono text-xs font-bold text-white">{formatMtpe(mtpeCode)}</span>
             <h1 tabIndex={-1} className="font-heading text-base font-extrabold wrap-anywhere text-mt-ink sm:text-lg">{title}</h1>
             <StatePill state={state} />
-            {!canEdit && <span className="rounded-full border border-mt-border-strong bg-white px-2.5 py-0.5 text-xs font-bold text-mt-secondary">Solo lectura</span>}
+            {!canWrite && <span className="rounded-full border border-mt-border-strong bg-white px-2.5 py-0.5 text-xs font-bold text-mt-secondary">Solo lectura</span>}
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
             <div className="h-1.5 w-36 overflow-hidden rounded-full bg-mt-border" role="progressbar" aria-label="Secciones completas"
@@ -261,7 +296,7 @@ export default function Editor({ general, canEdit, canDelete, progress, catalogs
               <div className={`h-full rounded-full ${complete ? "bg-emerald-500" : "bg-mt-orange"}`} style={{ width: `${progress.percentage}%` }} />
             </div>
             <span className="text-xs font-bold text-mt-muted">{progress.ready}/{SECTIONS.length} secciones completas</span>
-            {canEdit && <span role="status" className="text-xs font-semibold text-mt-orange-ink">{note}</span>}
+            {canWrite && <span role="status" className="text-xs font-semibold text-mt-orange-ink">{note}</span>}
           </div>
         </div>
       </div>
@@ -286,7 +321,7 @@ export default function Editor({ general, canEdit, canDelete, progress, catalogs
       }>Ver datos actuales</summary>
         <div className="mt-3 grid max-h-[60vh] gap-3 overflow-auto rounded-2xl border border-mt-border bg-white p-4">
           {refreshing ? <p role="status">Cargando</p> : recoveryPosition !== undefined && content ?
-            <ContentBlock content={content} position={recoveryPosition} owner={id} general={general} /> : <General data={general} />}
+            <ContentBlock content={content} position={recoveryPosition} owner={id} general={general} /> : <General data={general} card={<CardSlot media={content?.media} />} />}
           <button type="button" disabled={pending || refreshing} className={`${buttonPrimary} justify-self-start`} onClick={(event) => {
             event.currentTarget.closest("details")?.removeAttribute("open");
             version.current = general.version; drafts.current = {}; setDirty([]); setFieldErrors({});
@@ -316,11 +351,13 @@ export default function Editor({ general, canEdit, canDelete, progress, catalogs
           submit((target || undefined) as Group | "publish" | undefined);
         }}>
           <fieldset disabled={pending} className="grid min-w-0 gap-4"><General data={general} catalogs={catalogs} blocked={review}
-            errors={fieldErrors} changed={() => mark("general")} changedCollection={mark} /></fieldset>
-        </form> : <General data={general} />)}
+            errors={fieldErrors} changed={() => mark("general")} changedCollection={mark} card={card} /></fieldset>
+        </form> : <General data={general} card={card} />)}
         {key === "departures" && children}
-        {key === "media-resources" && <Media key={reset} data={general} errors={fieldErrors} changed={canEdit ? () => mark("general") : undefined} />}
-        {content && position >= 3 && (canEdit ?
+        {key === "media-resources" && <fieldset key={reset} disabled={pending} className="grid min-w-0 gap-4">
+          <Media data={general} errors={fieldErrors} changed={canEdit ? () => mark("general") : undefined}
+            media={content?.media} downloads={content?.downloads} programId={id} editing={mediaEditing} /></fieldset>}
+        {content && position >= 3 && (canEdit || (key === "passengers" && canEditMedia) ?
           <fieldset key={reset} disabled={pending} className="grid min-w-0 gap-4">
             <ContentBlock content={content} position={position} owner={id} editing={editing} general={general} changed={() => mark("general")} />
           </fieldset> : <ContentBlock content={content} position={position} owner={id} general={general} />)}

@@ -161,12 +161,17 @@ function ReadOnly({ data }: { data: GeneralData }) {
 }
 
 /** Section 1 «Datos, ruta y vuelo» (brechas §1.3): read-only list without `changed`, otherwise the fields of `editor-general`. */
-export default function General({ data, catalogs = {}, changed, changedCollection, blocked, errors = {} }: {
+export default function General({ data, catalogs = {}, changed, changedCollection, blocked, errors = {}, card }: {
   data: GeneralData; catalogs?: Catalogs; changed?: () => void; blocked?: boolean; errors?: GeneralErrors;
   changedCollection?: (name: (typeof orderedCollections)[number][0]) => void;
+  /** Card image slot of «Tarjeta de la portada» (spec 010 D9). */
+  card?: ReactNode;
 }) {
   const [countryIds, setCountryIds] = useState(() => data.countries.map(({ id }) => id));
-  if (!changed) return <ReadOnly data={data} />;
+  const cardHeading = <div><h3 id="tarjeta-portada" className="text-sm font-bold text-mt-ink">Tarjeta de la portada</h3>
+    <p className="mt-1 text-xs text-mt-muted">La portada muestra una tarjeta por MTPE. El precio desde se calcula con las salidas publicadas.</p></div>;
+  if (!changed) return <div className="grid gap-6"><ReadOnly data={data} />
+    {card && <section aria-labelledby="tarjeta-portada" className="grid gap-3 border-t border-mt-border pt-5">{cardHeading}{card}</section>}</div>;
   const text = (name: Key, className?: string) => <TextField name={name} data={data} errors={errors} className={className} />;
   const suggestions = (catalogs.countries ?? []).filter(({ id }) => countryIds.includes(id)).flatMap(({ cities = [] }) => cities);
   const save = (key: string) => <button className={`${buttonSecondary} justify-self-start`} name="group" value={key} formNoValidate disabled={blocked}>Guardar {key === "airlines" ? "aerolíneas" : key === "countries" ? "países" : "selección"}</button>;
@@ -207,12 +212,8 @@ export default function General({ data, catalogs = {}, changed, changedCollectio
       {save("airlines")}
     </Group>
     <section aria-labelledby="tarjeta-portada" className="grid gap-3 border-t border-mt-border pt-5">
-      <div><h3 id="tarjeta-portada" className="text-sm font-bold text-mt-ink">Tarjeta de la portada</h3>
-        <p className="mt-1 text-xs text-mt-muted">La portada muestra una tarjeta por MTPE. El precio desde se calcula con las salidas publicadas.</p></div>
-      <div className="flex flex-wrap items-center gap-4">
-        <SafeImage alt="Imagen de la tarjeta" fallbackLabel="Sin imagen de tarjeta" className="h-24 w-40 rounded-lg border border-mt-border object-cover" />
-        <p className="max-w-xs text-xs text-mt-muted">La imagen de la tarjeta se elige con la Biblioteca Visual (spec 010).</p>
-      </div>
+      {cardHeading}
+      {card}
       {catalogs.cardPromotions ? <div className="grid gap-2">
         <OrderedSelection label={orderedCollections[1][1]} selected={data.cardPromotions} options={catalogs.cardPromotions} name="cardPromotions"
           blocked={blocked} changed={() => changedCollection?.("cardPromotions")} />
