@@ -1,4 +1,4 @@
-import { Image, Newspaper } from "lucide-react";
+import { Image, Newspaper, Settings } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { Children, isValidElement, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
@@ -74,7 +74,16 @@ function find(node: ReactNode, match: (type: unknown, props: Props) => boolean):
 
 const links = (html: string) => html.match(/<a [^>]*>/g) ?? [];
 
-test("R7 renders the three groups and eight entries of UX-2 (spec 010 §2 adds the blog and the library) with their routes, plus the public site", () => {
+test.each<Role>(["administrador", "producto", "marketing", "reservas", "ventas"])("008 R2 only Administración depends on the CMS role (%s)", (role) => {
+  const html = renderToStaticMarkup(<CmsShell retirementCount={Promise.resolve(0)} user={{ ...user, role }} allowed={allowedFor(role)} />);
+  const menu = links(html).map((link) => /href="([^"]+)"/.exec(link)?.[1]);
+  const expected = ["/admin", "/admin/programas", "/admin/banners", "/admin/promociones", "/admin/mega-blog",
+    "/admin/medios", "/admin/catalogos/paises", "/admin/automatizaciones", "/admin/operaciones", "/"];
+  expect(menu).toEqual(expect.arrayContaining(expected));
+  expect(menu.includes("/admin/administracion")).toBe(role === "administrador" || role === "producto");
+});
+
+test("R7 renders the three groups and nine entries with their routes, plus the public site", () => {
   const html = renderToStaticMarkup(sidebar());
 
   expect(CMS_NAVIGATION.map(({ title }) => title)).toEqual([
@@ -88,6 +97,7 @@ test("R7 renders the three groups and eight entries of UX-2 (spec 010 §2 adds t
     ["Blog de portada", "/admin/mega-blog"],
     ["Biblioteca multimedia", "/admin/medios"],
     ["Catálogos Maestros", "/admin/catalogos/paises"],
+    ["Administración", "/admin/administracion"],
     ["Automatizaciones", "/admin/automatizaciones"],
   ]);
   for (const { title, items } of CMS_NAVIGATION) {
@@ -96,6 +106,7 @@ test("R7 renders the three groups and eight entries of UX-2 (spec 010 §2 adds t
   }
   const icons = Object.fromEntries(CMS_NAVIGATION.flatMap(({ items }) => items.map(({ label, icon }) => [label, icon])));
   expect([icons["Blog de portada"], icons["Biblioteca multimedia"]]).toEqual([Newspaper, Image]);
+  expect(icons["Administración"]).toBe(Settings);
   expect(html).toMatch(/href="\/"[^>]*>.*?Ver sitio público/);
   expect(html).toMatch(/<a [^>]*href="\/admin"[^>]*><img[^>]+alt="Megatravel"/);
 });
@@ -151,7 +162,7 @@ test("R9 the collapse toggle exposes its state and every link keeps an accessibl
   expect(collapsed).toMatch(/data-sidebar="collapsed"/);
   expect(collapsed).toMatch(/aria-expanded="false"[^>]+aria-controls="menu-admin"[^>]+aria-label="Expandir menú"/);
   const navLinks = links(collapsed);
-  expect(navLinks).toHaveLength(11);
+  expect(navLinks).toHaveLength(12);
   for (const link of navLinks) expect(link).toMatch(/aria-label="[^"]+"/);
   expect(collapsed).toMatch(/aria-label="Programas \(MTPE\)" title="Programas \(MTPE\)"/);
 });
@@ -215,6 +226,7 @@ test("UX7 the trail links and the collapse toggle keep a 44 px hit area without 
 test.each([
   ["/admin", "Salidas y cupos"],
   ["/admin/catalogos/paises", "Catálogos Maestros"],
+  ["/admin/administracion", "Administración"],
   ["/admin/automatizaciones", "Automatizaciones"],
 ])("UX-3 the trail of %s is CMS › %s", (pathname, page) => {
   const { trail } = renderTrail(pathname);

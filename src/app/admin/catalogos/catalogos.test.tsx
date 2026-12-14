@@ -36,8 +36,6 @@ const rows: Record<CatalogKind, object[]> = {
   hotelCategory: [{ id: "ho", name: "Superior" }], category: [{ id: "ca", name: "Aventura" }],
   origin: [{ id: "or", name: "Lima" }], cruiseLine: [{ id: "na", name: "Pacífico" }],
 };
-const settings = { contactLabel: "Escríbenos", legalNotice: "Aviso", generalTermsUrl: null, defaultConditions: ["Uno"], defaultHotelNotes: [],
-  defaultRateNotes: [], defaultSupplementNotes: [] };
 const html = async (tipo: string, role: Awaited<ReturnType<typeof verifySession>>["role"] = "marketing") => {
   vi.mocked(verifySession).mockResolvedValue({ userId: "user", role });
   vi.mocked(useToast).mockReturnValue({ toast, dismiss: vi.fn() });
@@ -48,7 +46,6 @@ let settle: () => Promise<void>;
 beforeEach(() => {
   vi.mocked(listCatalogItems).mockImplementation(async (kind) => rows[kind] as never);
   vi.mocked(listBannerMediaOptions).mockResolvedValue([{ id: "img", title: "Foto", folder: "tours_opcionales", kind: "image", url: "https://media.test/img.webp", alt: "", width: 1, height: 1 }]);
-  vi.mocked(getContentSettings).mockResolvedValue(settings as never);
   vi.mocked(useToast).mockReturnValue({ toast, dismiss: vi.fn() });
 });
 afterEach(() => vi.resetAllMocks());
@@ -88,14 +85,11 @@ test.each([
   }
 });
 
-test("C12 Configuración keeps its texts without «Vigencia de cupos» and is read-only except for the Administrador", async () => {
-  const readOnly = await html("configuracion", "producto");
-  expect(readOnly).toContain("Escríbenos");
-  expect(readOnly).toContain("Solo lectura");
-  expect(readOnly).not.toContain("<textarea");
-  const editable = await html("configuracion", "administrador");
-  expect(editable).toContain('name="legalNotice"');
-  expect(editable).not.toMatch(/vigencia/i);
+test.each(["administrador", "producto", "marketing", "reservas", "ventas"] as const)("008 redirects the legacy URL before loading data for %s", async (role) => {
+  await expect(html("configuracion", role)).rejects.toMatchObject({ digest: expect.stringContaining(";/admin/administracion;") });
+  expect(getContentSettings).not.toHaveBeenCalled();
+  expect(listCatalogItems).not.toHaveBeenCalled();
+  expect(await html("paises", role)).not.toContain("/catalogos/configuracion");
 });
 
 test("distinguishes unknown types and failed reads", async () => {
