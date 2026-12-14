@@ -199,41 +199,42 @@ async function readPublishedProgram(db: Pick<ReturnType<typeof getDb>, "select">
       .where(eq(bridge.programId, id)).orderBy(asc(table.name)).then((rows) => rows.map((row) => row.name));
   const lines = (table: typeof programRates) =>
     db.select({ label: table.label, amount: table.amount }).from(table).where(eq(table.programId, id)).orderBy(asc(table.position));
-  const [[config], linkedZones, [destination], [cruiseLine], countryNames, [category], airlineNames, cardPromotions,
-    departureRows, rates, supplementLines, itinerary, listItems, hotels, tours] =
-    await Promise.all([
-      db.select({ timezone: settings.timezone, defaultConditions: settings.defaultConditions, legalNotice: settings.legalNotice }).from(settings),
-      db.select({ name: zones.name }).from(programZones).innerJoin(zones, eq(programZones.zoneId, zones.id))
-        .where(eq(programZones.programId, id)).orderBy(programZones.position, zones.id),
-      program.destinationId ? db.select({ name: destinations.name, matchingZone: zones.name }).from(destinations)
-        .leftJoin(zones, eq(zones.name, destinations.name)).where(eq(destinations.id, program.destinationId)) : [],
-      program.cruiseLineId
-        ? db.select({ name: cruiseLines.name }).from(cruiseLines).where(eq(cruiseLines.id, program.cruiseLineId))
-        : Promise.resolve([]),
-      names(countries, programCountries),
-      program.categoryId ? db.select({ name: categories.name }).from(categories).where(eq(categories.id, program.categoryId)) : [],
-      names(airlines, programAirlines),
-      db.select({ promotion: promotions }).from(programCardPromotions)
-        .innerJoin(promotions, eq(programCardPromotions.promotionId, promotions.id))
-        .where(eq(programCardPromotions.programId, id)).orderBy(programCardPromotions.position, promotions.id),
-      db.select({ departure: departures, promotion: promotions, lastSeatsThreshold: departureOperations.lastSeatsThreshold }).from(departures)
-        .leftJoin(promotions, eq(departures.promotionId, promotions.id))
-        .leftJoin(departureOperations, eq(departures.id, departureOperations.departureId))
-        .where(and(eq(departures.programId, id), eq(departures.state, "publicado"))).orderBy(asc(departures.date)),
-      lines(programRates),
-      lines(supplements),
-      db.select().from(itineraryDays).where(eq(itineraryDays.programId, id)).orderBy(asc(itineraryDays.day)),
-      db.select({ kind: programListItems.kind, body: programListItems.body }).from(programListItems)
-        .where(eq(programListItems.programId, id)).orderBy(asc(programListItems.position)),
-      db.select().from(programHotels).where(eq(programHotels.programId, id)).orderBy(asc(programHotels.position)),
-      unionAll(
-        db.select({ id: optionalTours.id, name: optionalTours.name, body: optionalTours.body, amount: optionalTours.amount, position: optionalTours.position })
-          .from(optionalTours).where(eq(optionalTours.programId, id)),
-        db.select({ id: tourCatalog.id, name: tourCatalog.name, body: tourCatalog.body, amount: tourCatalog.amount, position: programOptionalTours.position })
-          .from(programOptionalTours).innerJoin(tourCatalog, eq(programOptionalTours.tourId, tourCatalog.id))
-          .where(eq(programOptionalTours.programId, id)),
-      ),
-    ]);
+  // Transaction callers share one connection for these reads.
+  const [config] = await db.select({ timezone: settings.timezone, defaultConditions: settings.defaultConditions, legalNotice: settings.legalNotice }).from(settings);
+  const linkedZones = await db.select({ name: zones.name }).from(programZones).innerJoin(zones, eq(programZones.zoneId, zones.id))
+    .where(eq(programZones.programId, id)).orderBy(programZones.position, zones.id);
+  const [destination] = program.destinationId
+    ? await db.select({ name: destinations.name, matchingZone: zones.name }).from(destinations)
+      .leftJoin(zones, eq(zones.name, destinations.name)).where(eq(destinations.id, program.destinationId))
+    : [];
+  const [cruiseLine] = program.cruiseLineId
+    ? await db.select({ name: cruiseLines.name }).from(cruiseLines).where(eq(cruiseLines.id, program.cruiseLineId))
+    : [];
+  const countryNames = await names(countries, programCountries);
+  const [category] = program.categoryId
+    ? await db.select({ name: categories.name }).from(categories).where(eq(categories.id, program.categoryId))
+    : [];
+  const airlineNames = await names(airlines, programAirlines);
+  const cardPromotions = await db.select({ promotion: promotions }).from(programCardPromotions)
+    .innerJoin(promotions, eq(programCardPromotions.promotionId, promotions.id))
+    .where(eq(programCardPromotions.programId, id)).orderBy(programCardPromotions.position, promotions.id);
+  const departureRows = await db.select({ departure: departures, promotion: promotions, lastSeatsThreshold: departureOperations.lastSeatsThreshold }).from(departures)
+    .leftJoin(promotions, eq(departures.promotionId, promotions.id))
+    .leftJoin(departureOperations, eq(departures.id, departureOperations.departureId))
+    .where(and(eq(departures.programId, id), eq(departures.state, "publicado"))).orderBy(asc(departures.date));
+  const rates = await lines(programRates);
+  const supplementLines = await lines(supplements);
+  const itinerary = await db.select().from(itineraryDays).where(eq(itineraryDays.programId, id)).orderBy(asc(itineraryDays.day));
+  const listItems = await db.select({ kind: programListItems.kind, body: programListItems.body }).from(programListItems)
+    .where(eq(programListItems.programId, id)).orderBy(asc(programListItems.position));
+  const hotels = await db.select().from(programHotels).where(eq(programHotels.programId, id)).orderBy(asc(programHotels.position));
+  const tours = await unionAll(
+    db.select({ id: optionalTours.id, name: optionalTours.name, body: optionalTours.body, amount: optionalTours.amount, position: optionalTours.position })
+      .from(optionalTours).where(eq(optionalTours.programId, id)),
+    db.select({ id: tourCatalog.id, name: tourCatalog.name, body: tourCatalog.body, amount: tourCatalog.amount, position: programOptionalTours.position })
+      .from(programOptionalTours).innerJoin(tourCatalog, eq(programOptionalTours.tourId, tourCatalog.id))
+      .where(eq(programOptionalTours.programId, id)),
+  );
   const zoneNames = linkedZones.map(({ name }) => name);
   if (!zoneNames.length && destination?.matchingZone) zoneNames.push(destination.matchingZone);
   const rows: ProgramRows = {
