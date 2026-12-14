@@ -77,9 +77,9 @@ export async function initializeDepartureOperations(tx: OperationsTx, rows: { id
 }
 
 /** New departure in `borrador`, with its initial quota and history. */
-export async function createDeparture(programId: string, input: NewDeparture, actor: string) {
+export async function createDeparture(programId: string, input: NewDeparture, actor: string, transaction?: OperationsTx) {
   if (!isQuota(input.quota)) return VALIDATION;
-  return getDb().transaction(async (tx) => {
+  const run = async (tx: OperationsTx) => {
     const [program] = await tx.select({ id: programs.id }).from(programs).where(eq(programs.id, programId)).for("share");
     if (!program) return VALIDATION;
     const [created] = await tx
@@ -91,12 +91,13 @@ export async function createDeparture(programId: string, input: NewDeparture, ac
       departureId: created.id, oldQuota: null, newQuota: created.quota, source: "manual", actor, createdBy: actor, updatedBy: actor,
     });
     return { id: created.id, version: created.version };
-  });
+  };
+  return transaction ? run(transaction) : getDb().transaction(run);
 }
 
 /** ADR-005: writes only if `version` is still current; otherwise nothing changes and the result is a conflict. */
-export function updateDeparture(id: string, version: number, input: DepartureInput, actor: string) {
-  return getDb().transaction(async (tx) => {
+export function updateDeparture(id: string, version: number, input: DepartureInput, actor: string, transaction?: OperationsTx) {
+  const run = async (tx: OperationsTx) => {
     const [updated] = await tx.update(departures)
       .set({ ...input, updatedBy: actor, version: sql`${departures.version} + 1` })
       .where(and(eq(departures.id, id), eq(departures.version, version)))
@@ -104,7 +105,8 @@ export function updateDeparture(id: string, version: number, input: DepartureInp
     if (!updated) return CONFLICT;
     await recordCmsAudit(tx, { entity: "departure", entityId: id, actor, action: "cambio", summary: { fields: Object.keys(input) } });
     return updated;
-  });
+  };
+  return transaction ? run(transaction) : getDb().transaction(run);
 }
 
 /** Read after locking the departure, which also serializes Operations state changes. */
