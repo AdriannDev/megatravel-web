@@ -1,0 +1,80 @@
+import { wordIssue, type WordCatalogs, type WordGeneral, type WordHotel, type WordIssue } from "./types";
+
+export const labelKey = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, "").trim().toLowerCase().replace(/\s+/g, " ");
+
+type Named = { id: string; name: string };
+
+function index<T extends Named>(values: T[], checkTime: () => void, alias?: (value: T) => string | null | undefined) {
+  const results = new Map<string, T[]>();
+  for (const value of values) {
+    checkTime();
+    const extra = alias?.(value);
+    for (const key of new Set([labelKey(value.name), ...(extra ? [labelKey(extra)] : [])])) {
+      const matches = results.get(key) ?? [];
+      matches.push(value);
+      results.set(key, matches);
+    }
+  }
+  return results;
+}
+
+function resolveName<T extends Named>(table: Map<string, T[]>, name: string, issues: WordIssue[], field: string, row?: number) {
+  const matches = table.get(labelKey(name));
+  if (matches?.length === 1) return matches[0];
+  issues.push(wordIssue(matches?.length ? "catalog_ambiguous" : "catalog_missing", field, row));
+  return undefined;
+}
+
+function cityIndex(countries: WordCatalogs["countries"], checkTime: () => void) {
+  const cities = new Map<string, Named[]>();
+  for (const country of countries) {
+    const seen = new Set<string>();
+    for (const name of country.cities) {
+      checkTime();
+      const key = labelKey(name);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const matches = cities.get(key) ?? [];
+      matches.push({ name, id: country.id });
+      cities.set(key, matches);
+    }
+  }
+  return cities;
+}
+
+export function wordCatalogReferences(catalogs: WordCatalogs, checkTime: () => void) {
+  checkTime();
+  const countries = index(catalogs.countries, checkTime, (country) => country.iso2);
+  const airlines = index(catalogs.airlines, checkTime, (airline) => airline.iata);
+  const categories = index(catalogs.hotelCategories, checkTime);
+  const allCities = cityIndex(catalogs.countries, checkTime);
+  const citiesByCountry = new Map<string, Map<string, Named[]>>();
+  return {
+    general(data: WordGeneral, issues: WordIssue[]) {
+      const resolvedCountries = data.countries?.flatMap((name) => resolveName(countries, name, issues, "countries") ?? []);
+      const resolvedAirlines = data.airlines?.flatMap((name) => resolveName(airlines, name, issues, "airlines") ?? []);
+      if (resolvedCountries?.length) data.countryIds = [...new Set(resolvedCountries.map(({ id }) => id))];
+      if (resolvedAirlines?.length) data.airlineIds = [...new Set(resolvedAirlines.map(({ id }) => id))];
+      if (data.cities) {
+        const cities = resolvedCountries?.length && resolvedCountries.length === data.countries?.length ?
+          cityIndex([...new Map(resolvedCountries.map((country) => [country.id, country])).values()], checkTime) : allCities;
+        data.cities = data.cities.map((name) => resolveName(cities, name, issues, "cities")?.name ?? name);
+      }
+    },
+    hotel(data: WordHotel, issues: WordIssue[], row: number) {
+      const country = resolveName(countries, data.country, issues, "country", row);
+      if (country) {
+        data.countryId = country.id;
+        data.country = country.name;
+        const cities = citiesByCountry.get(country.id) ?? cityIndex([country], checkTime);
+        citiesByCountry.set(country.id, cities);
+        data.city = resolveName(cities, data.city, issues, "city", row)?.name ?? data.city;
+      }
+      const category = resolveName(categories, data.hotelCategory, issues, "hotelCategory", row);
+      if (category) {
+        data.hotelCategoryId = category.id;
+        data.hotelCategory = category.name;
+      }
+    },
+  };
+}

@@ -1,12 +1,13 @@
 "use client";
 
-import { Copy, Plus } from "lucide-react";
+import { Copy, FileText, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { parseMtpe } from "../../../../lib/content/mtpe";
 import { AdminDialog } from "../../_ui/dialog";
 import { buttonPrimary, buttonSecondary, field } from "../../_ui/styles";
-import { cloneProgramAction, createProgram } from "../actions";
+import { cloneProgramAction, createProgram, createProgramFromWordAction } from "../actions";
+import WordDialog, { wordLabels, type WordSelection } from "../[id]/_editor/word-dialog";
 
 const DUPLICATE_CODE = "El código MTPE ya existe. Introduce otro código";
 const connectionError = "No pudimos confirmar el guardado. Revisa los datos actuales antes de reintentar";
@@ -18,7 +19,7 @@ const fields = [
 /** Quiet card action (prototype «Word», «Clonar»), at 44 px. */
 export const cardAction = "inline-flex min-h-11 items-center gap-1 rounded-lg px-2.5 text-xs font-semibold transition-colors cursor-pointer";
 
-export async function submitProgram(data: FormData, openEditor: (href: string) => void, cloneId?: string) {
+export async function submitProgram(data: FormData, openEditor: (href: string) => void, cloneId?: string, word?: WordSelection) {
   const code = String(data.get("mtpeCode") ?? "");
   const mtpeCode = parseMtpe(code);
   if (mtpeCode === null) return { field: "mtpeCode", message: code.trim() ? "Introduce un código MTPE válido" : "Completa este campo" };
@@ -33,8 +34,9 @@ export async function submitProgram(data: FormData, openEditor: (href: string) =
       }
     }
   }
+  const input = { mtpeCode, title, days: Number(data.get("days")), nights: Number(data.get("nights")) };
   const result = await (cloneId ? cloneProgramAction(cloneId, mtpeCode)
-    : createProgram({ mtpeCode, title, days: Number(data.get("days")), nights: Number(data.get("nights")) }))
+    : word ? createProgramFromWordAction(input, word) : createProgram(input))
     .catch(() => ({ error: "connection" } as const));
   if ("id" in result) { openEditor(`/admin/programas/${result.id}`); return null; }
   if (result.error === "DUPLICATE_CODE") return { field: "mtpeCode", message: DUPLICATE_CODE };
@@ -48,6 +50,10 @@ export default function NewProgram({ cloneId, programTitle, returnHref = "/admin
 }) {
   const router = useRouter();
   const formId = useId();
+  const form = useRef<HTMLFormElement>(null);
+  const [importing, setImporting] = useState(false);
+  const [word, setWord] = useState<WordSelection>();
+  const [missing, setMissing] = useState<string[]>([]);
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<Awaited<ReturnType<typeof submitProgram>>>(null);
   const [pending, startTransition] = useTransition();
@@ -58,7 +64,13 @@ export default function NewProgram({ cloneId, programTitle, returnHref = "/admin
 
   function close() {
     setOpen(false);
+    setWord(undefined);
     setError(null);
+  }
+
+  function reviewWord() {
+    const data = new FormData(form.current!);
+    setMissing(fields.filter(({ name }) => !String(data.get(name) ?? "").trim()).map(({ label }) => label));
   }
 
   return (
@@ -81,18 +93,25 @@ export default function NewProgram({ cloneId, programTitle, returnHref = "/admin
             <button type="submit" form={formId} className={buttonPrimary} disabled={pending || uncertain}>
               {pending ? "Guardando…" : cloneId ? "Clonar" : "Guardar borrador"}</button>
           </>}>
-          <form id={formId} noValidate className="grid gap-4" onSubmit={(event) => {
+          <form id={formId} ref={form} noValidate className="grid gap-4" onChange={() => { if (word) reviewWord(); }} onSubmit={(event) => {
             event.preventDefault();
             if (pending || uncertain) return;
             const data = new FormData(event.currentTarget);
             setError(null);
             startTransition(async () => {
               setError(await submitProgram(data, (href) => {
-                setOpen(false);
+                close();
                 router.replace(href);
-              }, cloneId));
+              }, cloneId, word));
             });
           }}>
+            {!cloneId && <button type="button" className={`${buttonSecondary} justify-self-start`} disabled={pending || uncertain}
+              onClick={() => setImporting(true)}><FileText className="size-4" aria-hidden="true" />Importar Word</button>}
+            {word && <div role="status" className="grid gap-1 rounded-xl bg-mt-blue-soft p-3 text-sm text-mt-ink">
+              <strong>Cambios sin guardar</strong>
+              <p>{(Object.keys(word) as (keyof WordSelection)[]).map((key) => wordLabels[key]).join(" · ")}</p>
+              {!!missing.length && <p>Completa antes de guardar · {missing.join(", ")}</p>}
+            </div>}
             {(cloneId ? fields.slice(0, 1) : fields).map(({ name, label, ...range }, index) => (
               <div key={name} className="grid gap-1.5">
                 <label htmlFor={`alta-${name}`} className="text-xs font-bold text-mt-secondary">{label}</label>
@@ -109,6 +128,18 @@ export default function NewProgram({ cloneId, programTitle, returnHref = "/admin
           </form>
         </AdminDialog>
       )}
+      {importing && <WordDialog onClose={() => setImporting(false)} onApply={async (selection) => {
+        for (const { name } of fields) {
+          const value = selection.general?.[name];
+          const input = form.current?.elements.namedItem(name);
+          if (value !== undefined && input instanceof HTMLInputElement) input.value = String(value);
+        }
+        setWord({ ...word, ...selection });
+        setError(null);
+        reviewWord();
+        setImporting(false);
+        return undefined;
+      }} />}
     </>
   );
 }

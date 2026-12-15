@@ -3,8 +3,10 @@ import type { AnyPgColumn, PgTable } from "drizzle-orm/pg-core";
 import { getDb } from "../../db/client";
 import * as t from "../../db/schema";
 import { recordCmsAudit, recordCmsAudits } from "../admin/audit";
+import type { WordBlockId } from "../imports/word";
+import { parseMtpeCode } from "./clone";
 import { assertCan, type Action } from "./permissions";
-import { type ContentError, VALIDATION, isId } from "./programs";
+import { type ContentError, VALIDATION, createProgram, isId, parseProgramInput } from "./programs";
 
 // Server-only. Spec 009 R10 and R17 (ADR-005): saving a block replaces all its rows and bumps the program version.
 // Callers check permissions first (blockAction + permissions.ts).
@@ -15,6 +17,9 @@ const BAD = Symbol("bad");
 class ValidationRollback extends Error {}
 type Field = (value: unknown) => unknown;
 type Row = Record<string, unknown>;
+type DbTx = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
+
+const isRow = (value: unknown): value is Row => typeof value === "object" && value !== null && !Array.isArray(value);
 
 const filled: Field = (value) => (typeof value === "string" && value.trim() ? value.trim() : BAD);
 const anyText: Field = (value) => (typeof value === "string" ? value.trim() : BAD);
@@ -31,11 +36,11 @@ const optionalFlag: Field = (value) => (value === undefined || typeof value === 
 
 /** Object rows: exactly these keys (missing optional keys read as undefined); unknown keys are invalid. */
 const shape = (fields: Record<string, Field>) => (raw: unknown) => {
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return BAD;
+  if (!isRow(raw)) return BAD;
   if (Object.keys(raw).some((key) => !Object.hasOwn(fields, key))) return BAD;
   const row: Row = {};
   for (const [key, parse] of Object.entries(fields)) {
-    row[key] = parse((raw as Row)[key]);
+    row[key] = parse(raw[key]);
     if (row[key] === BAD) return BAD;
   }
   return row;
@@ -95,12 +100,164 @@ export function parseBlockRows(block: Block, raw: unknown): unknown[] | null {
   return new Set(keys).size === keys.length ? rows : null;
 }
 
+const WORD_BLOCKS = ["general", "includes", "excludes", "itinerary", "hotels", "rates"] as const satisfies readonly WordBlockId[];
+const WORD_GROUPS = ["itinerary", "hotels", "rates", "lists", "countries", "airlines"] as const satisfies readonly Block[];
+type WordGroup = (typeof WORD_GROUPS)[number];
+type WordGroups = Partial<Record<WordGroup, unknown[]>>;
+type WordGeneralChanges = { general: NonNullable<ReturnType<typeof parseProgramInput>>; mtpeCode?: number };
+
+export function isWordGroup(value: unknown): value is WordGroup {
+  return WORD_GROUPS.some((group) => group === value);
+}
+
+export function wordRatesPermission(value: unknown): Action | undefined {
+  if (isRow(value) && (Object.hasOwn(value, "hotels") || Object.hasOwn(value, "rates"))) return "rates.write";
+}
+
+const WORD_GENERAL_FIELDS = ["title", "days", "nights", "cities", "flightLabel", "airRoute"];
+const WORD_GENERAL_INFO = ["recorrido", "countries", "airlines"];
+const WORD_REFERENCES = { countries: "countryIds", airlines: "airlineIds" } as const;
+
+function wordGeneral(raw: unknown, groups: WordGroups): WordGeneralChanges | null {
+  if (!isRow(raw)) return null;
+  const keys = Object.keys(raw);
+  const known = [...WORD_GENERAL_FIELDS, ...WORD_GENERAL_INFO, ...Object.values(WORD_REFERENCES), "mtpeCode"];
+  if (keys.some((key) => !known.includes(key))) return null;
+
+  const mtpeCode = raw.mtpeCode;
+  if (mtpeCode !== undefined && (typeof mtpeCode !== "number" || parseMtpeCode(mtpeCode) === null)) return null;
+  const fields = Object.fromEntries(keys.filter((key) => WORD_GENERAL_FIELDS.includes(key)).map((key) => [key, raw[key]]));
+  if (Array.isArray(fields.cities) && fields.cities.length === 0) delete fields.cities;
+  const general = Object.keys(fields).length ? parseProgramInput(fields, "update") : {};
+  if (!general || Object.values(general).some((value) => value === null)) return null;
+
+  for (const group of ["countries", "airlines"] as const) {
+    const field = WORD_REFERENCES[group];
+    if (!Object.hasOwn(raw, field)) continue;
+    const rows = parseBlockRows(group, raw[field]);
+    if (!rows) return null;
+    if (rows.length) groups[group] = rows;
+  }
+  return { general, ...(typeof mtpeCode === "number" ? { mtpeCode } : {}) };
+}
+
+export function parseWordGroupRows(group: WordGroup, raw: unknown) {
+  const rows = parseBlockRows(group, raw);
+  if (!rows?.length) return null;
+  if (group === "itinerary" && new Set(rows.map((row) => (row as Row).day)).size !== rows.length) return null;
+  return rows;
+}
+
+function withoutHotelReferences(row: unknown) {
+  if (!isRow(row)) return row;
+  const { countryId, hotelCategoryId, ...hotel } = row;
+  if ([countryId, hotelCategoryId].some((value) => value !== undefined && !isId(value))) return null;
+  return hotel;
+}
+
+function wordLists(selection: Row, currentLists: unknown) {
+  const imported: Row[] = [];
+  const replaced = new Set<unknown>();
+  for (const [block, listKind] of [["includes", "incluye"], ["excludes", "no_incluye"]] as const) {
+    if (!Object.hasOwn(selection, block)) continue;
+    const rows = parseWordGroupRows("lists", selection[block]) as Row[] | null;
+    if (!rows || rows.some((row) => row.kind !== listKind)) return null;
+    replaced.add(listKind);
+    imported.push(...rows);
+  }
+  if (!replaced.size) return [];
+  if (!Array.isArray(currentLists) || currentLists.some((row) => !isRow(row) || kind(row.kind) === BAD || typeof row.body !== "string")) return null;
+  return [...imported, ...currentLists.filter((row: Row) => !replaced.has(row.kind)).map(({ kind, body }: Row) => ({ kind, body }))];
+}
+
+/** Maps reviewed candidate data to the editor's group inputs, retaining unrelated local list edits. */
+export function prepareWordBlocks(selection: unknown, currentLists: unknown = []) {
+  if (!isRow(selection) || Object.keys(selection).some((key) => !WORD_BLOCKS.some((block) => block === key))) return null;
+  const groups: WordGroups = {};
+  const fields: WordGeneralChanges | null = Object.hasOwn(selection, "general") ? wordGeneral(selection.general, groups) : { general: {} };
+  if (!fields) return null;
+
+  const lists = wordLists(selection, currentLists);
+  if (!lists) return null;
+  if (lists.length) groups.lists = lists;
+
+  for (const group of ["itinerary", "hotels", "rates"] as const) {
+    if (!Object.hasOwn(selection, group)) continue;
+    const raw = selection[group];
+    const input = group === "hotels" && Array.isArray(raw) ? raw.map(withoutHotelReferences) : raw;
+    const rows = parseWordGroupRows(group, input);
+    if (!rows) return null;
+    // The editor accepts numeric fares. The block parser converts them to decimal text for Postgres.
+    groups[group] = group === "rates" ? (rows as Row[]).map(({ label, amount }) => ({ label, amount: Number(amount) })) : rows;
+  }
+
+  if (fields.mtpeCode === undefined && !Object.keys(fields.general).length && !Object.keys(groups).length) return null;
+  return { ...fields, groups };
+}
+
+export async function saveWordDraft(data: unknown, selection: unknown, actor: string) {
+  const changes = prepareWordBlocks(selection);
+  if (!changes || !isRow(data) || Object.keys(data).some((key) => key !== "mtpeCode" && !WORD_GENERAL_FIELDS.includes(key))) return VALIDATION;
+  const code = changes.mtpeCode === undefined ? {} : { mtpeCode: changes.mtpeCode };
+  const input = parseProgramInput({ ...code, ...changes.general, ...data }, "create");
+  if (!input) return VALIDATION;
+  try {
+    return await getDb().transaction(async (tx) => {
+      const draft = await createProgram(input, actor, { tx });
+      if ("error" in draft) return draft;
+      for (const group of WORD_GROUPS) {
+        const raw = changes.groups[group];
+        if (raw) {
+          const rows = parseWordGroupRows(group, raw);
+          if (!rows) throw new ValidationRollback();
+          await writeBlockRows(tx, draft.id, group, rows, actor, false);
+        }
+      }
+      return draft;
+    });
+  } catch (error) {
+    if (error instanceof ValidationRollback) return VALIDATION;
+    throw error;
+  }
+}
+
+async function writeBlockRows(tx: DbTx, programId: string, block: Block, rows: unknown[], actor: string, replace: boolean) {
+  const { refs, table, insert }: Spec = BLOCKS[block];
+  const ids = rows.filter((row): row is string => typeof row === "string");
+  if (refs && ids.length > 0) {
+    const found = await tx.select({ id: refs.id }).from(refs).where(inArray(refs.id, ids)).orderBy(refs.id).for("key share");
+    if (found.length !== ids.length) throw new ValidationRollback();
+  }
+  if (block === "cardPromotions" && ids.length > 0) {
+    const departures = t.departures;
+    const assigned = await tx.select({ promotionId: departures.promotionId }).from(departures)
+      .where(and(eq(departures.programId, programId), ne(departures.state, "retirado"), inArray(departures.promotionId, ids)))
+      .orderBy(departures.id).for("share");
+    if (new Set(assigned.map(({ promotionId }) => promotionId)).size !== ids.length) throw new ValidationRollback();
+  }
+  const audit = { createdBy: actor, updatedBy: actor };
+  const created = rows.filter((row) => (row as Row).addToCatalog) as Row[];
+  if (created.length > 0) {
+    const inserted = await tx
+      .insert(t.tourCatalog)
+      .values(created.map(({ name, body, city, amount: price }) => ({ name, body, city, amount: price, ...audit }) as typeof t.tourCatalog.$inferInsert))
+      .onConflictDoNothing({ target: t.tourCatalog.name })
+      .returning({ id: t.tourCatalog.id, name: t.tourCatalog.name });
+    if (inserted.length !== created.length) throw new ValidationRollback();
+    await recordCmsAudits(tx, inserted.map(({ id: entityId, name }) => ({
+      entity: "catalog", entityId, actor, action: "alta", record: name, summary: { fields: ["tours"] },
+    })));
+  }
+  if (replace) await tx.delete(table).where(eq(table.programId, programId));
+  if (rows.length > 0) {
+    await tx.insert(table).values(rows.map((row, index) => ({ ...insert(row as never, index), programId, ...audit })));
+  }
+}
+
 /** R10 (ADR-005): replaces every row of `block` if `version` is current; else conflict and nothing changes. */
 export async function saveBlock(programId: string, version: number, block: Block, rows: unknown[], actor: string) {
   const id = programId.toLowerCase();
-  const { refs, table, insert }: Spec = BLOCKS[block];
-  const ids = rows.filter((row): row is string => typeof row === "string");
-  if (block === "related" && ids.includes(id)) return VALIDATION;
+  if (block === "related" && rows.includes(id)) return VALIDATION;
   try {
     return await getDb().transaction(async (tx) => {
       const [updated] = await tx
@@ -109,34 +266,7 @@ export async function saveBlock(programId: string, version: number, block: Block
         .where(and(eq(t.programs.id, id), eq(t.programs.version, version)))
         .returning({ version: t.programs.version });
       if (!updated) return CONFLICT;
-      if (refs && ids.length > 0) {
-        const found = await tx.select({ id: refs.id }).from(refs).where(inArray(refs.id, ids)).orderBy(refs.id).for("key share");
-        if (found.length !== ids.length) throw new ValidationRollback();
-      }
-      if (block === "cardPromotions" && ids.length > 0) {
-        const departures = t.departures;
-        const assigned = await tx.select({ promotionId: departures.promotionId }).from(departures)
-          .where(and(eq(departures.programId, id), ne(departures.state, "retirado"), inArray(departures.promotionId, ids)))
-          .orderBy(departures.id).for("share");
-        if (new Set(assigned.map(({ promotionId }) => promotionId)).size !== ids.length) throw new ValidationRollback();
-      }
-      const audit = { createdBy: actor, updatedBy: actor };
-      const created = rows.filter((row) => (row as Row).addToCatalog) as Row[];
-      if (created.length > 0) {
-        const inserted = await tx
-          .insert(t.tourCatalog)
-          .values(created.map(({ name, body, city, amount: price }) => ({ name, body, city, amount: price, ...audit }) as typeof t.tourCatalog.$inferInsert))
-          .onConflictDoNothing({ target: t.tourCatalog.name })
-          .returning({ id: t.tourCatalog.id, name: t.tourCatalog.name });
-        if (inserted.length !== created.length) throw new ValidationRollback();
-        await recordCmsAudits(tx, inserted.map(({ id: entityId, name }) => ({
-          entity: "catalog", entityId, actor, action: "alta", record: name, summary: { fields: ["tours"] },
-        })));
-      }
-      await tx.delete(table).where(eq(table.programId, id));
-      if (rows.length > 0) {
-        await tx.insert(table).values(rows.map((row, index) => ({ ...insert(row as never, index), programId: id, ...audit })));
-      }
+        await writeBlockRows(tx, id, block, rows, actor, true);
       await recordCmsAudit(tx, { entity: "program", entityId: id, actor, action: "cambio", summary: { fields: [block] } });
       return updated;
     });
