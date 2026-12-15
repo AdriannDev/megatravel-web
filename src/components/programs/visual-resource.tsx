@@ -2,7 +2,7 @@
 
 import { Play } from "lucide-react";
 import Image from "next/image";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { resolveEmbedUrl, visualResource } from "../../lib/content/embed";
 import { safeHttpsUrl } from "../../lib/content/format";
 import type { ProgramCardImage } from "./program-card";
@@ -31,6 +31,7 @@ export function VisualResource({
   const [session, setSession] = useState<{ source: string; status: "loading" | "ready" | "error" } | null>(null);
   const [failed, setFailed] = useState<string[]>([]);
   const player = useRef<HTMLIFrameElement>(null);
+  const notice = useId();
   const toggle = useRef<HTMLButtonElement>(null);
   const imageUrl = safeHttpsUrl(visualImage?.url);
   // Consent (007) gates the session, including an already mounted player.
@@ -44,6 +45,10 @@ export function VisualResource({
     const timeout = setTimeout(() => setSession({ source, status: "error" }), 15000);
     return () => clearTimeout(timeout);
   }, [loading, source]);
+
+  useEffect(() => {
+    if (session?.status === "error") toggle.current?.focus({ preventScroll: true });
+  }, [session]);
 
   const image = visualImage && imageUrl && !failed.includes(imageUrl) && (
     <Image src={imageUrl} alt={visualImage.alt} width={visualImage.width ?? 640} height={visualImage.height ?? 360}
@@ -72,40 +77,38 @@ export function VisualResource({
     : [];
   const cover = [imageUrl, ...thumbnails, safeHttpsUrl(posterUrl), safeHttpsUrl(cardUrl)]
     .find((url) => url && !failed.includes(url));
-  const post = (provider === "Instagram" && preview.includes("/p/")) ||
-    (provider === "Facebook" && preview.includes("/plugins/post.php"));
-  const action = post ? "Ver publicación" : "Ver video";
+  const publication = provider === "Instagram" || provider === "Facebook";
+  const action = provider === "Instagram" && preview.includes("/p/") ? "Ver publicación" : "Ver video";
+  const error = session?.status === "error";
+  const message = !embedsAllowed ? "Para reproducir este contenido, acepta las cookies de terceros"
+    : error ? "No se pudo cargar el recurso" : null;
+  const media = (
+    <div className="relative size-full min-h-0 overflow-hidden bg-home-navy">
+      {cover && <Image key={cover} src={cover} alt="" fill sizes={social ? "304px" : sizes}
+        loading="lazy" fetchPriority="low" className="object-cover" onError={() => setFailed([...failed, cover])} />}
+      <button ref={toggle} type="button" aria-label={`${action} de ${provider}`} aria-describedby={notice}
+        disabled={!embedsAllowed} onClick={() => setSession({ source, status: "loading" })}
+        className="absolute inset-0 grid place-items-center text-white enabled:cursor-pointer focus-visible:z-[1] focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-white">
+        {embedsAllowed && <span className={publication ? "drop-shadow-[0_1px_4px_rgb(0_0_0/0.65)]" :
+          "grid size-16 place-items-center rounded-full border border-white/70 bg-black/55"}>
+          <Play fill="currentColor" className={publication ? "size-10" : "ml-1 size-7"} aria-hidden="true" />
+        </span>}
+        {message && <span className="absolute inset-x-3 top-1/4 z-[1] rounded bg-black/85 px-2 py-2 text-sm">{message}</span>}
+      </button>
+    </div>
+  );
   return (
-    <div className={`mx-auto w-full min-w-0 font-sans text-web-ink print:hidden ${social ? "max-w-72" : ""}`}>
-      <div className="relative" style={{ aspectRatio: social ? "9 / 16" : aspectRatio }}>
-        <div className={`absolute inset-0 grid place-items-center overflow-hidden rounded-2xl ${playing ? "bg-black" : "bg-home-navy"}`}>
-          {!playing && cover && <Image key={cover} src={cover} alt="" fill sizes={social ? "288px" : sizes}
-            loading="lazy" fetchPriority="low" className="object-cover" onError={() => setFailed([...failed, cover])} />}
-          {!playing && social && <SocialPost provider={provider} source={source} title={title} />}
-          {playing && <iframe ref={player} src={preview} title={provider} sandbox={sandbox} allow={allow}
-            referrerPolicy={referrerPolicy} allowFullScreen loading="lazy"
-            className={social && !vertical ? "aspect-video w-full" : "size-full"}
-            onLoad={() => setSession({ source, status: "ready" })} onError={() => setSession({ source, status: "error" })} />}
-        </div>
-        {embedsAllowed && <button ref={toggle} type="button" aria-label={playing ? undefined : `${action} de ${provider}`} onClick={() => {
-          setSession(playing ? null : { source, status: "loading" });
-          if (playing) toggle.current?.focus();
-        }} className={`absolute ${focus} ${playing
-          ? "top-full left-0 min-h-11 text-sm font-semibold text-web-brand underline"
-          : "inset-0 grid place-items-center rounded-2xl"}`}>
-          {playing ? "Cerrar" : <span className="grid size-16 place-items-center rounded-full border border-white/70 bg-black/55 text-white">
-            <Play fill="currentColor" className="ml-1 size-7" aria-hidden="true" />
-          </span>}
-        </button>}
-      </div>
-      <div className="flex min-h-11 items-center justify-between gap-2">
-        <p role="status" className={playing ? "sr-only" : "text-xs"}>
-          {loading ? "Cargando recurso…" : session?.status === "error" ? "No se pudo cargar el recurso" :
-            !embedsAllowed ? "Para reproducir este contenido, acepta las cookies de terceros" :
-              !playing && `Se conectará con ${provider}`}
-        </p>
-        <a href={source} target="_blank" rel="noopener noreferrer" className={`ml-auto shrink-0 ${linkStyle}`}>Ver en {provider}{newTab}</a>
-      </div>
+    <div className={`relative mx-auto grid w-full min-w-0 place-items-center overflow-hidden ${playing ? "bg-black" : ""} font-sans text-web-ink print:hidden
+      ${publication ? "max-w-[304px]" : social ? "max-w-72 rounded-2xl" : "rounded-2xl"}`}
+      style={{ aspectRatio: publication ? "304 / 584" : social ? "9 / 16" : aspectRatio }}>
+      {playing ? <iframe ref={player} src={preview} title={provider} sandbox={sandbox} allow={allow}
+        referrerPolicy={referrerPolicy} allowFullScreen loading="lazy"
+        className={social && !vertical ? "absolute aspect-video w-full" : "absolute size-full"}
+        onLoad={() => setSession({ source, status: "ready" })} onError={() => setSession({ source, status: "error" })} />
+        : <SocialPost provider={provider} source={source} title={title}>{media}</SocialPost>}
+      <p id={notice} role="status" className="sr-only">
+        {loading ? "Cargando recurso…" : !playing && [message, `Se conectará con ${provider}`].filter(Boolean).join(". ")}
+      </p>
     </div>
   );
 }
