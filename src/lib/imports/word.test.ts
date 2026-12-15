@@ -28,6 +28,7 @@ test("extrae los seis bloques del Word sintético con datos aptos para revisar",
         countries: ["República Nube"], airlines: ["Aerolínea Aurora"], flightLabel: "AU 011", airRoute: "VAM – PNU",
         countryIds: ["country"], airlineIds: ["airline"],
       },
+      source: { title: "Circuito del Bosque Ámbar", cities: ["Villa Ámbar", "Puerto Nube"] },
     },
     includes: { confidence: "Alta", issues: [], data: [{ kind: "incluye", body: "Traslado al hotel" }, { kind: "incluye", body: "Desayuno" }] },
     excludes: { confidence: "Alta", issues: [], data: [{ kind: "no_incluye", body: "Bebidas" }] },
@@ -49,6 +50,21 @@ test("extrae los seis bloques del Word sintético con datos aptos para revisar",
       ],
     },
   });
+});
+
+test("021 R7: presenta el título y las ciudades con la grafía que se guardará después de resolver catálogos", () => {
+  const resolved = readWord(pkg(document([
+    "Título: TOUR   DE LA NUBE", "Países: NU", "Ciudades: VILLA AMBAR", "Aerolíneas: AU",
+  ].map(paragraph).join(""))), { catalogs: {
+    ...catalogs,
+    countries: [{ id: "country", name: "República Nube", iso2: "NU", cities: ["VILLA ÁMBAR"] }],
+    airlines: [{ id: "airline", name: "Aerolínea Aurora", iata: "AU" }],
+  } });
+  expect(resolved.blocks.general.data).toMatchObject({
+    title: "Tour de la Nube", cities: ["Villa Ámbar"], countries: ["República Nube"],
+    airlines: ["Aerolínea Aurora"], countryIds: ["country"], airlineIds: ["airline"],
+  });
+  expect(resolved.blocks.general.source).toEqual({ title: "TOUR   DE LA NUBE", cities: ["VILLA AMBAR"] });
 });
 
 test("conserva los rótulos y no asigna referencias de catálogo ambiguas", () => {

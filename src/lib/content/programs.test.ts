@@ -48,6 +48,16 @@ beforeEach(async () => {
   signInAs("producto");
 });
 
+test("021 R7: formats new and edited titles and cities and preserves values an editor resubmits unchanged", async () => {
+  const { id } = await created({ ...PERU, title: "  RUTA   POR EL PERÚ ", cities: ["LIMA", "SAN JOSÉ DE MAYO"] });
+  expect((await allPrograms())[0]).toMatchObject({ title: "Ruta por el Perú", cities: ["Lima", "San José de Mayo"] });
+  await db().update(programs).set({ title: "  RUTA ANTIGUA ", cities: [" LIMA ", ""] }).where(eq(programs.id, id));
+  expect(await updateProgram(id, 1, { days: 9, title: "RUTA ANTIGUA", cities: ["LIMA"] })).toEqual({ version: 2 });
+  expect((await allPrograms())[0]).toMatchObject({ days: 9, title: "  RUTA ANTIGUA ", cities: [" LIMA ", ""] });
+  expect(await updateProgram(id, 2, { title: "NUEVA RUTA", cities: ["LOS ÁNGELES"] })).toEqual({ version: 3 });
+  expect((await allPrograms())[0]).toMatchObject({ title: "Nueva Ruta", cities: ["Los Ángeles"] });
+});
+
 test("017 R9: only administrators can set or clear an absolute HTTPS terms URL", async () => {
   const url = "https://example.com/terminos?version=2#condiciones";
   expect(await updateContentSettings({ version: 1, generalTermsUrl: url })).toStrictEqual({ error: "forbidden" });
@@ -147,7 +157,7 @@ test("R13: a code already in use is DUPLICATE_CODE and nothing is written", asyn
 
   expect(await createProgram({ ...PERU, title: "Turquía" })).toEqual({ error: "DUPLICATE_CODE" });
 
-  expect(await allPrograms()).toMatchObject([{ mtpeCode: 10038, title: PERU.title }]);
+  expect(await allPrograms()).toMatchObject([{ mtpeCode: 10038, title: "Perú Mágico" }]);
 });
 
 test.each([
@@ -241,7 +251,7 @@ test("updateProgram rejects bad ids, versions and data with validation", async (
     expect(await updateProgram(badId, version, data)).toEqual({ error: "validation" });
   }
   expect(await createProgram({ ...PERU, nights: 2_147_483_648 })).toEqual({ error: "validation" });
-  expect(await allPrograms()).toMatchObject([{ title: PERU.title, version: 1 }]);
+  expect(await allPrograms()).toMatchObject([{ title: "Perú Mágico", version: 1 }]);
 });
 
 test("013 R2: «Nuevo» badge are saved on create and update, and cleared to null", async () => {
@@ -316,7 +326,7 @@ test("R7: Marketing is rejected on the server and nothing is written", async () 
   expect(await updateProgram(id, 1, { title: "Marketing" })).toEqual({ error: "forbidden" });
   expect(await setProgramState(id, "publicado", "Motivo")).toEqual({ error: "forbidden" });
 
-  expect(await allPrograms()).toMatchObject([{ title: PERU.title, state: "borrador", version: 1 }]);
+  expect(await allPrograms()).toMatchObject([{ title: "Perú Mágico", state: "borrador", version: 1 }]);
   expect(await db().$count(stateChanges)).toBe(0);
 });
 

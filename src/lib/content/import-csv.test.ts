@@ -166,8 +166,9 @@ const programCsv = (...rows: NonNullable<Parameters<typeof encodeCsv<"programs">
 
 test("creates an audited base program with an optional catalog label and returns its editor link", async () => {
   const mtpe = base + 1;
-  const csv = programCsv({ mtpe, titulo: "Perú Mágico", dias: 2, noches: 1, categoria: "categoría csv" });
+  const csv = programCsv({ mtpe, titulo: "PERÚ   MÁGICO", dias: 2, noches: 1, categoria: "categoría csv" });
   const preview = await previewCsvImport(csv);
+  expect(preview.rows).toMatchObject([{ fields: { titulo: "Perú Mágico" } }]);
   expect(await db().select().from(programs).where(eq(programs.mtpeCode, mtpe))).toEqual([]);
   const commit = await commitCsvImport(csv, actor, preview.fingerprint);
   const [saved] = await db().select().from(programs).where(eq(programs.mtpeCode, mtpe));

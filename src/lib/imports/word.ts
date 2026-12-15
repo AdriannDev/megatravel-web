@@ -20,8 +20,8 @@ type WordReadOptions = {
 export function resolveWordCatalogs(preview: WordPreview, catalogs: WordCatalogs, checkTime: () => void) {
   const resolve = wordCatalogReferences(catalogs, checkTime);
   const general = preview.blocks.general;
-  resolve.general(general.data, general.issues);
-  preview.blocks.general = wordBlock(general.data, Object.keys(general.data).length > 0, general.issues);
+  resolve.general(general.data, general.issues, general.source?.cities);
+  preview.blocks.general = { ...general, ...wordBlock(general.data, Object.keys(general.data).length > 0, general.issues) };
   const hotels = preview.blocks.hotels;
   hotels.data.forEach((row, i) => {
     checkTime();

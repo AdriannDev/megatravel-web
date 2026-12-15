@@ -200,7 +200,7 @@ describe("getPublishedProgramDetail against PostgreSQL (R16, R18, R20, R22)", ()
     expect(await codesOf(10038)).toEqual(codes.toReversed().slice(0, 8));
   });
 
-  test("017 R8 and R9: detail adds linked flags, logos, tours and terms while retaining the legacy program", async () => {
+  test("021 R4: detail presents country codes, logos, tours and terms while retaining the legacy program", async () => {
     const db = conn();
     const [{ id: programId }] = await db.select({ id: programs.id }).from(programs).where(eq(programs.mtpeCode, 10038));
     const flagKey = "develop/paises_banderas/tr.webp";
@@ -224,7 +224,7 @@ describe("getPublishedProgramDetail against PostgreSQL (R16, R18, R20, R22)", ()
 
     const detail = await getPublishedProgramDetail(10038);
     expect(detail?.countries).toStrictEqual([
-      { name: "Grecia", iso2: "GR", flagUrl: null }, { name: "Turquía", iso2: "TR", flagUrl: `https://media.test/${flagKey}` },
+      { name: "Grecia", iso2: "GR", flagUrl: null }, { name: "Turquía", iso2: "TR", flagUrl: null },
     ]);
     expect(detail?.airlines).toStrictEqual([
       { name: "Iberia", iata: "IB", logoUrl: null, logoBg: null },
@@ -244,6 +244,7 @@ describe("getPublishedProgramDetail against PostgreSQL (R16, R18, R20, R22)", ()
   test("R13: related cards carry their real card image from the snapshot, or null for the brand fallback", async () => {
     const cards = (await getPublishedProgramDetail(10038))?.relatedPrograms;
     expect(cards?.map((card) => [card.program.code, card.image])).toEqual([[10040, null], [10041, img("card")], [10039, null], [10042, null], [10043, null]]);
+    expect(cards?.[0]).toMatchObject({ display: { countries: [], airlines: [] } });
   });
 
   test("R14: a published program loads its media by slot and order, without internal ids", async () => {

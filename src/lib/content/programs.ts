@@ -6,6 +6,7 @@ import type { Action } from "./permissions";
 import { resolveEmbedUrl } from "./embed";
 import { safeHttpsUrl } from "./format";
 import { addDays } from "./time";
+import { formatTitle } from "./title-case";
 
 // Server-only. Spec 002 R6, R9 (ADR-005) and R13. Callers check permissions first (permissions.ts).
 
@@ -143,6 +144,7 @@ export function createProgram(input: NewProgram, actor: string, options?: { tx?:
     if (await missingTaxonomy(tx, input)) return VALIDATION;
     let notes: Pick<ProgramRow, "hotelNotes" | "rateNotes" | "supplementNotes"> = {};
     let conditions: string[] = [];
+    let fields = input;
     if (!options?.preserveNotes) {
       const [templates] = await tx.select({
         hotelNotes: settings.defaultHotelNotes,
@@ -152,12 +154,17 @@ export function createProgram(input: NewProgram, actor: string, options?: { tx?:
       }).from(settings).where(eq(settings.id, 1));
       if (!templates) throw new Error("createProgram: settings row is missing");
       ({ conditions, ...notes } = templates);
+      fields = {
+        ...input,
+        title: formatTitle(input.title),
+        ...(input.cities === undefined ? {} : { cities: input.cities.map(formatTitle) }),
+      };
     }
     const [created] = await tx
       .insert(programs)
       .values({
         ...notes,
-        ...input,
+        ...fields,
         state: "borrador",
         version: 1,
         createdBy: actor,
@@ -187,17 +194,26 @@ export function writeProgram(tx: DbTx, id: string, version: number, input: Progr
 /** ADR-005: writes only if `version` is still current; otherwise nothing changes and the result is a conflict. */
 export function updateProgram(id: string, version: number, input: ProgramInput, actor: string) {
   return getDb().transaction(async (tx) => {
-    const { embedUrl, ...fields } = input;
-    let changes = input;
-    if (embedUrl !== undefined && embedUrl !== null) {
-      const resolved = resolveEmbedUrl(embedUrl);
-      if ("error" in resolved) {
-        const [current] = await tx.select({ embedUrl: programs.embedUrl }).from(programs)
-          .where(and(eq(programs.id, id), eq(programs.version, version)));
-        if (!current) return CONFLICT;
+    const { embedUrl, title, cities } = input;
+    const changes = { ...input };
+    const legacyEmbed = typeof embedUrl === "string" && "error" in resolveEmbedUrl(embedUrl);
+    if (legacyEmbed || title !== undefined || cities !== undefined) {
+      const [current] = await tx.select({ embedUrl: programs.embedUrl, title: programs.title, cities: programs.cities })
+        .from(programs).where(and(eq(programs.id, id), eq(programs.version, version)));
+      if (!current) return CONFLICT;
+      // General saves can include untouched fields in the same submission.
+      if (legacyEmbed) {
         if (embedUrl !== current.embedUrl?.trim()) return VALIDATION;
-        // Forms can include an untouched legacy value alongside changes to other fields.
-        changes = fields;
+        delete changes.embedUrl;
+      }
+      if (title !== undefined) {
+        if (title === current.title.trim()) delete changes.title;
+        else changes.title = formatTitle(title);
+      }
+      if (cities !== undefined) {
+        const shownCities = current.cities.map((city) => city.trim()).filter(Boolean);
+        if (JSON.stringify(cities) === JSON.stringify(shownCities)) delete changes.cities;
+        else changes.cities = cities.map(formatTitle);
       }
     }
     if (await missingTaxonomy(tx, input)) return VALIDATION;
