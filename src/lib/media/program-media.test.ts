@@ -78,6 +78,21 @@ test("R2: switches block 4 modes in one version and keeps the gallery, reel and 
   }
 });
 
+test("R2: saves, replaces and clears a link cover atomically", async () => {
+  const url = "https://youtube.com/shorts/xyz";
+  const link = { mode: "link", url, mediaAssetId: asset.visual };
+  expect(await saveVisualResource(program, 1, link, ACTOR)).toEqual({ version: 2, embedUrl: url });
+  expect((await getProgramMedia(program)).media.visualImage).toEqual(img("visual"));
+  const save = (v: number, mediaAssetId: string | null) => saveVisualResource(program, v, { ...link, mediaAssetId }, ACTOR);
+  expect(await save(2, asset.video)).toEqual({ error: "validation" });
+  expect(await save(2, "bad")).toEqual({ error: "validation" });
+  expect(await save(2, asset.hero)).toEqual({ version: 3, embedUrl: url });
+  expect(await save(2, null)).toEqual({ error: "conflict" });
+  expect((await getProgramMedia(program)).media.visualImage).toEqual(img("hero"));
+  expect(await save(3, null)).toEqual({ version: 4, embedUrl: url });
+  expect((await getProgramMedia(program)).media.visualImage).toBeNull();
+});
+
 test("R2: invalid or stale block 4 saves keep both stored fields and the version", async () => {
   await saveProgramMedia(program, 1, ITEMS(), ACTOR);
   const legacy = "https://legacy.test/visual";

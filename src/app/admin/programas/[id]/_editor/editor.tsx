@@ -24,7 +24,7 @@ import Block6, { type PricesData } from "./block-6";
 import Block7, { type ToursData } from "./block-7";
 import Block8 from "./block-8";
 import Block9, { type RelatedData } from "./block-9";
-import General, { collections, mediaFields, orderedCollections, validateGeneral, validateGeneralField, type Catalogs, type GeneralData, type GeneralErrors } from "./general";
+import General, { collections, orderedCollections, validateGeneral, validateGeneralField, type Catalogs, type GeneralData, type GeneralErrors } from "./general";
 import Media, { NO_MEDIA } from "./media";
 import { MEDIA_SLOTS, SingleSlot, type MediaSlot, type ProgramMediaSlots } from "./media-slots";
 import { SECTIONS, SectionCard, SectionNav, isSectionKey, sectionHref, type SectionKey } from "./sections";
@@ -124,12 +124,12 @@ function ContentBlock({ content, position, owner, editing, general, changed, can
   content: Content; position: number; owner: string; editing?: BlockEditing; general: GeneralData;
   changed?: (target?: GeneralTemplate) => void; canConfigure?: boolean; canEditMedia?: boolean; active?: boolean;
 }) {
-  if (position === 3) return <Block4 active={active} data={content.includes} visual={content.media?.visual?.[0]} media={content.media} editing={editing} canEditMedia={canEditMedia} />;
+  if (position === 3) return <Block4 title={general.title} active={active} data={content.includes} visual={content.media?.visual?.[0]} media={content.media} editing={editing} canEditMedia={canEditMedia} />;
   if (position === 4) return <Block5 itinerary={content.itinerary} editing={editing} />;
   if (position === 5) return <Block6 data={content.prices} editing={editing} />;
   if (position === 6) return <Block7 data={content.tours} editing={editing} />;
   if (position === 7) return <Block8 items={(content.media ?? NO_MEDIA).passenger} editing={editing} />;
-  if (position === 2) return <Media data={general} media={content.media} programId={owner} />;
+  if (position === 2) return <Media media={content.media} programId={owner} />;
   if (position === 0) return <General data={general} card={<CardSlot media={content.media} />} />;
   return <Block9 data={content.related} includes={content.includes} general={general} owner={owner} editing={editing} changed={changed} canConfigure={canConfigure} />;
 }
@@ -340,7 +340,7 @@ export default function Editor({ general, canEdit, canEditMedia = canEdit, canDe
       setDirty((previous) => previous.filter((group) => !result.saved.includes(saveGroup(group))));
       const firstField = Object.keys(result.fieldErrors ?? {})[0];
       focusField.current = firstField;
-      if (firstField) setActive(mediaFields.some((key) => key === firstField) ? "media-resources" : "general");
+      if (firstField) setActive("general");
       const failedPosition = result.failed ? positions[result.failed] : undefined;
       if (failedPosition !== undefined && (result.error === "validation" || result.failed === "embedUrl")) setActive(SECTIONS[failedPosition].key);
       if (result.fieldErrors || result.saved.includes("general")) setFieldErrors(result.fieldErrors ?? {});
@@ -511,8 +511,7 @@ export default function Editor({ general, canEdit, canEditMedia = canEdit, canDe
         </form> : <General data={general} card={card} />)}
         {key === "departures" && children}
         {key === "media-resources" && <fieldset key={reset} disabled={pending} className="grid min-w-0 gap-4">
-          <Media data={general} errors={fieldErrors} changed={canEdit ? () => mark("general") : undefined}
-            media={content?.media} programId={id} editing={mediaEditing} /></fieldset>}
+          <Media media={content?.media} programId={id} editing={mediaEditing} /></fieldset>}
         {content && position >= 3 && (canEdit || ((key === "passengers" || key === "related-conditions") && canEditMedia) ?
           <fieldset key={`${reset}-${staged?.keys[position] ?? 0}`} disabled={pending} className="grid min-w-0 gap-4">
             <ContentBlock active={key === active} content={staged && position <= 5 ? staged.content : content} position={position} owner={id} editing={canEdit || key === "passengers" ? editing : undefined} general={general} canConfigure={canDelete} canEditMedia={canEditMedia}

@@ -72,7 +72,7 @@ test.each([
   expect(html.includes('id="editor-general" noValidate=""')).toBe(canEdit);
   // Marketing edits the program media (spec 010 R2), so only Ventas and Reservas are read only.
   expect(html.includes("Solo lectura")).toBe(!canEdit && role !== "marketing");
-  expect(html).toContain("Se usa también para el enlace «Ver descriptivo» en la portada pública.");
+  expect(html).not.toMatch(/Enlace al descriptivo|Reel del programa|name="(?:descriptionUrl|reelUrl|reelCaption)"/);
   expect(html).not.toContain("Ver ficha pública");
   if (!canEdit) {
     expect(html).toMatch(/Activar distintivo Nuevo<\/dt><dd[^>]*>Sí/);
@@ -86,8 +86,6 @@ test.each([
     expect(html).toMatch(/<input[^>]*\bmaxLength="30"[^>]*\bplaceholder="NUEVO"[^>]*\bname="newBadgeLabel"[^>]*\bvalue="Recién llegado"/);
     expect(html).toMatch(/<input[^>]*\btype="date"[^>]*\bname="newBadgeEndsOn"[^>]*\bvalue="2028-02-29"/);
     expect(html).toMatch(/<input[^>]*\btype="checkbox"[^>]*\bname="useGlobalConditions"/);
-    expect(html).toMatch(/<input[^>]*\baria-describedby="help-descriptionUrl"[^>]*\bname="descriptionUrl"/);
-    expect(html).toMatch(/<input[^>]*\bform="editor-general"[^>]*\bname="reelUrl"/);
   }
 });
 
@@ -173,10 +171,9 @@ test("shows the default badge label for an enabled badge without a saved label",
   expect(html).toMatch(/Texto del distintivo<\/dt><dd[^>]*>NUEVO/);
 });
 
-test("saves prototype program links and the conditions override", async () => {
+test("saves the booking link and conditions without touching legacy links", async () => {
   const data = new FormData();
   const fields = { title: program.title, days: "2", nights: "1", bookingUrl: "https://example.org/reserva",
-    descriptionUrl: "https://example.org/descriptivo", reelUrl: "https://example.org/reel", reelCaption: "Viaja a Cusco",
     destination: "", flightLabel: "", legalNotice: "Aviso local",
     relatedSubtitle: "Más viajes por Perú", useGlobalConditions: "off" };
   for (const [key, value] of Object.entries(fields)) data.set(key, value);
@@ -220,25 +217,25 @@ test("publishes after updating the pending blocks with consecutive versions and 
 test("clears optional fields and preserves the current version when the general update conflicts", async () => {
   const data = new FormData();
   for (const [key, value] of Object.entries({ title: program.title, days: "2", nights: "1",
-    newBadgeEnabled: "off", newBadgeLabel: " ", newBadgeEndsOn: "", reelCaption: "" })) data.set(key, value);
+    newBadgeEnabled: "off", newBadgeLabel: " ", newBadgeEndsOn: "" })) data.set(key, value);
   vi.mocked(updateProgram).mockClear().mockResolvedValueOnce({ error: "conflict" });
   expect(await saveEditor(program.id, program.version, data, ["general"], false))
     .toMatchObject({ version: program.version, saved: [], error: "conflict" });
   expect(updateProgram).toHaveBeenCalledExactlyOnceWith(program.id, program.version, {
     title: program.title, days: 2, nights: 1, cities: [], newBadgeEnabled: false,
-    newBadgeLabel: null, newBadgeEndsOn: null, reelCaption: null,
+    newBadgeLabel: null, newBadgeEndsOn: null,
   });
 });
 
-test("validates the badge and reel URL before saving", async () => {
+test("validates the badge and booking URL before saving", async () => {
   const data = new FormData();
   for (const [key, value] of Object.entries({ title: program.title, days: "2", nights: "1",
-    newBadgeLabel: "A".repeat(31), newBadgeEndsOn: "2100-02-29", reelUrl: "http://unsafe.example.org" })) data.set(key, value);
+    newBadgeLabel: "A".repeat(31), newBadgeEndsOn: "2100-02-29", bookingUrl: "http://unsafe.example.org" })) data.set(key, value);
   vi.mocked(updateProgram).mockClear();
   const result = await saveEditor(program.id, program.version, data, ["general"], false);
   expect(result).toMatchObject({ error: "validation", fieldErrors: {
     newBadgeLabel: "Usa como máximo 30 caracteres", newBadgeEndsOn: "Introduce una fecha válida entre 2000 y 2100",
-    reelUrl: "Introduce un enlace HTTPS válido",
+    bookingUrl: "Introduce un enlace HTTPS válido",
   } });
   expect(validateGeneralField("newBadgeEndsOn", "2101-01-01")).toBeDefined();
   expect(validateGeneralField("bookingUrl", "javascript:alert(1)")).toBeDefined();
