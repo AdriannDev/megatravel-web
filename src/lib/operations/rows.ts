@@ -1,4 +1,5 @@
-import { and, asc, eq, gte, lte, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, gte, lte, notInArray, sql, type SQL } from "drizzle-orm";
+import { cache } from "react";
 import { getDb } from "../../db/client";
 import {
   airlines, bookings, departureOperations, departures, destinations, operationAttachments, operationDeadlines, operationNotes,
@@ -52,6 +53,28 @@ type RulesInput = Parameters<typeof alertsFor>[0];
 type DateRange = { from?: string; to?: string };
 
 const lima = "America/Lima";
+const rowActor = cache(() => operationActor("operations.view"));
+const rowsRequest = cache(() => {
+  const now = new Date();
+  return { now, today: todayIn(lima, now), upcomingRows: undefined as ReturnType<typeof queryOperationRows> | undefined };
+});
+
+const alertInputs = {
+  movements: sql<RulesInput["movements"]>`(
+    select coalesce(jsonb_agg(jsonb_build_object('delta', ${quotaMovements.delta})), '[]'::jsonb)
+    from ${quotaMovements} where ${quotaMovements.departureId} = ${departures.id}
+  )`,
+  activeSeats: sql<RulesInput["bookings"][number]["passengers"]>`(
+    select coalesce(jsonb_agg(jsonb_build_object('status', ${passengers.status})), '[]'::jsonb)
+    from ${passengers} inner join ${bookings} on ${passengers.bookingId} = ${bookings.id}
+    where ${bookings.departureId} = ${departures.id} and ${bookings.status} = 'activa' and ${passengers.status} = 'activo'
+  )`,
+  deadlines: sql<RulesInput["deadlines"]>`(
+    select coalesce(jsonb_agg(jsonb_build_object('id', ${operationDeadlines.id}, 'label', ${operationDeadlines.label},
+      'dueOn', ${operationDeadlines.dueOn}, 'closedAt', ${operationDeadlines.closedAt})), '[]'::jsonb)
+    from ${operationDeadlines} where ${operationDeadlines.departureId} = ${departures.id}
+  )`,
+};
 
 async function queryOperationRows(now: Date, today: string, scope: SQL | undefined) {
   const db = getDb();
@@ -75,20 +98,7 @@ async function queryOperationRows(now: Date, today: string, scope: SQL | undefin
     timezone: settings.timezone,
     notesCount: db.$count(operationNotes, eq(operationNotes.departureId, departures.id)),
     attachmentsCount: db.$count(operationAttachments, eq(operationAttachments.departureId, departures.id)),
-    movements: sql<RulesInput["movements"]>`(
-      select coalesce(jsonb_agg(jsonb_build_object('delta', ${quotaMovements.delta})), '[]'::jsonb)
-      from ${quotaMovements} where ${quotaMovements.departureId} = ${departures.id}
-    )`,
-    activeSeats: sql<RulesInput["bookings"][number]["passengers"]>`(
-      select coalesce(jsonb_agg(jsonb_build_object('status', ${passengers.status})), '[]'::jsonb)
-      from ${passengers} inner join ${bookings} on ${passengers.bookingId} = ${bookings.id}
-      where ${bookings.departureId} = ${departures.id} and ${bookings.status} = 'activa' and ${passengers.status} = 'activo'
-    )`,
-    deadlines: sql<RulesInput["deadlines"]>`(
-      select coalesce(jsonb_agg(jsonb_build_object('id', ${operationDeadlines.id}, 'label', ${operationDeadlines.label},
-        'dueOn', ${operationDeadlines.dueOn}, 'closedAt', ${operationDeadlines.closedAt})), '[]'::jsonb)
-      from ${operationDeadlines} where ${operationDeadlines.departureId} = ${departures.id}
-    )`,
+    ...alertInputs,
   }).from(departures)
     .innerJoin(departureOperations, eq(departureOperations.departureId, departures.id))
     .innerJoin(programs, eq(departures.programId, programs.id))
@@ -128,14 +138,42 @@ async function queryOperationRows(now: Date, today: string, scope: SQL | undefin
   });
 }
 
+const rowsForRange = cache((from: string, to: string | undefined) => {
+  const request = rowsRequest();
+  const rows = queryOperationRows(request.now, request.today, and(gte(departures.date, from), to ? lte(departures.date, to) : undefined));
+  if (from === request.today && to === undefined) request.upcomingRows = rows;
+  return rows;
+});
+
 /** Shared read for the row and alert views. */
 export async function operationRowsWithAlerts({ from, to }: DateRange = {}) {
-  if (!await operationActor("operations.view")) return [];
+  if (!await rowActor()) return [];
   if ((from !== undefined && !isDate(from)) || (to !== undefined && !isDate(to))) return [];
-  const now = new Date();
-  const today = todayIn(lima, now);
-  return queryOperationRows(now, today, and(gte(departures.date, from ?? today), to ? lte(departures.date, to) : undefined));
+  return rowsForRange(from ?? rowsRequest().today, to);
 }
+
+export const upcomingOperationAlerts = cache(async () => {
+  if (!await rowActor()) return [];
+  const { today, upcomingRows } = rowsRequest();
+  // Reuse the upcoming rows when the page has already requested them.
+  if (upcomingRows) return (await upcomingRows).map(({ row, alerts }) => ({ programName: row.programName, alerts }));
+
+  const rows = await getDb().select({
+    id: departures.id, date: departures.date, programName: programs.title,
+    type: departureOperations.type, opState: departureOperations.opState,
+    initialQuota: departureOperations.initialQuota, airLeadDays: departureOperations.airLeadDays,
+    ...alertInputs,
+  }).from(departures)
+    .innerJoin(departureOperations, eq(departureOperations.departureId, departures.id))
+    .innerJoin(programs, eq(departures.programId, programs.id))
+    .where(and(gte(departures.date, today), eq(departureOperations.type, "bloqueo"),
+      notInArray(departureOperations.opState, ["cerrada", "anulada"])));
+
+  return rows.map(({ programName, activeSeats, ...row }) => ({
+    programName,
+    alerts: alertsFor({ ...row, bookings: [{ status: "activa", passengers: activeSeats }] }, today),
+  }));
+});
 
 export async function listOperationRows(opts?: DateRange): Promise<OperationRow[]> {
   return (await operationRowsWithAlerts(opts)).map(({ row }) => row);

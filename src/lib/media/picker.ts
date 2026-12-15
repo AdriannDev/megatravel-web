@@ -2,6 +2,7 @@ import { and, desc, eq } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { getDb } from "../../db/client";
 import { mediaAssets } from "../../db/schema";
+import { isSameOrigin } from "../auth/same-origin";
 import { SESSION_COOKIE, redactDbErrors, validateSessionToken } from "../auth/session";
 import { can } from "../content/permissions";
 import { IMAGE_MAX_BYTES, uploadImage } from "./assets";
@@ -25,6 +26,7 @@ async function pickerAccess(context: unknown) {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const session = token ? await validateSessionToken(token) : null;
   if (!session) return { error: "unauthenticated" } as const;
+  if (session.mustChangePassword) return { error: "forbidden" } as const;
   if (typeof context !== "string" || !Object.hasOwn(contexts, context)) return { error: "validation" } as const;
   const { permission, uploadFolder } = contexts[context as PickerContext];
   if (!can(permission, session.role)) return { error: "forbidden" } as const;
@@ -94,6 +96,7 @@ export async function handlePickerImageUpload(context: unknown, request: Request
     const [status, code] = accessErrors[access.error];
     return failure(status, code);
   }
+  if (!isSameOrigin(request)) return failure(403, "FORBIDDEN");
   const upload = await readMediaUpload(request, IMAGE_MAX_BYTES);
   if (upload.error) {
     const [status, code] = accessErrors[upload.error];

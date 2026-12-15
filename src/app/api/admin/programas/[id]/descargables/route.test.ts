@@ -13,6 +13,7 @@ vi.mock(import("../../../../../../lib/media/downloads"), () => ({ uploadProgramD
 const userId = "00000000-0000-4000-8000-000000000001";
 const context = { params: Promise.resolve({ id: "00000000-0000-4000-8000-000000000002" }) };
 const url = "http://localhost/descargables";
+const origin = "http://localhost";
 const session = vi.mocked(validateSessionToken);
 
 beforeEach(() => {
@@ -20,7 +21,7 @@ beforeEach(() => {
   session.mockResolvedValue({ userId, role: "marketing" });
 });
 
-function upload(kind: string, file: File, headers?: HeadersInit) {
+function upload(kind: string, file: File, headers: HeadersInit = { origin }) {
   const form = new FormData();
   form.set("kind", kind);
   form.set("version", "1");
@@ -28,8 +29,11 @@ function upload(kind: string, file: File, headers?: HeadersInit) {
   return new Request(url, { method: "POST", body: form, headers });
 }
 
-test("006 B2: a cross-site conditions upload is rejected before multipart parsing", async () => {
-  const request = upload("conditions", new File(["%PDF-1.7"], "condiciones.pdf"), { Origin: "https://elsewhere.test", "Sec-Fetch-Site": "cross-site" });
+test.each<[string, HeadersInit]>([
+  ["cross-site evidence", { Origin: "https://elsewhere.test", "Sec-Fetch-Site": "cross-site" }],
+  ["no origin evidence", {}],
+])("006 B2: rejects an upload with %s before multipart parsing", async (_case, headers) => {
+  const request = upload("conditions", new File(["%PDF-1.7"], "condiciones.pdf"), headers);
   expect((await POST(request, context)).status).toBe(403);
   expect(request.bodyUsed).toBe(false);
   expect(uploadProgramDownload).not.toHaveBeenCalled();
@@ -52,7 +56,7 @@ test("010 D4: caps a 26 MiB stream without Content-Length and cancels it before 
     cancel() { cancelled = true; },
   });
   const init: RequestInit & { duplex: "half" } = {
-    method: "POST", duplex: "half", body: stream, headers: { "Content-Type": "multipart/form-data; boundary=test" },
+    method: "POST", duplex: "half", body: stream, headers: { "Content-Type": "multipart/form-data; boundary=test", origin },
   };
   const response = await POST(new Request(url, init), context);
   expect(response.status).toBe(413);

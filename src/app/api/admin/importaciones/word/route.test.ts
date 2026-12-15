@@ -15,6 +15,7 @@ const { db } = registerTestSchema();
 const tokens = new Map<Role | "restricted", string>();
 const fixture = readFileSync(new URL("../../../../../lib/imports/fixtures/anonymized-program.docx", import.meta.url));
 const url = "http://internal.example/api/admin/importaciones/word";
+const origin = "http://internal.example";
 const countryId = randomUUID();
 
 beforeAll(async () => {
@@ -37,7 +38,7 @@ function upload(options: { headers?: HeadersInit; name?: string; files?: number;
   for (let i = 0; i < (options.files ?? 1); i++) {
     form.append("file", new File([options.bytes ?? new Uint8Array(fixture)], options.name ?? "fixture.docx"));
   }
-  return new Request(url, { method: "POST", headers: options.headers, body: form });
+  return new Request(url, { method: "POST", headers: options.headers ?? { origin }, body: form });
 }
 
 test.each([
@@ -65,7 +66,8 @@ test.each([
   { origin: "https://other.example" },
   { origin: "http://internal.example", "sec-fetch-site": "cross-site" },
   { "sec-fetch-site": "same-site" },
-])("bloquea POST de otro origen", async (headers) => {
+  {},
+])("bloquea POST sin evidencia de mismo origen", async (headers) => {
   const request = upload({ headers: new Headers(Object.entries(headers).filter((entry): entry is [string, string] => entry[1] !== undefined)) });
   expect((await POST(request)).status).toBe(403);
   expect(request.bodyUsed).toBe(false);
@@ -107,7 +109,7 @@ function pendingUpload() {
       started.resolve();
     },
   }, { highWaterMark: 0 });
-  const headers = { "content-type": "multipart/form-data; boundary=test" };
+  const headers = { "content-type": "multipart/form-data; boundary=test", origin };
   const request = new Request(url, { method: "POST", body: pending, headers, duplex: "half" } as RequestInit);
   return { request, started: started.promise, close };
 }
