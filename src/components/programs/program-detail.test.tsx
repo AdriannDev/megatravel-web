@@ -152,9 +152,10 @@ test.each([
     visualImage: visual ? image(visual) : null, heroImage: hero ? image(hero) : null,
     gallery: first ? [image(first), image("second.jpg")] : [], cardImage: card ? image(card) : null,
   };
-  const html = render({ program: { ...complete.program, embedUrl: "https://youtu.be/abc" }, media });
+  const html = render({ program: { ...complete.program, embedUrl: "https://instagram.com/reel/abc" }, media });
   const section = between(html, 'id="incluye"', 'id="itinerario"');
-  expect(section).toContain("Ver video de YouTube");
+  expect(section).toContain("Ver video de Instagram");
+  expect(section).toContain(complete.program.title);
   if (expected) {
     expect(section.match(/<img /g)).toHaveLength(1);
     expect(section).toContain(encodeURIComponent(image(expected).url));

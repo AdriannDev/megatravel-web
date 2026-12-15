@@ -161,7 +161,7 @@ function Inclusions({ program, media }: { program: ProgramJson; media?: ProgramD
   if (!hasLists && !visual) return null;
   return (
     <Section id="incluye">
-      <div className={`grid items-start gap-8 max-[760px]:gap-6 print:block ${visual ? "grid-cols-[minmax(0,735fr)_minmax(0,553fr)] max-[760px]:grid-cols-1" : ""}`}>
+      <div className={`grid items-center gap-8 max-[760px]:gap-6 print:block ${visual ? "grid-cols-[minmax(0,735fr)_minmax(0,553fr)] max-[760px]:grid-cols-1" : ""}`}>
         <div className="min-w-0">
           <div className="mb-8 max-[760px]:mb-6">
             <SectionHeading id="incluye" kicker={hasLists ? "Qué incluye" : "Información del programa"} title={hasLists ? "Todo lo que va en el programa" : "Descriptivo del programa"} />
@@ -173,9 +173,9 @@ function Inclusions({ program, media }: { program: ProgramJson; media?: ProgramD
           <ServiceList title="Requisitos del viaje" items={requirements} tone="text-mt-secondary" divided
             icon={<span className={`${serviceIcon} bg-home-outline-hover text-home-navy`}><ClipboardCheck aria-hidden="true" size={13} strokeWidth={2.25} /></span>} />
         </div>
-        {visual && <VisualResource embedUrl={program.embedUrl}
+        {visual && <VisualResource title={program.title} embedUrl={program.embedUrl}
           visualImage={photoUrl(media?.visualImage?.url) ? media?.visualImage : null}
-          posterUrl={photoUrl(media?.heroImage?.url) ?? photoUrl(media?.gallery?.[0]?.url)} cardUrl={photoUrl(media?.cardImage?.url)}
+          posterUrl={photoUrl(media?.heroImage?.url) ?? media?.gallery?.map(({ url }) => photoUrl(url)).find(Boolean)} cardUrl={photoUrl(media?.cardImage?.url)}
           sizes="(max-width: 760px) 100vw, (max-width: 1280px) 43vw, 553px" />}
       </div>
     </Section>
