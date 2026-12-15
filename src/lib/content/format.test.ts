@@ -68,8 +68,13 @@ describe("whatsappQuoteUrl", () => {
 describe("normalizeWhatsApp", () => {
   it.each([
     ["https://api.whatsapp.com/send?phone=10000000000&text=EJEMPLO", "10000000000"],
+    ["https://api.whatsapp.com/send/?phone=10000000000&text=EJEMPLO&type=phone_number&app_absent=0", "10000000000"],
+    ["https://api.whatsapp.com/send?phone=%2B1000000000", "1000000000"],
+    ["https://web.whatsapp.com/send/?phone=+100000000000000", "100000000000000"],
+    ["https://api.whatsapp.com/send?phone=0010000000000", "10000000000"],
     ["https://web.whatsapp.com/send?text=Ejemplo&phone=10000000000", "10000000000"],
     ["https://wa.me/10000000000?text=Ejemplo", "10000000000"],
+    ["https://wa.me/10000000000/?text=Ejemplo", "10000000000"],
     ["+1 (000) 000-0000", "10000000000"],
     ["00 1.000.000.0000", "10000000000"],
     ["\u200e+1\u00a0000\u202f000\u200b0000\ufeff", "10000000000"],
@@ -85,6 +90,15 @@ describe("normalizeWhatsApp", () => {
     expect(normalizeWhatsApp(input)).toEqual({ error: "whatsapp_country_code" });
   });
 
+  it("checks the length after stripping the prefix from the query value", () => {
+    expect(normalizeWhatsApp("https://api.whatsapp.com/send/?phone=%2B123456789"))
+      .toEqual({ error: "whatsapp_country_code" });
+    expect(normalizeWhatsApp("https://web.whatsapp.com/send?phone=001000000000000000"))
+      .toEqual({ error: "whatsapp_number" });
+    expect(normalizeWhatsApp("https://api.whatsapp.com/send?phone=1+0000000000"))
+      .toEqual({ error: "whatsapp_number" });
+  });
+
   it.each(["1000000000000000", "01000000000", "+0010000000000", "1 000 000 0000 ext 5", "１００００００００００"])("rejects the number %s", (input) => {
     expect(normalizeWhatsApp(input)).toEqual({ error: "whatsapp_number" });
   });
@@ -96,9 +110,11 @@ describe("normalizeWhatsApp", () => {
     "https://example.test@wa.me/10000000000",
     "https://wa.me:8443/10000000000",
     "https://wa.me/10000000000/extra",
+    "https://wa.me/10000000000//",
     "https://api.whatsapp.com/extra/../send?phone=10000000000",
+    "https://api.whatsapp.com/send//?phone=10000000000",
     "https://api.whatsapp.com/send?text=EJEMPLO",
-    "https://api.whatsapp.com/send?phone=10000000000&phone=10000000001",
+    "https://api.whatsapp.com/send/?phone=%2B10000000000&phone=0010000000001",
   ])("rejects the link %s", (input) => {
     expect(normalizeWhatsApp(input)).toEqual({ error: "whatsapp_link" });
   });

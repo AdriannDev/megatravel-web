@@ -47,6 +47,7 @@ export function safeHttpsUrl(value: string | null | undefined): string | null {
 }
 
 const PASTE_SPACES = /[\p{White_Space}\p{Default_Ignorable_Code_Point}]/gu;
+const INTERNATIONAL_PREFIX = /^(?:\+|00)/;
 type WhatsAppInput = { digits: string; error?: never }
   | { error: "whatsapp_country_code" | "whatsapp_number" | "whatsapp_link"; digits?: never };
 
@@ -59,7 +60,7 @@ function whatsappDigits(digits: string): WhatsAppInput {
 function whatsappNumber(value: string): WhatsAppInput {
   if (!value) return { digits: "" };
   if (!/^\+?[0-9().-]+$/.test(value)) return { error: "whatsapp_number" };
-  return whatsappDigits(value.replace(/[().-]/g, "").replace(/^(?:\+|00)/, ""));
+  return whatsappDigits(value.replace(/[().-]/g, "").replace(INTERNATIONAL_PREFIX, ""));
 }
 
 export function normalizeWhatsApp(value: string): WhatsAppInput {
@@ -69,11 +70,14 @@ export function normalizeWhatsApp(value: string): WhatsAppInput {
   // Check the typed authority and path before URL parsing can canonicalize either.
   const link = /^https:\/\/([^/?#]+)(\/[^?#]*)(?:\?([^#]*))?(?:#.*)?$/i.exec(input);
   const host = link?.[1].toLowerCase();
-  const path = link?.[2] ?? "";
+  const path = link?.[2].replace(/\/$/, "") ?? "";
   if (host === "wa.me" && /^\/[0-9]+$/.test(path)) return whatsappDigits(path.slice(1));
   if ((host === "api.whatsapp.com" || host === "web.whatsapp.com") && path === "/send") {
-    const phones = new URLSearchParams(link?.[3]).getAll("phone");
-    if (phones.length === 1 && phones[0]) return whatsappDigits(phones[0].replace(PASTE_SPACES, ""));
+    // Preserve a literal "+" in the phone value during form-style query decoding.
+    const phones = new URLSearchParams(link?.[3]?.replaceAll("+", "%2B")).getAll("phone");
+    if (phones.length === 1 && phones[0]) {
+      return whatsappDigits(phones[0].replace(PASTE_SPACES, "").replace(INTERNATIONAL_PREFIX, ""));
+    }
   }
   return { error: "whatsapp_link" };
 }
