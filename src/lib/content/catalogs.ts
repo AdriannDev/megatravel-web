@@ -39,8 +39,6 @@ const KINDS = {
   airline: { table: t.airlines, fields: { name, iata: code(/^[A-Za-z0-9]{2,3}$/), color, logoKey: objectKey, logoBg: color }, required: ["name"] },
   hotelCategory: { table: t.hotelCategories, fields: { name }, required: ["name"] },
   zone: { table: t.zones, fields: { name }, required: ["name"] },
-  category: { table: t.categories, fields: { name }, required: ["name"] },
-  destination: { table: t.destinations, fields: { name }, required: ["name"] },
   origin: { table: t.origins, fields: { name }, required: ["name"] },
   cruiseLine: { table: t.cruiseLines, fields: { name }, required: ["name"] },
   tour: { table: t.tourCatalog, fields: { name, body, amount, city, mediaAssetId: assetId }, required: ["name", "body"] },
@@ -54,8 +52,6 @@ const COLUMNS = {
   airline: { id: t.airlines.id, name: t.airlines.name, iata: t.airlines.iata, color: t.airlines.color, logoKey: t.airlines.logoKey, logoBg: t.airlines.logoBg },
   hotelCategory: { id: t.hotelCategories.id, name: t.hotelCategories.name },
   zone: { id: t.zones.id, name: t.zones.name },
-  category: { id: t.categories.id, name: t.categories.name },
-  destination: { id: t.destinations.id, name: t.destinations.name },
   origin: { id: t.origins.id, name: t.origins.name },
   cruiseLine: { id: t.cruiseLines.id, name: t.cruiseLines.name },
   tour: { id: t.tourCatalog.id, name: t.tourCatalog.name, body: t.tourCatalog.body, amount: t.tourCatalog.amount, city: t.tourCatalog.city, mediaAssetId: t.tourCatalog.mediaAssetId },
@@ -67,8 +63,6 @@ type CatalogRow = {
   airline: BaseItem & { iata: string | null; color: string | null; logoKey: string | null; logoBg: string | null };
   hotelCategory: BaseItem;
   zone: BaseItem;
-  category: BaseItem;
-  destination: BaseItem;
   origin: BaseItem;
   cruiseLine: BaseItem;
   tour: BaseItem & { body: string; amount: string | null; city: string | null; mediaAssetId: string | null };

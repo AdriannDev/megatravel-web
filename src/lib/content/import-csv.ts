@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
-import { and, inArray, or, sql } from "drizzle-orm";
+import { and, inArray, or } from "drizzle-orm";
 import { getDb } from "../../db/client";
-import { categories, departures, destinations, programs } from "../../db/schema";
+import { departures, programs } from "../../db/schema";
 import type { ParsedCsv } from "../imports/csv";
 import type { OperationsTx } from "../operations/audit";
 import { createDeparture, isQuota, parseDepartureInput, updateDeparture, type DepartureInput, type NewDeparture } from "./departures";
@@ -32,7 +32,6 @@ type Program = Pick<typeof programs.$inferSelect, "id" | "mtpeCode">;
 type Departure = Pick<typeof departures.$inferSelect,
   "id" | "programId" | "version" | "date" | "state" | "priceDouble" | "pricePrevious" |
   "quotaVisible" | "retirementLeadDays" | "priceCondition">;
-type Label = { id: string; name: string };
 type Source = { row: ImportRow; cells: Record<string, string>; mtpe: number | null };
 const WRITE_CONFLICT = new Error("CSV confirmation conflict");
 
@@ -43,7 +42,6 @@ function flag(value: string) {
   if (word === "sí") return true;
   if (word === "no") return false;
 }
-const labelKey = (value: string) => value.trim().toLowerCase();
 const dateKey = (programId: string, date: string) => programId + "/" + date;
 const programHref = (id: string) => "/admin/programas/" + id;
 
@@ -198,26 +196,9 @@ async function planDepartures(sources: Source[], tx?: OperationsTx): Promise<Pla
   });
 }
 
-async function readLabels(table: typeof destinations | typeof categories, tx?: OperationsTx) {
-  // Keep the set of matching labels stable through the write, including possible new matches.
-  if (tx) await tx.execute(sql`LOCK TABLE ${table} IN SHARE MODE`);
-  const labels = new Map<string, Label[]>();
-  for (const label of await (tx ?? getDb()).select({ id: table.id, name: table.name }).from(table)) {
-    const key = labelKey(label.name);
-    const matches = labels.get(key);
-    if (matches) matches.push(label);
-    else labels.set(key, [label]);
-  }
-  return labels;
-}
-
 async function planPrograms(sources: Source[], tx?: OperationsTx): Promise<Plan[]> {
   const programsByCode = await readPrograms(sources, tx);
   const repeated = duplicates(sources.map(({ mtpe }) => mtpe));
-  const catalogs = [
-    ["destino", "destinationId", sources.some(({ cells }) => cells.destino?.trim()) ? await readLabels(destinations, tx) : undefined],
-    ["categoria", "categoryId", sources.some(({ cells }) => cells.categoria?.trim()) ? await readLabels(categories, tx) : undefined],
-  ] as const;
   return sources.map(({ row, cells, mtpe }) => {
     if (!("titulo" in cells)) return { row };
     const existing = mtpe === null ? undefined : programsByCode.get(mtpe);
@@ -239,15 +220,9 @@ async function planPrograms(sources: Source[], tx?: OperationsTx): Promise<Plan[
         values[field] = value;
       } else rejectRow(row, column, message);
     }
-    for (const [column, field, labels] of catalogs) {
-      const key = labelKey(cells[column]);
-      if (!key) continue;
-      const matches = labels?.get(key);
-      if (matches?.length === 1) {
-        row.fields[column] = matches[0].name;
-        values[field] = matches[0].id;
-      } else rejectRow(row, column, "Elige una etiqueta del catálogo que tenga una única coincidencia.");
-    }
+    const destination = cells.destino?.trim() || null;
+    row.fields.destino = destination;
+    values.destination = destination;
     if (row.action === "error") return { row };
     const input = parseProgramInput(values, "create");
     if (!input) throw new Error("Invalid program plan");

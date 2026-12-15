@@ -42,7 +42,7 @@ const row: BoardRow = {
   quota: 0, quotaVisible: true, initialQuota: 12, lastSeats: false, lastSeatsSource: null, lastSeatsThreshold: 3, opState: null,
   priceDouble: 1595, pricePrevious: null, promotion: null,
   program: { id: "program", mtpeCode: 10038, title: "Europa clásica", zoneId: "zone", zone: "Europa",
-    destination: { id: "dest", name: "Europa Occidental" }, days: 8, nights: 7 },
+    destination: "Europa Occidental", days: 8, nights: 7 },
 };
 const closed: BoardRow = { ...row, id: "closed", version: 5, quota: 9, state: "borrador", opState: "cerrada" };
 const NAME = "MTPE-10038, 13 mar. 2027";
@@ -121,8 +121,8 @@ test("UX3: tabs show their counter and the selected one follows the URL; the 4th
 test("filters by destination and groups by MTPE from the URL", async () => {
   vi.mocked(listDepartures).mockImplementation((async (filters: { group?: boolean }) =>
     filters.group ? [{ program: row.program, minPrice: 980, rows: [row] }] : [row]) as never);
-  const markup = await html({ destinationId: "dest", group: "1" });
-  expect(listDepartures).toHaveBeenCalledWith({ tab: "publicadas", destinationId: "dest", group: true });
+  const markup = await html({ destinationId: "dest", q: "occidental", group: "1" });
+  expect(listDepartures).toHaveBeenCalledWith({ tab: "publicadas", q: "occidental", group: true });
   expect(markup).toMatch(/aria-expanded="true"[\s\S]*MTPE-10038[\s\S]*salida[\s\S]*desde[\s\S]*USD 980/u);
   expect(markup).toContain("Editar ficha completa →");
 });

@@ -9,6 +9,7 @@ const fields = {
   days: /^(?:dias|numero de dias)$/,
   nights: /^(?:noches|numero de noches)$/,
   duration: /^duracion$/,
+  destination: /^(?:destino|destino principal)$/,
   recorrido: /^(?:recorrido|recorrido terrestre)$/,
   cities: /^(?:ciudades|ciudad|ciudades visitadas)$/,
   countries: /^(?:paises|pais|paises visitados)$/,
@@ -100,7 +101,7 @@ export function generalCandidate(
     }
   }
 
-  for (const field of ["title", "recorrido", "cities", "countries", "airlines", "flightLabel", "airRoute"] as const) {
+  for (const field of ["title", "destination", "recorrido", "cities", "countries", "airlines", "airRoute"] as const) {
     const found = [...(values.get(field) ?? [])];
     const unique = new Map(found.map((value) => [labelKey(value), value]));
     if (unique.size > 1) {
@@ -109,7 +110,7 @@ export function generalCandidate(
     }
     const [value] = unique.values();
     if (!value) {
-      if (field !== "airRoute") issues.push(wordIssue("missing", field));
+      if (field !== "destination" && field !== "airRoute") issues.push(wordIssue("missing", field));
       continue;
     }
     if (field === "cities" || field === "countries" || field === "airlines") {
@@ -119,11 +120,26 @@ export function generalCandidate(
     } else data[field] = value;
   }
 
+  const flightValues = [...(values.get("flightLabel") ?? [])];
+  const flightLabels = new Set(flightValues.map((value) => {
+    const key = labelKey(value);
+    if (key === "vuelo incluido" || key === "incluye vuelo") return "Vuelo incluido";
+    if (key === "vuelo no incluido" || key === "no incluye vuelo") return "Vuelo no incluido";
+    return undefined;
+  }));
+  const [flightLabel] = flightLabels;
+  const flightSource = flightValues.length ? flightValues.join("\n") : undefined;
+  if (flightLabels.size === 1 && flightLabel) data.flightLabel = flightLabel;
+  else if (flightSource) issues.push(wordIssue("flight_label_review", "flightLabel"));
+  else issues.push(wordIssue("missing", "flightLabel"));
+
   const { title, cities } = data;
   resolve?.(data, issues);
   if (data.title !== undefined) data.title = formatTitle(data.title);
   if (data.cities !== undefined) data.cities = data.cities.map(formatTitle);
-  const block: WordGeneralBlock = wordBlock(data, Object.keys(data).length > 0, issues);
-  if (title !== undefined || cities !== undefined) block.source = { title, cities };
+  const block: WordGeneralBlock = wordBlock(data, Object.keys(data).length > 0 || flightSource !== undefined, issues);
+  if (title !== undefined || cities !== undefined || flightSource !== undefined) {
+    block.source = { title, cities, ...(flightSource === undefined ? {} : { flightLabel: flightSource }) };
+  }
   return block;
 }

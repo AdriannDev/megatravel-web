@@ -14,9 +14,9 @@ type WordComparison = Omit<WordSelection, "rates"> & { rates?: { label: string; 
 export type WordFile = { name: string; preview: WordPreview };
 export const wordLabels = { general: "Datos generales", includes: "Incluye", excludes: "No incluye", itinerary: "Itinerario", hotels: "Hoteles", rates: "Tarifas" };
 const blocks = Object.keys(wordLabels) as WordBlockId[];
-const generalKeys = ["mtpeCode", "title", "days", "nights", "recorrido", "cities", "countries", "airlines", "flightLabel", "airRoute"] as const;
+const generalKeys = ["mtpeCode", "title", "days", "nights", "destination", "recorrido", "cities", "countries", "airlines", "flightLabel", "airRoute"] as const;
 const wordFields: Record<string, string> = {
-  mtpeCode: "Código MTPE", title: "Título", days: "Días", nights: "Noches", recorrido: "Recorrido", cities: "Ciudades",
+  mtpeCode: "Código MTPE", title: "Título", days: "Días", nights: "Noches", destination: "Destino", recorrido: "Recorrido", cities: "Ciudades",
   countries: "Países", airlines: "Aerolíneas", flightLabel: "Vuelo", airRoute: "Ruta aérea", country: "País", city: "Ciudad",
   hotel: "Hotel", hotelCategory: "Categoría", label: "Concepto", amount: "Importe", day: "Día", body: "Descripción",
 };
@@ -166,6 +166,8 @@ export default function WordDialog({ current, dirty, initial, onApply, onClose }
                   <ul>{details.length ? details : <li>Sin datos</li>}</ul></div>}
                 <div className="rounded-lg bg-mt-canvas p-3"><h3 className="mb-1 font-bold text-mt-blue">Del Word</h3>
                   <ul>{proposal.length ? proposal : <li>Sin datos</li>}</ul>
+                  {key === "general" && preview.blocks.general.source?.flightLabel && !preview.blocks.general.data.flightLabel &&
+                    <p className="mt-1">Texto de vuelo del Word · {preview.blocks.general.source.flightLabel}</p>}
                   {issues.map(({ field, row, message }, index) => <p className="mt-1 text-amber-900" key={index}>
                     {row !== undefined && `Fila ${row} · `}{field && wordFields[field] && `${wordFields[field]} · `}{message}</p>)}
                   {disabled && !issues.length && <p>No hay datos aplicables en este bloque.</p>}

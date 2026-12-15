@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { beforeAll, expect, test } from "vitest";
 import { getDb } from "../../db/client";
-import { categories, cmsAuditEvents, departureOperations, departures, programs, quotaHistory, users } from "../../db/schema";
+import { cmsAuditEvents, departureOperations, departures, programs, quotaHistory, users } from "../../db/schema";
 import { registerTestSchema } from "../../db/test-schema";
 import { encodeCsv, parseCsv } from "../imports/csv";
 import { createDeparture, type NewDeparture, updateDeparture } from "./departures";
@@ -17,15 +17,12 @@ const date = "2030-03-15";
 const manual: NewDeparture = { date, quota: 7, quotaVisible: true, priceDouble: "899.25" };
 let actor: string;
 let programId: string;
-let categoryId: string;
 
 beforeAll(async () => {
   const [user] = await db().insert(users).values({ email: `csv-${nonce}@example.test`, role: "producto", passwordHash: `$argon2id$v=19$m=19456,t=2,p=1$${"Q".repeat(21)}A$${"Q".repeat(42)}A` }).returning();
   actor = user.id;
   const [program] = await db().insert(programs).values({ mtpeCode: base, title: "Ejemplo CSV", days: 4, nights: 3 }).returning();
   programId = program.id;
-  const [category] = await db().insert(categories).values({ name: "Categoría CSV" }).returning();
-  categoryId = category.id;
 });
 
 function parsed(dataset: Parameters<typeof parseCsv>[0], csv: string) {
@@ -164,43 +161,39 @@ test("CSV waits for an in-flight manual creation before deciding whether the dat
 
 const programCsv = (...rows: NonNullable<Parameters<typeof encodeCsv<"programs">>[1]>) => parsed("programs", encodeCsv("programs", rows));
 
-test("creates an audited base program with an optional catalog label and returns its editor link", async () => {
+test("creates an audited base program with an free-text destination and returns its editor link", async () => {
   const mtpe = base + 1;
-  const csv = programCsv({ mtpe, titulo: "PERÚ   MÁGICO", dias: 2, noches: 1, categoria: "categoría csv" });
+  const csv = programCsv({ mtpe, titulo: "PERÚ   MÁGICO", dias: 2, noches: 1, destino: "  Valle Ámbar  " });
   const preview = await previewCsvImport(csv);
-  expect(preview.rows).toMatchObject([{ fields: { titulo: "Perú Mágico" } }]);
+  expect(preview.rows).toMatchObject([{ fields: { titulo: "Perú Mágico", destino: "Valle Ámbar" } }]);
   expect(await db().select().from(programs).where(eq(programs.mtpeCode, mtpe))).toEqual([]);
   const commit = await commitCsvImport(csv, actor, preview.fingerprint);
   const [saved] = await db().select().from(programs).where(eq(programs.mtpeCode, mtpe));
-  expect(saved).toMatchObject({ title: "Perú Mágico", days: 2, nights: 1, state: "borrador", version: 1, categoryId });
+  expect(saved).toMatchObject({ title: "Perú Mágico", days: 2, nights: 1, state: "borrador", version: 1, destination: "Valle Ámbar" });
   expect(commit).toMatchObject({ rows: [{ line: 2, action: "create", id: saved.id, state: "borrador", href: `/admin/programas/${saved.id}` }] });
   expect(await db().select().from(cmsAuditEvents).where(eq(cmsAuditEvents.entityId, saved.id))).toMatchObject([{ action: "alta" }]);
   expect(await previewCsvImport(csv)).toMatchObject({ rows: [{ action: "error", href: `/admin/programas/${saved.id}`, errors: [{ column: "mtpe", message: expect.any(String) }] }] });
 });
 
-test("flags all duplicate program codes and labels without a unique match", async () => {
-  await db().insert(categories).values({ name: "CATEGORÍA CSV" });
+test("flags all duplicate program codes with free-text destinations", async () => {
   const mtpe = base + 2;
   const result = await previewCsvImport(programCsv(
-    { mtpe, titulo: "Primero", dias: 2, noches: 1, categoria: "Categoría CSV" },
+    { mtpe, titulo: "Primero", dias: 2, noches: 1, destino: "Costa del Cielo" },
     { mtpe, titulo: "Segundo", dias: 2, noches: 1, destino: "Desconocido" },
   ));
   expect(result).toMatchObject({ rows: [
-    { action: "error", errors: expect.arrayContaining(["mtpe", "categoria"].map((column) => ({ column, message: expect.any(String) }))) },
-    { action: "error", errors: expect.arrayContaining(["mtpe", "destino"].map((column) => ({ column, message: expect.any(String) }))) },
+    { action: "error", errors: [{ column: "mtpe", message: expect.any(String) }] },
+    { action: "error", errors: [{ column: "mtpe", message: expect.any(String) }] },
   ] });
 });
 
-test("changing the catalog match between preview and confirmation conflicts without creating a draft", async () => {
-  const [category] = await db().insert(categories).values({ name: "Personalizado" }).returning();
+test("creates a program with null destination when the optional column is omitted", async () => {
   const mtpe = base + 5;
-  const csv = programCsv({ mtpe, titulo: "Nacional", dias: 2, noches: 1, categoria: category.name });
+  const csv = parsed("programs", `mtpe;titulo;dias;noches\n${mtpe};Nacional;2;1`);
   const preview = await previewCsvImport(csv);
-  expect(preview.counts.create).toBe(1);
-  await db().update(categories).set({ name: "Personalizado anterior" }).where(eq(categories.id, category.id));
-  await db().insert(categories).values({ name: "Personalizado" });
-  expect(await commitCsvImport(csv, actor, preview.fingerprint)).toEqual({ error: "conflict" });
-  expect(await db().select().from(programs).where(eq(programs.mtpeCode, mtpe))).toEqual([]);
+  expect(preview.rows).toMatchObject([{ fields: { destino: null }, action: "create" }]);
+  expect(await commitCsvImport(csv, actor, preview.fingerprint)).toMatchObject({ rows: [{ action: "create" }] });
+  expect(await db().select().from(programs).where(eq(programs.mtpeCode, mtpe))).toMatchObject([{ destination: null }]);
 });
 
 test("a constraint failure on a later program row rolls back the first row and its audit", async () => {

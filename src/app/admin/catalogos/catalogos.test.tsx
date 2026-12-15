@@ -32,8 +32,8 @@ const rows: Record<CatalogKind, object[]> = {
   country: [{ id: "pa", name: "Perú", iso2: "PE", flagKey: null, cities: ["Cusco", "Arequipa"] }],
   airline: [{ id: "ae", name: "Aerolínea", iata: "L8", color: "#142536", logoKey: null, logoBg: "#abcdef" }],
   tour: [{ id: "to", name: "Visita", body: "Recorrido", amount: "45.00", city: "Cusco", mediaAssetId: "img" }],
-  destination: [{ id: "de", name: "Europa" }], zone: [{ id: "zo", name: "Sudamérica" }, { id: "z2", name: "Asia" }],
-  hotelCategory: [{ id: "ho", name: "Superior" }], category: [{ id: "ca", name: "Aventura" }],
+  zone: [{ id: "zo", name: "Sudamérica" }, { id: "z2", name: "Asia" }],
+  hotelCategory: [{ id: "ho", name: "Superior" }],
   origin: [{ id: "or", name: "Lima" }], cruiseLine: [{ id: "na", name: "Pacífico" }],
 };
 const html = async (tipo: string, role: Awaited<ReturnType<typeof verifySession>>["role"] = "marketing") => {
@@ -54,21 +54,20 @@ test.each([
   ["paises", "Países y Ciudades", ["Perú", "PE", "🇵🇪", "Cusco", "Arequipa"]],
   ["aerolineas", "Aerolíneas", ["L8", "background-color:#abcdef", "color:#142536"]],
   ["tours-opcionales", "Tours Opcionales", ["Visita", "Recorrido", "USD 45", "Cusco", "https://media.test/img.webp"]],
-  ["destinos", "Destinos y Zonas", ["Europa", "Sudamérica", "Asia"]],
-  ["zonas", "Destinos y Zonas", ["Europa", "Sudamérica"]],
+  ["destinos", "Zonas", ["Sudamérica", "Asia"]],
+  ["zonas", "Zonas", ["Sudamérica", "Asia"]],
   ["origenes", "Orígenes", ["Lima"]],
   ["navieras", "Navieras", ["Pacífico"]],
   ["categorias-de-hotel", "Categorías de hotel", ["Superior"]],
-  ["categorias", "Categorías", ["Aventura"]],
 ] as const)("renders %s in the prototype tabs with counts", async (slug, tab, details) => {
   const markup = await html(slug);
   for (const text of ["Datos Reutilizables del CMS", "Catálogos Maestros", ...details]) expect(markup).toContain(text);
   expect(markup).toMatch(new RegExp(`aria-current="page"[^>]*>.*?<span>${tab}</span>`));
-  expect(markup).toMatch(/<span>Destinos y Zonas<\/span><span[^>]*><span class="sr-only">\(<\/span>3</);
+  expect(markup).toMatch(/<span>Zonas<\/span><span[^>]*><span class="sr-only">\(<\/span>2</);
   expect(markup).toMatch(/^<main class="grid gap-5 p-4 pb-12 sm:p-6">/);
   expect(markup).not.toContain("bg-white/20");
   expect(markup).toContain("group-aria-[current=page]:bg-mt-blue-dark");
-  expect(listCatalogItems).toHaveBeenCalledTimes(9);
+  expect(listCatalogItems).toHaveBeenCalledTimes(7);
   expect(listBannerMediaOptions).toHaveBeenCalledTimes(slug === "tours-opcionales" ? 1 : 0);
 });
 
@@ -78,9 +77,9 @@ test.each([
   for (const slug of ["paises", "destinos"]) {
     const markup = await html(slug, role);
     expect(markup.includes("Solo lectura")).toBe(!canWrite);
-    expect(markup.includes(slug === "paises" ? "Nuevo país" : 'aria-label="Nombre de destino"')).toBe(canWrite);
-    expect(markup.includes(slug === "paises" ? 'aria-label="Editar Perú"' : 'aria-label="Editar Europa"')).toBe(canWrite);
-    expect(markup.includes(slug === "paises" ? 'aria-label="Eliminar Perú"' : 'aria-label="Eliminar Europa (destino)"')).toBe(canDelete);
+    expect(markup.includes(slug === "paises" ? "Nuevo país" : 'aria-label="Nombre de zona"')).toBe(canWrite);
+    expect(markup.includes(slug === "paises" ? 'aria-label="Editar Perú"' : 'aria-label="Editar Sudamérica"')).toBe(canWrite);
+    expect(markup.includes(slug === "paises" ? 'aria-label="Eliminar Perú"' : 'aria-label="Eliminar Sudamérica (zona)"')).toBe(canDelete);
     if (slug === "paises") expect(markup.includes('aria-label="Quitar Cusco de Perú"')).toBe(canWrite);
   }
 });

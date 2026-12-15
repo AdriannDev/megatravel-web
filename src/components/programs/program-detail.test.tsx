@@ -7,7 +7,7 @@ import { ProgramDetail, type ProgramDetailProps } from "./program-detail";
 const minimal: ProgramJson = {
   code: 10038, title: "Islas del Egeo", days: 8, nights: 7,
   zones: [], destination: null, origin: null, flightLabel: null, airRoute: null,
-  countries: [], cities: [], category: "Circuito", airlines: [],
+  countries: [], cities: [], airlines: [],
   bookingUrl: null, descriptionUrl: null, embedUrl: null, reel: null, fromPrice: null, departures: [],
   cruiseLine: null, newBadge: null, cardPromotions: [],
   includes: [], excludes: [], requirements: [], itinerary: [], hotels: [], rates: [], supplements: [],

@@ -22,7 +22,6 @@ const program: PublishedProgramDetail["program"] = {
   nights: 4,
   countries: ["Perú"],
   cities: ["Cusco"],
-  category: "Circuito",
   airlines: [],
   itinerary: [],
   hotels: [],

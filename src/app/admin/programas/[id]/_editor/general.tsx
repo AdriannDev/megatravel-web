@@ -45,15 +45,15 @@ const optionalFields = [
 const descriptionLabel = "Enlace al descriptivo";
 const reelFields = [["reelUrl", "Enlace del reel"], ["reelCaption", "Texto del reel"]] as const;
 const linkFields = [["bookingUrl", "Enlace de reserva"], ["descriptionUrl", descriptionLabel], reelFields[0]] as const;
-const flightFields = [["flightLabel", "Etiqueta de vuelo"], ["airRoute", "Ruta aérea"]] as const;
-const fields = [...requiredFields, ...flightFields, ...linkFields.slice(0, 2), ...reelFields, ["relatedSubtitle", "Subtítulo de relacionados"]] as const;
+const flightLabels = ["Vuelo incluido", "Vuelo no incluido"] as const;
+const fields = [...requiredFields, ["destination", "Destino"], ["airRoute", "Ruta aérea"], ...linkFields.slice(0, 2), ...reelFields, ["relatedSubtitle", "Subtítulo de relacionados"]] as const;
 const badgeEnabledLabel = "Activar distintivo Nuevo";
 const descriptionHelp = "Se usa también para el enlace «Ver descriptivo» en la portada pública.";
 const flags = [["newBadgeEnabled", badgeEnabledLabel]] as const;
 const badgeLabelLimit = 30;
 const badgeDateMin = "2000-01-01";
 const badgeDateMax = "2100-12-31";
-const selects = [["destinationId", "Destino", "destination"], ["categoryId", "Categoría", "category"], ["cruiseLineId", "Naviera", "cruiseLine"]] as const;
+const selects = [["cruiseLineId", "Naviera", "cruiseLine"]] as const;
 export const collections = [["countries", "Países"], ["airlines", "Aerolíneas"]] as const;
 export const orderedCollections = [["zones", "Zonas"], ["cardPromotions", "Promociones destacadas en la tarjeta"]] as const;
 /** Fields of the general form shown in section 3 (`media-resources`), associated with the form by `form="editor-general"`. */
@@ -64,6 +64,7 @@ type Loaded = NonNullable<Awaited<ReturnType<typeof getProgramForEditor>>>;
 export type GeneralData = Pick<Loaded["program"], (typeof fields)[number][0] | (typeof selects)[number][0] |
   "id" | "mtpeCode" | "state" | "version" | "origin" | "cities" | "legalNotice" | "useGlobalConditions" | (typeof flags)[number][0] |
   (typeof optionalFields)[number][0]> &
+  { flightLabel: Loaded["program"]["flightLabelTyped"] } &
   Pick<Loaded, (typeof selects)[number][2] | (typeof collections)[number][0] | (typeof orderedCollections)[number][0]>;
 type Country = Selection & { iso2?: string | null; cities?: string[] };
 type Airline = Selection & { iata?: string | null; color?: string | null; logoBg?: string | null; logoUrl?: string | null };
@@ -111,7 +112,8 @@ export function TextField({ name, data, errors = {}, form, changed, className = 
 }) {
   const [key, text, min] = keyed.get(name)!;
   const date = key === "newBadgeEndsOn";
-  const describedBy = [errors[key] && `error-${key}`, key === "descriptionUrl" && "help-descriptionUrl"].filter(Boolean).join(" ");
+  const describedBy = [errors[key] && `error-${key}`, key === "descriptionUrl" && "help-descriptionUrl",
+    key === "destination" && "help-destination"].filter(Boolean).join(" ");
   const Input = wide ? "textarea" : "input";
   return <div className={`grid content-start gap-1.5 ${className}`}>
     <label className={label}>{text}
@@ -123,6 +125,7 @@ export function TextField({ name, data, errors = {}, form, changed, className = 
         aria-invalid={errors[key] ? true : undefined} aria-describedby={describedBy || undefined} />
     </label>
     {errors[key] && <span id={`error-${key}`} className="text-xs font-semibold text-rose-700">{errors[key]}</span>}
+    {key === "destination" && <p id="help-destination" className="text-xs text-mt-muted">Primera ciudad o país del recorrido</p>}
     {key === "descriptionUrl" && <p id="help-descriptionUrl" className="text-xs text-mt-muted">{descriptionHelp}</p>}
   </div>;
 }
@@ -179,8 +182,8 @@ function Airline({ airline }: { airline: Airline }) {
 
 function ReadOnly({ data }: { data: GeneralData }) {
   return <dl className="grid gap-4 text-sm sm:grid-cols-2">
-    {[...fields.filter(([key]) => ![...mediaFields, ...relatedFields].some((other) => other === key)).map(([key, text]) => [text, data[key]]), ["Destino", data.destination],
-      ["Categoría", data.category ?? (data.cruiseLineId ? "Crucero" : "Circuito")], ["Naviera", data.cruiseLine],
+    {[...fields.filter(([key]) => ![...mediaFields, ...relatedFields].some((other) => other === key)).map(([key, text]) => [text, data[key]]),
+      ["Etiqueta de vuelo", data.flightLabel ?? "Sin etiqueta"], ["Naviera", data.cruiseLine],
       ["Origen", data.origin], ["Ciudades", data.cities.join(" · ")],
       ...flags.map(([key, text]) => [text, data[key] ? "Sí" : "No"]),
       ...optionalFields.map(([key, text]) => [text, key === "newBadgeLabel" && data.newBadgeEnabled ? data[key] || "NUEVO" : data[key]]),
@@ -213,10 +216,11 @@ export default function General({ data, catalogs = {}, changed, changedCollectio
         <p className="flex min-h-11 items-center rounded-xl border border-mt-border bg-mt-canvas px-3 font-mono text-sm text-mt-ink">MTPE-{data.mtpeCode}</p>
         <span className="font-normal text-mt-muted">Se define al crear o clonar el programa.</span>
       </div>
+      {text("destination")}
       {selects.map(([key, text, source]) => <label key={key} className={label}>{text}
         <select className={fieldClass} name={key} defaultValue={data[key] ?? ""} aria-invalid={errors[key] ? true : undefined}
           aria-describedby={errors[key] ? `error-${key}` : undefined}>
-          <option value="">{key === "categoryId" ? "Automática (Crucero o Circuito)" : "Sin datos"}</option>
+          <option value="">Sin datos</option>
           {catalogs[source]?.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
         </select>
         {errors[key] && <span id={`error-${key}`} className="font-semibold text-rose-700">{errors[key]}</span>}
@@ -236,7 +240,15 @@ export default function General({ data, catalogs = {}, changed, changedCollectio
     </Group>
     <Cities initial={data.cities} suggestions={suggestions} changed={changed} />
     <Group title="Vuelo y aerolíneas" icon={<Plane className="size-3.5" aria-hidden="true" />}>
-      <div className="grid gap-4 sm:grid-cols-2">{flightFields.map(([key]) => <TextField key={key} name={key} data={data} errors={errors} />)}</div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <label className={label}>Etiqueta de vuelo
+          <select className={fieldClass} name="flightLabel" defaultValue={data.flightLabel ?? ""}>
+            <option value="">Sin etiqueta</option>
+            {flightLabels.map((value) => <option key={value}>{value}</option>)}
+          </select>
+        </label>
+        {text("airRoute")}
+      </div>
       <div className="flex flex-wrap gap-2">{catalogs.airlines?.map((airline) => <label key={airline.id} className={chip}>
         <input type="checkbox" name="airlines" value={airline.id} defaultChecked={data.airlines.some(({ id }) => id === airline.id)} className="size-4 accent-mt-blue" />
         <Airline airline={airline} />{airline.name}</label>)}</div>

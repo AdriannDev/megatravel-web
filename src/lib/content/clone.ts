@@ -4,7 +4,7 @@ import { getDb } from "../../db/client";
 import * as t from "../../db/schema";
 import { initializeDepartureOperations } from "./departures";
 import { parseMtpe } from "./mtpe";
-import { VALIDATION, createProgram, isId } from "./programs";
+import { VALIDATION, createProgram, isId, programColumns } from "./programs";
 
 // Server-only. Spec 009 R12, R21: clones a program and all its children in one transaction with a user-supplied MTPE code.
 // Callers check permissions first (permissions.ts: `programs.write`).
@@ -48,7 +48,7 @@ export async function cloneProgram(id: string, mtpeCode: number, actor: string) 
   const audit = { createdBy: actor, updatedBy: actor };
   return getDb().transaction(async (tx) => {
     // Share lock matches createDeparture/createDepartures: blocks concurrent delete/edits while cloning.
-    const [source] = await tx.select().from(t.programs).where(eq(t.programs.id, sourceId)).for("share");
+    const [source] = await tx.select(programColumns).from(t.programs).where(eq(t.programs.id, sourceId)).for("share");
     if (!source) return VALIDATION;
     const created = await createProgram({ ...omit(source, PROGRAM_META), mtpeCode }, actor, { tx, preserveNotes: true });
     if ("error" in created) return created;

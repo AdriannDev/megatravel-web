@@ -177,16 +177,17 @@ function submit(tree: Element, values: Record<string, string>) {
 const dialog = (tree: Element) => findAll(tree, (element) => element.type === AdminDialog)[0];
 const inputs = (tree: Element) => findAll(tree, (element) => element.type === "input").map(({ props }) => props.name);
 
-test("Nuevo Programa opens a dialog with MTPE, title, days and nights, and opens the editor on success", async () => {
+test("Nuevo Programa submits the optional destination and flight label and opens the editor", async () => {
   const create = mount(NewProgram, {});
   expect(dialog(create.tree)).toBeUndefined();
   create.act(() => (byName(create.tree, "Nuevo Programa", "button").props.onClick as () => void)());
   expect(dialog(create.tree).props.title).toBe("Nuevo programa");
-  expect(inputs(create.tree)).toEqual(["mtpeCode", "title", "days", "nights"]);
+  expect(inputs(create.tree)).toEqual(["mtpeCode", "title", "days", "nights", "destination"]);
   vi.mocked(createProgram).mockResolvedValue({ id: "nuevo", mtpeCode: 20002, version: 1 });
-  submit(create.tree, { mtpeCode: "MTPE-20002", title: "Japón", days: "10", nights: "9" });
+  submit(create.tree, { mtpeCode: "MTPE-20002", title: "Japón", days: "10", nights: "9", destination: "Kioto", flightLabel: "Vuelo no incluido" });
   await settle();
   create.render();
+  expect(createProgram).toHaveBeenCalledExactlyOnceWith({ mtpeCode: 20002, title: "Japón", days: 10, nights: 9, destination: "Kioto", flightLabel: "Vuelo no incluido" });
   expect(router.replace).toHaveBeenCalledExactlyOnceWith("/admin/programas/nuevo");
   expect(dialog(create.tree)).toBeUndefined();
 });

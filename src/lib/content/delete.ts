@@ -21,8 +21,6 @@ const LEAVES = {
   promotion: [t.promotions, t.departures, t.departures.promotionId],
   zone: [t.zones, t.programZones, t.programZones.zoneId],
   country: [t.countries, t.programCountries, t.programCountries.targetId],
-  destination: [t.destinations, t.programs, t.programs.destinationId],
-  category: [t.categories, t.programs, t.programs.categoryId],
   airline: [t.airlines, t.programAirlines, t.programAirlines.targetId],
   hotelCategory: [t.hotelCategories, null, null],
   // Spec 009 §6: programs.origin is free text.

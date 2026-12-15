@@ -1,11 +1,11 @@
 export const CSV_HEADERS = {
   departures: ["salida_id", "version", "mtpe", "fecha_salida", "precio_doble", "precio_anterior", "cupo_inicial",
     "mostrar_cupo", "dias_antes_retiro", "condicion_precio"],
-  programs: ["mtpe", "titulo", "dias", "noches", "destino", "categoria"],
+  programs: ["mtpe", "titulo", "dias", "noches", "destino"],
 } as const;
 export const CSV_MAX_BYTES = 1024 * 1024;
 const ROW_LIMIT = { departures: 500, programs: 100 };
-const EDITABLE_TEXT = new Set(["titulo", "destino", "categoria", "condicion_precio"]);
+const EDITABLE_TEXT = new Set(["titulo", "destino", "condicion_precio"]);
 const MONEY = new Set(["precio_doble", "precio_anterior"]);
 const FORMULA_PREFIX = /^(?:\s*[=+@\-＝＋＠－]|\s*[\t\r\n])/u;
 
@@ -95,8 +95,15 @@ export function parseCsv(dataset: CsvDataset, data: Uint8Array): ParsedCsv | {
     const input = records(text, delimiter);
     const header = input.next().value?.values ?? [];
     const expected: readonly string[] = CSV_HEADERS[dataset];
-    if (header.length !== expected.length || new Set(header).size !== expected.length || header.some((column) => !expected.includes(column))) {
-      throw new CsvFormatError("INVALID_HEADER", "Usa todos los encabezados de la plantilla del conjunto, una vez cada uno.", 1);
+    if (dataset === "programs" && header.includes("categoria")) {
+      throw new CsvFormatError("INVALID_HEADER", "La columna categoria fue retirada. Descarga la plantilla actual de programas y vuelve a previsualizar el CSV.", 1);
+    }
+    const required = dataset === "programs" ? expected.filter((column) => column !== "destino") : expected;
+    if (new Set(header).size !== header.length || required.some((column) => !header.includes(column)) || header.some((column) => !expected.includes(column))) {
+      const message = dataset === "programs"
+        ? "Usa los encabezados de la plantilla de programas una vez cada uno. La columna destino es opcional."
+        : "Usa todos los encabezados de la plantilla del conjunto, una vez cada uno.";
+      throw new CsvFormatError("INVALID_HEADER", message, 1);
     }
 
     const rows: ParsedCsv["rows"] = [];

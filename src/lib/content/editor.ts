@@ -2,14 +2,14 @@ import { asc, eq, sql } from "drizzle-orm";
 import type { ProgramCardImage } from "../../components/programs/program-card";
 import { getDb } from "../../db/client";
 import {
-  airlines, categories, countries, cruiseLines, departures, destinations, itineraryDays, programAirlines, programCardPromotions, programZones,
+  airlines, countries, cruiseLines, departures, itineraryDays, programAirlines, programCardPromotions, programZones,
   mediaAssets, optionalTours, programCountries, programHotels, programListItems, programMedia, programOptionalTours, programRates, programRelated, programs, promotions, settings, supplements, zones,
 } from "../../db/schema";
 import { getProgramCardImages } from "../media/program-media";
 import { publicMediaUrl } from "../media/storage";
 import { listProgramTours } from "./blocks";
 import { type Completeness, completeness } from "./completeness";
-import { isId } from "./programs";
+import { isId, programColumns } from "./programs";
 import { parseMtpe } from "./mtpe";
 import type { AirlineDisplay, CountryDisplay } from "./public-catalog-params";
 import { type ContentState, fromPrice, isDepartureAvailable } from "./rules";
@@ -30,9 +30,8 @@ const clock = async () => {
 export async function getProgramForEditor(id: string) {
   if (!isId(id)) return null;
   const db = getDb();
-  const [found] = await db.select({ program: programs, destination: destinations.name, category: categories.name, cruiseLine: cruiseLines.name })
-    .from(programs).leftJoin(destinations, eq(programs.destinationId, destinations.id))
-    .leftJoin(categories, eq(programs.categoryId, categories.id))
+  const [found] = await db.select({ program: programColumns, cruiseLine: cruiseLines.name })
+    .from(programs)
     .leftJoin(cruiseLines, eq(programs.cruiseLineId, cruiseLines.id))
     .where(eq(programs.id, id));
   if (!found) return null;
@@ -65,7 +64,7 @@ export async function getProgramForEditor(id: string) {
     ]);
   return {
     program: found.program, zone: zoneRows[0]?.name ?? null, zones: zoneRows, cruiseLine: found.cruiseLine,
-    destination: found.destination, category: found.category, defaultConditions: config.defaultConditions, cardPromotions,
+    defaultConditions: config.defaultConditions, cardPromotions,
     countries: countryRows, airlines: airlineRows,
     departures: departureRows.map(({ departure, promotion }) => ({ ...departure, promotion })),
     rates, supplements: supplementRows, itinerary, listItems, hotels, optionalTours: tours.filter((tour) => !tour.shared), sharedTours: tours.filter((tour) => tour.shared), related,
@@ -99,7 +98,7 @@ export async function listPrograms(): Promise<ProgramListItem[]> {
     db.selectDistinct({ programId: table.programId }).from(table);
   const [{ rows, images }, departureRows, countryRows, airlineRows, listRows, itineraryRows, hotelRows, rateRows, supplementRows, optionalRows,
     sharedRows, zoneRows, promotionRows, mediaRows, at] = await Promise.all([
-    db.select().from(programs).orderBy(asc(programs.mtpeCode)).then(async (rows) => ({
+    db.select(programColumns).from(programs).orderBy(asc(programs.mtpeCode)).then(async (rows) => ({
       rows, images: await getProgramCardImages(rows.map(({ id }) => id)),
     })),
     db.select({ programId: departures.programId, date: departures.date, state: departures.state, quota: departures.quota,

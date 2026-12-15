@@ -201,7 +201,7 @@ function CardActions({ item, edit, remove }: { item: Item; edit?: (item: Item) =
   </div>;
 }
 
-/** Destinos, zonas, orígenes, navieras and categories: inline add and chips (prototype `SimpleCatalogList`). */
+/** Zonas, orígenes, navieras and hotel categories: inline add and chips (prototype `SimpleCatalogList`). */
 export function SimpleCatalogList({ kind, title, noun, items, ...controls }: Controls & { kind: CatalogKind; title: string; noun: string; items: Item[] }) {
   const { edit, remove, dialogs } = useItemActions(kind, controls);
   const { pending, error, write } = useCatalogWrite();
