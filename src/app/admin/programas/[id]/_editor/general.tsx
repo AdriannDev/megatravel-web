@@ -3,11 +3,11 @@ import { useState, useTransition, type ReactNode } from "react";
 import type { getProgramForEditor } from "../../../../../lib/content/editor";
 import { safeHttpsUrl } from "../../../../../lib/content/format";
 import { addDays } from "../../../../../lib/content/time";
-import { SafeImage } from "../../../_ui/safe-image";
+import { AirlineName, CountryName } from "../../../../../components/programs/country-airline";
 import { AdminDialog } from "../../../_ui/dialog";
 import { buttonPrimary, buttonSecondary, field as fieldClass } from "../../../_ui/styles";
 import type { BlockEditing, TemplateTarget } from "./editor";
-import { flagEmoji } from "../../_programas/card";
+import { TitlePreview } from "../../../_components/title-preview";
 import OrderedSelection, { type Selection } from "./ordered-selection";
 
 export function RestoreButton({ editing, target, label, dirty, onRestored }: {
@@ -71,7 +71,7 @@ type Airline = Selection & { iata?: string | null; color?: string | null; logoBg
 export type Catalogs = Partial<Record<(typeof selects)[number][2] | (typeof orderedCollections)[number][0] | "origins", Selection[]>> &
   { countries?: Country[]; airlines?: Airline[] };
 const label = "grid content-start gap-1.5 text-xs font-bold text-mt-secondary";
-const chip = "inline-flex min-h-11 items-center gap-2 rounded-lg border border-mt-border bg-white px-3 text-xs font-semibold text-mt-ink has-checked:border-mt-blue has-checked:bg-mt-blue-soft has-checked:ring-2 has-checked:ring-mt-blue-soft";
+const chip = "inline-flex min-h-11 max-w-full items-center gap-2 rounded-lg border border-mt-border bg-white px-3 text-xs font-semibold text-mt-ink has-checked:border-mt-blue has-checked:bg-mt-blue-soft has-checked:ring-2 has-checked:ring-mt-blue-soft";
 const maxInteger = 2_147_483_647;
 export type GeneralErrors = Partial<Record<string, string>>;
 
@@ -111,13 +111,14 @@ export function TextField({ name, data, errors = {}, form, changed, className = 
   name: Key; data: GeneralData; errors?: GeneralErrors; form?: string; changed?: () => void; className?: string; wide?: boolean;
 }) {
   const [key, text, min] = keyed.get(name)!;
+  const [title, setTitle] = useState("");
   const date = key === "newBadgeEndsOn";
   const describedBy = [errors[key] && `error-${key}`, key === "descriptionUrl" && "help-descriptionUrl",
     key === "destination" && "help-destination"].filter(Boolean).join(" ");
   const Input = wide ? "textarea" : "input";
   return <div className={`grid content-start gap-1.5 ${className}`}>
     <label className={label}>{text}
-      <Input className={fieldClass} name={key} form={form} onChange={changed} defaultValue={data[key] ?? ""}
+      <Input className={fieldClass} name={key} form={form} onChange={key === "title" ? (event) => setTitle(event.currentTarget.value) : changed} defaultValue={data[key] ?? ""}
         required={requiredFields.some(([field]) => field === key)} rows={wide ? 2 : undefined}
         type={wide ? undefined : date ? "date" : min === undefined ? "text" : "number"} min={date ? badgeDateMin : min}
         max={date ? badgeDateMax : min === undefined ? undefined : maxInteger}
@@ -125,6 +126,7 @@ export function TextField({ name, data, errors = {}, form, changed, className = 
         aria-invalid={errors[key] ? true : undefined} aria-describedby={describedBy || undefined} />
     </label>
     {errors[key] && <span id={`error-${key}`} className="text-xs font-semibold text-rose-700">{errors[key]}</span>}
+    {key === "title" && title.trim() !== data.title.trim() && <TitlePreview value={title} />}
     {key === "destination" && <p id="help-destination" className="text-xs text-mt-muted">Primera ciudad o país del recorrido</p>}
     {key === "descriptionUrl" && <p id="help-descriptionUrl" className="text-xs text-mt-muted">{descriptionHelp}</p>}
   </div>;
@@ -165,19 +167,13 @@ function Cities({ initial, suggestions, changed }: { initial: string[]; suggesti
       <button type="button" className="inline-flex min-h-11 items-center gap-1 rounded-xl bg-mt-blue-soft px-3 text-xs font-bold text-mt-blue hover:bg-mt-blue-selected" onClick={() => add(text)}>
         <Plus className="size-3.5" aria-hidden="true" />Añadir ciudad</button>
     </div>
+    <TitlePreview value={text} />
+    {JSON.stringify(cities) !== JSON.stringify(initial) && <TitlePreview value={cities} />}
     {!!pending.length && <div className="flex flex-wrap items-center gap-1.5 text-xs text-mt-muted"><span>Sugeridas:</span>
       {pending.map((city) => <button key={city} type="button" onClick={() => add(city)}
         className="min-h-11 rounded-lg border border-dashed border-mt-border-strong bg-white px-2.5 text-mt-secondary hover:border-mt-blue hover:text-mt-blue">+ {city}</button>)}
     </div>}
   </div>;
-}
-
-function Airline({ airline }: { airline: Airline }) {
-  return <span className="grid size-7 shrink-0 place-items-center overflow-hidden rounded-md text-xs font-extrabold"
-    style={{ backgroundColor: airline.logoBg ?? "#f8fafc", color: airline.color ?? "#1e293b" }} aria-hidden="true">
-    {airline.logoUrl ? <SafeImage src={airline.logoUrl} alt="" className="size-7 object-contain" fallbackLabel={airline.iata ?? ""} />
-      : airline.iata ?? airline.name.slice(0, 2).toUpperCase()}
-  </span>;
 }
 
 function ReadOnly({ data }: { data: GeneralData }) {
@@ -235,7 +231,7 @@ export default function General({ data, catalogs = {}, changed, changedCollectio
       <div className="flex flex-wrap gap-2">{catalogs.countries?.map(({ id, name, iso2 }) => <label key={id} className={chip}>
         <input type="checkbox" name="countries" value={id} defaultChecked={countryIds.includes(id)} className="size-4 accent-mt-blue"
           onChange={(event) => { const { checked } = event.currentTarget; setCountryIds((ids) => checked ? [...ids, id] : ids.filter((item) => item !== id)); }} />
-        <span aria-hidden="true">{flagEmoji(iso2 ?? null)}</span>{name}</label>)}</div>
+        <CountryName name={name} iso2={iso2 ?? null} /></label>)}</div>
       {save("countries")}
     </Group>
     <Cities initial={data.cities} suggestions={suggestions} changed={changed} />
@@ -251,7 +247,7 @@ export default function General({ data, catalogs = {}, changed, changedCollectio
       </div>
       <div className="flex flex-wrap gap-2">{catalogs.airlines?.map((airline) => <label key={airline.id} className={chip}>
         <input type="checkbox" name="airlines" value={airline.id} defaultChecked={data.airlines.some(({ id }) => id === airline.id)} className="size-4 accent-mt-blue" />
-        <Airline airline={airline} />{airline.name}</label>)}</div>
+        <AirlineName {...airline} /></label>)}</div>
       {save("airlines")}
     </Group>
     <section aria-labelledby="tarjeta-portada" className="grid gap-3 border-t border-mt-border pt-5">

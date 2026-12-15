@@ -110,10 +110,14 @@ test("shows every airline logo with its background, or the airline name without 
   expect(flight).toMatch(/<span[^>]*>Iberia<\/span>/);
 });
 
-test("titles the flight panel with the first airline when the program has no flight label", () => {
-  const html = render({ program: { ...complete.program, flightLabel: null, airRoute: null } });
-  expect(between(html, "Ciudades", "fechas de salida")).toMatch(/<strong[^>]*>Aegean<\/strong>/);
-  expect(render({ program: { ...complete.program, flightLabel: null, airRoute: null }, airlines: [] })).not.toContain("Vuelo incluido");
+test("keeps carriers and routes separate from an optional flight label", () => {
+  for (const airRoute of [null, "Lima – Atenas"]) {
+    const html = render({ program: { ...complete.program, flightLabel: null, airRoute } });
+    const flight = between(html, "Ciudades", "fechas de salida");
+    expect(flight).not.toMatch(/Vuelo incluido|<strong[^>]*>Aegean<\/strong>/);
+    expect(flight).toContain(">Aegean</span>");
+    if (airRoute) expect(flight).toContain(airRoute);
+  }
 });
 
 test("shows the quota number only for departures with a visible quota", () => {

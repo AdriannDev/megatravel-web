@@ -97,7 +97,7 @@ function Presentation({ program, departures, contact, shareUrl, downloads, media
   const stats = ([[days, "días", Sun], [nights, "noches", Moon], [places.length, "países", Globe2], [cities.length, "ciudades", MapPin]] as const)
     .filter(([value], index) => index < 2 || value > 0);
   const previous = departures.find(({ priceDouble }) => priceDouble === fromPrice)?.pricePrevious ?? null;
-  const flightTitle = program.flightLabel?.trim() || carriers[0]?.name;
+  const flightTitle = program.flightLabel?.trim();
 
   return (
     <section aria-labelledby="detalle-programa" className={`${container} pb-16 pt-3.5 max-[760px]:pb-9 max-[760px]:pt-0 print:pb-6 print:pt-0`}>
@@ -174,18 +174,18 @@ function Presentation({ program, departures, contact, shareUrl, downloads, media
             </strong>
             {fromPrice !== null && <span className="text-[13px] leading-4 text-home-catalog-muted">Por persona en habitación doble</span>}
           </div>
-          {(flightTitle || program.airRoute?.trim()) && (
+          {(flightTitle || program.airRoute?.trim() || carriers.length > 0) && (
             <div className={`${panel} grid min-h-[134px] grid-cols-[40px_minmax(0,1fr)] justify-items-start gap-x-3 gap-y-4 px-[22px] pb-[15px] pt-[18px]
               max-[760px]:order-4 max-[760px]:min-h-[70px] max-[760px]:grid-cols-[40px_minmax(0,1fr)_auto] max-[760px]:items-center max-[760px]:gap-2 max-[760px]:p-3`}>
               <span className="grid size-10 place-items-center rounded-home-card bg-home-outline-hover text-home-navy">
                 <Plane aria-hidden="true" size={20} strokeWidth={1.75} />
               </span>
-              <div className="min-w-0">
+              {(flightTitle || program.airRoute?.trim()) && <div className="min-w-0">
                 {flightTitle && <strong className="text-[15px] text-home-ink">{flightTitle}</strong>}
                 {program.airRoute?.trim() && <p className="mt-[3px] text-xs leading-[15px] text-home-catalog-muted">{program.airRoute}</p>}
-              </div>
+              </div>}
               {carriers.length > 0 && (
-                <div className="col-start-2 flex min-w-0 flex-wrap gap-2 max-[760px]:col-span-2">
+                <div className="col-start-2 flex min-w-0 max-w-full flex-wrap gap-2 max-[760px]:col-span-2">
                   {carriers.map((airline) => <span key={airline.name} className="inline-flex min-h-[42px] max-w-full items-center rounded-home-md border border-home-outline-border bg-home-bg px-2 text-xs font-bold text-home-navy">
                     <AirlineName {...airline} />
                   </span>)}

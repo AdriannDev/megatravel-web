@@ -10,12 +10,6 @@ import { buttonPrimary } from "../../_ui/styles";
 import DeleteProgram from "./delete";
 import NewProgram from "./new";
 
-/** Regional-indicator flag from an ISO 3166-1 alpha-2 code (spec 018 D4), as on the public detail page. */
-export function flagEmoji(iso2: string | null) {
-  if (!iso2 || !/^[a-z]{2}$/i.test(iso2)) return "🌍";
-  return String.fromCodePoint(...[...iso2.toUpperCase()].map((letter) => 0x1f1e6 + letter.charCodeAt(0) - 65));
-}
-
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
 /** Horizontal program card of the prototype (`ProgramsListView.tsx:139-275`), without «Word» (spec 011). */

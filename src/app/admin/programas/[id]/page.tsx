@@ -7,6 +7,7 @@ import { completeness } from "../../../../lib/content/completeness";
 import { getProgramForEditor } from "../../../../lib/content/editor";
 import { can } from "../../../../lib/content/permissions";
 import { getContentSettings } from "../../../../lib/content/settings";
+import { publicMediaUrl } from "../../../../lib/media/storage";
 import { listBannerMediaOptions } from "../../../../lib/media/banners";
 import { getProgramDownloads } from "../../../../lib/media/downloads";
 import { getProgramMediaForEditor } from "../../../../lib/media/program-media";
@@ -50,7 +51,11 @@ async function ProgramEditor({ params, searchParams }: Props) {
   const eligiblePromotions = new Map(data.departures.flatMap(({ state, promotion }) =>
     state !== "retirado" && promotion ? [[promotion.id, { id: promotion.id, name: promotion.name }] as const] : []));
   const catalogs = { zones: zoneOptions, cruiseLine: cruiseLineOptions,
-    origins, countries: countryOptions, airlines: airlineOptions,
+    origins, countries: countryOptions, airlines: airlineOptions?.map((item) => {
+      if (!("logoKey" in item)) return item;
+      const { logoKey, ...airline } = item;
+      return { ...airline, logoUrl: logoKey ? publicMediaUrl(logoKey) : null };
+    }),
     cardPromotions: canAssign ? Array.from(eligiblePromotions.values()) : undefined };
   const { title, mtpeCode, state, version, days, nights, cities, destination, origin, cruiseLineId,
     airRoute, flightLabelTyped, bookingUrl, descriptionUrl, reelUrl, reelCaption, newBadgeEnabled, newBadgeLabel, newBadgeEndsOn,

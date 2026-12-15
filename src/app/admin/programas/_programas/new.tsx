@@ -4,6 +4,7 @@ import { Copy, FileText, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { parseMtpe } from "../../../../lib/content/mtpe";
+import { TitlePreview } from "../../_components/title-preview";
 import { AdminDialog } from "../../_ui/dialog";
 import { buttonPrimary, buttonSecondary, field } from "../../_ui/styles";
 import { cloneProgramAction, createProgram, createProgramFromWordAction } from "../actions";
@@ -58,6 +59,7 @@ export default function NewProgram({ cloneId, programTitle, returnHref = "/admin
   const [importing, setImporting] = useState(false);
   const [word, setWord] = useState<WordSelection>();
   const [missing, setMissing] = useState<string[]>([]);
+  const [title, setTitle] = useState("");
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<Awaited<ReturnType<typeof submitProgram>>>(null);
   const [pending, startTransition] = useTransition();
@@ -69,6 +71,7 @@ export default function NewProgram({ cloneId, programTitle, returnHref = "/admin
   function close() {
     setOpen(false);
     setWord(undefined);
+    setTitle("");
     setError(null);
   }
 
@@ -97,7 +100,7 @@ export default function NewProgram({ cloneId, programTitle, returnHref = "/admin
             <button type="submit" form={formId} className={buttonPrimary} disabled={pending || uncertain}>
               {pending ? "Guardando…" : cloneId ? "Clonar" : "Guardar borrador"}</button>
           </>}>
-          <form id={formId} ref={form} noValidate className="grid gap-4" onChange={() => { if (word) reviewWord(); }} onSubmit={(event) => {
+          <form id={formId} ref={form} noValidate className="grid grid-cols-2 items-start gap-4" onChange={() => { if (word) reviewWord(); }} onSubmit={(event) => {
             event.preventDefault();
             if (pending || uncertain) return;
             const data = new FormData(event.currentTarget);
@@ -109,32 +112,33 @@ export default function NewProgram({ cloneId, programTitle, returnHref = "/admin
               }, cloneId, word));
             });
           }}>
-            {!cloneId && <button type="button" className={`${buttonSecondary} justify-self-start`} disabled={pending || uncertain}
+            {!cloneId && <button type="button" className={`${buttonSecondary} col-span-2 justify-self-start`} disabled={pending || uncertain}
               onClick={() => setImporting(true)}><FileText className="size-4" aria-hidden="true" />Importar Word</button>}
-            {word && <div role="status" className="grid gap-1 rounded-xl bg-mt-blue-soft p-3 text-sm text-mt-ink">
+            {word && <div role="status" className="col-span-2 grid gap-1 rounded-xl bg-mt-blue-soft p-3 text-sm text-mt-ink">
               <strong>Cambios sin guardar</strong>
               <p>{(Object.keys(word) as (keyof WordSelection)[]).map((key) => wordLabels[key]).join(" · ")}</p>
               {!!missing.length && <p>Completa antes de guardar · {missing.join(", ")}</p>}
             </div>}
             {(cloneId ? fields.slice(0, 1) : fields).map(({ name, label, ...range }, index) => (
-              <div key={name} className="grid gap-1.5">
+              <div key={name} className={`grid gap-1.5 ${"min" in range ? "" : "col-span-2"}`}>
                 <label htmlFor={`alta-${name}`} className="text-xs font-bold text-mt-secondary">{label}</label>
-                <input id={`alta-${name}`} name={name} required type={"min" in range ? "number" : "text"} {...range}
+                <input id={`alta-${name}`} name={name} required onChange={name === "title" ? (event) => setTitle(event.currentTarget.value) : undefined} type={"min" in range ? "number" : "text"} {...range}
                   max={"min" in range ? maxDuration : undefined} data-initial-focus={index === 0 || undefined}
                   placeholder={name === "mtpeCode" ? "MTPE-10038" : undefined}
                   aria-invalid={error?.field === name || undefined}
                   aria-describedby={error?.field === name ? "error-alta" : undefined}
                   className={`${field} ${name === "mtpeCode" ? "font-mono" : ""}`} />
+                {name === "title" && <TitlePreview value={title} />}
                 {error?.field === name && <p id="error-alta" role="alert" className="text-xs font-semibold text-rose-700">{error.message}</p>}
               </div>
             ))}
             {!cloneId && <>
-              <div className="grid gap-1.5">
+              <div className="col-span-2 grid gap-1.5">
                 <label htmlFor="alta-destination" className="text-xs font-bold text-mt-secondary">Destino</label>
                 <input id="alta-destination" name="destination" className={field} aria-describedby="alta-destination-help" />
                 <p id="alta-destination-help" className="text-xs text-mt-muted">Primera ciudad o país del recorrido</p>
               </div>
-              <label className="grid gap-1.5 text-xs font-bold text-mt-secondary">Etiqueta de vuelo
+              <label className="col-span-2 grid gap-1.5 text-xs font-bold text-mt-secondary">Etiqueta de vuelo
                 <select name="flightLabel" defaultValue="" className={field}>
                   <option value="">Sin etiqueta</option>
                   <option>Vuelo incluido</option>
@@ -142,7 +146,7 @@ export default function NewProgram({ cloneId, programTitle, returnHref = "/admin
                 </select>
               </label>
             </>}
-            {error && !error.field && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">{error.message}</p>}
+            {error && !error.field && <p role="alert" className="col-span-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">{error.message}</p>}
           </form>
         </AdminDialog>
       )}
@@ -152,6 +156,7 @@ export default function NewProgram({ cloneId, programTitle, returnHref = "/admin
           const input = form.current?.elements.namedItem(name);
           if (value !== undefined && (input instanceof HTMLInputElement || input instanceof HTMLSelectElement)) input.value = value === null ? "" : String(value);
         }
+        if (selection.general?.title) setTitle(selection.general.title);
         setWord({ ...word, ...selection });
         setError(null);
         reviewWord();

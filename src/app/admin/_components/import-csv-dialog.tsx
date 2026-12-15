@@ -50,7 +50,7 @@ function CsvTable({ rows, applied }: { rows: CsvRow[]; applied: boolean }) {
             <strong>{column}</strong> · {message}
           </p>)}
           {row.action === "unchanged" && "Se conservan los valores actuales."}
-          {Object.entries(row.fields).map(([key, value]) => fields[key] && <p key={key} className="whitespace-pre-wrap">
+          {Object.entries(row.fields).map(([key, value]) => fields[key] && <p key={key} className="whitespace-pre-wrap wrap-anywhere">
             <span className="text-mt-secondary">{fields[key]} </span>
             {row.previous && key in row.previous && <>
               <span className="sr-only">Anterior </span>{displayValue(row.previous[key])}
@@ -185,7 +185,7 @@ export function ImportCsvDialog({ dataset, children, onClose }: {
       </button>
       {!data && <button type="button" className="inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3 text-xs font-bold text-mt-blue hover:underline"
         onClick={() => downloadCsv(`plantilla-${name}.csv`, encodeCsv(dataset))}>
-        <Download className="size-4" aria-hidden="true" />Descargar plantilla vacía
+        <Download className="size-4" aria-hidden="true" />Descargar plantilla {programs && error ? "actual" : "vacía"}
       </button>}
     </div>}
     <p className="sr-only" role="status">{busy && (data ? "Aplicando importación" : "Analizando archivo")}</p>

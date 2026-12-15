@@ -116,7 +116,7 @@ export function BoardControls({ filters, grouped, counts, promotions, months, ch
           <label className="relative max-w-xs min-w-52 flex-1">
             <span className="sr-only">Filtrar por MTPE, programa o destino</span>
             <Search className="pointer-events-none absolute start-3 top-1/2 size-3.5 -translate-y-1/2 text-mt-muted" aria-hidden="true" />
-            <input type="search" className={`${field} ps-8`} placeholder="Filtrar MTPE, programa..." value={query}
+            <input type="search" className={`${field} ps-8`} placeholder="MTPE, programa o destino" value={query}
               onChange={(event) => {
                 const value = event.currentTarget.value;
                 setQuery(value);
