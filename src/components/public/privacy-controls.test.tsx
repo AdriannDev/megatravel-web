@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { DetailDialog } from "../programs/detail/dialog";
 import { byName, findAll, mountHooks, queryByName, textOf } from "../programs/detail/hook-harness";
 import { PrivacyControls } from "./privacy-controls";
 import { getPrivacySnapshot, subscribePrivacy } from "./privacy-state";
@@ -58,6 +59,45 @@ test("disables analytics without a provider and preserves the decision on close"
   expect(analytics.props.disabled).toBe(true);
   expect(social.props.disabled).toBeFalsy();
   view.act(findAll(view.tree, (el) => el.props.title === "Preferencias de cookies")[0].props.onClose as () => void);
+  expect(getPrivacySnapshot().preferences).toBeNull();
+  view.unmount();
+});
+
+test.each([
+  ["Shift+Tab", "Cerrar", "Rechazar todo"],
+  ["Tab", "Rechazar todo", "Cerrar"],
+])("wraps %s from %s to %s inside preferences", (key, from, to) => {
+  const view = mountHooks(PrivacyControls, { analytics });
+  view.act(byName(view.tree, "Configurar", "button").props.onClick as () => void);
+  const [dialog] = findAll(view.tree, (el) => el.type === DetailDialog);
+  const controls = ["Cerrar", "Analítica", "Contenido de redes", "Guardar preferencias", "Rechazar todo"]
+    .map((name) => ({ name, focus() { Object.assign(document, { activeElement: this }); } }));
+  controls.find((control) => control.name === from)?.focus();
+  const event = { key: "Tab", shiftKey: key === "Shift+Tab", currentTarget: { querySelectorAll: () => controls }, preventDefault: vi.fn() };
+  (dialog.props.onKeyDown as ((event: unknown) => void) | undefined)?.(event);
+  expect(document.activeElement).toMatchObject({ name: to });
+  expect(event.preventDefault).toHaveBeenCalledOnce();
+  view.unmount();
+});
+
+test("Escape closes preferences and restores focus to Configurar without saving", async () => {
+  const view = mountHooks(PrivacyControls, { analytics });
+  const trigger = { focus: () => Object.assign(document, { activeElement: trigger }) };
+  Object.assign(document, { activeElement: trigger, documentElement: { style: {} }, querySelector: () => null });
+  view.act(byName(view.tree, "Configurar", "button").props.onClick as () => void);
+  const [dialog] = findAll(view.tree, (el) => el.type === DetailDialog);
+  const close = { focus: () => Object.assign(document, { activeElement: close }) };
+  const modal = mountHooks(DetailDialog, dialog.props as Parameters<typeof DetailDialog>[0], (tree) => {
+    (tree.props.ref as { current: unknown }).current = { showModal() {}, close() {}, querySelector: () => null };
+    (byName(tree, "Cerrar").props.ref as { current: unknown }).current = close;
+  });
+  expect(document.activeElement).toBe(close);
+  view.install();
+  view.act(() => (modal.tree.props.onCancel as (event: unknown) => void)(new Event("cancel", { cancelable: true })));
+  expect(queryByName(view.tree, "Guardar preferencias")).toBeUndefined();
+  modal.unmount();
+  await Promise.resolve();
+  expect(document.activeElement).toBe(trigger);
   expect(getPrivacySnapshot().preferences).toBeNull();
   view.unmount();
 });

@@ -96,7 +96,17 @@ export function PrivacyControls({ analytics, detail }: { analytics?: PublicPageA
       </section>
     )}
     {draft && (
-      <DetailDialog title={settings} size="compact" onClose={() => setDraft(null)}>
+      <DetailDialog title={settings} size="compact" onClose={() => setDraft(null)}
+        onKeyDown={(event) => {
+          if (event.key !== "Tab") return;
+          const controls = event.currentTarget.querySelectorAll<HTMLElement>("button:enabled, input:enabled");
+          const first = controls[0];
+          const last = controls[controls.length - 1];
+          if (document.activeElement === (event.shiftKey ? first : last)) {
+            event.preventDefault();
+            (event.shiftKey ? last : first).focus();
+          }
+        }}>
         <div className="grid gap-5 text-sm leading-relaxed">
           <label className="flex min-h-11 items-start gap-3">
             <input type="checkbox" aria-label="Analítica" aria-describedby="analytics-info" className={`mt-0.5 size-5 shrink-0 accent-home-blue ${focusRing}`} disabled={!analytics}
