@@ -14,19 +14,23 @@
 
 ## Global constraints
 
-- Start implementation after approval of the applicable criteria. Resolve P1 and P5 for Task 2, confirm P2 before the CRM boundary is changed, and resolve P3 and approve ADR-013 before the associated data cutover. P4 controls the scope of performance remediation.
+- Start implementation after spec approval, which also confirms P3 and P5. P1, P2 and P4 are settled. Obtain Board approval of ADR-013 before adding the flag assets.
+- Merge each Wave A PR into `develop` after its own evidence is accepted. All Wave A PRs merge before Wave B is dispatched. Then open one coordinated Wave B PR for the data and UI changes, with the 011 initial load and merged Wave A as its baseline.
+- Ownership is exclusive among active tasks. If Wave B needs a file changed by Wave A, the assignee takes ownership on the merged baseline. Wave A does not require any Wave B patch, task or migration.
 - Use codebase-memory `search_graph`, `get_code_snippet` and `trace_path` before edits, and `detect_changes` afterward. Use the explicitly owned paths. For a newly discovered shared consumer, record it and transfer ownership before editing it.
 - Use synthetic fixtures, the [runbook](../../ops/runbook.md) and a dedicated PostgreSQL 18 database. Run DB suites as `npm test -- --hookTimeout=60000 --testTimeout=60000 <paths>`. Preserve CI thresholds, permissions, optimistic locking, audit and public cache invalidation.
-- Keep rollback evidence, CRM request details and inventory exports outside the repo. Use the integrated Codex browser for web verification. Check public at 360/768/1280/1440 and CMS at 1280/1440.
+- Keep rollback evidence and inventory exports outside the repo. Use the integrated Codex browser for web verification. Check public at 360/768/1280/1440 and CMS at 1280/1440.
 
-| Task | Worker | Depends on |
+| Task | Worker | PR and dependencies |
 |---|---|---|
-| 1 · Hero | Codex `gpt-6.3-astra` high, impeccable | Approved R1 |
-| 2 · Embeds and new-tab links | Codex `gpt-6.3-astra` high, impeccable | Approved R2/R3 and P1/P5. Ship with Tasks 4 and 5's standalone media patches |
-| 3 · WhatsApp | Codex `gpt-6.2-sol` high | Approved R8 and reproducible evidence/CRM contract |
-| 4 · Data, imports and query contracts | Codex `gpt-6.2-sol` high | R2 decisions for standalone media patch. Approved R4–R7/R9/R10 and 011 baseline for cutover |
-| 5 · Catalog, tables and CMS UI | Codex `gpt-6.3-astra` high, impeccable | Task 4 interfaces and ADR-013 before local SVG integration |
-| 6 · QA and release evidence | Codex `gpt-6.2-sol` high | Each Wave A task as delivered. Integrated 4 and 5 for Wave B |
+| 1 · Hero | Codex `gpt-6.3-astra` high, impeccable | Own Wave A PR. Approved R1. |
+| 2 · Embeds and new-tab links | Backend: Codex `gpt-6.2-sol` high. UI: Codex `gpt-6.3-astra` high, impeccable. | Own Wave A PR. Approved R2/R3 including P1 and P5. The backend and UI slices are included in this PR. |
+| 3 · WhatsApp | Codex `gpt-6.2-sol` high | Own Wave A PR. Approved R8. |
+| 4 · Data, imports and query contracts | Codex `gpt-6.2-sol` high | Wave B PR. All Wave A PRs merged, 011 load in `develop` and approved R4–R7/R9/R10. |
+| 5 · Catalog, tables and CMS UI | Codex `gpt-6.3-astra` high, impeccable | Same Wave B PR. Task 4 interfaces and ADR-013 approval for local SVGs. |
+| 6 · QA and release evidence | Codex `gpt-6.2-sol` high | Per-PR evidence for Tasks 1, 2 and 3, then integrated evidence for the Wave B PR. |
+
+## Wave A · Independent PRs
 
 ### Task 1 · Hero controls (R1)
 
@@ -39,37 +43,43 @@
 
 ### Task 2 · Embed flow and document links (R2, R3)
 
-**Files (exclusive):** `src/lib/content/embed.ts`, `src/lib/content/embed.test.ts`, `src/components/programs/visual-resource.tsx`, `src/components/programs/visual-resource.test.tsx`, `src/components/programs/program-detail-sections.tsx`, `src/components/programs/action-bar.tsx`, `src/components/programs/action-bar.test.tsx`, `src/components/programs/program-detail.test.tsx`, `src/app/admin/programas/[id]/_editor/block-4.tsx` and `src/app/admin/programas/[id]/_editor/blocks-4-6.test.tsx`.
+**Files (exclusive):**
 
-**Interfaces:** Keep stored resource fields and reuse the visual image slot. Use the shared resource resolver and facade for provider selection, MP4, local intent and legacy fallback. Give Task 4 the resolver contract for its standalone validation patch and Task 5 the Block 4 props for its editor wiring. Existing public card links already open external booking/document targets in new tabs. Verify them in Wave A.
+- Backend: `src/lib/content/embed.ts`, `src/lib/content/embed.test.ts`, `src/lib/content/programs.ts`, `src/lib/content/programs.test.ts`, `src/lib/media/program-media.ts`, `src/lib/media/program-media.test.ts`, `src/app/admin/programas/actions.ts`, `src/app/admin/programas/actions.test.ts`, `src/app/admin/medios/actions.ts` and `src/app/admin/medios/actions.test.ts`.
+- UI: `src/components/programs/visual-resource.tsx`, `src/components/programs/visual-resource.test.tsx`, `src/components/programs/program-detail-sections.tsx`, `src/components/programs/action-bar.tsx`, `src/components/programs/action-bar.test.tsx`, `src/components/programs/program-detail.test.tsx`, `src/app/admin/programas/[id]/_editor/block-4.tsx`, `src/app/admin/programas/[id]/_editor/blocks-4-6.test.tsx`, `src/app/admin/programas/[id]/_editor/editor.tsx` and `src/app/admin/programas/[id]/_editor/editor.test.tsx`.
 
-- [ ] Reproduce the legacy hero fallback and lock the supported-provider, image-only, MP4, hidden and invalid cases. Verify all mode switches with existing visual image and reel values. Resolve provider URL shapes and use official endpoints.
-- [ ] Reuse the facade and add explicitly activated loading, error and fallback states. Verify zero provider requests before activation. Integrate the standalone server validation and UI wiring from Tasks 4 and 5. Document the 007 integration seam in the handoff.
+**Interfaces:** Establish the resolver and versioned save result between the backend and UI slices of Task 2. Keep the stored `embedUrl` and visual image slot. Use the shared resolver and facade for provider selection, MP4, local intent and fallback. Existing public card links already open external booking/document targets in new tabs. Verify them in this PR.
+
+- [ ] Reproduce the legacy hero fallback and cover supported-provider, image-only, MP4, hidden and invalid cases. Verify mode switches with existing visual image and reel values. Use official provider endpoints.
+- [ ] Validate edited resource URLs and save visual slot changes on the current schema with the existing permissions and version check. Save each mode consistently and preserve unrelated edits to legacy records. Verify conflict and legacy URL cases.
+- [ ] Wire Block 4 editing and the public facade in the same PR. Verify a loaded program with video in `embedUrl`, the Gallery-only reel placement, loading/error states and zero provider requests before activation. Include the 007 integration seam in the handoff.
 - [ ] Apply new-tab behavior to downloads and external resource links while preserving their response headers and native actions. Exercise generated and attached Word/PDF, external digital content and the internal anchors.
 
 ### Task 3 · WhatsApp commercial settings (R8)
 
 **Files (exclusive):** `src/lib/content/settings.ts`, `src/lib/content/format.ts`, `src/lib/content/format.test.ts`, `src/app/admin/catalogos/actions.ts`, `src/app/admin/administracion/_administracion/settings.tsx`, `src/app/admin/administracion/page.test.tsx` and new `src/lib/content/settings.test.ts` if a focused DB test is needed.
 
-**Interfaces:** Keep the settings singleton, `settings.write`, versioned mutation and public cache invalidation. Distinguish field validation, conflict and forbidden in the action results. Keep the public `wa.me` digits formatter. Map the confirmed CRM contract at the existing boundary. Name the consuming path in the handoff and obtain file ownership before changing it when outside this list.
+**Interfaces:** Keep the settings singleton, `settings.write`, versioned mutation and public cache invalidation. Share the normalization rule between the CMS preview and server validation. Distinguish WhatsApp validation, other field errors, conflicts and forbidden. Store digits and build `wa.me` with the existing program message. The CRM receives conversations at that number through WhatsApp.
 
-- [ ] Reproduce with a synthetic input of the same format class and capture sanitized role, version and response. Verify which CRM field is used, and the canonical international format.
-- [ ] Implement the smallest reproduced fix. Verify save, refresh, invalid format, clearing, stale update, other invalid setting, insufficient role, audit and public quote link/CRM contract.
+- [ ] Reproduce with a synthetic `api.whatsapp.com/send` URL including `phone` and `text`. Test all three accepted HTTPS hosts and paths, `+` and `00` numbers, Unicode spaces and invisible paste characters, spoofed hosts and HTTP, and the 9/10/15/16 digit boundaries after normalization.
+- [ ] Verify the preview and field-specific messages, save, refresh, clear, stale update, another invalid setting, insufficient role and audit. Confirm only digits persist, pasted `text` is discarded and the rendered quote link uses the program message. Check the behavior of a previously stored local number without sending a real message.
+
+## Wave B · Data and UI PR
 
 ### Task 4 · Data migration, imports and public read contracts (R4–R7, R9, R10)
 
 **Files (exclusive):**
 
 - Schema and rollout: `src/db/schema/catalog.ts`, `src/db/schema/taxonomy.ts`, `src/db/schema.test.ts`, proposed `drizzle/0015_program_adjustments_expand.sql`, `drizzle/0016_program_adjustments_contract.sql`, `drizzle/meta/_journal.json`, generated `drizzle/meta/0015_snapshot.json` and `drizzle/meta/0016_snapshot.json` when required by the current Drizzle workflow, and `docs/ops/runbook.md`. Confirm next numbers after the baseline is fixed.
-- Writes and readers: `src/lib/content/programs.ts`, `src/lib/content/programs.test.ts`, `src/lib/content/catalogs.ts`, `src/lib/content/catalogs.test.ts`, `src/lib/content/editor.ts`, `src/lib/content/editor.test.ts`, `src/lib/content/blocks.ts`, `src/lib/content/clone.ts`, `src/lib/content/clone.test.ts`, `src/lib/content/delete.ts`, `src/lib/content/board.ts`, `src/lib/content/board.test.ts`, `src/lib/content/export.ts`, `src/lib/content/export.test.ts`, `src/lib/admin/audit.ts`, `src/lib/media/program-media.ts`, `src/lib/media/program-media.test.ts`, and proposed `src/lib/content/title-case.ts` and `src/lib/content/title-case.test.ts`.
+- Writes and readers: `src/lib/content/programs.ts`, `src/lib/content/programs.test.ts`, `src/lib/content/catalogs.ts`, `src/lib/content/catalogs.test.ts`, `src/lib/content/editor.ts`, `src/lib/content/editor.test.ts`, `src/lib/content/blocks.ts`, `src/lib/content/clone.ts`, `src/lib/content/clone.test.ts`, `src/lib/content/delete.ts`, `src/lib/content/board.ts`, `src/lib/content/board.test.ts`, `src/lib/content/export.ts`, `src/lib/content/export.test.ts`, `src/lib/admin/audit.ts`, and proposed `src/lib/content/title-case.ts` and `src/lib/content/title-case.test.ts`.
 - Import and public data: `src/lib/content/import-csv.ts`, `src/lib/content/import-csv.test.ts`, `src/lib/imports/csv.ts`, `src/lib/imports/csv.test.ts`, `src/lib/imports/csv-preview.ts`, `src/lib/imports/csv-preview.test.ts`, `src/lib/imports/word/catalogs.ts`, `src/lib/imports/word/types.ts`, `src/lib/imports/word/general.ts`, `src/lib/imports/word.test.ts`, `src/app/api/admin/importaciones/csv/route.ts`, `src/app/api/admin/importaciones/csv/route.test.ts`, `src/lib/content/public-catalog.ts`, `src/lib/content/public-catalog.test.ts`, `src/lib/content/public-catalog-params.ts`, `src/lib/content/public-catalog-params.test.ts`, `src/lib/content/public-detail.ts`, `src/lib/content/public-detail.test.ts`, `src/lib/content/home-demo.ts`, `src/app/api/programas/[codigo]/route.test.ts` and `docs/specs/002-modelo-contenido/api.md`.
 - Other consumers: `src/lib/operations/rows.ts`, `src/lib/documents/program.ts`, `src/lib/documents/program-fixture.ts`, `src/lib/documents/render.test.ts`, `src/app/admin/programas/actions.ts` and `src/app/admin/programas/actions.test.ts`.
 
 **Interfaces:** Publish the agreed names/types to Task 5 before implementation. `ProgramJson.destination: string | null`, `flightLabel: FlightLabel | null`, omit `category`, preserve `hotels[].category`. Keep the `{ data: ProgramJson }` wrapper. Carry optional ISO2, logo URL and logo background with the display records outside the JSON contract. Use one shared title formatter for preview and writes. New catalog query fields `desde`/`hasta` are optional normalized civil dates, with range validation exposed to the form. The program CSV keeps `destino` optional text and rejects the obsolete `categoria` header before preview.
 
-- [ ] Land R2 server validation and versioned visual slot writes as a standalone media patch on the pre-migration schema. Apply validation to edited resource values while preserving unrelated edits to legacy records. Reuse the Task 2 resolver contract and existing media authorization and bindings. This step precedes Wave B and can be verified with Wave A.
-- [ ] Inventory the post-load data and prove backup restore. Rehearse expansion, idempotent backfill, zone preservation, flight review, version changes and audit. Gate contract on inventory reconciliation and P3.
-- [ ] Update schema and write/read consumers together. Publish Open/API examples and the CSV contract. Exercise seeded draft, published and retired rows, conflict handling, invalid/stale previews, documents and Operaciones.
+- [ ] Inventory the post-load data and prove backup restore. Rehearse expansion, idempotent backfill, zone preservation, flight review, version changes and audit. Gate contract on inventory reconciliation and P3. Assert that loaded drafts keep Block 4 `embedUrl` and that departure quotas match before and after. The owner will correct provisional quotas outside the migration.
+- [ ] Update schema and write/read consumers together. Publish the public JSON examples and CSV contract. Exercise seeded draft, published and retired rows, conflict handling, invalid/stale previews, documents and Operaciones.
+- [ ] Cover every R7 example with table-driven and idempotency checks. Include `GRAN TOUR DE EUROPA (BY EXA)`, `EUROPA EXPRESS (MAD/MAD)`, `COREA (SEL)` and `CARIBE Y CON ANTILLAS MSC III`. Test whole-word Roman numerals and false positives such as `MI` and `MIX`, the five reviewed acronyms and brands, interior `by`, `4NTS` → `4nts`, the first word after a colon, accents, hyphens, apostrophes and `TÜRKİYE` → `Türkiye` without a combining dot. Cover preview/write agreement for CMS, CSV and Word. The initial load already applies the rule, so the migration has no title rewrite.
 - [ ] Add date parsing, URL round trip and predicates against currently eligible departures, including range plus month on the same departure. Keep filtering/query volume within the existing target.
 - [ ] Document the single-instance maintenance sequence, cache invalidation, checks and rollback. Prepare the migration deployment for authorization after 011, with rehearsed SQL in an isolated DB.
 
@@ -79,27 +89,26 @@
 
 **Interfaces:** Consume Task 4's query values, range errors, media metadata and editor/Word/CSV types. Reuse `CatalogFilters`, `ProgramCard`, `BlockField` and `CatalogEditor`. Coordinate acceptance tests in `program-detail.test.tsx` through Task 2's ownership.
 
-- [ ] Wire the visual resource into the existing CMS editor as a standalone patch under the current schema, using the interfaces from Tasks 2 and 4. Integrate with Task 2 ahead of the schema rollout.
 - [ ] Implement the accessible date popover and no-JS form. Verify one-sided and reversed inputs, empty state, pagination reset, sharing and keyboard.
 - [ ] Import the reviewed SVG subset and license from the approved source. Render local ISO2 flags and uploaded logos without hotlinking. Review all table, card and detail name renderers in the affected routes.
 - [ ] Update General, quick create, import previews and Catálogos to match the data contract. Verify saved title preview, text destination, flight choices, hotel category and removal of program category. In Inicio, `src/app/admin/_inicio/salidas.tsx` and `src/app/admin/_inicio/exportar.tsx` are also exclusive to this task. Keep the exported Destino column and remove its separate filter.
-- [ ] Capture the specified viewport states and check media dimensions, focus and legibility. If approved R11 needs performance edits outside these files, allocate those paths to this worker or Task 4 after tracing the measured bottleneck.
+- [ ] Capture the specified viewport states and check media dimensions, focus and legibility. Verify that the merged Block 4 editor and visual resource fixture still work with the new program contract.
 
-### Task 6 · Integrated QA and handoff (R1–R10 and provisional R11)
+### Task 6 · QA and handoff (R1–R11)
 
 **Files (exclusive):** none. Report in the task thread and keep captures, traces and migration inventory outside the repo. Return findings to the owner of each path.
 
 **Interfaces:** Compare the same fixture across CMS, public detail, catalog, JSON, documents and Operaciones. Receive the reviewed CSV/Word samples, migration rehearsal evidence, flag-license evidence and independent-fix diff.
 
-- [ ] Verify Wave A separately so hero, embeds, document links and WhatsApp can land ahead of the migration.
+- [ ] Verify each Wave A PR against `develop` with the 011 baseline and current schema. Report its result before merge. Verify the combined Wave A baseline before Wave B starts.
 - [ ] Run targeted suites, `npm run lint`, `npm run typecheck` and applicable `npm run check`/`npm run build` with the test database and current project setup.
-- [ ] Verify Wave B across all surfaces and approved widths, simulate opening pre-cutover editors, compare counts and check rollback evidence. Reconcile 007 and 020 follow-up checks with their branches without merging.
-- [ ] Collect individual mobile LCP values and comparable medians. Verify deferred external embeds, stable media sizing, bounded requests and correct date UI. Publish route, fixture, profile, traces, SHA, open items and a verdict using the project severities.
+- [ ] Verify Wave B across all surfaces and approved widths, simulate opening pre-cutover editors, compare counts, loaded `embedUrl` values and departure quotas, and check rollback evidence. Reconcile 007 and 020 follow-up checks with their branches without merging.
+- [ ] For R11, record five cold-cache mobile 4G runs per route in `/` and a representative detail page before and after each wave, with matched fixture, environment, profile and location. Report individual runs, medians, TTFB, LCP element, waterfall and SHA. The median must not increase on either route. Report the pre-existing LCP remediation as separate work. Verify deferred external embeds, stable media sizing, bounded requests and correct date UI.
 
 ## Review Focus
 
 1. **Public actions:** hero focus, display fallback, real player load only after explicit intent, 007 integration seam, download behavior and continued navigation.
-2. **Data integrity:** loaded drafts, published values, retained zones and hotel categories, exact labels, migration repeatability, honest rollback and stale saves.
+2. **Data integrity:** loaded drafts with their Block 4 videos and provisional departure quotas, published values, retained zones and hotel categories, exact labels, migration repeatability, rollback and stale saves.
 3. **Consumer compatibility:** legacy CSV rejection, Word preview, JSON and 020 contract, document projections and Operaciones.
-4. **Settings:** evidenced WhatsApp cause, exact CRM format, invalid or concurrent settings writes, public cache and audit.
+4. **Settings:** pasted WhatsApp URLs, canonical digits, field messages, program-specific quote text, invalid or concurrent settings writes, public cache and audit.
 5. **Responsive and performance evidence:** required widths, keyboard, screen reader, mobile LCP in both routes and steady filter query time.
