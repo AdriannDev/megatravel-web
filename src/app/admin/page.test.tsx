@@ -77,7 +77,9 @@ test.each(["marketing", "ventas"] as const)("R2: %s sees Salidas y cupos read-on
   expect(markup).toMatch(/Agotadas<\/span>/u);
   expect(markup).toContain("Agotada · oculta en la web");
   expect(markup).toContain("Cerrada en Operaciones");
-  expect(markup).toContain('<option value="dest">Europa Occidental</option>');
+  expect(markup).toContain('<option value="promo">Temporada</option>');
+  expect(markup).toContain("<span>Europa Occidental</span>");
+  expect(markup).not.toMatch(/<option[^>]*>Europa Occidental<\/option>/u);
   expect(markup).not.toMatch(/type="checkbox"|aria-label="Editar |Añadir salida rápida|Duplicar|aria-label="Forzar/u);
 });
 
