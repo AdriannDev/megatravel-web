@@ -5,7 +5,7 @@ import * as t from "../../../db/schema";
 import { registerTestSchema } from "../../../db/test-schema";
 import { PERMISSIONS } from "../../../lib/content/permissions";
 import type { WordPreview } from "../../../lib/imports/word";
-import { createProgramFromWordAction, prepareWordBlocksAction, saveWordProgramGroupAction } from "./actions";
+import { createProgramFromWordAction, prepareWordBlocksAction, saveVisualResourceAction, saveWordProgramGroupAction, updateProgram } from "./actions";
 
 registerTestSchema();
 
@@ -44,6 +44,28 @@ const auditFor = (id: string) => db().select({ action: t.cmsAuditEvents.action, 
 const listsFor = (id: string) => db().select({ kind: t.programListItems.kind, body: t.programListItems.body })
   .from(t.programListItems).where(eq(t.programListItems.programId, id)).orderBy(asc(t.programListItems.kind), asc(t.programListItems.position));
 const byCode = (mtpeCode: number) => db().select().from(t.programs).where(eq(t.programs.mtpeCode, mtpeCode));
+
+test("R2: block 4 changes use the existing program editing permission", async () => {
+  const [{ id }] = await db().insert(t.programs).values(newFields()).returning({ id: t.programs.id });
+  findSession.mockResolvedValueOnce({ userId: marketingId, role: "marketing" });
+  expect(await saveVisualResourceAction(id, 1, { mode: "hidden" })).toEqual({ error: "forbidden" });
+  expect(await saveVisualResourceAction(id, 1, { mode: "hidden", url: "https://youtu.be/abc" })).toEqual({ error: "validation" });
+  expect(await saveVisualResourceAction(id, 1, { mode: "link", url: "https://vm.tiktok.com/Z123/" })).toEqual({ error: "full_link_required" });
+  const embedUrl = "https://www.tiktok.com/@agencia/video/7301";
+  expect(await saveVisualResourceAction(id, 1, { mode: "link", url: embedUrl })).toEqual({ version: 2, embedUrl });
+  expect(await saveVisualResourceAction(id, 1, { mode: "hidden" })).toEqual({ error: "conflict" });
+  expect(await auditFor(id)).toEqual([{ action: "cambio", actor: productId }]);
+});
+
+test("R2: unrelated program updates retain the legacy URL, even if the old form sends it back", async () => {
+  const embedUrl = "https://legacy.test/video";
+  const [{ id, mtpeCode }] = await db().insert(t.programs).values({ ...newFields(), embedUrl }).returning();
+  expect(await updateProgram(id, 1, { title: "Nuevo título" })).toEqual({ version: 2 });
+  expect(await updateProgram(id, 2, { days: 9, embedUrl })).toEqual({ version: 3 });
+  expect(await updateProgram(id, 3, { embedUrl: "https://fb.watch/abc" })).toEqual({ error: "validation" });
+  expect(await updateProgram(id, 3, { embedUrl: "<iframe></iframe>" })).toEqual({ error: "validation" });
+  expect(await byCode(mtpeCode)).toMatchObject([{ version: 3, embedUrl, title: "Nuevo título", days: 9 }]);
+});
 
 test("crea el borrador completo con una sola auditoría y conserva las plantillas del alta", async () => {
   const [{ id: countryId }] = await db().insert(t.countries).values({ name: "País de prueba Word" }).returning({ id: t.countries.id });

@@ -3,6 +3,7 @@ import { getDb } from "../../db/client";
 import { categories, cruiseLines, destinations, programListItems, programs, settings, stateChanges } from "../../db/schema";
 import { recordCmsAudit } from "../admin/audit";
 import type { Action } from "./permissions";
+import { resolveEmbedUrl } from "./embed";
 import { safeHttpsUrl } from "./format";
 import { addDays } from "./time";
 
@@ -97,7 +98,14 @@ const FIELDS: { [K in keyof Editable]-?: (value: unknown) => Editable[K] | typeo
   },
   newBadgeEndsOn: (value) => (value === null || isBadgeEndDate(value) ? value : INVALID),
 };
-const CREATE_FIELDS = { ...FIELDS, mtpeCode: integer(1) };
+const CREATE_FIELDS = {
+  ...FIELDS,
+  mtpeCode: integer(1),
+  embedUrl: (value: unknown) => {
+    const url = optional(value);
+    return typeof url === "string" && "error" in resolveEmbedUrl(url) ? INVALID : url;
+  },
+};
 const REQUIRED_ON_CREATE = ["mtpeCode", "title", "days", "nights"] as const;
 
 async function missingTaxonomy(tx: DbTx, { cruiseLineId, destinationId, categoryId }: ProgramInput) {
@@ -171,7 +179,7 @@ export function createProgram(input: NewProgram, actor: string, options?: { tx?:
   return options?.tx ? run(options.tx) : getDb().transaction(run);
 }
 
-function writeProgram(tx: DbTx, id: string, version: number, input: ProgramInput & Pick<ProgramRow, "state">, actor: string) {
+export function writeProgram(tx: DbTx, id: string, version: number, input: ProgramInput & Pick<ProgramRow, "state">, actor: string) {
   return tx.update(programs).set({ ...input, updatedBy: actor, version: sql`${programs.version} + 1` })
     .where(and(eq(programs.id, id), eq(programs.version, version))).returning({ version: programs.version });
 }
@@ -179,11 +187,24 @@ function writeProgram(tx: DbTx, id: string, version: number, input: ProgramInput
 /** ADR-005: writes only if `version` is still current; otherwise nothing changes and the result is a conflict. */
 export function updateProgram(id: string, version: number, input: ProgramInput, actor: string) {
   return getDb().transaction(async (tx) => {
+    const { embedUrl, ...fields } = input;
+    let changes = input;
+    if (embedUrl !== undefined && embedUrl !== null) {
+      const resolved = resolveEmbedUrl(embedUrl);
+      if ("error" in resolved) {
+        const [current] = await tx.select({ embedUrl: programs.embedUrl }).from(programs)
+          .where(and(eq(programs.id, id), eq(programs.version, version)));
+        if (!current) return CONFLICT;
+        if (embedUrl !== current.embedUrl?.trim()) return VALIDATION;
+        // Forms can include an untouched legacy value alongside changes to other fields.
+        changes = fields;
+      }
+    }
     if (await missingTaxonomy(tx, input)) return VALIDATION;
-    const [updated] = await writeProgram(tx, id, version, input, actor);
+    const [updated] = await writeProgram(tx, id, version, changes, actor);
     if (!updated) return CONFLICT;
     await recordCmsAudit(tx, { entity: "program", entityId: id, actor, action: "cambio",
-      summary: { fields: Object.keys(input) } });
+      summary: { fields: Object.keys(changes) } });
     return updated;
   });
 }

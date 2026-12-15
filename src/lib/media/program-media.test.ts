@@ -3,7 +3,7 @@ import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { getDb } from "../../db/client";
 import { registerTestSchema } from "../../db/test-schema";
 import * as s from "../../db/schema";
-import { getProgramCardImages, getProgramMedia, getProgramMediaForEditor, saveProgramMedia, saveProgramMediaSlot } from "./program-media";
+import { getProgramCardImages, getProgramMedia, getProgramMediaForEditor, saveProgramMedia, saveProgramMediaSlot, saveVisualResource } from "./program-media";
 
 registerTestSchema();
 const db = () => getDb();
@@ -48,6 +48,49 @@ const ITEMS = () => [
 ];
 const version = async (id: string) => (await db().select({ v: s.programs.version }).from(s.programs).where(eq(s.programs.id, id)))[0].v;
 const img = (key: string, folder = "programas") => ({ url: `https://media.test/develop/${folder}/${key}`, alt: `Alt develop/${folder}/${key}` });
+
+test("R2: switches block 4 modes in one version and keeps the gallery, reel and library assets", async () => {
+  const reelUrl = "https://www.instagram.com/reel/legacy/";
+  await db().update(s.programs).set({ reelUrl }).where(eq(s.programs.id, program));
+  await saveProgramMedia(program, 1, ITEMS(), ACTOR);
+  const embedUrl = "https://vimeo.com/12345/ab12cd34ef";
+  expect(await saveVisualResource(program, 2, { mode: "link", url: ` ${embedUrl} ` }, ACTOR)).toEqual({ version: 3, embedUrl });
+  expect((await getProgramMedia(program)).media.visualImage).toEqual(img("visual"));
+  expect(await saveVisualResource(program, 3, { mode: "image", mediaAssetId: asset.hero }, ACTOR)).toEqual({ version: 4, embedUrl: null });
+  expect((await getProgramMedia(program)).media.visualImage).toEqual(img("hero"));
+
+  const [{ id: video }] = await db().insert(s.mediaAssets).values({
+    folder: "programas", kind: "video", source: "r2", objectKey: "develop/programas/upload.mp4", mimeType: "video/mp4", bytes: 42, title: "MP4",
+  }).returning();
+  const mp4 = "https://media.test/develop/programas/upload.mp4";
+  expect(await saveVisualResource(program, 4, { mode: "video", mediaAssetId: video }, ACTOR)).toEqual({ version: 5, embedUrl: mp4 });
+  expect((await getProgramMediaForEditor(program)).visual).toMatchObject([{ mediaAssetId: video, kind: "video", url: mp4 }]);
+  expect((await getProgramMedia(program)).media.visualImage).toBeNull();
+
+  expect(await saveVisualResource(program, 5, { mode: "link", url: embedUrl }, ACTOR)).toEqual({ version: 6, embedUrl });
+  expect((await getProgramMediaForEditor(program)).visual).toEqual([]);
+  await saveVisualResource(program, 6, { mode: "image", mediaAssetId: asset.visual }, ACTOR);
+  expect(await saveVisualResource(program, 7, { mode: "hidden" }, ACTOR)).toEqual({ version: 8, embedUrl: null });
+  expect((await getProgramMedia(program)).media).toMatchObject({ visualImage: null, gallery: [img("g1"), img("g2")] });
+  expect(await db().select({ reelUrl: s.programs.reelUrl }).from(s.programs).where(eq(s.programs.id, program))).toEqual([{ reelUrl }]);
+  for (const id of [video, asset.visual]) {
+    expect(await db().select({ id: s.mediaAssets.id }).from(s.mediaAssets).where(eq(s.mediaAssets.id, id))).toEqual([{ id }]);
+  }
+});
+
+test("R2: invalid or stale block 4 saves keep both stored fields and the version", async () => {
+  await saveProgramMedia(program, 1, ITEMS(), ACTOR);
+  const legacy = "https://legacy.test/visual";
+  await db().update(s.programs).set({ embedUrl: legacy }).where(eq(s.programs.id, program));
+  expect(await saveVisualResource(program, 1, { mode: "hidden" }, ACTOR)).toEqual({ error: "conflict" });
+  expect(await saveVisualResource(program, 2, { mode: "video", mediaAssetId: asset.video }, ACTOR)).toEqual({ error: "validation" });
+  expect(await saveVisualResource(program, 2, { mode: "image", mediaAssetId: asset.video }, ACTOR)).toEqual({ error: "validation" });
+  expect(await saveVisualResource(program, 2, { mode: "link", url: "https://fb.watch/abc" }, ACTOR)).toEqual({ error: "full_link_required" });
+  expect(await saveVisualResource(program, 2, { mode: "link", url: "<iframe></iframe>" }, ACTOR)).toEqual({ error: "invalid_embed_url" });
+  expect(await db().select({ embedUrl: s.programs.embedUrl }).from(s.programs).where(eq(s.programs.id, program))).toEqual([{ embedUrl: legacy }]);
+  expect((await getProgramMedia(program)).media.visualImage).toEqual(img("visual"));
+  expect(await version(program)).toBe(2);
+});
 
 test("R4: save replaces the rows, bumps the version and loads the exact component shapes in order", async () => {
   expect(await saveProgramMedia(program, 1, ITEMS(), ACTOR)).toEqual({ version: 2 });

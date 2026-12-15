@@ -14,6 +14,7 @@ import * as remove from "../../../lib/content/delete";
 import * as departures from "../../../lib/content/departures";
 import { searchPrograms } from "../../../lib/content/editor";
 import * as programs from "../../../lib/content/programs";
+import { saveVisualResource } from "../../../lib/media/program-media";
 
 // Errors carry a code. Spec 016 R4 adds a message for publication blocked by Operations.
 // DB errors keep only operation + SQLSTATE: Drizzle embeds catalog text and account ids in them (A-01, art. 13).
@@ -90,6 +91,13 @@ export async function updateProgram(id: unknown, version: unknown, data: unknown
   const input = programs.parseProgramInput(data, "update");
   if (!programs.isId(id) || !programs.isVersion(version) || !input) return programs.VALIDATION;
   return invalidateOnSuccess(redactDbErrors("updateProgram", () => programs.updateProgram(id, version, input, userId)));
+}
+
+export async function saveVisualResourceAction(id: unknown, version: unknown, data: unknown) {
+  const userId = await actor("programs.write", "program_media.write");
+  if (!userId) return FORBIDDEN;
+  if (!programs.isId(id) || !programs.isVersion(version)) return programs.VALIDATION;
+  return invalidateOnSuccess(redactDbErrors("saveVisualResource", () => saveVisualResource(id, version, data, userId)));
 }
 
 export async function restoreProgramTemplateAction(id: unknown, version: unknown, target: unknown) {
