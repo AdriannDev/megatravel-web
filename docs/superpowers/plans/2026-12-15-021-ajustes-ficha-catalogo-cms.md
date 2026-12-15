@@ -19,16 +19,16 @@
 - Ownership is exclusive among active tasks. If Wave B needs a file changed by Wave A, the assignee takes ownership on the merged baseline. Wave A does not require any Wave B patch, task or migration.
 - Use codebase-memory `search_graph`, `get_code_snippet` and `trace_path` before edits, and `detect_changes` afterward. Use the explicitly owned paths. For a newly discovered shared consumer, record it and transfer ownership before editing it.
 - Use synthetic fixtures, the [runbook](../../ops/runbook.md) and a dedicated PostgreSQL 18 database. Run DB suites as `npm test -- --hookTimeout=60000 --testTimeout=60000 <paths>`. Preserve CI thresholds, permissions, optimistic locking, audit and public cache invalidation.
-- Keep rollback evidence and inventory exports outside the repo. Use the integrated Codex browser for web verification. Check public at 360/768/1280/1440 and CMS at 1280/1440.
+- Keep rollback evidence and inventory exports outside the repo. Verify in a browser. Check public at 360/768/1280/1440 and CMS at 1280/1440.
 
 | Task | Worker | PR and dependencies |
 |---|---|---|
-| 1 · Hero | Codex `gpt-6.3-astra` high, impeccable | Own Wave A PR. Approved R1. |
-| 2 · Embeds and new-tab links | Backend: Codex `gpt-6.2-sol` high. UI: Codex `gpt-6.3-astra` high, impeccable. | Own Wave A PR. Approved R2/R3 including P1 and P5. The backend and UI slices are included in this PR. |
-| 3 · WhatsApp | Codex `gpt-6.2-sol` high | Own Wave A PR. Approved R8. |
-| 4 · Data, imports and query contracts | Codex `gpt-6.2-sol` high | Wave B PR. All Wave A PRs merged, 011 load in `develop` and approved R4–R7/R9/R10. |
-| 5 · Catalog, tables and CMS UI | Codex `gpt-6.3-astra` high, impeccable | Same Wave B PR. Task 4 interfaces and ADR-013 approval for local SVGs. |
-| 6 · QA and release evidence | Codex `gpt-6.2-sol` high | Per-PR evidence for Tasks 1, 2 and 3, then integrated evidence for the Wave B PR. |
+| 1 · Hero | UI | Own Wave A PR. Approved R1. |
+| 2 · Embeds and new-tab links | Backend, then UI. | Own Wave A PR. Approved R2/R3 including P1 and P5. The backend and UI slices are included in this PR. |
+| 3 · WhatsApp | Backend | Own Wave A PR. Approved R8. |
+| 4 · Data, imports and query contracts | Backend | Wave B PR. All Wave A PRs merged, 011 load in `develop` and approved R4–R7/R9/R10. |
+| 5 · Catalog, tables and CMS UI | UI | Same Wave B PR. Task 4 interfaces and ADR-013 approval for local SVGs. |
+| 6 · QA and release evidence | QA | Per-PR evidence for Tasks 1, 2 and 3, then integrated evidence for the Wave B PR. |
 
 ## Wave A · Independent PRs
 

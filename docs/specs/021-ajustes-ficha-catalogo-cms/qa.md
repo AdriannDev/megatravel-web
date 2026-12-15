@@ -85,3 +85,7 @@ El umbral original de CPU detuvo el primer arranque antes de registrar LCP. Coor
 La ejecución directa inicial de la suite completa terminó con código 1 porque las pruebas de scripts requieren `npm_execpath`. La repetición usó `npm test` en un clúster limpio de PostgreSQL 18.7 y pasó con los mismos límites. Las consultas de cierre devolvieron cero esquemas de prueba sobrantes.
 
 La limpieza verificó cero filas de los registros sintéticos de esta pasada y el mismo contenido de la fila de ajustes antes y después. Se conservaron los eventos de auditoría. Se verificó el cierre de procesos y puertos de QA. El informe de auditoría contiene las salidas, capturas y cascadas.
+
+## Decisión sobre R11 · 15 de diciembre de 2026
+
+El responsable acepta el resultado de `/` en la Ola A (+32 ms en la mediana, dentro del ruido del control) y autoriza el PR a `develop`. El criterio literal de R11 no se cumplió en esta medición y no se cambia para las siguientes. Con esta aceptación no quedan P0 ni P1 abiertos en la Ola A.

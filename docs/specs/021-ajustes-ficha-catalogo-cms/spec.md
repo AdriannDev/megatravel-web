@@ -121,5 +121,5 @@ La auditoría detectó LCP móvil superior a 2,5 s en ambas rutas. Las esperas d
 | P1 · R2 | A. Carga explícita por recurso con aviso y enlace hasta integrar 007. | Responsable, ratifica el brief. |
 | P2 · R8 | A. Guardar dígitos. Admitir números, incluido el prefijo `00`, y enlaces HTTPS permitidos. Descartar `text` y exigir el código de país. | Responsable. |
 | P3 · R10 | A. Revisar vuelos dudosos de publicados antes del corte. Permitir ausencia en borradores y en vacíos originales. | Recomendación confirmada por el responsable al aprobar la spec. |
-| P4 · R11 | B. Comparar medianas antes y después y exigir no regresión. Tratar la remediación preexistente como trabajo posterior. | Responsable. |
+| P4 · R11 | B. Comparar medianas antes y después y exigir no regresión. Tratar la remediación preexistente como trabajo posterior. Ola A, 2026-12-15: se acepta `/` con 1248 ms frente a 1216 ms (+32 ms, 15 corridas por versión). La diferencia queda dentro del ruido medido con un control de la misma base. Ver [qa.md](qa.md). | Responsable. |
 | P5 · R2 | A. Mostrar el reel legado junto a Galería y asociar cada recurso en Inclusiones explícitamente al bloque 4 con el modelo actual. Inventariar las fichas afectadas para que Producto pueda elegir ese reel si corresponde. | Recomendación confirmada por el responsable al aprobar la spec. |
