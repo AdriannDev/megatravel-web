@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Link from "next/link";
 import { connection } from "next/server";
-import React, { Suspense } from "react";
+import React, { cache, Suspense } from "react";
 import { CatalogFilters } from "../components/programs/catalog-filters";
 import { CatalogIcon } from "../components/programs/catalog-icons";
 import { ProgramCard } from "../components/programs/program-card";
@@ -16,12 +17,31 @@ import { HOME_DEMO_HREF, homeDemoBanners, homeDemoBlogPosts, homeDemoCatalog, is
 import { listPublishedCatalog } from "../lib/content/public-catalog";
 import { buildCatalogHref, parseCatalogParams, type RawCatalogParams } from "../lib/content/public-catalog-params";
 import { getAgencyConfig } from "../lib/content/public-detail";
+import { buildPublicMetadata, getPublicCanonicalUrl, getPublicPageAnalytics, serializeJsonLd } from "../lib/content/public-metadata";
+import { isIndexableHost } from "../lib/content/public-origin";
+import { buildPublicProgramPath } from "../lib/content/public-program-url";
 import { getPublicActiveBanners } from "../lib/media/banners";
 import { getPublicMegaBlogPosts } from "../lib/media/blog";
 
-export const metadata: Metadata = { title: "Programas de viaje | Megatravel" };
-
 type HomePageProps = { searchParams: Promise<RawCatalogParams> };
+
+const catalogKeys = Object.keys(parseCatalogParams({}));
+const loadBanners = cache(() => getPublicActiveBanners().catch(() => null));
+
+export async function generateMetadata({ searchParams }: HomePageProps): Promise<Metadata> {
+  const [raw, requestHeaders] = await Promise.all([searchParams, headers()]);
+  const [banners, catalog] = await Promise.all([loadBanners(), listPublishedCatalog({}).catch(() => null)]);
+  const demo = isHomeDemoEnabled() && !catalog?.catalogTotal;
+  const heroImages = (banners?.hero ?? []).map(({ media }) => media?.kind === "image" ? media : null);
+  const cardImages = catalog?.items.map(({ code }) => catalog.cardImages?.[code]) ?? [];
+  return buildPublicMetadata({
+    title: "Megatravel",
+    description: "Catálogo de programas de viaje para agencias. Consulta destinos, itinerarios y salidas disponibles en Megatravel.",
+    path: "/",
+    indexable: !demo && isIndexableHost(requestHeaders.get("host")) && !catalogKeys.some((key) => Object.hasOwn(raw, key)),
+    images: [...heroImages, ...cardImages],
+  });
+}
 
 // Prototype `.home-grid` (home.css:110,254,260,319): 3 columns, 2 up to 960 px, 1 up to 530 px.
 const grid = "grid min-w-0 grid-cols-1 gap-3 min-[531px]:grid-cols-2 min-[961px]:grid-cols-3 min-[1141px]:gap-4";
@@ -54,11 +74,12 @@ async function CatalogPage({ searchParams }: HomePageProps) {
   await connection();
   const raw = await searchParams;
   const query = parseCatalogParams(raw);
-  const [realCatalog, agency, realBanners, posts] = await Promise.all([
+  const [realCatalog, agency, realBanners, posts, requestHeaders] = await Promise.all([
     listPublishedCatalog(raw).catch(() => null),
     getAgencyConfig().catch(() => null),
-    getPublicActiveBanners().catch(() => null),
+    loadBanners(),
     getPublicMegaBlogPosts().catch(() => null),
+    headers(),
   ]);
   // Local design review only: HOME_DEMO_CATALOG=1 fills an empty or unavailable catalog with fictitious programs.
   const demo = isHomeDemoEnabled() && !realCatalog?.catalogTotal;
@@ -73,10 +94,22 @@ async function CatalogPage({ searchParams }: HomePageProps) {
   const hero = banners?.hero ?? [];
   const catalogBanners = banners ? [...banners.fin_catalogo, ...banners.fin_catalogo_contador] : [];
   const heroPreloadsImage = hero[0]?.media?.kind === "image";
+  const canonicalUrl = getPublicCanonicalUrl("/");
+  const organization = !demo && canonicalUrl ? serializeJsonLd({
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    name: "Megatravel",
+    url: canonicalUrl,
+    logo: `${canonicalUrl}megatravel-logo.png`,
+  }) : null;
+  const analytics = getPublicPageAnalytics(!demo && isIndexableHost(requestHeaders.get("host")),
+    canonicalUrl ? { kind: "home", canonicalUrl } : null);
+  const shell = { variant: "home" as const, contact: agency?.contact, legalNotice: agency?.legalNotice, analytics };
 
   return (
     <div id="home-catalog-document" className="font-home">
-      <PublicShell variant="home" contact={agency?.contact} legalNotice={agency?.legalNotice}>
+      {organization && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: organization }} />}
+      <PublicShell {...shell}>
         <HeroBenefits />
         <HomeHeroBanner banners={hero} />
         {catalog === null ? (
@@ -112,7 +145,7 @@ async function CatalogPage({ searchParams }: HomePageProps) {
             ) : (
               <div className={query.vista === "lista" ? "grid min-w-0 gap-4" : grid}>
                 {catalog.items.map((program, index) => {
-                  const detailHref = demo ? HOME_DEMO_HREF : `/programas/${program.code}`;
+                  const detailHref = demo ? HOME_DEMO_HREF : buildPublicProgramPath(program.code, program.title);
                   return <React.Fragment key={program.code}>
                     <ProgramCard program={program} detailHref={detailHref} variant="home" view={query.vista} demo={demo} whatsapp={agency?.contact?.whatsapp}
                       departuresHref={demo ? HOME_DEMO_HREF : `${detailHref}#salidas`} image={catalog.cardImages?.[program.code] ?? null}
