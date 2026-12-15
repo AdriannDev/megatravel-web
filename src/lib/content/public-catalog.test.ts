@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { getDb } from "../../db/client";
@@ -118,8 +118,29 @@ describe("the seven filter groups of 017 D1 over a snapshot", () => {
   });
 
   test("legacy parameters leave results and facets intact", () => {
-    const legacy = { desde: "2027-09-01", hasta: "2027-01-01", destino: "París", duracion: "1-7", categoria: "Clásico" };
+    const legacy = { destino: "París", duracion: "1-7", categoria: "Clásico" };
     expect(filterCatalogSnapshot(snapshot, parseCatalogParams(legacy))).toStrictEqual(filterCatalogSnapshot(snapshot, DEFAULT));
+  });
+
+  test("021 R5: inclusive and open bounds match the same departure as the month, retaining the rest of the program", () => {
+    const range = { desde: "2027-07-01", hasta: "2027-07-01" };
+    const result = filterCatalogSnapshot(snapshot, parseCatalogParams({ ...range, mes: "2027-07", promocion: "activas" }));
+    expect(codes(result)).toEqual([1]);
+    expect(result.items[0]).toMatchObject({ fromPrice: 1000, departures: [expect.objectContaining({ date: "2027-05-03" }), expect.objectContaining({ date: "2027-07-01" })] });
+    expect(filter({ ...range, mes: "2027-05" })).toEqual([]);
+    expect(filter({ desde: "2027-08-01" })).toEqual([4]);
+    expect(filter({ hasta: "2027-05-03" })).toEqual([1]);
+    expect(filter({ desde: "2028-02-29" })).toEqual([]);
+  });
+
+  test.each([
+    [{ desde: "2027-02-29", hasta: "2027-04-01" }, { desde: "invalid_date" }],
+    [{ desde: "0000-01-01", hasta: "2027-04-31" }, { desde: "invalid_date", hasta: "invalid_date" }],
+    [{ desde: "2027-07-01", hasta: "2027-06-30" }, { hasta: "reversed_range" }],
+  ])("021 R5: reports invalid dates and ignores both bounds for %j", (range, rangeErrors) => {
+    const result = filterCatalogSnapshot(snapshot, parseCatalogParams({ ...range, mes: "2027-05", pais: "Italia" }));
+    expect(codes(result)).toEqual([1]);
+    expect(result.rangeErrors).toEqual(rangeErrors);
   });
 
   test("the facets describe the whole snapshot: zone counts, promotion styles with «Nuevo» first", () => {
@@ -251,6 +272,15 @@ describe("listPublishedCatalog against PostgreSQL (R9–R11, R15, R18)", () => {
       .toEqual([[10038, "Capadocia al amanecer"], [20001, null], [110038, null]]);
   });
 
+  test("021 R5: only a public departure within its Lima retirement cutoff can match the range", async () => {
+    const [{ id }] = await conn().select({ id: programs.id }).from(programs).where(eq(programs.mtpeCode, 10038));
+    await conn().insert(departures).values({ programId: id, date: "2027-05-01", priceDouble: "500", quota: 0, quotaVisible: true, state: "publicado" });
+    const day = async (date: string) => codes(await listPublishedCatalog({ desde: date, hasta: date, pais: "Turquía" }));
+    expect(await day("2027-03-12")).toEqual([10038]);
+    expect(await day("2027-03-11")).toEqual([]);
+    expect(await day("2027-05-01")).toEqual([]);
+  });
+
   test("R9: only published programs with an available departure, at the agency time zone, without internal data", async () => {
     const result = await listPublishedCatalog({});
     expect(codes(result)).toEqual([110038, 10038, 20001]); // destacados: priority 1 first, then the next departure
@@ -364,6 +394,7 @@ const QUERIES = [
   { zona: "Zona 2", orden: "precio_asc", pagina: "5" }, { promocion: "activas", crucero: "1" }, { q: "ausente" },
   { pais: ["País 1", "País 2", "País 3"], categoria_hotel: "Primera", aerolinea: "Aerolínea 1", mes: "2027-05" },
   { promocion: ["nuevo", "FLASH SALE"], naviera: "Naviera 2", zona: ["Zona 1", "Zona 3"] },
+  { mes: "2027-06", desde: "2027-06-12", hasta: "2027-06-12" },
 ];
 
 describe("volume of 300 programs × 20 departures (R16, RNF-03, RNF-08)", () => {
@@ -410,11 +441,13 @@ describe("volume of 300 programs × 20 departures (R16, RNF-03, RNF-08)", () => 
     await conn().insert(programMedia).values(inserted.map(({ id }) => ({ programId: id, mediaAssetId: asset.id, slot: "card" as const, position: 0 })));
     const queries = vi.spyOn(conn().$client, "query");
     const snapshot = await loadPublishedCatalogSnapshot();
+    const started = performance.now();
+    const result = filterCatalogSnapshot(snapshot, parseCatalogParams({
+      q: "estambul", orden: "precio_desc", pagina: "2", mes: "2027-06", desde: "2027-06-12", hasta: "2027-06-12",
+    }));
+    expect(performance.now() - started).toBeLessThan(LIMIT_MS);
     expect(queries).toHaveBeenCalledTimes(15); // programs, settings, 12 child-table queries and the card images (005 R13)
     queries.mockRestore();
-    const started = performance.now();
-    const result = filterCatalogSnapshot(snapshot, parseCatalogParams({ q: "estambul", orden: "precio_desc", pagina: "2" }));
-    expect(performance.now() - started).toBeLessThan(LIMIT_MS);
     expect(result).toMatchObject({ total: PROGRAMS, catalogTotal: PROGRAMS, page: 2, totalPages: 25 });
     expect(result.items[0].departures).toHaveLength(DEPARTURES);
     // Integer keys enumerate in ascending order, so compare as sets.

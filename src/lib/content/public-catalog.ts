@@ -12,7 +12,7 @@ import { type ProgramJson, type ProgramRows, serializeProgram } from "./export";
 import { parseMtpe } from "./mtpe";
 import {
   CATALOG_PAGE_SIZE, type CatalogFacetOptions, type CatalogPageResult,
-  type CatalogQuery, type CatalogSort, ACTIVE_PROMOTIONS, isCatalogValue, isReservedPromotion, NEW_PROMOTION, parseCatalogParams,
+  type CatalogQuery, type CatalogSort, ACTIVE_PROMOTIONS, catalogRangeErrors, isCatalogValue, isReservedPromotion, NEW_PROMOTION, parseCatalogParams,
   type RawCatalogParams,
 } from "./public-catalog-params";
 import { hoursSince } from "./time";
@@ -178,9 +178,11 @@ const anyOf = <T>(selected: readonly T[], matches: (value: T) => boolean) => sel
  */
 function matchesFilters(program: ProgramJson, query: CatalogQuery): boolean {
   const { departures } = program;
+  const { desde, hasta, mes } = query;
   return anyOf(query.zona, (value) => program.zones.includes(value))
     && anyOf(query.pais, (value) => program.countries.includes(value))
-    && anyOf(query.mes, (month) => departures.some((departure) => departure.date.startsWith(`${month}-`)))
+    && ((!desde && !hasta && mes.length === 0) || departures.some(({ date }) =>
+      (!desde || date >= desde) && (!hasta || date <= hasta) && anyOf(mes, (month) => date.startsWith(`${month}-`))))
     && anyOf(query.aerolinea, (value) => program.airlines.includes(value))
     && anyOf(query.categoria_hotel, (value) => program.hotels.some((hotel) => hotel.category === value))
     && anyOf(query.promocion, (value) => (value === NEW_PROMOTION ? program.newBadge !== null : departures.some((departure) =>
@@ -243,8 +245,10 @@ function facetsOf(programs: ProgramJson[]): CatalogFacetOptions {
 export function filterCatalogSnapshot(snapshot: CatalogEntry[], query: CatalogQuery): CatalogPageResult {
   const terms = fold(query.q).split(/\s+/).map((term) => term.replace(/["“”«»]/g, "")).filter(Boolean);
   const key = SORT_KEYS[query.orden];
+  const rangeErrors = catalogRangeErrors(query);
+  const filters = rangeErrors ? { ...query, desde: undefined, hasta: undefined } : query;
   const matches = snapshot.filter(matchesTerms(terms))
-    .filter((entry) => matchesFilters(entry.program, query))
+    .filter((entry) => matchesFilters(entry.program, filters))
     .map((entry) => ({ entry, key: key(entry.program) }))
     .sort((a, b) => compareKeys(a.key, b.key) || a.entry.program.code - b.entry.program.code)
     .map((match) => match.entry);
@@ -260,6 +264,7 @@ export function filterCatalogSnapshot(snapshot: CatalogEntry[], query: CatalogQu
     page,
     totalPages,
     facets: facetsOf(snapshot.map((entry) => entry.program)),
+    ...(rangeErrors ? { rangeErrors } : {}),
   };
 }
 

@@ -29,12 +29,13 @@ describe("parseCatalogParams and buildCatalogHref (003 R12, R13, R18; 013 R4)", 
     const query = parseCatalogParams(raw);
     expect(query).toEqual({
       q: "estambul crucero", zona: ["Medio Oriente"], pais: ["Italia", "Francia"], mes: ["2027-01"], aerolinea: ["Iberia"],
+      desde: "2027-05-01", hasta: "2027-05-31",
       categoria_hotel: ["Superior"], promocion: ["nuevo", "FLASH SALE"], naviera: ["MSC"], crucero: true,
       orden: "precio_desc", vista: "lista", pagina: 3,
     });
     expect(buildCatalogHref(query)).toBe("/?q=estambul+crucero&zona=Medio+Oriente&pais=Italia&pais=Francia&mes=2027-01" +
-      "&aerolinea=Iberia&categoria_hotel=Superior&promocion=nuevo&promocion=FLASH+SALE&naviera=MSC&crucero=1&orden=precio_desc" +
-      "&vista=lista&pagina=3");
+      "&aerolinea=Iberia&categoria_hotel=Superior&promocion=nuevo&promocion=FLASH+SALE&naviera=MSC" +
+      "&desde=2027-05-01&hasta=2027-05-31&crucero=1&orden=precio_desc&vista=lista&pagina=3");
     expect(roundTrip(query)).toEqual(query);
   });
 
@@ -70,7 +71,7 @@ describe("parseCatalogParams and buildCatalogHref (003 R12, R13, R18; 013 R4)", 
     expect(query.pais).toHaveLength(20);
   });
 
-  test.each([["desde", "2027-06-01"], ["hasta", "2027-05-01"], ["duracion", "1-7"], ["destino", "Roma"], ["categoria", "Clásico"]])(
+  test.each([["duracion", "1-7"], ["destino", "Roma"], ["categoria", "Clásico"]])(
     "ignores legacy %s=%s and keeps the supported sort", (key, value) => {
       const query = parseCatalogParams({ [key]: value, orden: "duracion_asc" });
       expect(query).toEqual({ ...DEFAULT, orden: "duracion_asc" });
@@ -109,5 +110,13 @@ describe("parseCatalogParams and buildCatalogHref (003 R12, R13, R18; 013 R4)", 
     expect(buildCatalogHref(query, { pagina: 4 })).toBe("/?q=roma&pais=Italia&pais=Francia&orden=precio_asc&pagina=4");
     expect(buildCatalogHref(query, { vista: "lista" })).toBe("/?q=roma&pais=Italia&pais=Francia&orden=precio_asc&vista=lista&pagina=3");
     expect(buildCatalogHref(query, { pagina: 1 })).toBe("/?q=roma&pais=Italia&pais=Francia&orden=precio_asc");
+  });
+
+  test("R5: dates round-trip, and changing either bound resets pagination", () => {
+    const query = parseCatalogParams({ mes: "2028-02", desde: "2028-02-29", hasta: " 2028-03-01 ", pagina: "3" });
+    expect(query).toMatchObject({ desde: "2028-02-29", hasta: " 2028-03-01 ", pagina: 3 });
+    expect(roundTrip(query)).toEqual(query);
+    expect(buildCatalogHref(query, { hasta: "2028-03-02" })).toBe("/?mes=2028-02&desde=2028-02-29&hasta=2028-03-02");
+    expect(buildCatalogHref(query, { desde: undefined, hasta: undefined })).toBe("/?mes=2028-02");
   });
 });

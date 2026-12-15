@@ -39,6 +39,9 @@ export type CatalogQuery = {
   pais: string[];
   /** "YYYY-MM" */
   mes: string[];
+  /** Entered civil dates, including invalid values for correction. */
+  desde?: string;
+  hasta?: string;
   aerolinea: string[];
   /** `program.hotels[].category`. */
   categoria_hotel: string[];
@@ -79,7 +82,24 @@ export type CatalogPageResult = {
   facets: CatalogFacetOptions;
   /** Spec 005 §11.2 (R13): card image of each program of `items` that has one, by MTPE code; never internal UUIDs. */
   cardImages?: Record<number, ProgramCardImage>;
+  rangeErrors?: CatalogRangeErrors;
 };
+
+export type CatalogRangeErrors = { desde?: "invalid_date"; hasta?: "invalid_date" | "reversed_range" };
+
+const isCivilDate = (value: string) => {
+  if (value.length !== 10 || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith("0000")) return false;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+};
+
+export function catalogRangeErrors({ desde, hasta }: Pick<CatalogQuery, "desde" | "hasta">): CatalogRangeErrors | undefined {
+  const errors: CatalogRangeErrors = {};
+  if (desde && !isCivilDate(desde)) errors.desde = "invalid_date";
+  if (hasta && !isCivilDate(hasta)) errors.hasta = "invalid_date";
+  if (errors.desde || errors.hasta) return errors;
+  if (desde && hasta && desde > hasta) return { hasta: "reversed_range" };
+}
 
 /** Shape of Next.js `searchParams`. */
 export type RawCatalogParams = Record<string, string | string[] | undefined>;
@@ -107,12 +127,16 @@ export function parseCatalogParams(raw: RawCatalogParams): CatalogQuery {
   const orden = read("orden");
   const vista = read("vista");
   const pagina = read("pagina");
+  const desde = (Array.isArray(raw.desde) ? raw.desde[0] : raw.desde)?.toWellFormed();
+  const hasta = (Array.isArray(raw.hasta) ? raw.hasta[0] : raw.hasta)?.toWellFormed();
   return {
     // Cut by code points and drop lone surrogates, so the same q comes back after URL encoding.
     q: [...read("q").toWellFormed()].slice(0, Q_MAX).join("").trim(),
     zona: list("zona"),
     pais: list("pais"),
     mes: list("mes"),
+    ...(desde ? { desde } : {}),
+    ...(hasta ? { hasta } : {}),
     aerolinea: list("aerolinea"),
     categoria_hotel: list("categoria_hotel"),
     promocion: list("promocion"),
@@ -139,6 +163,8 @@ export function buildCatalogHref(query: CatalogQuery, changes: Partial<CatalogQu
   for (const key of CATALOG_LISTS) {
     for (const value of next[key]) params.append(key, value);
   }
+  put("desde", next.desde ?? null);
+  put("hasta", next.hasta ?? null);
   put("crucero", next.crucero && "1");
   put("orden", next.orden !== "destacados" && next.orden);
   put("vista", next.vista !== "tarjetas" && next.vista);
