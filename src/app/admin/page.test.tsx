@@ -78,7 +78,7 @@ test.each(["marketing", "ventas"] as const)("R2: %s sees Salidas y cupos read-on
   expect(markup).toContain("Agotada · oculta en la web");
   expect(markup).toContain("Cerrada en Operaciones");
   expect(markup).toContain('<option value="promo">Temporada</option>');
-  expect(markup).toContain('<span class="min-w-0 wrap-anywhere">Europa Occidental</span>');
+  expect(markup).toMatch(/<span title="Europa Occidental" class="[^"]*\btruncate\b[^"]*">Europa Occidental<\/span>/u);
   expect(markup).not.toMatch(/<option[^>]*>Europa Occidental<\/option>/u);
   expect(markup).not.toMatch(/type="checkbox"|aria-label="Editar |Añadir salida rápida|Duplicar|aria-label="Forzar/u);
 });
@@ -125,6 +125,7 @@ test("filters by destination and groups by MTPE from the URL", async () => {
     filters.group ? [{ program: row.program, minPrice: 980, rows: [row] }] : [row]) as never);
   const markup = await html({ destinationId: "dest", q: "occidental", group: "1" });
   expect(listDepartures).toHaveBeenCalledWith({ tab: "publicadas", q: "occidental", group: true });
+  expect(markup.match(/<span title="Europa Occidental" class="[^"]*\btruncate\b[^"]*">/gu)).toHaveLength(2);
   expect(markup).toMatch(/aria-expanded="true"[\s\S]*MTPE-10038[\s\S]*salida[\s\S]*desde[\s\S]*USD 980/u);
   expect(markup).toContain("Editar ficha completa →");
 });

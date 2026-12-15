@@ -57,7 +57,10 @@ function Row({ row, can, promotions, today, selected, toggle }: Grid & { row: Bo
           <span className="line-clamp-1">{row.program.title}</span>
         </Link>
         <p className="mt-0.5 flex items-center gap-1.5 text-xs text-mt-secondary">
-          {row.program.destination && <><span className="min-w-0 wrap-anywhere">{row.program.destination}</span><span aria-hidden="true">·</span></>}
+          {row.program.destination && <>
+            <span title={row.program.destination} className="relative min-w-0 truncate">{row.program.destination}</span>
+            <span aria-hidden="true">·</span>
+          </>}
           <span className="shrink-0 font-semibold text-mt-blue">{row.program.days}D / {row.program.nights}N</span>
         </p>
       </td>
@@ -191,7 +194,7 @@ function GroupRows({ program, count, minPrice, open, columns, toggle, children }
             <Chevron className="size-4 text-mt-blue" aria-hidden="true" />
             <span className="rounded bg-mt-blue px-2 py-0.5 font-mono text-xs font-bold text-white">{formatMtpe(program.mtpeCode)}</span>
             <span className="font-heading text-sm font-bold text-mt-ink">{program.title}</span>
-            {program.destination && <span className="min-w-0 text-xs wrap-anywhere text-mt-secondary">· {program.destination}</span>}
+            {program.destination && <span title={program.destination} className="max-w-56 truncate text-xs text-mt-secondary">· {program.destination}</span>}
             <span className="rounded-full border border-mt-border-strong bg-white px-2 py-0.5 text-xs font-semibold text-mt-blue">
               {count} {count === 1 ? "salida" : "salidas"} · desde {formatUsd(minPrice)}
             </span>
