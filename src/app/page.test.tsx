@@ -332,3 +332,13 @@ test.each(["empty", "unavailable"])("fills a %s catalog with the demo when HOME_
   expect(html).not.toMatch(/href="\/programas\/|target="_blank"[^>]*>(?:<span>)?Reservar/);
   expect(html).toContain('href="#catalogo">Ver salidas');
 });
+
+test("offers a date-only recovery for an empty range and preserves errors for correction", async () => {
+  const html = await render({ pais: "Perú", hasta: "2000-01-01" });
+  expect(html).toContain("No hay salidas vigentes en esas fechas");
+  expect(html).toContain('href="/?pais=Per%C3%BA">Limpiar fechas');
+  const invalid = await render({ desde: "2027-02-30" });
+  expect(invalid).toContain('aria-describedby="desde-error"');
+  expect(invalid).toContain('value="2027-02-30"');
+  expect(invalid).not.toContain("No hay salidas vigentes en esas fechas");
+});

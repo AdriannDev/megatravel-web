@@ -2,7 +2,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
 import {
-  buildCatalogHref, type CatalogFacetOptions, CATALOG_PAGE_SIZE, parseCatalogParams, type RawCatalogParams,
+  buildCatalogHref, catalogRangeErrors, type CatalogFacetOptions, CATALOG_PAGE_SIZE, parseCatalogParams, type RawCatalogParams,
 } from "../../lib/content/public-catalog-params";
 import { CatalogFilters } from "./catalog-filters";
 
@@ -20,7 +20,7 @@ const raw = {
 };
 
 function render(params: RawCatalogParams, total = 25, page = 2, banner?: React.ReactNode) {
-  return renderToStaticMarkup(<CatalogFilters query={parseCatalogParams(params)} facets={facets} banner={banner}
+  return renderToStaticMarkup(<CatalogFilters query={parseCatalogParams(params)} rangeErrors={catalogRangeErrors(parseCatalogParams(params))} facets={facets} banner={banner}
     total={total} catalogTotal={25} page={page} totalPages={Math.ceil(total / CATALOG_PAGE_SIZE)}><article>Viaje</article></CatalogFilters>);
 }
 
@@ -34,6 +34,7 @@ test("restores the seven ordered groups, cruise toggle, view and order in the na
   const panel = html.match(/<summary\b[^>]*>Filtros<\/summary>(<form\b[^>]*method="get".*?<\/form>)/)?.[1] ?? "";
   expect(panel).toMatch(/<button\b[^>]*type="submit"[^>]*>Aplicar filtros<\/button>/);
   expect(panel).not.toMatch(/Buscar ciudad|Origen|name="pagina"/);
+  expect(panel).toMatch(/Mes de salida.*>Desde<.*name="desde"[^>]*value="2027-01-05".*>Hasta<.*name="hasta"[^>]*value="2027-01-31".*Aerolínea/);
   const groups = ["zona", "pais", "mes", "aerolinea", "categoria_hotel", "promocion", "naviera"] as const;
   const names = [...panel.matchAll(/<input\b(?=[^>]*type="checkbox")(?=[^>]*name="([^"]+)")/g)].map(([, name]) => name);
   expect([...new Set(names)]).toStrictEqual(groups);
@@ -44,7 +45,7 @@ test("restores the seven ordered groups, cruise toggle, view and order in the na
     }
   }
   expect(html).toMatch(/<select name="orden"[^>]*>(?:(?!<\/select>).)*value="precio_asc" selected=""/);
-  expect(panel).not.toMatch(/name="(?:desde|hasta|destino|duracion|categoria)"/);
+  expect(panel).not.toMatch(/name="(?:destino|duracion|categoria)"/);
   for (const [name, value] of [ ["crucero", "1"], ["vista", "lista"], ["orden", "precio_asc"], ["q", "Estambul hotel"]]) {
     expect(panel).toContain(`<input type="hidden" name="${name}" value="${value}"/>`);
   }
@@ -106,4 +107,25 @@ test("escapes unmatched values and retains them through a native form submission
   expect(html).toContain('<input type="hidden" name="pais" value="&lt;País&gt;"/>');
   expect(html).toContain('<option value="destacados" selected="">Destacados');
   expect(html).not.toMatch(/<img\b|2027-13/);
+});
+
+test("keeps other filters when clearing either or both departure dates and resets pagination", () => {
+  for (const dates of [{ desde: "2027-01-05" }, { hasta: "2027-01-31" }, { desde: "2027-01-05", hasta: "2027-01-31" }]) {
+    const html = render({ ...dates, q: "Lima", mes: "2027-01", pagina: "2", vista: "lista" }).replaceAll("&amp;", "&");
+    expect(html).toContain('href="/?q=Lima&mes=2027-01&vista=lista">Limpiar fechas');
+    expect(html).toMatch(/aria-label="Quitar filtro: Salidas .*?href="\/\?q=Lima&mes=2027-01&vista=lista"/);
+    expect(html).not.toContain('role="alert"');
+  }
+});
+
+test("keeps invalid input next to its error without advertising an applied range", () => {
+  const invalid = render({ desde: "2027-02-29", hasta: "abc" });
+  const reversed = render({ desde: "2027-03-01", hasta: "2027-02-28" });
+  expect(invalid).toMatch(/<input(?=[^>]*aria-invalid="true")(?=[^>]*aria-describedby="desde-error")[^>]*value="2027-02-29".*id="desde-error".*AAAA-MM-DD/);
+  expect(invalid).toMatch(/<input(?=[^>]*aria-invalid="true")(?=[^>]*aria-describedby="hasta-error")[^>]*value="abc".*id="hasta-error"/);
+  expect(reversed).toMatch(/<input(?=[^>]*aria-invalid="true")(?=[^>]*aria-describedby="hasta-error")[^>]*value="2027-02-28".*id="hasta-error".*igual o posterior/);
+  for (const html of [invalid, reversed]) {
+    expect(html).toContain("Limpiar fechas");
+    expect(html).not.toContain("Quitar filtro: Salidas");
+  }
 });

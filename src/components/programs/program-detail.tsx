@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, Globe2, MapPin, Moon, Plane, Sun } from "lucide-react";
-import Image from "next/image";
+import { AirlineName, CountryName } from "./country-airline";
 import Link from "next/link";
 import React from "react";
 import type { ProgramJson } from "../../lib/content/export";
@@ -55,14 +55,6 @@ export type ProgramDetailProps = {
 };
 
 const panel = "rounded-home-lg border border-home-border";
-const colorHex = /^#[0-9a-f]{6}$/i;
-
-/** Regional-indicator emoji of an ISO 3166-1 alpha-2 code («TR» → 🇹🇷); null for anything else. */
-function flagEmoji(iso2: string | null) {
-  if (!iso2 || !/^[a-z]{2}$/i.test(iso2)) return null;
-  return String.fromCodePoint(...[...iso2.toUpperCase()].map((letter) => 0x1f1e6 + letter.charCodeAt(0) - 65));
-}
-
 /** The program page (spec 017 §3): presentation, sticky nav, departures, the descriptive sections and the mobile bar. */
 export function ProgramDetail({
   program, contact, shareUrl, downloads, media, passengerPhotos = [], relatedPrograms = [],
@@ -144,7 +136,9 @@ function Presentation({ program, departures, contact, shareUrl, downloads, media
                 <div className="flex items-center gap-5">
                   <span className={`${eyebrow} tracking-[1.2px] max-[760px]:hidden`}>Países</span>
                   <ul className="flex flex-wrap items-center gap-x-5 gap-y-1.5 max-[760px]:gap-x-4">
-                    {places.map(({ name, iso2, flagUrl }) => <CountryItem key={name} name={name} flag={safeHttpsUrl(flagUrl)} symbol={flagEmoji(iso2)} />)}
+                    {places.map((country) => <li key={country.name} className="text-sm font-semibold text-home-ink-body max-[760px]:text-[13px]">
+                      <CountryName {...country} />
+                    </li>)}
                   </ul>
                 </div>
               )}
@@ -191,8 +185,10 @@ function Presentation({ program, departures, contact, shareUrl, downloads, media
                 {program.airRoute?.trim() && <p className="mt-[3px] text-xs leading-[15px] text-home-catalog-muted">{program.airRoute}</p>}
               </div>
               {carriers.length > 0 && (
-                <div className={`col-start-2 flex flex-wrap gap-2 ${carriers.length > 1 ? "max-[760px]:col-span-2" : "max-[760px]:col-start-auto max-[760px]:justify-end"}`}>
-                  {carriers.map((airline) => <AirlineLogo key={airline.name} {...airline} />)}
+                <div className="col-start-2 flex min-w-0 flex-wrap gap-2 max-[760px]:col-span-2">
+                  {carriers.map((airline) => <span key={airline.name} className="inline-flex min-h-[42px] max-w-full items-center rounded-home-md border border-home-outline-border bg-home-bg px-2 text-xs font-bold text-home-navy">
+                    <AirlineName {...airline} />
+                  </span>)}
                 </div>
               )}
             </div>
@@ -220,25 +216,5 @@ function Breadcrumbs({ zone, title }: { zone?: string; title: string }) {
         <li aria-current="page" className="flex items-center font-semibold max-[760px]:hidden">{chevron}{title}</li>
       </ol>
     </nav>
-  );
-}
-
-function CountryItem({ name, flag, symbol }: { name: string; flag: string | null; symbol: string | null }) {
-  return (
-    <li className="flex items-center gap-2 text-sm font-semibold text-home-ink-body max-[760px]:gap-[7px] max-[760px]:text-[13px]">
-      {flag ? <Image src={flag} alt="" width={22} height={16} unoptimized className="h-4 w-[22px] rounded-[2px] object-cover" />
-        : symbol && <span aria-hidden="true" className="text-base leading-none">{symbol}</span>}{name}
-    </li>
-  );
-}
-
-function AirlineLogo({ name, logoUrl, logoBg }: DetailAirline) {
-  const logo = safeHttpsUrl(logoUrl);
-  return (
-    <span style={logoBg && colorHex.test(logoBg) ? { backgroundColor: logoBg } : undefined}
-      className="grid min-h-[42px] place-items-center rounded-home-md border border-home-outline-border bg-home-bg px-[9px] py-[5px] max-[760px]:min-h-[38px] max-[760px]:p-1.5">
-      {logo ? <Image src={logo} alt={name} width={105} height={28} unoptimized className="h-7 w-[105px] object-contain max-[760px]:w-[86px] max-[370px]:w-[73px]" />
-        : <span className="text-xs font-bold text-home-navy">{name}</span>}
-    </span>
   );
 }
