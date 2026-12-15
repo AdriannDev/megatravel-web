@@ -10,7 +10,7 @@ const embedUrl = "https://youtu.be/abc";
 const photo = { url: "https://cdn.example.com/viaje.jpg", alt: "Vista de Cusco" };
 
 test("starts on a local facade with a safe external link", () => {
-  const html = renderToStaticMarkup(<VisualResource context="program" embedUrl={embedUrl} />);
+  const html = renderToStaticMarkup(<VisualResource embedUrl={embedUrl} />);
   expect(html).not.toContain("<iframe");
   expect(html).not.toContain("youtube-nocookie.com");
   expect(html).toContain("Ver video de YouTube");
@@ -21,7 +21,7 @@ test("starts on a local facade with a safe external link", () => {
 });
 
 test("uses a lazy decorative cover only on the program facade", () => {
-  const html = renderToStaticMarkup(<VisualResource context="program" embedUrl={embedUrl} visualImage={photo} />);
+  const html = renderToStaticMarkup(<VisualResource embedUrl={embedUrl} visualImage={photo} />);
   expect(html).toContain('aria-label="Ver video de YouTube"');
   expect(html).toContain("▶");
   expect(html).toContain('alt=""');
@@ -29,13 +29,10 @@ test("uses a lazy decorative cover only on the program facade", () => {
   expect(html).toContain('fetchPriority="low"');
   expect(html).toContain(encodeURIComponent(photo.url));
   expect(html).not.toContain('rel="preload"');
-  const promo = renderToStaticMarkup(<VisualResource embedUrl={embedUrl} visualImage={photo} />);
-  expect(promo).toContain("Reproducir");
-  expect(promo).not.toMatch(/<img|Ver video/);
 });
 
 test("distinguishes Instagram posts from reels", () => {
-  const html = renderToStaticMarkup(<VisualResource context="program" embedUrl="https://www.instagram.com/p/xyz/" />);
+  const html = renderToStaticMarkup(<VisualResource embedUrl="https://www.instagram.com/p/xyz/" />);
   expect(html).toContain('aria-label="Ver publicación de Instagram"');
   expect(html).toContain("Se conectará con Instagram");
   expect(html).not.toMatch(/<img|<iframe|Ver video|▶/);
@@ -49,7 +46,7 @@ test.each([
   ["https://www.tiktok.com/@viaje/video/123", "TikTok", "https://www.tiktok.com/player/v1/123", "9 / 16"],
   ["https://facebook.com/reel/123", "Facebook", "https://www.facebook.com/plugins/video.php?href=https%3A%2F%2Fwww.facebook.com%2Freel%2F123", "9 / 16"],
 ])("reserves the player area for %s and loads only on demand", (url, provider, src, aspectRatio) => {
-  const ui = mountHooks(VisualResource, { context: "program", embedUrl: url });
+  const ui = mountHooks(VisualResource, { embedUrl: url });
   const frame = () => findAll(ui.tree, (el) => el.type === "iframe")[0];
   const area = () => findAll(ui.tree, (el) => (el.props.style as React.CSSProperties)?.aspectRatio === aspectRatio);
   expect(frame()).toBeUndefined();
@@ -68,7 +65,7 @@ test.each([
 });
 
 test("retains the alternative on failure and forgets consent across sources and revocation", () => {
-  const ui = mountHooks(VisualResource, { context: "program", embedUrl, embedsAllowed: true });
+  const ui = mountHooks(VisualResource, { embedUrl, embedsAllowed: true });
   const start = () => ui.act(() => (byName(ui.tree, /Ver video/, "button").props.onClick as () => void)());
   const frame = () => findAll(ui.tree, (el) => el.type === "iframe")[0];
   start();
