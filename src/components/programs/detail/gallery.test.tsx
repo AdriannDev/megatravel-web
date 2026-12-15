@@ -99,32 +99,92 @@ test("shows «Galería en preparación» without photos", () => {
   expect(markup).not.toContain("<button");
 });
 
-test("renders the cover, the counter and up to six thumbnails with «+N fotos»", () => {
+test("preloads only the cover and offers every thumbnail, including the cover", () => {
   const markup = renderToStaticMarkup(<Gallery photos={photos} title="Grecia clásica" />);
-  expect(markup).toContain('aria-label="Ampliar la foto del programa"');
-  expect(markup).toContain('aria-label="Abrir galería de 8 fotos"');
+  expect(markup.match(/rel="preload"/g)).toHaveLength(1);
   expect(markup).toContain("1 / 8");
-  expect(markup.match(/data-thumb=/g)).toHaveLength(6);
-  expect(markup).toContain('aria-label="Ver todas las fotos de la galería"');
-  expect(markup).toContain("+3 fotos");
-  expect(markup).not.toContain("Rodas");
-
-  const few = renderToStaticMarkup(<Gallery photos={photos.slice(0, 2)} title="Grecia clásica" />);
-  expect(few.match(/data-thumb=/g)).toHaveLength(2);
-  expect(few).not.toContain("fotos</span>");
+  expect(markup.match(/data-thumb=/g)).toHaveLength(8);
+  expect(markup.match(/aria-pressed="true"/g)).toHaveLength(1);
+  expect(markup).toContain("Creta");
 });
 
-test("opens the dialog on the chosen photo, playing from the third thumbnail", () => {
-  stubMatchMedia();
-  const harness = mountHooks(Gallery, { photos, title: "Grecia clásica" });
+function mountGallery(items = photos) {
+  const harness = mountHooks(Gallery, { photos: items, title: "Grecia clásica" });
   const dialog = () => findAll(harness.tree, (element) => element.type === GalleryDialog)[0];
-  expect(dialog()).toBeUndefined();
+  const click = (name: string) => harness.act(() => call(byName(harness.tree, name, "button"), "onClick"));
+  const status = () => textOf(findAll(harness.tree, (element) => element.props["aria-live"] === "polite")[0]);
+  const selected = () => findAll(harness.tree, (element) => element.props["aria-pressed"] === true).map((item) => item.props["data-thumb"]);
+  return { harness, dialog, click, status, selected };
+}
 
-  harness.act(() => call(byName(harness.tree, "Ampliar Delfos"), "onClick"));
-  expect(dialog().props).toMatchObject({ initialIndex: 3, autoplay: false, title: "Galería del programa", subtitle: "Grecia clásica" });
+test("a single image still opens in the dialog without navigation", () => {
+  const { harness, click, dialog } = mountGallery(photos.slice(0, 1));
+  expect(queryByName(harness.tree, "Imagen anterior")).toBeUndefined();
+  expect(queryByName(harness.tree, "Imagen siguiente")).toBeUndefined();
+  click("Ampliar galería");
+  expect(dialog().props.initialIndex).toBe(0);
+});
+
+test("changes the hero inline, stops at each end and keeps the controls focusable", () => {
+  const { harness, click, status, selected } = mountGallery(photos.slice(0, 2));
+  const inactive = (name: string) => {
+    const { props } = byName(harness.tree, name);
+    expect(props["aria-disabled"]).toBe(true);
+    expect(props.disabled).toBeFalsy();
+    click(name);
+  };
+  inactive("Imagen anterior");
+  expect(selected()).toEqual([0]);
+  click("Imagen siguiente");
+  inactive("Imagen siguiente");
+  expect(selected()).toEqual([1]);
+  expect(status()).toBe("Imagen 2 de 2");
+  expect(findAll(harness.tree, (item) => item.props.alt === "Plaka")[0].props.preload).toBeFalsy();
+  click("Imagen anterior");
+  expect(status()).toBe("Imagen 1 de 2");
+});
+
+test("thumbnail selection never plays or opens the dialog, zoom opens the active item", () => {
+  const { harness, click, dialog, selected } = mountGallery();
+  click("Ver Meteora");
+  expect(dialog()).toBeUndefined();
+  expect(selected()).toEqual([2]);
+  expect(findAll(harness.tree, (item) => item.props.alt === "Meteora")).toHaveLength(1);
+  click("Ampliar galería");
+  expect(dialog().props).toMatchObject({ initialIndex: 2, title: "Galería del programa", subtitle: "Grecia clásica" });
+  expect(dialog().props.autoplay).toBeFalsy();
   harness.act(() => call(dialog(), "onClose"));
   expect(dialog()).toBeUndefined();
+  expect(selected()).toEqual([2]);
+});
 
-  harness.act(() => call(findAll(harness.tree, (element) => element.props["data-thumb"] === 2)[0], "onClick"));
-  expect(dialog().props).toMatchObject({ initialIndex: 2, autoplay: true, title: "Vista previa del viaje" });
+test("only unmodified horizontal arrows navigate within the focused gallery", () => {
+  const { harness, status } = mountGallery();
+  const key = (key: string, altKey = false) => {
+    const event = { key, altKey, preventDefault: vi.fn() };
+    const group = findAll(harness.tree, (item) => typeof item.props.onKeyDown === "function")[0];
+    harness.act(() => call(group, "onKeyDown", event));
+    return event.preventDefault;
+  };
+  expect(key("ArrowRight")).toHaveBeenCalled();
+  expect(status()).toBe("Imagen 2 de 8");
+  expect(key("ArrowDown")).not.toHaveBeenCalled();
+  expect(key("ArrowLeft", true)).not.toHaveBeenCalled();
+  expect(status()).toBe("Imagen 2 de 8");
+  expect(key("ArrowLeft")).toHaveBeenCalled();
+  expect(status()).toBe("Imagen 1 de 8");
+});
+
+test("announces a direct MP4 and leaves playback to the user in both views", () => {
+  const items = [photos[0], { url: "https://media.example.com/viaje.MP4?v=1", alt: "Viaje" }];
+  const { harness, click, status } = mountGallery(items);
+  click("Imagen siguiente");
+  expect(status()).toBe("Video 2 de 2");
+  const modal = openDialog({ photos: items, initialIndex: 1 });
+  for (const tree of [harness.tree, modal.harness.tree]) {
+    const [video] = findAll(tree, (item) => item.type === "video");
+    expect(video.props).toMatchObject({ src: items[1].url, controls: true });
+    expect(video.props.autoPlay).toBeFalsy();
+    expect(findAll(tree, (item) => item.type !== "video" && item.props.src === items[1].url)).toHaveLength(0);
+  }
 });
