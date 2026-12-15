@@ -92,9 +92,9 @@ El responsable acepta el resultado de `/` en la Ola A (+32 ms en la mediana, den
 
 ## Ficha · Ola C · 15 de diciembre de 2026
 
-`AdriannDev/021-qa-c` · Primera pasada en `56f19e6d2b406927c86f417bcd5fcaa7e2c55e15`, con `c9132d4` integrado · Cierre en `e157403` · Base de comparación `242cde6953baa323f4f06fe9359ceb4a36314f07`.
+`AdriannDev/021-qa-c` · Primera pasada en `56f19e6d2b406927c86f417bcd5fcaa7e2c55e15`, con `c9132d4` integrado · Cierre público en `e157403` · CMS y LCP en `863bc07` · Base de comparación `242cde6953baa323f4f06fe9359ceb4a36314f07`.
 
-**APROBADO · Cierre de ficha sin hallazgos nuevos. P1 de portada cerrado.**
+**APROBADO CON NOTAS · P1 de portada cerrado. Un P2 de texto de ayuda en el CMS.**
 
 | Hallazgo | Criterio | Esperado | Resultado en Chromium |
 | --- | --- | --- | --- |
@@ -136,4 +136,24 @@ El responsable acepta el resultado de `/` en la Ola A (+32 ms en la mediana, den
 
 El informe externo conserva las salidas y las capturas `ficha-portada-*.png`, `ficha-tarjeta-*.png`, `ficha-experiencias.png`, `ficha-dialogo-itinerario.png` y `ficha-error-15s.png`. La limpieza dejó cero filas sintéticas, conservó los ajustes y cerró los dos puertos de prueba.
 
-La reproducción con proveedores en HTTPS se registra en un ensayo anterior. Las comprobaciones de CMS y LCP siguen pendientes de la primera pasada.
+La reproducción con proveedores en HTTPS se registra en un ensayo anterior.
+
+### Cierre de CMS y LCP en producción local
+
+| Bloque | Comprobación | Resultado |
+| --- | --- | --- |
+| 6 · Bloque 4 | Guardar y recargar un enlace de Vimeo al elegir, cambiar y retirar su portada. Repetir con Imagen, Video subido y Ocultar. Comparar la vista previa con la ficha. | **Aprobado.** Los seis guardados persistieron a 1280 px, con una captura adicional a 1440 px. El MP4 de la biblioteca mostró controles y Ocultar quitó el recurso. Enlace mostró la misma tarjeta 16:9 con portada, botón y aviso en ambas vistas, con cero iframes antes de activar. [Editor](../../../src/app/admin/programas/%5Bid%5D/_editor/block-4.tsx#L100) y [tarjeta compartida](../../../src/components/programs/visual-resource.tsx#L26). |
+| 7 · Conflicto y permisos | Guardar cambios distintos desde dos pestañas con la misma versión. Abrir como Ventas y comprobar que el servidor rechaza el guardado. | **Aprobado.** El segundo guardado mostró «Los datos cambiaron. Revisa la versión actual antes de guardar». Se conservó el primero. Ventas vio cero controles de edición y la acción devolvió `forbidden` sin modificar los datos. [Editor](../../../src/app/admin/programas/%5Bid%5D/_editor/editor.tsx#L32) y [acción](../../../src/app/admin/programas/actions.ts#L96). |
+| 8 · Campos históricos | Abrir Galería y General con valores históricos, cambiar el título y clonar. Los campos retirados deben quedar ocultos y conservarse al guardar y copiar. | **Aprobado con un P2.** Cero controles y enlaces del reel y del descriptivo. El original y el clon en borrador conservaron `reel_url`, `reel_caption` y `description_url`. [General](../../../src/app/admin/programas/%5Bid%5D/_editor/general.tsx#L186) y [clonado](../../../src/lib/content/clone.ts#L45). |
+| 9 · LCP móvil | Alternar cinco navegaciones nuevas por build con el mismo programa y foto. La mediana de la rama debe ser igual o menor que la de la base. | **Aprobado.** La mediana bajó 180 ms. En las diez corridas el elemento LCP fue la foto principal de la galería, `IMG` con alt «Foto foto». [Galería](../../../src/components/programs/detail/gallery.tsx#L13). |
+
+| Build | LCP por corrida (ms) | Mediana (ms) |
+| --- | --- | ---: |
+| Base `242cde6` | 3372, 3420, 3392, 2948, 2928 | 3372 |
+| Rama `863bc07` | 2940, 3192, 3252, 2956, 3536 | 3192 |
+
+Chromium con perfil Pixel 5, CPU ×4 y red 4G simulada (150 ms, 204 800 B/s de descarga y 93 750 B/s de subida). Servidores precalentados y contexto nuevo sin caché por corrida. Se sirvió el mismo JPEG local para las solicitudes de imagen de ambos builds.
+
+**P2 · Texto de ayuda de Galería.** Al abrir «Galería, video y archivos», la ayuda debería enumerar las funciones disponibles. Aún muestra «Imagen principal, galería, reel y recursos descargables de la ficha.». [Texto de ayuda](../../../src/app/admin/programas/%5Bid%5D/_editor/sections.tsx#L20).
+
+Los cuatro guiones terminaron con código 0. Las salidas y capturas están en el informe externo. La limpieza verificó cero filas de prueba en las nueve tablas comprobadas, cero usuarios y sesiones sintéticos y todos los puertos de prueba libres. Se conservaron los eventos de auditoría.
