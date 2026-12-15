@@ -33,12 +33,12 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
-function uploadRequest(bytes = image) {
+function uploadRequest(bytes = image, headers: HeadersInit = { origin: "http://localhost" }) {
   const form = new FormData();
   form.set("file", new File([bytes], "image.png", { type: "image/png" }));
   form.set("title", "Imagen del selector");
   form.set("alt", "Foto de viaje");
-  return new Request("http://localhost/media", { method: "POST", body: form });
+  return new Request("http://localhost/media", { method: "POST", body: form, headers });
 }
 
 test("requires a completed password change to list picker items", async () => {
@@ -51,6 +51,14 @@ test("requires a completed password change to upload picker images", async () =>
   const request = uploadRequest();
   const response = await POST(request, { params: Promise.resolve({ contexto: "banners" }) });
   expect(response.status).toBe(403);
+  expect(request.bodyUsed).toBe(false);
+  expect(putMediaObject).not.toHaveBeenCalled();
+});
+
+test("requires origin evidence to upload picker images", async () => {
+  vi.mocked(validateSessionToken).mockResolvedValue({ userId, role: "administrador" });
+  const request = uploadRequest(image, {});
+  expect((await POST(request, { params: Promise.resolve({ contexto: "banners" }) })).status).toBe(403);
   expect(request.bodyUsed).toBe(false);
   expect(putMediaObject).not.toHaveBeenCalled();
 });
@@ -113,7 +121,7 @@ test("018 B7: checks the session before reading and rejects oversized or invalid
   vi.mocked(validateSessionToken).mockResolvedValue({ userId, role: "producto" });
   expect((await handlePickerImageUpload("tours", uploadRequest(new Uint8Array(IMAGE_MAX_BYTES + 1)))).status).toBe(413);
   const oversizedStream: RequestInit & { duplex: "half" } = {
-    method: "POST", duplex: "half", headers: { "Content-Type": "multipart/form-data; boundary=image" },
+    method: "POST", duplex: "half", headers: { "Content-Type": "multipart/form-data; boundary=image", origin: "http://localhost" },
     body: new ReadableStream({ pull: (controller) => controller.enqueue(new Uint8Array(1024 * 1024)) }),
   };
   expect((await handlePickerImageUpload("tours", new Request("http://localhost/media", oversizedStream))).status).toBe(413);

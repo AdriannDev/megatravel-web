@@ -2,6 +2,7 @@ import { and, desc, eq } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { getDb } from "../../db/client";
 import { mediaAssets } from "../../db/schema";
+import { isSameOrigin } from "../auth/same-origin";
 import { SESSION_COOKIE, redactDbErrors, validateSessionToken } from "../auth/session";
 import { can } from "../content/permissions";
 import { IMAGE_MAX_BYTES, uploadImage } from "./assets";
@@ -95,6 +96,7 @@ export async function handlePickerImageUpload(context: unknown, request: Request
     const [status, code] = accessErrors[access.error];
     return failure(status, code);
   }
+  if (!isSameOrigin(request)) return failure(403, "FORBIDDEN");
   const upload = await readMediaUpload(request, IMAGE_MAX_BYTES);
   if (upload.error) {
     const [status, code] = accessErrors[upload.error];

@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { and, eq, gt } from "drizzle-orm";
 import { getDb } from "../../../../../db/client";
 import { sessions, users } from "../../../../../db/schema";
+import { isSameOrigin } from "../../../../../lib/auth/same-origin";
 import { SESSION_COOKIE, hashToken, redactDbErrors } from "../../../../../lib/auth/session";
 import { listCatalogItems } from "../../../../../lib/content/catalogs";
 import { can } from "../../../../../lib/content/permissions";
@@ -25,18 +26,6 @@ async function readSession(token: string) {
     .innerJoin(users, eq(users.id, sessions.userId))
     .where(and(eq(sessions.id, hashToken(token)), gt(sessions.expiresAt, new Date()), eq(users.active, true))));
   return session;
-}
-
-function sameOrigin(request: Request) {
-  const fetchSite = request.headers.get("sec-fetch-site");
-  const origin = request.headers.get("origin");
-  if (fetchSite === "cross-site" || (!origin && fetchSite === "same-site")) return false;
-  if (origin === null) return true;
-  // Next can use the internal URL behind the HTTPS proxy.
-  const host = request.headers.get("host");
-  const scheme = request.headers.get("x-forwarded-proto");
-  const forwarded = host && (scheme === "https" || scheme === "http") ? `${scheme}://${host}` : null;
-  return origin === forwarded || origin === new URL(request.url).origin;
 }
 
 async function loadCatalogs(allowRates: boolean) {
@@ -75,7 +64,7 @@ export async function POST(request: Request) {
   const token = jar.get(SESSION_COOKIE)?.value;
   const session = token && await readSession(token);
   if (!session) return fail(401, "UNAUTHENTICATED", "Inicia sesión para importar el Word.");
-  if (session.mustChangePassword || !can("programs.write", session.role) || !sameOrigin(request)) {
+  if (session.mustChangePassword || !can("programs.write", session.role) || !isSameOrigin(request)) {
     return fail(403, "FORBIDDEN", "La sesión no permite importar el Word desde esta solicitud.");
   }
   if (activeAnalyses >= MAX_ANALYSES) return fail(429, "busy", "Hay dos análisis en curso. Inténtalo de nuevo en unos segundos.");

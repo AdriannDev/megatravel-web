@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { isSameOrigin } from "../../../../../lib/auth/same-origin";
 import { SESSION_COOKIE, redactDbErrors, validateSessionToken } from "../../../../../lib/auth/session";
 import { can } from "../../../../../lib/content/permissions";
 import { IMAGE_MAX_BYTES, uploadImage } from "../../../../../lib/media/assets";
@@ -26,7 +27,7 @@ export async function POST(request: Request) {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const session = token ? await validateSessionToken(token) : null;
   if (!session) return fail(401, "UNAUTHENTICATED");
-  if (session.mustChangePassword || !can("media.write", session.role)) return fail(403, "FORBIDDEN");
+  if (session.mustChangePassword || !can("media.write", session.role) || !isSameOrigin(request)) return fail(403, "FORBIDDEN");
   if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY) return fail(413, "PAYLOAD_TOO_LARGE");
   const body = await cappedBody(request);
   if (!body) return fail(413, "PAYLOAD_TOO_LARGE");

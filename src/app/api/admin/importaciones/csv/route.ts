@@ -1,5 +1,6 @@
 import { revalidateTag } from "next/cache";
 import { cookies } from "next/headers";
+import { isSameOrigin } from "../../../../../lib/auth/same-origin";
 import { SESSION_COOKIE, redactDbErrors, validateSessionToken } from "../../../../../lib/auth/session";
 import { PUBLIC_CATALOG_TAG } from "../../../../../lib/content/cache";
 import { commitCsvImport, previewCsvImport } from "../../../../../lib/content/import-csv";
@@ -10,20 +11,6 @@ import { readMediaUpload } from "../../../../../lib/media/picker";
 
 const json = (body: object, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 const failure = (status: number, code: string, message: string) => json({ error: { code, message } }, status);
-
-function isSameOrigin(request: Request) {
-  const site = request.headers.get("sec-fetch-site");
-  if (site === "cross-site" || site === "same-site") return false;
-  const origin = request.headers.get("origin");
-  if (!origin) return site === "same-origin";
-  const target = new URL(request.url);
-  if (origin === target.origin) return true;
-
-  // The HTTPS proxy can give Next an internal request URL.
-  const host = request.headers.get("host");
-  const scheme = request.headers.get("x-forwarded-proto");
-  return Boolean(host) && (scheme === "https" || scheme === "http") && origin === scheme + "://" + host;
-}
 
 export async function POST(request: Request) {
   try {

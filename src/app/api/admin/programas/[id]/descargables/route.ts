@@ -1,5 +1,6 @@
 import { revalidateTag } from "next/cache";
 import { cookies } from "next/headers";
+import { isSameOrigin } from "../../../../../../lib/auth/same-origin";
 import { SESSION_COOKIE, redactDbErrors, validateSessionToken } from "../../../../../../lib/auth/session";
 import { PUBLIC_CATALOG_TAG } from "../../../../../../lib/content/cache";
 import { can } from "../../../../../../lib/content/permissions";
@@ -10,23 +11,11 @@ import { DOWNLOAD_MAX_BYTES } from "../../../../../../lib/media/validate";
 
 const failure = (status: number, code: string) => Response.json({ error: { code, details: [] } }, { status });
 
-function isSameOriginUpload(request: Request) {
-  const site = request.headers.get("sec-fetch-site");
-  if (site === "cross-site") return false;
-  const origin = request.headers.get("origin");
-  if (origin === null) return site !== "same-site";
-  if (origin === new URL(request.url).origin) return true;
-  // Behind the HTTPS proxy, Next can construct the request URL from its internal address.
-  const host = request.headers.get("host");
-  const protocol = request.headers.get("x-forwarded-proto");
-  return host !== null && (protocol === "https" || protocol === "http") && origin === `${protocol}://${host}`;
-}
-
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const session = token ? await validateSessionToken(token) : null;
   if (!session) return failure(401, "UNAUTHENTICATED");
-  if (session.mustChangePassword || !can("program_media.write", session.role) || !isSameOriginUpload(request)) return failure(403, "FORBIDDEN");
+  if (session.mustChangePassword || !can("program_media.write", session.role) || !isSameOrigin(request)) return failure(403, "FORBIDDEN");
   const { id: programId } = await params;
   if (!isId(programId)) return failure(400, "VALIDATION_ERROR");
   const upload = await readMediaUpload(request, DOWNLOAD_MAX_BYTES);
