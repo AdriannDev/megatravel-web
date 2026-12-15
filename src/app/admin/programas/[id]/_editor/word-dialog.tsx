@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Download, FileText, Upload } from "lucide-react";
+import { Check, CircleCheck, CircleMinus, Download, FileText, TriangleAlert, Upload } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { formatMtpe } from "../../../../../lib/content/mtpe";
 import { encodeCsv } from "../../../../../lib/imports/csv";
@@ -20,7 +20,11 @@ const wordFields: Record<string, string> = {
   countries: "Países", airlines: "Aerolíneas", flightLabel: "Vuelo", airRoute: "Ruta aérea", country: "País", city: "Ciudad",
   hotel: "Hotel", hotelCategory: "Categoría", label: "Concepto", amount: "Importe", day: "Día", body: "Descripción",
 };
-const tone = { Alta: "bg-emerald-50 text-emerald-800", Revisar: "bg-amber-50 text-amber-900", "No detectado": "bg-slate-100 text-slate-700" };
+const confidenceStyles = {
+  Alta: { icon: CircleCheck, tone: "border-emerald-200 bg-emerald-50 text-emerald-800" },
+  Revisar: { icon: TriangleAlert, tone: "border-amber-200 bg-amber-50 text-amber-900" },
+  "No detectado": { icon: CircleMinus, tone: "border-slate-200 bg-slate-100 text-slate-700" },
+};
 
 function wordDetails(data: WordSelection[WordBlockId] | WordComparison["rates"], fields: (typeof generalKeys)[number][]) {
   if (!Array.isArray(data)) return fields.map((key) => {
@@ -102,9 +106,12 @@ export default function WordDialog({ current, dirty, initial, onApply, onClose }
     }
   }
 
-  return <div className="contents [&_header]:bg-mt-blue-dark [&_header_h2]:text-white [&_header_p]:text-white [&_header_button]:text-white [&_header_button:hover]:bg-white/15">
+  return <div className="contents [&_header]:bg-mt-blue-dark [&_header>div]:relative [&_header>div]:ps-12 [&_header_h2]:text-white [&_header_p]:text-white [&_header_button]:text-white [&_header_button:hover]:bg-white/15">
     <AdminDialog title="Importación asistida desde Word (.docx)" size="lg" busy={!!busy} onClose={onClose}
-      description="Revisa los datos y elige qué bloques usar. Podrás editarlos antes de guardar."
+      description={<>
+        <FileText aria-hidden="true" className="absolute start-0 top-1/2 size-9 -translate-y-1/2 rounded-xl bg-white/15 p-2" />
+        Revisa los datos y elige qué bloques usar. Podrás editarlos antes de guardar.
+      </>}
       footer={<>
         {preview && !mismatch && <span className="me-auto self-center text-xs font-semibold text-mt-secondary" role="status">{selected.length} de {available.length} seleccionados</span>}
         <button type="button" className={buttonSecondary} disabled={!!busy} onClick={onClose}>Cancelar</button>
@@ -124,7 +131,7 @@ export default function WordDialog({ current, dirty, initial, onApply, onClose }
             <Upload className="size-4" aria-hidden="true" />{name ? "Elegir otro archivo" : "Elegir archivo"}</button>
         </div>
         {busy && <p role="status">{busy}</p>}
-        {(error || preview) && <div ref={summary} tabIndex={-1} className="scroll-mt-24 rounded-lg text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mt-blue">
+        {(error || preview) && <div ref={summary} tabIndex={-1} className="w-fit scroll-mt-24 rounded-md text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mt-blue">
           {error || mismatch ? <p role="alert" className="rounded-lg bg-rose-50 p-3 text-rose-800">{error || mismatch}</p> :
           <p role="status">{available.length ? `Análisis completo · ${available.length} de ${blocks.length} bloques disponibles` : "No encontramos bloques que puedas aplicar."}</p>}
         </div>}
@@ -136,6 +143,7 @@ export default function WordDialog({ current, dirty, initial, onApply, onClose }
           </div>)}
           {blocks.map((key) => {
             const { confidence, issues, data } = preview.blocks[key];
+            const { icon: Icon, tone } = confidenceStyles[confidence];
             const disabled = !available.includes(key);
             const checked = selected.includes(key);
             const details = current?.[key] ? wordDetails(current[key], fields) : [];
@@ -149,7 +157,9 @@ export default function WordDialog({ current, dirty, initial, onApply, onClose }
                   <span className="grid size-5 place-items-center rounded border border-slate-500 peer-checked:border-mt-blue peer-checked:bg-mt-blue peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-mt-blue peer-disabled:bg-slate-100">
                     {checked && <Check aria-hidden="true" className="size-4 text-white" />}</span>
                 </span>
-                {wordLabels[key]}<span id={`word-${key}`} className={`${pill} ms-auto ${tone[confidence]}`}>{confidence}</span>
+                {wordLabels[key]}<span id={`word-${key}`} className={`${pill} ms-auto ${tone}`}>
+                  <Icon className="size-3.5 shrink-0" aria-hidden="true" />{confidence}
+                </span>
               </label>
               <div className={`grid gap-2 text-xs leading-5 wrap-anywhere ${current ? "grid-cols-2" : ""}`}>
                 {current && <div className="rounded-lg bg-mt-canvas p-3"><h3 className="mb-1 font-bold text-mt-secondary">En el editor</h3>

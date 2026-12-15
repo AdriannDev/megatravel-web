@@ -21,6 +21,16 @@ const file = { name: "viaje.docx", preview };
 const current = { general: { title: "Título local", mtpeCode: 990011 } };
 const apply = "Usar bloques seleccionados";
 
+it("keeps the confidence text as each checkbox description and hides its icon", () => {
+  const ui = mountHooks(WordDialog, { initial: file, onApply: vi.fn(), onClose: vi.fn() });
+  for (const [block, label] of [["Datos generales", "Alta"], ["No incluye", "Revisar"], ["Hoteles", "No detectado"]]) {
+    const id = byName(ui.tree, block, "input").props["aria-describedby"];
+    const [chip] = findAll(ui.tree, (node) => node.props.id === id);
+    expect(textOf(chip)).toBe(label);
+    expect(findAll(chip, (node) => node.props["aria-hidden"] === "true")).toHaveLength(1);
+  }
+});
+
 it("compares local edits, starts empty and passes only the enabled, reviewed block", async () => {
   const onApply = vi.fn();
   const ui = mountHooks(WordDialog, { current, dirty: true, initial: file, onApply, onClose: vi.fn() });
