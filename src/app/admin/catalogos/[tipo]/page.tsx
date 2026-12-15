@@ -5,6 +5,7 @@ import { verifySession } from "../../../../lib/auth/dal";
 import { listCatalogItems, type CatalogKind } from "../../../../lib/content/catalogs";
 import { can } from "../../../../lib/content/permissions";
 import { listBannerMediaOptions } from "../../../../lib/media/banners";
+import { publicMediaUrl } from "../../../../lib/media/storage";
 import { PageHeader } from "../../_ui/page-header";
 import { CatalogEditor, SimpleCatalogList, type Item } from "../_catalogos/editor";
 
@@ -37,7 +38,9 @@ export default async function CatalogPage({ params }: { params: Promise<{ tipo: 
   const controls = { canWrite, canDelete: role === "administrador" };
 
   const [rows, media] = await Promise.all([
-    Promise.all(KINDS.map((kind) => listCatalogItems(kind) as Promise<Item[]>)),
+    Promise.all(KINDS.map(async (kind): Promise<Item[]> => kind === "airline"
+      ? (await listCatalogItems(kind)).map(({ logoKey, ...item }) => ({ ...item, logoUrl: logoKey ? publicMediaUrl(logoKey) : null }))
+      : listCatalogItems(kind))),
     tab.slug === "tours-opcionales" ? listBannerMediaOptions() : [],
   ]).catch(() => [null, []] as const);
   const items = rows && Object.fromEntries(KINDS.map((kind, index) => [kind, rows[index]])) as Record<CatalogKind, Item[]>;

@@ -4,12 +4,12 @@ import { verifySession } from "../../../lib/auth/dal";
 import { listCatalogItems, type CatalogKind } from "../../../lib/content/catalogs";
 import { getContentSettings } from "../../../lib/content/settings";
 import { listBannerMediaOptions } from "../../../lib/media/banners";
-import { byName, findAll, mountHooks, queryByName } from "../../../components/programs/detail/hook-harness";
+import { byName, findAll, mountHooks, queryByName, textOf } from "../../../components/programs/detail/hook-harness";
 import { MediaPicker } from "../_picker/media-picker";
 import { queuedTransitions } from "../_picker/queued-transitions";
 import { ConfirmDelete } from "../_ui/confirm-delete";
 import { useToast } from "../_ui/toast";
-import { CatalogEditor, flagOf, ItemForm, saveCatalog, SimpleCatalogList } from "./_catalogos/editor";
+import { CatalogEditor, ItemForm, saveCatalog, SimpleCatalogList } from "./_catalogos/editor";
 import CatalogPage from "./[tipo]/page";
 import { upsertCatalogItemAction } from "./actions";
 
@@ -18,6 +18,7 @@ const toast = vi.fn();
 vi.mock("react", { spy: true });
 vi.mock("../../../lib/auth/dal", () => ({ verifySession: vi.fn() }));
 vi.mock("../../../lib/content/catalogs", () => ({ listCatalogItems: vi.fn() }));
+vi.mock("../../../lib/media/storage", () => ({ publicMediaUrl: (key: string) => "https://media.test/" + key }));
 vi.mock("../../../lib/media/banners", () => ({ listBannerMediaOptions: vi.fn() }));
 vi.mock("../../../lib/media/picker-actions", () => ({ listPickerMediaAction: vi.fn() }));
 vi.mock("../../../lib/content/settings", () => ({ getContentSettings: vi.fn() }));
@@ -30,7 +31,7 @@ vi.mock("next/navigation", async (importOriginal) => ({
 
 const rows: Record<CatalogKind, object[]> = {
   country: [{ id: "pa", name: "Perú", iso2: "PE", flagKey: null, cities: ["Cusco", "Arequipa"] }],
-  airline: [{ id: "ae", name: "Aerolínea", iata: "L8", color: "#142536", logoKey: null, logoBg: "#abcdef" }],
+  airline: [{ id: "ae", name: "Aerolínea", iata: "L8", color: "#142536", logoKey: "aerolineas/logo.webp", logoBg: "#abcdef" }],
   tour: [{ id: "to", name: "Visita", body: "Recorrido", amount: "45.00", city: "Cusco", mediaAssetId: "img" }],
   zone: [{ id: "zo", name: "Sudamérica" }, { id: "z2", name: "Asia" }],
   hotelCategory: [{ id: "ho", name: "Superior" }],
@@ -51,8 +52,8 @@ beforeEach(() => {
 afterEach(() => vi.resetAllMocks());
 
 test.each([
-  ["paises", "Países y Ciudades", ["Perú", "PE", "🇵🇪", "Cusco", "Arequipa"]],
-  ["aerolineas", "Aerolíneas", ["L8", "background-color:#abcdef", "color:#142536"]],
+  ["paises", "Países y Ciudades", ["Perú", "PE", "/flags/pe.svg", "Cusco", "Arequipa"]],
+  ["aerolineas", "Aerolíneas", ["L8", "background-color:#abcdef", "background-color:#142536", "logo.webp"]],
   ["tours-opcionales", "Tours Opcionales", ["Visita", "Recorrido", "USD 45", "Cusco", "https://media.test/img.webp"]],
   ["destinos", "Zonas", ["Sudamérica", "Asia"]],
   ["zonas", "Zonas", ["Sudamérica", "Asia"]],
@@ -169,7 +170,35 @@ test("D2 and R7 a tour picks its image from the tours library", () => {
   expect(queryByName(harness.tree, "Quitar imagen", "button")).toBeUndefined();
 });
 
-test("D4 computes the flag from the ISO code", () => {
-  expect(flagOf("pe")).toBe("🇵🇪");
-  expect(flagOf(null)).toBe("🏳️");
+test("previews the country and explains missing, malformed and unavailable flags", () => {
+  hooks();
+  const ui = mountHooks(ItemForm, { kind: "country", item: null, images: {}, inline: true, title: "Nuevo país", onDone: vi.fn() },
+    undefined, ["Fields", "TitlePreview", "CountryName"]);
+  const type = (name: string, value: string) => ui.act(() =>
+    (findAll(ui.tree, (node) => node.props.name === name)[0].props.onChange as (event: object) => void)({ currentTarget: { value } }));
+  expect(textOf(ui.tree)).toContain("Añade el código");
+  type("name", "COSTA RICA");
+  expect(textOf(ui.tree)).toContain("Se guardará como Costa Rica");
+  type("iso2", "p1");
+  expect(textOf(ui.tree)).toContain("dos letras");
+  type("iso2", "zz");
+  expect(textOf(ui.tree)).toContain("Sin bandera disponible");
+  type("iso2", "cr");
+  expect(findAll(ui.tree, (node) => node.props.src === "/flags/cr.svg")).toHaveLength(1);
+});
+
+test("changes and clears the airline logo through its dedicated picker", () => {
+  hooks();
+  const ui = mountHooks(ItemForm, { kind: "airline", item: { id: "x", name: "Aire", logoUrl: "https://media.test/a.webp" },
+    images: {}, title: "Editar", onDone: vi.fn() }, undefined, ["Fields"]);
+  const logo = () => findAll(ui.tree, (node) => node.props.name === "logoAssetId")[0]?.props.value;
+  expect(logo()).toBeUndefined();
+  ui.act(() => (byName(ui.tree, "Cambiar logo", "button").props.onClick as () => void)());
+  const picker = findAll(ui.tree, (node) => node.type === MediaPicker)[0];
+  expect(picker.props.context).toBe("aerolineas");
+  ui.act(() => (picker.props.onSelect as (image: object) => void)({ id: "nuevo", url: "https://media.test/b.webp" }));
+  expect(logo()).toBe("nuevo");
+  ui.act(() => (byName(ui.tree, "Quitar logo", "button").props.onClick as () => void)());
+  expect(logo()).toBe("");
+  expect(byName(ui.tree, "Añadir logo", "button")).toBeDefined();
 });

@@ -2,10 +2,12 @@
 
 import { Edit3, ImageIcon, Plus, Search, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { type FormEvent, type ReactNode, useState, useTransition } from "react";
+import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState, useTransition } from "react";
+import { AirlineName, CountryName, flagPath } from "../../../../components/programs/country-airline";
 import type { CatalogKind } from "../../../../lib/content/catalogs";
 import { formatUsd } from "../../../../lib/content/format";
 import { confirmDelete, previewDelete } from "../../programas/actions";
+import { TitlePreview } from "../../_components/title-preview";
 import { MediaPicker, type PickedImage } from "../../_picker/media-picker";
 import { AdminDialog } from "../../_ui/dialog";
 import { ConfirmDelete } from "../../_ui/confirm-delete";
@@ -15,7 +17,7 @@ import { useToast } from "../../_ui/toast";
 import { upsertCatalogItemAction } from "../actions";
 
 export type Item = { id: string; name: string; iso2?: string | null; iata?: string | null; color?: string | null;
-  body?: string; amount?: string | null; cities?: string[]; logoBg?: string | null; city?: string | null; mediaAssetId?: string | null };
+  body?: string; amount?: string | null; cities?: string[]; logoUrl?: string | null; logoBg?: string | null; city?: string | null; mediaAssetId?: string | null };
 type Result = Awaited<ReturnType<typeof upsertCatalogItemAction>> | null;
 
 export const errors: Record<string, string> = {
@@ -27,16 +29,12 @@ const writeFailure = "No pudimos confirmar el guardado. Revisa los datos actuale
 const label = "grid gap-1 text-xs font-bold text-mt-secondary";
 const chipButton = "grid size-11 place-items-center rounded-full text-mt-muted hover:bg-rose-50 hover:text-rose-700 -my-3";
 
-/** Flag emoji from the ISO 3166-1 alpha-2 code (D4), «🏳️» without it. */
-export function flagOf(iso2?: string | null) {
-  return iso2 && /^[A-Za-z]{2}$/.test(iso2) ? String.fromCodePoint(...[...iso2.toUpperCase()].map((c) => 0x1f1a5 + c.charCodeAt(0))) : "🏳️";
-}
-
 export function saveCatalog(kind: CatalogKind, id: string | null, form: FormData, extra: Record<string, unknown> = {}) {
   const value = (name: string) => String(form.get(name) ?? "").trim();
   const data: Record<string, unknown> = { name: value("name") };
   if (kind === "country") Object.assign(data, { iso2: value("iso2").toUpperCase() || null });
   if (kind === "airline") Object.assign(data, { iata: value("iata").toUpperCase() || null, color: value("color") || null, logoBg: value("logoBg") || null });
+  if (kind === "airline" && form.has("logoAssetId")) data.logoAssetId = value("logoAssetId") || null;
   if (kind === "tour") Object.assign(data, { body: value("body"), amount: value("amount") || null, city: value("city") || null,
     mediaAssetId: value("mediaAssetId") || null });
   return upsertCatalogItemAction(kind, id, { ...data, ...extra });
@@ -76,14 +74,46 @@ function Fields({ kind, item, image, onPick, onClearImage }: {
   kind: CatalogKind; item: Item | null; image?: PickedImage | null; onPick?: () => void; onClearImage?: () => void;
 }) {
   const name = kind === "tour" ? "Título del tour" : kind === "country" ? "País" : kind === "airline" ? "Aerolínea" : "Nombre";
+  const [text, setText] = useState(item?.name ?? "");
+  const [iso, setIso] = useState(item?.iso2 ?? "");
+  const [background, setBackground] = useState(item?.logoBg ?? "#f8fafc");
+  const helpId = useId();
+  const logoUrl = image === undefined ? item?.logoUrl : image?.url;
+  const hasLogo = !!(image || logoUrl);
   return <>
-    <label className={label}>{name}<input data-initial-focus name="name" required pattern=".*\S.*" maxLength={160} className={field} defaultValue={item?.name} /></label>
-    {kind === "country" && <label className={label}>Código ISO
-      <input name="iso2" pattern="[A-Za-z]{2}" title="Dos letras, por ejemplo PE" maxLength={2} className={`${field} uppercase`} placeholder="Ej. PE" defaultValue={item?.iso2 ?? ""} /></label>}
+    <div className="grid min-w-0 gap-1.5">
+      <label className={label}>{name}<input data-initial-focus name="name" required pattern=".*\S.*" maxLength={160}
+        className={field} value={text} onChange={(event) => setText(event.currentTarget.value)} /></label>
+      {kind === "country" && text.trim() !== item?.name.trim() && <TitlePreview value={text} />}
+    </div>
+    {kind === "country" && <div className="grid gap-1.5">
+      <label className={label}>Código ISO
+        <input name="iso2" pattern="[A-Za-z]{2}" title="Dos letras, por ejemplo PE" maxLength={2} aria-describedby={helpId}
+          className={`${field} uppercase`} placeholder="Ej. PE" value={iso} onChange={(event) => setIso(event.currentTarget.value)} />
+      </label>
+      <div id={helpId} role="status" className="text-xs text-mt-secondary">
+        {!iso ? "Añade el código para ver la bandera." : !/^[a-z]{2}$/i.test(iso) ? "Usa dos letras, por ejemplo PE."
+          : !flagPath(iso) ? "Sin bandera disponible para este código."
+          : <CountryName iso2={iso} name={text.trim() || iso.toUpperCase()} />}
+      </div>
+    </div>}
     {kind === "airline" && <>
       <label className={label}>Código IATA<input name="iata" pattern="[A-Za-z0-9]{2,3}" title="De dos a tres caracteres" maxLength={3} className={`${field} uppercase`} placeholder="Ej. LA" defaultValue={item?.iata ?? ""} /></label>
       <label className={label}>Color de marca<input name="color" type="color" className="h-11 w-full cursor-pointer rounded-xl border border-mt-border-strong bg-white p-1" defaultValue={item?.color ?? "#1d4ed8"} /></label>
-      <label className={label}>Fondo del logo<input name="logoBg" type="color" className="h-11 w-full cursor-pointer rounded-xl border border-mt-border-strong bg-white p-1" defaultValue={item?.logoBg ?? "#f8fafc"} /></label>
+      <label className={label}>Fondo del logo<input name="logoBg" type="color" className="h-11 w-full cursor-pointer rounded-xl border border-mt-border-strong bg-white p-1" value={background}
+        onChange={(event) => setBackground(event.currentTarget.value)} /></label>
+      <div className="flex min-w-0 flex-wrap items-center gap-2 sm:col-span-2">
+        {image !== undefined && <input type="hidden" name="logoAssetId" value={image?.id ?? ""} />}
+        {hasLogo && <span className="min-w-0 text-sm font-semibold text-mt-ink">
+          <AirlineName name={text.trim() || image?.title || name} logoUrl={logoUrl} logoBg={background} />
+        </span>}
+        <button type="button" className={buttonSecondary} onClick={onPick}>
+          <ImageIcon className="size-4" aria-hidden="true" />{hasLogo ? "Cambiar logo" : "Añadir logo"}
+        </button>
+        {hasLogo && <button type="button" className="min-h-11 px-2 text-xs font-bold text-rose-700 hover:underline" onClick={onClearImage}>
+          Quitar logo
+        </button>}
+      </div>
     </>}
     {kind === "tour" && <>
       <label className={label}>Ciudad<input name="city" maxLength={120} className={field} placeholder="Cusco" defaultValue={item?.city ?? ""} /></label>
@@ -112,9 +142,13 @@ export function ItemForm({ kind, item, images, inline, title, onDone }: {
   kind: CatalogKind; item: Item | null; images: Record<string, string>; inline?: boolean; title: string; onDone: () => void;
 }) {
   const { pending, error, write } = useCatalogWrite();
-  const [image, setImage] = useState<PickedImage | null>(item?.mediaAssetId ? { id: item.mediaAssetId, title: item.name, url: images[item.mediaAssetId] ?? null, kind: "image" } : null);
+  const [image, setImage] = useState<PickedImage | null | undefined>(item?.mediaAssetId ? { id: item.mediaAssetId, title: item.name, url: images[item.mediaAssetId] ?? null, kind: "image" } : undefined);
   const [picking, setPicking] = useState(false);
   const [version, setVersion] = useState(0);
+  const inlineForm = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (version > 0 && !pending && !error) inlineForm.current?.querySelector<HTMLInputElement>('[name="name"]')?.focus();
+  }, [version, pending, error]);
   const formId = `catalog-${kind}-${item?.id ?? "new"}`;
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -123,7 +157,7 @@ export function ItemForm({ kind, item, images, inline, title, onDone }: {
     const data = new FormData(event.currentTarget);
     write(() => saveCatalog(kind, item?.id ?? null, data, kind === "country" && !item ? { cities: [] } : {}), () => {
       if (inline) {
-        setImage(null);
+        setImage(undefined);
         setVersion((current) => current + 1);
       }
       onDone();
@@ -133,13 +167,14 @@ export function ItemForm({ kind, item, images, inline, title, onDone }: {
   const fields = <fieldset key={version} disabled={pending} className="contents">
     <Fields kind={kind} item={item} image={image} onPick={() => setPicking(true)} onClearImage={() => setImage(null)} />
   </fieldset>;
-  const picker = picking && <MediaPicker context="tours" title="Elegir imagen del tour" onClose={() => setPicking(false)} onSelect={setImage} />;
+  const picker = picking && <MediaPicker context={kind === "airline" ? "aerolineas" : "tours"}
+    title={kind === "airline" ? "Elegir logo de aerolínea" : "Elegir imagen del tour"} onClose={() => setPicking(false)} onSelect={setImage} />;
   const submitLabel = pending ? "Guardando…" : item ? "Guardar" : "Añadir";
 
-  if (inline) return <form id={formId} onSubmit={submit} aria-label={title} className="grid gap-3 rounded-2xl border border-mt-border bg-white p-4 sm:grid-cols-2 sm:p-5 lg:grid-cols-4 lg:items-end">
+  if (inline) return <form ref={inlineForm} id={formId} onSubmit={submit} aria-label={title} className="grid gap-3 rounded-2xl border border-mt-border bg-white p-4 sm:grid-cols-2 sm:p-5 lg:grid-cols-4 lg:items-start">
     <h2 className="text-sm font-bold text-mt-ink sm:col-span-2 lg:col-span-4">{title}</h2>
     {fields}
-    <button type="submit" className={`${buttonPrimary} sm:justify-self-start`} disabled={pending}><Plus className="size-4" aria-hidden="true" />{submitLabel}</button>
+    <button type="submit" className={`${buttonPrimary} sm:justify-self-start ${kind === "country" ? "sm:mt-5" : ""}`} disabled={pending}><Plus className="size-4" aria-hidden="true" />{submitLabel}</button>
     {error && <div className="sm:col-span-2 lg:col-span-4"><Alert text={error} /></div>}
     {picker}
   </form>;
@@ -251,6 +286,7 @@ function Cities({ country, canWrite }: { country: Item; canWrite: boolean }) {
         maxLength={120} className={`${field} min-w-36 flex-1`} />
       <button type="submit" disabled={pending} className="inline-flex min-h-11 cursor-pointer items-center rounded-xl bg-mt-blue-soft px-4 text-xs font-bold text-mt-blue hover:bg-mt-blue-selected disabled:opacity-50">Añadir ciudad</button>
     </form>}
+    {canWrite && <TitlePreview value={city} />}
     <Alert text={error} />
   </div>;
 }
@@ -281,8 +317,7 @@ export function CatalogEditor({ kind, label: title, items, ...controls }: Contro
         {kind === "country" && <div className="space-y-3">
           <div className="flex items-start justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2">
-              <span aria-hidden="true" className="text-2xl leading-none">{flagOf(item.iso2)}</span>
-              <h3 className="text-sm font-bold wrap-anywhere text-mt-ink">{item.name}</h3>
+              <h3 className="min-w-0 text-sm font-bold text-mt-ink"><CountryName name={item.name} iso2={item.iso2 ?? null} /></h3>
               {item.iso2 && <span className="rounded-md bg-mt-canvas px-1.5 py-0.5 text-xs font-bold text-mt-secondary">{item.iso2}</span>}
             </div>
             <CardActions item={item} edit={edit} remove={remove} />
@@ -290,10 +325,8 @@ export function CatalogEditor({ kind, label: title, items, ...controls }: Contro
           <Cities country={item} canWrite={controls.canWrite} />
         </div>}
         {kind === "airline" && <div className="flex items-center gap-3">
-          <span aria-hidden="true" className="grid size-12 shrink-0 place-items-center rounded-xl border border-mt-border text-xs font-extrabold"
-            style={{ backgroundColor: item.logoBg ?? "#f8fafc", color: item.color ?? "#0f172a" }}>{item.iata ?? "—"}</span>
           <div className="min-w-0 flex-1">
-            <h3 className="text-sm font-bold wrap-anywhere text-mt-ink">{item.name}</h3>
+            <h3 className="text-sm font-bold text-mt-ink"><AirlineName {...item} /></h3>
             <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-mt-muted">
               <span>IATA {item.iata ?? "sin código"}</span>
               <span className="inline-flex items-center gap-1"><span aria-hidden="true" className="size-3 rounded-sm border border-mt-border" style={{ backgroundColor: item.color ?? "#ffffff" }} />Marca {item.color ?? "sin color"}</span>

@@ -71,7 +71,7 @@ test.each([
   ["ventas", false, false],
 ] as const)("018 B7: %s can list and upload only in its authorized contexts", async (role, banners, tours) => {
   vi.mocked(validateSessionToken).mockResolvedValue({ userId, role });
-  for (const [context, allowed, folder] of [["banners", banners, "banners"], ["tours", tours, "tours_opcionales"]] as const) {
+  for (const [context, allowed, folder] of [["banners", banners, "banners"], ["tours", tours, "tours_opcionales"], ["aerolineas", tours, "aerolineas"]] as const) {
     const picker: PickerContext = context;
     const page = await listPickerMediaAction(picker, { folder } satisfies PickerFilters);
     const request = uploadRequest();
@@ -90,7 +90,19 @@ test.each([
     expect(saved).toMatchObject({ folder, createdBy: userId, title: "Imagen del selector" });
     expect(putMediaObject).toHaveBeenCalledWith(saved.objectKey, expect.any(Uint8Array), "image/webp");
   }
-  expect(putMediaObject).toHaveBeenCalledTimes(Number(banners) + Number(tours));
+  expect(putMediaObject).toHaveBeenCalledTimes(Number(banners) + 2 * Number(tours));
+});
+
+test("limits airline picker results to airline images on the server", async () => {
+  vi.mocked(validateSessionToken).mockResolvedValue({ userId, role: "producto" });
+  await handlePickerImageUpload("banners", uploadRequest());
+  const { data } = await (await handlePickerImageUpload("aerolineas", uploadRequest())).json();
+  const page = await listPickerMediaAction("aerolineas");
+  expect(page).toMatchObject({ items: expect.arrayContaining([expect.objectContaining({ id: data.id })]) });
+  if ("items" in page) expect(page.items.every((item) => item.folder === "aerolineas" && item.kind === "image")).toBe(true);
+  for (const filters of [{ folder: "banners" }, { kind: "video" }]) {
+    expect(await listPickerMediaAction("aerolineas", filters)).toEqual({ error: "validation" });
+  }
 });
 
 test("018 B7: filters by folder and kind, with stable pages and public URLs", async () => {

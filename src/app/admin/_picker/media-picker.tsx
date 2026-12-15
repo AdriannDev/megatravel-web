@@ -7,12 +7,12 @@
  * «Cargar más», and «Subir imagen» through `/admin/selector-medios/[contexto]` (the server fixes folder and permission).
  *
  * Props:
- * - `context`: "banners" | "tours" | "programas" | "pasajeros"; the initial folder is the context's upload folder.
+ * - `context`: "banners" | "tours" | "aerolineas" | "programas" | "pasajeros"; the initial folder is the context's upload folder.
  * - `title?` (string): dialog title, «Seleccionar de la Biblioteca Visual» by default.
  * - `multi?` (boolean): checkboxes, counter and «Añadir seleccionadas»; without it, choosing an image closes the dialog.
  * - `excludeIds?` (string[]): images already in the slot, marked «Ya añadida» and not selectable (D12).
  * - `videos?` (boolean): also list the library's videos, labelled «Video» (banner main media, spec 005). Upload stays image-only.
- * - `onSelect`: `programas` and `pasajeros` receive `PickedImage[]` (frozen for spec 010 T3); `banners` and `tours` keep
+ * - `onSelect`: `programas` and `pasajeros` receive `PickedImage[]` (frozen for spec 010 T3); `banners`, `aerolineas` and `tours` keep
  *   receiving one `PickedImage`, as their callers expect. The picker then calls `onClose()`.
  * - `onClose()`: «Cancelar», «Cerrar» or Escape.
  */
@@ -39,7 +39,7 @@ export const MEDIA_FOLDER_LABELS: Record<MediaFolder, string> = {
   banners: "Banners",
 };
 export const MEDIA_FOLDERS = Object.keys(MEDIA_FOLDER_LABELS) as MediaFolder[];
-const UPLOAD_FOLDER = { banners: "banners", tours: "tours_opcionales", programas: "programas", pasajeros: "experiencias_pasajeros" } as const;
+const UPLOAD_FOLDER = { aerolineas: "aerolineas", banners: "banners", tours: "tours_opcionales", programas: "programas", pasajeros: "experiencias_pasajeros" } as const;
 
 const PAGE_SIZE = 24;
 const SEARCH_DELAY = 300;
@@ -57,7 +57,7 @@ export const titleOf = (file: File) => file.name.replace(/\.[^/.]+$/, "").slice(
 type Common = { title?: string; multi?: boolean; excludeIds?: string[]; videos?: boolean; onClose: () => void };
 type MediaPickerProps = Common & (
   | { context: "programas" | "pasajeros"; onSelect: (items: PickedImage[]) => void }
-  | { context: "banners" | "tours"; onSelect: (image: PickedImage) => void }
+  | { context: "banners" | "tours" | "aerolineas"; onSelect: (image: PickedImage) => void }
 );
 
 const picked = ({ id, title, url, kind }: Item): PickedImage => ({ id, title, url, kind });
@@ -85,7 +85,7 @@ export function MediaPicker(props: MediaPickerProps) {
   const fetchPage = (page: number, next = current.current) => async () => {
     const [result, library] = await Promise.all([
       listPickerMediaAction(context, filtersOf(next, page)).catch(() => null),
-      page === 1 ? listLibraryAction(next.query ? { search: next.query } : {}).catch(() => null) : null,
+      page === 1 && context !== "aerolineas" ? listLibraryAction(next.query ? { search: next.query } : {}).catch(() => null) : null,
     ]);
     if (current.current !== next) return;
     if (library && "counts" in library) setCounts({ all: library.total, folders: library.counts });
@@ -110,7 +110,7 @@ export function MediaPicker(props: MediaPickerProps) {
   useEffect(() => () => clearTimeout(timer.current), []);
 
   function finish(selection: Item[]) {
-    if (context === "banners" || context === "tours") (props.onSelect as (image: PickedImage) => void)(picked(selection[0]));
+    if (context === "banners" || context === "tours" || context === "aerolineas") (props.onSelect as (image: PickedImage) => void)(picked(selection[0]));
     else (props.onSelect as (items: PickedImage[]) => void)(selection.map(picked));
     onClose();
   }
@@ -167,12 +167,12 @@ export function MediaPicker(props: MediaPickerProps) {
         <button type="button" className={buttonPrimary} disabled={!chosen.length || uploading} onClick={() => finish(chosen)}>Añadir seleccionadas</button>
       </>}>
       <div className="-mx-5 -my-4 flex h-[min(62dvh,560px)] min-h-0">
-        <nav aria-label="Carpetas" className="w-52 shrink-0 overflow-y-auto border-e border-mt-border bg-mt-canvas p-3">
+        {context !== "aerolineas" && <nav aria-label="Carpetas" className="w-52 shrink-0 overflow-y-auto border-e border-mt-border bg-mt-canvas p-3">
           <ul className="grid grid-cols-[minmax(0,1fr)] gap-1">
             {folderButton("all", "Todas las carpetas", counts?.all)}
             {MEDIA_FOLDERS.map((key) => folderButton(key, MEDIA_FOLDER_LABELS[key], counts?.folders[key]))}
           </ul>
-        </nav>
+        </nav>}
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex items-center gap-2 border-b border-mt-border p-3">
             <div className="relative flex-1">
