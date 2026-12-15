@@ -1,7 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, test, vi } from "vitest";
 import { Experiences } from "./experiences";
-import { GalleryDialog } from "./gallery";
 import { byName, findAll, mountHooks, stubMatchMedia } from "./hook-harness";
 
 vi.mock("react", { spy: true });
@@ -12,7 +11,7 @@ afterEach(() => {
 });
 
 const photos = ["Acrópolis", "Santorini", "Meteora"].map((caption) => ({ url: `https://media.example.com/${caption}.jpg`, alt: caption, caption: `Grupo en ${caption}` }));
-const props = { photos, title: "Grecia clásica" };
+const props = { photos };
 
 function setup({ reducedMotion = false, hovered = false } = {}) {
   stubMatchMedia([...(reducedMotion ? ["(prefers-reduced-motion: reduce)"] : []), "(hover: hover) and (pointer: fine)"]);
@@ -35,14 +34,16 @@ function setup({ reducedMotion = false, hovered = false } = {}) {
   return { harness, track, doc, observe, intersect: (isIntersecting: boolean) => intersect([{ isIntersecting }]) };
 }
 
-test("renders the passenger photos as buttons in a focusable track, and nothing without photos", () => {
+test("renders the passenger photos as static images in a focusable track, and nothing without photos", () => {
   const markup = renderToStaticMarkup(<Experiences {...props} />);
   expect(markup).toMatch(/<section id="experiencias" aria-labelledby="experiencias-titulo"/);
   expect(markup).toMatch(/<h2 id="experiencias-titulo"[^>]*>Así viajan los pasajeros de tus colegas<\/h2>/);
   expect(markup).toContain('role="region" aria-label="Fotos de pasajeros" tabindex="0"');
-  expect(markup).toContain('aria-label="Ampliar foto de Grupo en Santorini"');
+  expect(markup).not.toContain("Ampliar");
+  expect(markup.match(/<button/g)).toHaveLength(1);
+  expect(markup).toContain('alt="Santorini"');
   expect(markup).toContain("Foto de pasajero · Grupo en Meteora");
-  expect(renderToStaticMarkup(<Experiences photos={[]} title="Grecia clásica" />)).toBe("");
+  expect(renderToStaticMarkup(<Experiences photos={[]} />)).toBe("");
 });
 
 test("scrolls by itself while visible, wraps at the end and stops on focus, hover or a hidden tab", () => {
@@ -96,11 +97,4 @@ test("starts paused with prefers-reduced-motion", () => {
   const { harness, observe } = setup({ reducedMotion: true });
   expect(observe).not.toHaveBeenCalled();
   expect(byName(harness.tree, "Reanudar", "button")).toBeDefined();
-});
-
-test("opens the photo in the gallery dialog", () => {
-  const { harness } = setup();
-  harness.act(() => (byName(harness.tree, "Ampliar foto de Grupo en Meteora").props.onClick as () => void)());
-  const [dialog] = findAll(harness.tree, (element) => element.type === GalleryDialog);
-  expect(dialog.props).toMatchObject({ photos, initialIndex: 2, title: "Experiencias de pasajeros", subtitle: "Grecia clásica" });
 });

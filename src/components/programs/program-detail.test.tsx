@@ -123,21 +123,21 @@ test("shows the quota number only for departures with a visible quota", () => {
   expect(html).not.toMatch(/Agotado|Disponibilidad:/);
 });
 
-test("renders includes, excludes, requirements, the original description link and the dedicated image", () => {
+test("renders includes, excludes, requirements, the dedicated image", () => {
   const html = between(render(), 'id="incluye"', 'id="itinerario"');
   expect(html).toMatch(/El viaje incluye.*Desayuno.*El viaje no incluye.*Propinas.*Requisitos del viaje.*Pasaporte/);
-  expect(html).toMatch(/href="https:\/\/docs\.example\/descriptivo\.pdf"[^>]*>Ver descriptivo original/);
+  expect(html).not.toMatch(/descriptivo\.pdf|Ver descriptivo original/);
   expect(html).toMatch(/<img[^>]*alt="Mapa del viaje"/);
 });
 
-test("keeps the gallery reel separate and prioritizes the block 4 player over a saved photo", () => {
+test("hides legacy fields and prioritizes the block 4 player over a saved photo", () => {
   const reel = { url: "https://instagram.com/reel/xyz", caption: "Recorrido en barco" };
   const html = render({ program: { ...complete.program, reel, embedUrl: "https://youtu.be/abc" } });
   const section = between(html, 'id="incluye"', 'id="itinerario"');
-  expect(html.slice(0, html.indexOf('id="salidas"'))).toMatch(/Ampliar galería.*instagram.com\/reel\/xyz.*Recorrido en barco/);
+  expect(html).not.toMatch(/Ampliar galería|instagram.com\/reel\/xyz|Recorrido en barco/);
   expect(section).toContain("Ver video de YouTube");
   expect(section).not.toMatch(/iframe|Mapa del viaje|Recorrido en barco/);
-  expect(markup(<ProgramDetail program={{ ...minimal, reel }} />)).not.toContain('id="incluye"');
+  expect(markup(<ProgramDetail program={{ ...minimal, reel, descriptionUrl: "https://docs.example/old.pdf" }} />)).not.toContain('id="incluye"');
 });
 
 test.each([

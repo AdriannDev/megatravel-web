@@ -1,4 +1,4 @@
-import { Check, ClipboardCheck, Download, ExternalLink, FileText, ImageOff, Info, MapPin, Play, X } from "lucide-react";
+import { Check, ClipboardCheck, Download, ExternalLink, FileText, ImageOff, Info, MapPin, X } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import React, { type ReactNode } from "react";
@@ -54,7 +54,7 @@ export function conditionsOf({ program, downloads, generalTermsUrl }: Pick<Progr
 export function detailSectionIds({ program, media, tours, passengerPhotos, relatedPrograms, conditions }: SectionData) {
   const visible: [string, string, unknown][] = [
     ["salidas", "Salidas", true],
-    ["incluye", "Incluye", nonEmpty([...program.includes, ...program.excludes, ...program.requirements]).length || hasVisual(program, media) || safeHttpsUrl(program.descriptionUrl)],
+    ["incluye", "Incluye", nonEmpty([...program.includes, ...program.excludes, ...program.requirements]).length || hasVisual(program, media)],
     ["itinerario", "Itinerario", program.itinerary.length],
     ["tarifas", "Tarifas", program.hotels.length || program.rates.length || program.supplements.length],
     ["opcionales", "Opcionales", tours.length],
@@ -133,7 +133,7 @@ export function DetailSections({ program, media, tours, passengerPhotos, related
       <Itinerary program={program} photos={itineraryPhotosOf(media)} whatsapp={whatsapp} />
       <HotelsAndRates program={program} />
       <OptionalTours tours={tours} />
-      <Experiences title={program.title} photos={passengerPhotos.map(({ url, alt, width, height, caption }) => ({ url, alt, width, height, caption }))} />
+      <Experiences photos={passengerPhotos.map(({ url, alt, width, height, caption }) => ({ url, alt, width, height, caption }))} />
       <RelatedPrograms programs={relatedOf(relatedPrograms)} subtitle={program.relatedSubtitle} whatsapp={whatsapp} />
       {conditions && <Conditions {...conditions} />}
     </div>
@@ -157,9 +157,8 @@ function ServiceList({ title, items, icon, tone, divided }: { title: string; ite
 function Inclusions({ program, media }: { program: ProgramJson; media?: ProgramDetailMedia }) {
   const [includes, excludes, requirements] = [program.includes, program.excludes, program.requirements].map(nonEmpty);
   const visual = hasVisual(program, media);
-  const descriptionUrl = safeHttpsUrl(program.descriptionUrl);
   const hasLists = includes.length + excludes.length + requirements.length > 0;
-  if (!hasLists && !visual && !descriptionUrl) return null;
+  if (!hasLists && !visual) return null;
   return (
     <Section id="incluye">
       <div className={`grid items-start gap-8 max-[760px]:gap-6 print:block ${visual ? "grid-cols-[minmax(0,735fr)_minmax(0,553fr)] max-[760px]:grid-cols-1" : ""}`}>
@@ -173,12 +172,6 @@ function Inclusions({ program, media }: { program: ProgramJson; media?: ProgramD
             icon={<span className={`${serviceIcon} bg-home-border-subtle text-home-muted`}><X aria-hidden="true" size={14} strokeWidth={2.5} /></span>} />
           <ServiceList title="Requisitos del viaje" items={requirements} tone="text-mt-secondary" divided
             icon={<span className={`${serviceIcon} bg-home-outline-hover text-home-navy`}><ClipboardCheck aria-hidden="true" size={13} strokeWidth={2.25} /></span>} />
-          {descriptionUrl && (
-            <a href={descriptionUrl} target="_blank" rel="noopener noreferrer"
-              className={`mt-6 inline-flex min-h-11 items-center gap-2 rounded-home-sm text-sm font-semibold text-home-blue hover:underline hover:underline-offset-3 print:hidden ${focusRing}`}>
-              Ver descriptivo original<ExternalLink aria-hidden="true" size={15} /><span className="sr-only"> (se abre en una pestaña nueva)</span>
-            </a>
-          )}
         </div>
         {visual && <VisualResource embedUrl={program.embedUrl}
           visualImage={photoUrl(media?.visualImage?.url) ? media?.visualImage : null}
@@ -186,22 +179,6 @@ function Inclusions({ program, media }: { program: ProgramJson; media?: ProgramD
           sizes="(max-width: 760px) 100vw, (max-width: 1280px) 43vw, 553px" />}
       </div>
     </Section>
-  );
-}
-
-export function GalleryReel({ reel }: { reel: ProgramJson["reel"] }) {
-  const href = safeHttpsUrl(reel?.url);
-  if (!href) return null;
-  const label = <><Play aria-hidden="true" size={16} fill="currentColor" />{reel?.caption?.trim() || "Ver reel"}</>;
-  const style = `mt-1 inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-home-sm text-sm font-semibold text-home-blue hover:underline ${focusRing}`;
-  return visualResource(href)?.mp4 ? (
-    <details><summary className={style}>{label}</summary>
-      <video src={href} aria-label={reel?.caption || "Reel"} controls playsInline preload="none" className="max-h-[70vh] w-full rounded-home-xl bg-home-ink" />
-    </details>
-  ) : (
-    <a href={href} target="_blank" rel="noopener noreferrer" className={style}>
-      {label}<span className="sr-only"> (se abre en una pestaña nueva)</span>
-    </a>
   );
 }
 
