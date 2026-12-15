@@ -40,3 +40,48 @@
 
 - El enlace con formato de barra se pegó desde el portapapeles del navegador de prueba. La copia física desde la barra de direcciones queda sin cubrir. Se usaron datos sintéticos y medios locales o controlados, sin abrir WhatsApp ni acceder a despliegues.
 - Las capturas, salidas y cascadas completas forman parte del informe de auditoría del encargo. El ensayo empleó teclado y árbol de accesibilidad de Chromium. La lectura con un lector de pantalla quedó pendiente.
+
+## Segunda pasada · 15 de diciembre de 2026
+
+`AdriannDev/021-qa` · Código probado `6af895836aab5d19b6b8df5d3b0465a2069f9824` · Base `568876fcea8f93379ebd0484125154d678e5dcb0`.
+
+**Veredicto · CAMBIOS REQUERIDOS** (1 P1 abierto).
+
+| Hallazgo de la primera pasada | Estado | Evidencia de la segunda pasada |
+| --- | --- | --- |
+| P1 · Presentación de las promociones de inicio | Cerrado | YouTube y Vimeo conservaron las dimensiones, los fondos, los textos, los controles y los atributos y la URL del iframe antes y después de activar en banner y popup a 360, 768, 1280 y 1440 px. Se comprobó la misma presentación con MP4 local, que avanzó al reproducirse, y con imagen, que decodificó en ambas superficies. Para la imagen se compararon la ruta y los parámetros de Next, prescindiendo del puerto local de cada servidor. `promo-*.json`, `promo-image-comparison.log` y capturas. |
+| P1 · R11 en inicio | Abierto | Medianas de 1216 ms (base), 1248 ms (Ola A) y 1220 ms (control). Ola − base dio +32 ms y control − base, +4 ms. El delta de ola quedó dentro del rango [−1552, +1616] ms y también entre Q1 y Q3 [−84, +74] ms de las diferencias control − base por ronda. La medición no permite atribuir la diferencia al código. R11 exige una mediana como máximo igual a la base. `lcp-result.json` y 55 cascadas. |
+| P1 · Suite de integración de la ficha | Cerrado | Pasaron las 21 pruebas, incluidas las aserciones de los descargables y las miniaturas que fallaron en la primera pasada. `test-page.log`. |
+
+### R11 · Corridas comparables
+
+| Ruta | Brazo | Corridas válidas | LCP mín. / Q1 / mediana / Q3 / máx. (ms) | TTFB mediano (ms) | Candidato |
+| --- | --- | ---: | --- | ---: | --- |
+| Inicio | Base | 15 | 1152 / 1192 / 1216 / 1398 / 2804 | 3,8 | `h1#home-title` |
+| Inicio | Ola A | 15 | 1156 / 1176 / 1248 / 1414 / 2892 | 3,5 | `h1#home-title` |
+| Inicio | Control de base | 15 | 1148 / 1186 / 1220 / 1376 / 2828 | 3,8 | `h1#home-title` |
+| Ficha | Base | 5 | 18 968 / 19 000 / 19 104 / 19 492 / 19 744 | 27,1 | Imagen principal |
+| Ficha | Ola A | 5 | 18 120 / 18 388 / 18 896 / 19 028 / 19 032 | 24,0 | Imagen principal |
+
+Se calentaron los servidores locales en modo producción con los mismos datos sintéticos de QA. Se alternaron los tres brazos de inicio, con el control en un proceso separado de la misma compilación de base. Se usó el perfil Pixel 5 con CPU ×4, 4G, contexto nuevo y caché de navegador fría. Hubo cero errores de navegación. Se conservó cada corrida con su TTFB, candidato, cascada y CPU global. La mediana de ficha bajó 208 ms y cumplió el umbral de R11.
+
+El umbral original de CPU detuvo el primer arranque antes de registrar LCP. Coordinación autorizó usar el contador agregado de Windows «% de tiempo de procesador» y un promedio de 60 s menor a 25 %. Se inició con 24,968 % tras 436,445 s de espera. El protocolo, su enmienda y el muestreo están en el informe de auditoría del encargo.
+
+### Ficha y CMS
+
+- Las 12 combinaciones de ancho y variante de fachada (foto propia, flyer o fondo azul sin imagen) pasaron con teclado. Hubo cero solicitudes al proveedor antes de **Reproducir**. La activación montó el iframe, **Cerrar** lo retiró y el foco volvió al botón de reproducción. Las respuestas de YouTube y Vimeo en esta pasada fueron controladas. `detail-cms.log`.
+- El conflicto del bloque 4 pasó en una corrida. A guardó Vimeo y cambió de versión 1 a 2. B intentó guardar Instagram desde la versión 1 y recibió el aviso de conflicto y **Ver datos actuales**. La versión 2 y la URL de A siguieron guardadas. En la repetición histórica expiró el clic de **Guardar cambios** de A a los 12 s, antes del guardado de B. El registro histórico no permite identificar por qué ese botón no llegó a estar disponible. `detail-cms.log`, `cms-conflicto-dos-pestanas.png` y `cms-reintento.log` de la primera pasada.
+
+### Validaciones de la segunda pasada
+
+| Comprobación | Código de salida | Resultado |
+| --- | ---: | --- |
+| Builds de base y ola antes de medir | 0 / 0 | 30 de 30 páginas en ambas referencias. |
+| Suite de ficha | 0 | 21 de 21 pruebas aprobadas. |
+| Suite completa con `npm test` y PostgreSQL 18.7 local | 0 | 144 archivos aprobados. 2432 pruebas aprobadas, una omitida. Límites de 60 s. |
+| Rollback aislado de `0004` | 0 | Una prueba aprobada y 98 excluidas por el filtro. La prueba conservó su límite de 30 s. |
+| Lint, tipos, jscpd, Knip y build de ola | 0 / 0 / 0 / 0 / 0 | Cero advertencias de ESLint, cero duplicados y 30 de 30 páginas en el build. |
+
+La ejecución directa inicial de la suite completa terminó con código 1 porque las pruebas de scripts requieren `npm_execpath`. La repetición usó `npm test` en un clúster limpio de PostgreSQL 18.7 y pasó con los mismos límites. Las consultas de cierre devolvieron cero esquemas de prueba sobrantes.
+
+La limpieza verificó cero filas de los registros sintéticos de esta pasada y el mismo contenido de la fila de ajustes antes y después. Se conservaron los eventos de auditoría. Se verificó el cierre de procesos y puertos de QA. El informe de auditoría contiene las salidas, capturas y cascadas.
