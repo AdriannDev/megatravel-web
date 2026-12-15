@@ -195,9 +195,20 @@ test("006 R5–R6: serves all three automatic links in the initial HTML in their
   });
   const markup = (await renderPage()).replace(/\s*\n\s*/g, " ");
   const actions = markup.split('aria-label="Material del programa"')[1].split("</div>")[0];
-  expect(actions).toMatch(/href="\/programas\/10038\/descargables\/word">.*Descargar Word.*href="\/programas\/10038\/descargables\/pdf">.*Descargar PDF.*Imprimir.*Copiar enlace.*Compartir/);
+  const hint = '<span class="sr-only"> (se abre en una pestaña nueva)</span>';
+  const links = actions.match(/<a [^>]+>.*?<\/a>/g) ?? [];
+  expect(links).toHaveLength(2);
+  for (const [index, label] of ["Word", "PDF"].entries()) {
+    expect(links[index]).toContain(`href="${base}/${label.toLowerCase()}" target="_blank" rel="noopener noreferrer"`);
+    expect(links[index]).toContain(`Descargar ${label}${hint}</a>`);
+  }
+  expect(actions).toMatch(/Descargar Word.*Descargar PDF.*Imprimir.*Copiar enlace.*Compartir/);
   expect(actions).not.toContain("condiciones");
-  expect(markup).toMatch(/href="#condiciones".*id="condiciones".*Aviso propio del programa.*href="\/programas\/10038\/descargables\/condiciones".*Ver documento completo de condiciones \(PDF\).*descarga/);
+  expect(markup).toMatch(/href="#condiciones".*<section id="condiciones"/);
+  const conditions = markup.split('id="condiciones"')[1].split("</section>")[0];
+  expect(conditions).toMatch(/Aviso propio del programa.*<a href=.*lucide-download.*Ver documento completo de condiciones/);
+  expect(conditions).toContain(`href="${base}/condiciones" target="_blank" rel="noopener noreferrer"`);
+  expect(conditions).toContain(`Ver documento completo de condiciones (PDF)${hint}</a>`);
 });
 
 test("renders the published hero, gallery, visual, itinerary and passenger photos", async () => {
@@ -219,7 +230,7 @@ test("renders the published hero, gallery, visual, itinerary and passenger photo
   const markup = (await renderPage()).replace(/\s*\n\s*/g, " ");
 
   expect(markup.match(/<link rel="preload"[^>]*>/g)).toEqual([expect.stringContaining("cusco-hero.webp")]);
-  expect(markup).toMatch(/<img[^>]*alt="Vista de Cusco".*aria-label="Ampliar Plaza de Armas".*san-blas\.webp/);
+  expect(markup).toMatch(/<img[^>]*alt="Vista de Cusco".*aria-label="Miniaturas del programa".*aria-label="Ver Plaza de Armas".*san-blas\.webp/);
   expect(markup).toMatch(/<img[^>]*alt="Mapa del viaje a Cusco"/);
   expect(markup).toMatch(/<figure>.*<img[^>]*alt="Mercado de San Pedro".*<figcaption[^>]*>Mercado del primer día<\/figcaption><\/figure>/);
   expect(markup).toMatch(/id="experiencias".*viajeros\.webp.*Foto de pasajero · (<!-- -->)?El grupo en Cusco/);
