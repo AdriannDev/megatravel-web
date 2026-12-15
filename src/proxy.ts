@@ -1,6 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { PASSWORD_CHANGE_PATH, SESSION_COOKIE, validateSessionToken } from "./lib/auth/session";
-import { isIndexableHost } from "./lib/content/public-origin";
+import { getPublicSiteOrigin, isIndexableHost } from "./lib/content/public-origin";
 import { parsePublicProgramSegment } from "./lib/content/public-program-url";
 
 const PROGRAM_PREFIX = "/programas/";
@@ -10,11 +10,19 @@ const NO_STORE = { "Cache-Control": "no-store" };
 const NOINDEX = { "X-Robots-Tag": "noindex" };
 const UNAVAILABLE_HEADERS = { ...NO_STORE, ...NOINDEX };
 
+function continuePublicDocument(request: NextRequest, headers: Record<string, string>) {
+  if (request.headers.get("user-agent")) return NextResponse.next({ headers });
+  // Next skips htmlLimitedBots for an empty or absent User-Agent.
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set("user-agent", "Megatravel");
+  return NextResponse.next({ headers, request: { headers: requestHeaders } });
+}
+
 /**
  * Resolve status and canonical path before streaming. The HEAD probe uses a fixed loopback origin.
  * A backend or transport failure lets page.tsx render and defer to error.tsx for a retry (UX-10).
  */
-async function checkProgram(request: NextRequest, raw: string, headers: Record<string, string>) {
+async function checkProgram(request: NextRequest, raw: string, headers: Record<string, string>, publicOrigin: string | null) {
   const code = parsePublicProgramSegment(raw);
   if (code !== null) {
     try {
@@ -25,12 +33,12 @@ async function checkProgram(request: NextRequest, raw: string, headers: Record<s
         const path = probe.headers.get("X-Program-Canonical-Path");
         if (path?.startsWith(`${PROGRAM_PREFIX}${code}-`) && parsePublicProgramSegment(path.slice(PROGRAM_PREFIX.length)) === code &&
             path !== request.nextUrl.pathname) {
-          return NextResponse.redirect(new URL(path, request.url), { status: 301, headers: { ...headers, ...NO_STORE } });
+          return NextResponse.redirect(new URL(path, publicOrigin ?? request.url), { status: 301, headers: { ...headers, ...NO_STORE } });
         }
       }
-      if (probe.status !== 404) return NextResponse.next({ headers });
+      if (probe.status !== 404) return continuePublicDocument(request, headers);
     } catch {
-      return NextResponse.next({ headers });
+      return continuePublicDocument(request, headers);
     }
   }
   // R20/RNF-07: the static 404 would inherit `s-maxage=31536000`; availability may return within 60 s and the server cache
@@ -45,7 +53,7 @@ export async function proxy(request: NextRequest) {
     return new NextResponse(null, { status: 404, headers: UNAVAILABLE_HEADERS });
   }
 
-  // Next can proxy a second request to the static 404, whose headers win. Apply the policy on both paths.
+  // Direct requests to the 404 page use the same cache and indexing policy as rewrites.
   if (pathname === UNAVAILABLE_PATH) return NextResponse.next({ headers: UNAVAILABLE_HEADERS });
 
   const isAdmin = pathname === "/admin" || pathname.startsWith("/admin/");
@@ -55,8 +63,9 @@ export async function proxy(request: NextRequest) {
   const program = /^\/programas\/([^/]+)$/.exec(pathname);
   const isPrefetch = request.headers.has("next-router-prefetch") || request.headers.get("purpose") === "prefetch";
   if (isDocument && program && !isPrefetch) {
-    return checkProgram(request, program[1], headers);
+    return checkProgram(request, program[1], headers, indexableHost ? getPublicSiteOrigin() : null);
   }
+  if (isDocument && pathname === "/" && !isPrefetch) return continuePublicDocument(request, headers);
 
   if (isAdmin && isDocument && pathname !== "/admin/login") {
     const token = request.cookies.get(SESSION_COOKIE)?.value;

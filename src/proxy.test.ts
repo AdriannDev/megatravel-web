@@ -1,6 +1,7 @@
 import { getRewrittenUrl, isRewrite, unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { NextRequest, type NextResponse } from "next/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import nextConfig from "../next.config";
 import { SESSION_COOKIE, validateSessionToken } from "./lib/auth/session";
 import { config, proxy } from "./proxy";
 
@@ -21,6 +22,7 @@ const isUnavailable = (response: NextResponse) =>
 beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock);
   vi.stubEnv("PORT", "4321");
+  vi.stubEnv("__NEXT_NO_MIDDLEWARE_URL_NORMALIZE", nextConfig.skipProxyUrlNormalize ? "1" : undefined);
   vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://catalogo.example");
   vi.stubEnv("SEO_INDEXABLE", "1");
   vi.stubEnv("RAILWAY_ENVIRONMENT_NAME", undefined);
@@ -48,6 +50,21 @@ test("host-wide noindex uses the served Host and ignores spoofed forwarded hosts
   expect((await proxy(request("/", { headers: preview }))).headers.get("x-robots-tag")).toBe("noindex");
   expect((await proxy(request("/", { headers: { "x-forwarded-host": "catalogo.example" } }))).headers.get("x-robots-tag")).toBe("noindex");
   expect(validateSessionToken).not.toHaveBeenCalled();
+});
+
+test("public documents include initial metadata even without a user agent", async () => {
+  fetchMock.mockResolvedValue(new Response(null, { status: 200 }));
+  for (const path of ["/", "/programas/10001-peru"]) {
+    for (const headers of [{}, { "user-agent": "" }] as Record<string, string>[]) {
+      const response = await proxy(request(path, { headers }));
+      const userAgent = response.headers.get("x-middleware-request-user-agent");
+      expect(userAgent).toBeTruthy();
+      expect(nextConfig.htmlLimitedBots?.test(userAgent ?? "")).toBe(true);
+    }
+    const response = await proxy(request(path, { headers: { "user-agent": "Twitterbot" } }));
+    expect(response.headers.has("x-middleware-request-user-agent")).toBe(false);
+  }
+  expect((await proxy(request("/api/health"))).headers.has("x-middleware-request-user-agent")).toBe(false);
 });
 
 test("restricted paths and direct downloads emit noindex on the indexable host", async () => {
@@ -143,6 +160,36 @@ test("a 404 from the probe rewrites to no-disponible keeping the visible URL", a
   for (const method of ["GET", "HEAD"]) expect(isUnavailable(await proxy(request("/programas/10002-retirado", { method })))).toBe(true);
 });
 
+test.each(["https", "http"])("unavailable programs rewrite within the router origin with forwarded proto %s", async (protocol) => {
+  fetchMock.mockResolvedValue(new Response(null, { status: 404 }));
+  const headers = { host: "catalogo.example", "x-forwarded-host": "other.example", "x-forwarded-proto": protocol };
+  // Next builds this URL before Proxy runs. With TLS at the edge, its scheme
+  // is HTTPS even though the socket receiving the request speaks HTTP.
+  for (const method of ["GET", "HEAD"]) {
+    for (const raw of ["10002-retirado", "10003-borrador", "malformado", "99999-desconocido"]) {
+      const input = new NextRequest(`${protocol}://127.0.0.1:4321/programas/${raw}`, { method, headers });
+      const response = await proxy(input);
+      expect(isUnavailable(response), raw).toBe(true);
+      expect(getRewrittenUrl(response), raw).toBe(`${protocol}://127.0.0.1:4321/programas/no-disponible`);
+    }
+  }
+  expect(fetchMock).toHaveBeenCalledTimes(6);
+});
+
+test.each(["https", "http"])("alternate program URLs redirect to the configured public origin with forwarded proto %s", async (protocol) => {
+  fetchMock.mockResolvedValue(new Response(null, { headers: { "X-Program-Canonical-Path": "/programas/10001-peru" } }));
+  const headers = { host: "catalogo.example", "x-forwarded-host": "other.example", "x-forwarded-proto": protocol };
+  for (const method of ["GET", "HEAD"]) {
+    for (const segment of ["10001", "10001-old-slug"]) {
+      const input = new NextRequest(`${protocol}://127.0.0.1:4321/programas/${segment}?utm_source=email`, { method, headers });
+      const response = await proxy(input);
+      expect(response.status).toBe(301);
+      expect(response.headers.get("location")).toBe("https://catalogo.example/programas/10001-peru");
+      expect(response.headers.get("cache-control")).toBe("no-store");
+    }
+  }
+});
+
 test("a 5xx, a network error or a timeout lets page.tsx render (next) for error.tsx", async () => {
   fetchMock.mockResolvedValueOnce(new Response(null, { status: 500 }));
   fetchMock.mockResolvedValueOnce(new Response(null, { status: 503 }));
@@ -165,7 +212,7 @@ test("non-document methods and the no-disponible target itself are not checked",
   expect(fetchMock).not.toHaveBeenCalled();
 });
 
-test("the no-disponible target forbids caching too, for when Next proxies the rewrite as external", async () => {
+test("the no-disponible target also forbids caching on direct requests", async () => {
   for (const method of ["GET", "HEAD"]) {
     const response = await proxy(request("/programas/no-disponible", { method }));
     expect(isNext(response), method).toBe(true);
