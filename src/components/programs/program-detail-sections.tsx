@@ -180,7 +180,7 @@ function Inclusions({ program, media }: { program: ProgramJson; media?: ProgramD
             </a>
           )}
         </div>
-        {visual && <VisualResource context="program" embedUrl={program.embedUrl}
+        {visual && <VisualResource embedUrl={program.embedUrl}
           visualImage={photoUrl(media?.visualImage?.url) ? media?.visualImage : null}
           posterUrl={photoUrl(media?.heroImage?.url) ?? photoUrl(media?.gallery?.[0]?.url)} cardUrl={photoUrl(media?.cardImage?.url)}
           sizes="(max-width: 760px) 100vw, (max-width: 1280px) 43vw, 553px" />}

@@ -186,7 +186,7 @@ function ResourceEditor({ saved, item, media, editing, active }: {
       {(error || (editing.failed === "embedUrl" && !selected)) &&
         <p role="alert" className="text-xs font-semibold text-rose-700">{error || "Elige un recurso antes de guardar."}</p>}
     </>}
-    {active && (mode !== "link" || !message || !editing || saved === url) && <VisualResource context="program" embedUrl={preview} sizes="280px"
+    {active && (mode !== "link" || !message || !editing || saved === url) && <VisualResource embedUrl={preview} sizes="280px"
       posterUrl={(item?.kind === "image" ? item.url : null) ?? media?.hero[0]?.url ?? media?.gallery[0]?.url}
       cardUrl={media?.card[0]?.url}
       visualImage={selected?.kind === "image" && selected.url ? { url: selected.url, alt: selected.title } : null} />}
