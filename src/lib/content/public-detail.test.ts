@@ -162,10 +162,15 @@ describe("getPublishedProgramDetail against PostgreSQL (R16, R18, R20, R22)", ()
 
   test("R16: a published program available today in the agency time zone loads without internal data", async () => {
     env({ NEXT_PUBLIC_SITE_URL: "https://bloqueosmegatravel.pe/" });
+    const [row] = await conn().select({ id: programs.id }).from(programs).where(eq(programs.mtpeCode, 10038));
+    await conn().update(programs).set({ updatedAt: new Date("2027-01-05T00:00:00Z") }).where(eq(programs.id, row.id));
+    const lastModified = new Date("2027-02-12T00:00:00Z");
+    await conn().update(departures).set({ updatedAt: lastModified }).where(eq(departures.programId, row.id));
     const detail = await getPublishedProgramDetail(10038);
     expect(detail?.program).toMatchObject({ code: 10038, title: "Turquía y Grecia", zones: ["Medio Oriente", "Mediterráneo"], origin: "Lima" });
     expect(detail?.program.departures.map((row) => row.date)).toEqual(["2027-03-13"]);
-    expect(detail?.shareUrl).toBe("https://bloqueosmegatravel.pe/programas/10038");
+    expect(detail?.shareUrl).toBe("https://bloqueosmegatravel.pe/programas/10038-turquia-y-grecia");
+    expect(detail?.lastModified).toEqual(lastModified);
     expect(JSON.stringify(detail)).not.toMatch(/"id"|"state"|"zoneId"|"position"|created_|updated_/);
   });
 
@@ -183,7 +188,7 @@ describe("getPublishedProgramDetail against PostgreSQL (R16, R18, R20, R22)", ()
     const detail = await getPublishedProgramDetail(10038);
     expect(detail?.relatedPrograms.map((card) => card.program.code)).toEqual([10040, 10041, 10039, 10042, 10043]);
     expect(detail?.relatedPrograms[0]).toMatchObject({
-      departuresHref: "/programas/10040#salidas", detailHref: "/programas/10040", image: null,
+      departuresHref: "/programas/10040-jordania#salidas", detailHref: "/programas/10040-jordania", image: null,
     });
   });
 
@@ -329,10 +334,10 @@ describe("getAgencyConfig (R17, R22)", () => {
 
   test("valid env and legal notice are returned trimmed", async () => {
     await conn().update(settings).set({ whatsapp: "", legalNotice: " Precios sujetos a cambio. " });
-    env({ AGENCY_CONTACT_EMAIL: " ventas@agencia.pe ", AGENCY_CONTACT_PHONE: "+51 (1) 234-5678", NEXT_PUBLIC_SITE_URL: "https://web.pe/peru/" });
+    env({ AGENCY_CONTACT_EMAIL: " ventas@agencia.pe ", AGENCY_CONTACT_PHONE: "+51 (1) 234-5678", NEXT_PUBLIC_SITE_URL: "https://web.pe/" });
     expect(await getAgencyConfig()).toEqual({
       contact: { whatsapp: null, email: "ventas@agencia.pe", phone: "+51 (1) 234-5678" },
-      legalNotice: "Precios sujetos a cambio.", siteUrl: "https://web.pe/peru", timezone: "America/Lima",
+      legalNotice: "Precios sujetos a cambio.", siteUrl: "https://web.pe", timezone: "America/Lima",
     });
   });
 
@@ -342,7 +347,7 @@ describe("getAgencyConfig (R17, R22)", () => {
   });
 
   test.each([
-    "javascript:alert(1)", "http://web.pe", "https://user:pw@web.pe", "https://web.pe/?a=1", "https://web.pe/#x", "//web.pe", "   ",
+    "javascript:alert(1)", "http://web.pe", "https://user:pw@web.pe", "https://web.pe/?a=1", "https://web.pe/#x", "https://web.pe/peru", "//web.pe", "   ",
   ])("unsafe NEXT_PUBLIC_SITE_URL %j → no siteUrl nor shareUrl", async (url) => {
     env({ NEXT_PUBLIC_SITE_URL: url });
     expect((await getAgencyConfig()).siteUrl).toBeNull();

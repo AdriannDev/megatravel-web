@@ -9,18 +9,21 @@ vi.mock(import("./lib/auth/session"), async (original) => ({
 }));
 
 const fetchMock = vi.fn<typeof fetch>();
-const request = (path: string, init: { method?: string; cookie?: string } = {}) => new NextRequest(`http://evil.example:8080${path}`, {
-  method: init.method ?? "GET", headers: init.cookie ? { cookie: `${SESSION_COOKIE}=${init.cookie}` } : {},
+const request = (path: string, init: { method?: string; cookie?: string; headers?: Record<string, string> } = {}) => new NextRequest(`http://evil.example:8080${path}`, {
+  method: init.method ?? "GET", headers: { ...init.headers, ...(init.cookie ? { cookie: `${SESSION_COOKIE}=${init.cookie}` } : {}) },
 });
 const matches = (url: string, headers: Record<string, string> = {}) => unstable_doesMiddlewareMatch({ config, url, headers });
 const isNext = (response: NextResponse) => response.headers.get("x-middleware-next") === "1";
 const isUnavailable = (response: NextResponse) =>
   isRewrite(response) && new URL(getRewrittenUrl(response) ?? "").pathname === "/programas/no-disponible" &&
-  response.headers.get("cache-control") === "no-store";
+  response.headers.get("cache-control") === "no-store" && response.headers.get("x-robots-tag") === "noindex";
 
 beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock);
   vi.stubEnv("PORT", "4321");
+  vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://catalogo.example");
+  vi.stubEnv("SEO_INDEXABLE", "1");
+  vi.stubEnv("RAILWAY_ENVIRONMENT_NAME", undefined);
 });
 
 afterEach(() => {
@@ -29,16 +32,45 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-test("matcher keeps /admin and adds single-segment /programas/:codigo document requests only", () => {
-  for (const url of ["/admin", "/admin/login", "/admin/programas/1", "/programas/10001", "/programas/abc"]) {
+test("matcher applies the host policy even to prefetches, files and non-document routes", () => {
+  for (const url of ["/", "/admin", "/admin/login", "/programas/10001", "/programas/1/descargables/pdf", "/api/programas/10001", "/seo-og.png", "/sitemap.xml"]) {
     expect(matches(url), url).toBe(true);
   }
-  for (const url of ["/", "/programas/1/extra", "/api/programas/disponibles/10001", "/api/programas/10001"]) {
-    expect(matches(url), url).toBe(false);
-  }
-  expect(matches("/programas/10001", { "next-router-prefetch": "1" })).toBe(false);
-  expect(matches("/programas/10001", { purpose: "prefetch" })).toBe(false);
+  expect(matches("/programas/10001", { "next-router-prefetch": "1" })).toBe(true);
+  expect(matches("/programas/10001", { purpose: "prefetch" })).toBe(true);
   expect(matches("/admin", { "next-router-prefetch": "1" })).toBe(true);
+});
+
+test("host-wide noindex uses the served Host and ignores spoofed forwarded hosts", async () => {
+  const canonical = { host: "catalogo.example", "x-forwarded-host": "preview.example" };
+  const preview = { host: "preview.example", "x-forwarded-host": "catalogo.example" };
+  expect((await proxy(request("/", { headers: canonical }))).headers.get("x-robots-tag")).toBeNull();
+  expect((await proxy(request("/", { headers: preview }))).headers.get("x-robots-tag")).toBe("noindex");
+  expect((await proxy(request("/", { headers: { "x-forwarded-host": "catalogo.example" } }))).headers.get("x-robots-tag")).toBe("noindex");
+  expect(validateSessionToken).not.toHaveBeenCalled();
+});
+
+test("restricted paths and direct downloads emit noindex on the indexable host", async () => {
+  for (const path of ["/admin", "/admin/login", "/admin/operaciones", "/operaciones", "/api/programas/1", "/programas/1/descargables/pdf", "/programas/no-disponible"]) {
+    const response = await proxy(request(path, { headers: { host: "catalogo.example" } }));
+    expect(response.headers.get("x-robots-tag"), path).toBe("noindex");
+  }
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+test("the sitemap is 404 with noindex on alternate hosts", async () => {
+  const response = await proxy(request("/sitemap.xml", { headers: { host: "preview.example" } }));
+  expect(response.status).toBe(404);
+  expect(response.headers.get("x-robots-tag")).toBe("noindex");
+  expect(response.headers.get("cache-control")).toBe("no-store");
+  expect(isNext(await proxy(request("/sitemap.xml", { headers: { host: "catalogo.example" } })))).toBe(true);
+});
+
+test.each([["next-router-prefetch", "1"], ["purpose", "prefetch"]])("prefetch preserves noindex and skips the availability probe with %s", async (header, value) => {
+  const response = await proxy(request("/programas/10001-peru", { headers: { host: "preview.example", [header]: value } }));
+  expect(isNext(response)).toBe(true);
+  expect(response.headers.get("x-robots-tag")).toBe("noindex");
+  expect(fetchMock).not.toHaveBeenCalled();
 });
 
 test("/admin without a valid session still redirects to login, and its exceptions still pass", async () => {
@@ -69,16 +101,16 @@ test("restricted navigation redirects to the password change route without a loo
 });
 
 test("an invalid code is rewritten to no-disponible without any I/O", async () => {
-  for (const raw of ["abc", "0123", "-1", "1.5", "12345678901"]) {
+  for (const raw of ["abc", "0123", "-1", "1.5", "12345678901", "10001--peru", "10001-pe%2Fru"]) {
     expect(isUnavailable(await proxy(request(`/programas/${raw}`))), raw).toBe(true);
   }
   expect(fetchMock).not.toHaveBeenCalled();
   expect(validateSessionToken).not.toHaveBeenCalled();
 });
 
-test("a numeric code asks the HEAD probe over strict loopback, never the client's Host", async () => {
-  fetchMock.mockResolvedValue(new Response(null, { status: 200 }));
-  for (const method of ["GET", "HEAD"]) expect(isNext(await proxy(request("/programas/10001", { method })))).toBe(true);
+test("the canonical path asks the HEAD probe by code over strict loopback and continues", async () => {
+  fetchMock.mockResolvedValue(new Response(null, { headers: { "X-Program-Canonical-Path": "/programas/10001-peru" } }));
+  for (const method of ["GET", "HEAD"]) expect(isNext(await proxy(request("/programas/10001-peru", { method })))).toBe(true);
   expect(fetchMock).toHaveBeenCalledTimes(2);
   const [url, init] = fetchMock.mock.calls[0];
   expect(url).toBe("http://127.0.0.1:4321/api/programas/disponibles/10001");
@@ -86,9 +118,29 @@ test("a numeric code asks the HEAD probe over strict loopback, never the client'
   expect(JSON.stringify(fetchMock.mock.calls)).not.toContain("evil.example");
 });
 
+test.each(["GET", "HEAD"])("%s redirects numeric and older slugs in one local, uncached hop with no query", async (method) => {
+  fetchMock.mockResolvedValue(new Response(null, { headers: { "X-Program-Canonical-Path": "/programas/10001-peru" } }));
+  for (const path of ["/programas/10001?utm_source=email", "/programas/10001-old-slug?_rsc=abc"]) {
+    const input = request(path, { method, headers: { "x-forwarded-host": "other.example" } });
+    const response = await proxy(input);
+    expect(response.status).toBe(301);
+    expect(new URL(response.headers.get("location") ?? "", input.url).href).toBe("http://evil.example:8080/programas/10001-peru");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("x-robots-tag")).toBe("noindex");
+  }
+});
+
+test.each([
+  "https://other.example/programas/10001-peru", "//other.example/programas/10001-peru", "/programas/10002-peru",
+  "/programas/10001", "/programas/10001-peru?x=1", "/programas/10001-peru#x", "/programas/10001-pe%2fru", "/programas/10001-pe\\ru",
+])("a malformed or mismatched probe path %j cannot redirect", async (path) => {
+  fetchMock.mockResolvedValue(new Response(null, { headers: { "X-Program-Canonical-Path": path } }));
+  expect(isNext(await proxy(request("/programas/10001")))).toBe(true);
+});
+
 test("a 404 from the probe rewrites to no-disponible keeping the visible URL", async () => {
   fetchMock.mockResolvedValue(new Response(null, { status: 404 }));
-  for (const method of ["GET", "HEAD"]) expect(isUnavailable(await proxy(request("/programas/10002", { method })))).toBe(true);
+  for (const method of ["GET", "HEAD"]) expect(isUnavailable(await proxy(request("/programas/10002-retirado", { method })))).toBe(true);
 });
 
 test("a 5xx, a network error or a timeout lets page.tsx render (next) for error.tsx", async () => {

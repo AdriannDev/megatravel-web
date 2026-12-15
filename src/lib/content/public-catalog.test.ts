@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { getDb } from "../../db/client";
@@ -267,14 +267,33 @@ describe("listPublishedCatalog against PostgreSQL (R9–R11, R15, R18)", () => {
     expect(JSON.stringify(result)).not.toMatch(/"id"|"state"/);
   });
 
-  test("R18: the loader selects the public origin and avoids audit columns", async () => {
+  test("R18 and 007 R3: the loader selects the public origin and only the audit dates needed for lastmod", async () => {
     const queries = vi.spyOn(conn().$client, "query");
     await loadPublishedCatalogSnapshot();
     const statements = JSON.stringify(queries.mock.calls);
     queries.mockRestore();
     expect(statements).toContain("mtpe_code");
     expect(statements).toContain("origin");
-    expect(statements).not.toMatch(/created_|updated_|quota_reviewed_at|version/);
+    expect(statements.match(/updated_at/g)).toHaveLength(2);
+    expect(statements).not.toMatch(/created_|updated_by|quota_reviewed_at|version/);
+  });
+
+  test("007 R3: lastmod follows saved program edits and available departures", async () => {
+    const updatedAt = (day: number) => new Date(Date.UTC(2027, 2, day));
+    const [row] = await conn().select({ id: programs.id }).from(programs).where(eq(programs.mtpeCode, 10038));
+    await conn().update(programs).set({ updatedAt: updatedAt(1) }).where(eq(programs.id, row.id));
+    await conn().update(departures).set({ updatedAt: updatedAt(2) }).where(eq(departures.programId, row.id));
+    const sale = { programId: row.id, priceDouble: "1000", date: "2027-08-01", quotaVisible: true };
+    await conn().insert(departures).values([
+      { ...sale, quota: 4, quotaVisible: false, state: "publicado", updatedAt: updatedAt(3) },
+      { ...sale, quota: 0, state: "publicado", updatedAt: updatedAt(5) },
+      { ...sale, quota: 4, state: "borrador", updatedAt: updatedAt(6) },
+      { ...sale, date: "2027-03-09", quota: 4, state: "publicado", updatedAt: updatedAt(7) },
+    ]);
+    const entry = async () => (await loadPublishedCatalogSnapshot()).find(({ program }) => program.code === 10038);
+    expect((await entry())?.lastModified).toEqual(updatedAt(3));
+    await conn().update(programs).set({ title: "Estambul y Atenas", updatedAt: updatedAt(4) }).where(eq(programs.id, row.id));
+    expect(await entry()).toMatchObject({ program: { title: "Estambul y Atenas" }, lastModified: updatedAt(4) });
   });
 
   test("R15: the snapshot is cached under the public tag for at most 60 seconds", async () => {
