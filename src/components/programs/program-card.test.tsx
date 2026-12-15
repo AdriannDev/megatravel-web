@@ -70,6 +70,27 @@ function render(overrides: Partial<ProgramJson> = {}, props: Partial<Omit<Progra
 }
 
 describe("ProgramCard", () => {
+  test.each([{}, { variant: "home" }, { variant: "home", view: "lista" }] as const)(
+    "keeps names next to low-priority decorative flags and logos in %j", (props) => {
+      const display = {
+        countries: [{ name: "Perú", iso2: "Pe" }, { name: "Sin código", iso2: null }],
+        airlines: [
+          { name: "Aire Sur", logoUrl: "https://media.example/sur.webp", logoBg: "#123456", iata: null },
+          { name: "Sin logo", logoUrl: null, logoBg: null, iata: null },
+        ],
+      };
+      const html = render({ countries: ["Perú", "Sin código"], airlines: ["Aire Sur", "Sin logo"] }, { ...props, display });
+      const images = html.match(/<img\b[^>]*>/g) ?? [];
+      expect(images).toHaveLength(2);
+      for (const img of images) {
+        expect(img).toMatch(/alt=""[^>]*loading="lazy"/);
+        expect(img).toMatch(/width="\d+" height="\d+"/);
+        expect(img).toMatch(/fetchPriority="low"/i);
+      }
+      expect(html).toMatch(/\/flags\/pe\.svg.*Perú.*Sin código.*background-color:#123456.*sur\.webp.*Aire Sur.*Sin logo/);
+    },
+  );
+
   test("presents the identification, destinations and first available departure in order", () => {
     const html = render({ departures: [departure, { ...departure, date: "2027-02-05" }] });
 

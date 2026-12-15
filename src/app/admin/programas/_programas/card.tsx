@@ -1,5 +1,6 @@
 import { Calendar, CheckCircle2, Clock, Eye, PencilLine } from "lucide-react";
 import Link from "next/link";
+import { AirlineName, CountryName } from "../../../../components/programs/country-airline";
 import type { ProgramListItem } from "../../../../lib/content/editor";
 import { formatUsd } from "../../../../lib/content/format";
 import { formatMtpe } from "../../../../lib/content/mtpe";
@@ -52,9 +53,10 @@ export function ProgramCard({ program, canWrite, canDelete, nextId }: {
           <p className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-mt-secondary">
             {program.countries.map(({ name, iso2 }) => (
               <span key={name} className="inline-flex items-center gap-1 rounded-md border border-mt-border bg-mt-canvas px-2 py-0.5 font-medium">
-                <span aria-hidden="true">{flagEmoji(iso2)}</span>{name}
+                <CountryName name={name} iso2={iso2} />
               </span>
             ))}
+            {program.airlines?.map((airline) => <AirlineName key={airline.name} {...airline} />)}
             <span className="text-mt-muted">{program.countries.length > 0 && "· "}{plural(program.cities.length, "ciudad", "ciudades")}</span>
           </p>
 

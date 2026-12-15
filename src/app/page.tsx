@@ -114,7 +114,7 @@ async function CatalogPage({ searchParams }: HomePageProps) {
                 {catalog.items.map((program, index) => {
                   const detailHref = demo ? HOME_DEMO_HREF : `/programas/${program.code}`;
                   return <React.Fragment key={program.code}>
-                    <ProgramCard program={program} detailHref={detailHref} variant="home" view={query.vista} demo={demo} whatsapp={agency?.contact?.whatsapp}
+                    <ProgramCard program={program} display={catalog.display?.[program.code]} detailHref={detailHref} variant="home" view={query.vista} demo={demo} whatsapp={agency?.contact?.whatsapp}
                       departuresHref={demo ? HOME_DEMO_HREF : `${detailHref}#salidas`} image={catalog.cardImages?.[program.code] ?? null}
                       preload={index === 0 && !heroPreloadsImage} />
                     {index === 5 && catalog.items.length > 6 && !!banners?.rompetrafico.length &&

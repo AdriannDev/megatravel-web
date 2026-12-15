@@ -1,3 +1,4 @@
+import { AirlineName } from "../../../../../../../../components/programs/country-airline";
 import type { ReactNode } from "react";
 import { can } from "../../../../../../../../lib/content/permissions";
 import type { OperationRow } from "../../../../../../../../lib/operations/rows";
@@ -17,7 +18,7 @@ const text = (value: string | number | null | undefined) => value === null || va
 
 export function DataView({ detail: { row, deadlines }, role }: FichaViewProps) {
   const fields: [string, ReactNode][] = [
-    ["MTPE", row.mtpe], ["Programa", row.programName], ["Zona", zoneName(row)], ["Aerolínea", airlineName(row)],
+    ["MTPE", row.mtpe], ["Programa", row.programName], ["Zona", zoneName(row)], ["Aerolínea", row.airline ? <AirlineName key="airline" {...row.airline} name={airlineName(row)} /> : airlineName(row)],
     ["Fecha de salida", formatDate(row.date)], ["Tipo", TYPE_LABELS[row.type]], ["Duración", formatDuration(row)],
     ["Regla de tarifa (USD)", formatFare(row.internalPrice)], ["Estado web", row.webLabel], ["Cupo inicial", row.initialQuota],
     ["Estatus", <span key="status" className={`inline-flex min-h-[21px] items-center rounded-[5px] px-1.5 py-0.5 text-xs/tight font-bold ${STATUS_TONE[row.status]}`}>{STATUS_LABELS[row.status]}</span>],

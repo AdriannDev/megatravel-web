@@ -97,16 +97,16 @@ test("renders the presentation: eyebrow, code, actions, stats, price, flight and
   expect(html).not.toContain("Contacto comercial");
 });
 
-test("shows each country flag from the catalog, else the iso2 emoji, else only the name", () => {
+test("shows only local country flags and always keeps the country name", () => {
   const countries = between(render(), "Países", "Ciudades:");
-  expect(countries).toMatch(/<li[^>]*><img(?=[^>]*alt="")[^>]*src="https:\/\/media\.example\/paises_banderas\/gr\.svg"[^>]*\/>Grecia<\/li>/);
-  expect(countries).toMatch(/<li[^>]*><span aria-hidden="true"[^>]*>🇹🇷<\/span>Turquía<\/li>/);
-  expect(countries).toMatch(/<li[^>]*>Chipre<\/li>/);
+  expect(countries).toMatch(/<img[^>]*alt=""[^>]*src="\/flags\/gr\.svg"[^>]*\/><\/span><span>Grecia<\/span>/);
+  expect(countries).toMatch(/<img[^>]*alt=""[^>]*src="\/flags\/tr\.svg"[^>]*\/><\/span><span>Turquía<\/span>/);
+  expect(countries).toMatch(/<span aria-hidden="true"[^>]*><\/span><span>Chipre<\/span>/);
 });
 
 test("shows every airline logo with its background, or the airline name without a logo", () => {
   const flight = between(render(), "Vuelo incluido", "fechas de salida");
-  expect(flight).toMatch(/style="background-color:#ffffff"[^>]*><img[^>]*alt="Aegean"[^>]*src="https:\/\/media\.example\/aerolineas\/a3\.png"|style="background-color:#ffffff"[^>]*><img[^>]*src="https:\/\/media\.example\/aerolineas\/a3\.png"[^>]*alt="Aegean"/);
+  expect(flight).toMatch(/<img(?=[^>]*alt="")(?=[^>]*background-color:#ffffff)(?=[^>]*aerolineas%2Fa3\.png)[^>]*\/><\/span><span>Aegean<\/span>/);
   expect(flight).toMatch(/<span[^>]*>Iberia<\/span>/);
 });
 
