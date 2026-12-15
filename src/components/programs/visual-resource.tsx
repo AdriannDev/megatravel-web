@@ -15,6 +15,7 @@ type VisualResourceProps = {
   embedsAllowed?: boolean;
   visualImage?: ProgramCardImage | null;
   posterUrl?: string | null;
+  galleryUrl?: string | null;
   cardUrl?: string | null;
   preload?: boolean;
   sizes?: string;
@@ -23,7 +24,7 @@ type VisualResourceProps = {
 const focus = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-web-focus";
 
 export function VisualResource({
-  title = "", embedUrl, embedsAllowed = true, visualImage, posterUrl, cardUrl, preload,
+  title = "", embedUrl, embedsAllowed = true, visualImage, posterUrl, galleryUrl, cardUrl, preload,
   sizes = "(min-width: 1280px) 1248px, calc(100vw - 2rem)",
 }: VisualResourceProps) {
   const source = safeHttpsUrl(embedUrl);
@@ -75,7 +76,7 @@ export function VisualResource({
     ? (vertical ? ["oardefault", "maxresdefault", "hqdefault"] : ["maxresdefault", "hqdefault"])
       .map((size) => `https://i.ytimg.com/vi/${preview.split("/").at(-1)}/${size}.jpg`)
     : [];
-  const cover = [imageUrl, ...thumbnails, safeHttpsUrl(posterUrl), safeHttpsUrl(cardUrl)]
+  const cover = [imageUrl, ...thumbnails, safeHttpsUrl(posterUrl), safeHttpsUrl(galleryUrl), safeHttpsUrl(cardUrl)]
     .find((url) => url && !failed.includes(url));
   const publication = provider === "Instagram" || provider === "Facebook";
   const action = provider === "Instagram" && preview.includes("/p/") ? "Ver publicación" : "Ver video";
