@@ -1,10 +1,12 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, test, vi } from "vitest";
 import { ProgramActionBar } from "./action-bar";
+import { trackPublicEvent } from "../public/ga4-analytics";
 import { DetailDialog } from "./detail/dialog";
 import { byName, findAll, mountHooks, textOf } from "./detail/hook-harness";
 
 vi.mock("react", { spy: true });
+vi.mock("../public/ga4-analytics", () => ({ trackPublicEvent: vi.fn() }));
 afterEach(() => {
   vi.resetAllMocks();
   vi.unstubAllGlobals();
@@ -46,6 +48,7 @@ test("renders valid downloads and, on request, disabled pending ones", () => {
   const downloads = { wordUrl: "https://cdn.example.com/itinerario.docx", pdfUrl: "data:application/pdf,abc" };
   const markup = renderToStaticMarkup(<ProgramActionBar title={title} shareUrl={shareUrl} downloads={downloads} />);
   expect(markup).toMatch(/href="https:\/\/cdn\.example\.com\/itinerario\.docx" download="">.*Descargar Word/);
+  expect(markup).toContain('data-download="word"');
   expect(markup).not.toMatch(/PDF|Contenido para redes/);
   const pending = renderToStaticMarkup(<ProgramActionBar title={title} shareUrl={shareUrl} downloads={downloads} showPendingActions />);
   expect(pending.match(/disabled=""/g)).toHaveLength(2);
@@ -56,6 +59,8 @@ test("renders valid downloads and, on request, disabled pending ones", () => {
 test("keeps the configured PDF and social link before the existing actions", () => {
   const downloads = { pdfUrl: "https://example.org/archivo", socialContentUrl: "https://example.org/redes" };
   const html = renderToStaticMarkup(<ProgramActionBar title={title} shareUrl={shareUrl} downloads={downloads} />);
+  expect(html).toContain('data-download="pdf"');
+  expect(html).toContain('data-download="social"');
   expect(html).toMatch(/href="https:\/\/example.org\/archivo".*Descargar PDF.*href="https:\/\/example.org\/redes".*Contenido para redes.*Imprimir.*Copiar enlace.*Compartir/);
 });
 
@@ -76,6 +81,7 @@ test("prints the page", () => {
 test("copies the public link and shows a toast for 3.2 s", async () => {
   const { press, status, writeText, harness } = setup();
   await press("Copiar enlace");
+  expect(trackPublicEvent).toHaveBeenCalledExactlyOnceWith({ name: "share_click", method: "copy" });
   expect(writeText).toHaveBeenCalledWith(shareUrl);
   expect(status()).toBe("Enlace copiado");
   harness.act(() => vi.advanceTimersByTime(3200));
@@ -109,6 +115,9 @@ test("does nothing when the share sheet is dismissed and copies when sharing fai
 
   const failing = setup({ share: vi.fn(async () => { throw new Error("NotAllowed"); }) });
   await failing.press("Compartir");
+  expect(vi.mocked(trackPublicEvent).mock.calls).toEqual([
+    [{ name: "share_click", method: "native" }], [{ name: "share_click", method: "native" }],
+  ]);
   expect(failing.writeText).toHaveBeenCalledWith(shareUrl);
   expect(failing.status()).toBe("Enlace copiado");
 });

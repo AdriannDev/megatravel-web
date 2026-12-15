@@ -4,6 +4,8 @@ import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { embedProvider, visualResource } from "../../lib/content/embed";
 import { safeHttpsUrl } from "../../lib/content/format";
+import { usePrivacy, useSocialEmbed } from "../public/privacy-state";
+import { buttonBlue } from "./detail";
 import type { ProgramCardImage } from "./program-card";
 
 type VisualResourceProps = {
@@ -22,13 +24,12 @@ export function VisualResource({
 }: VisualResourceProps) {
   const source = safeHttpsUrl(embedUrl);
   const resource = source && visualResource(source);
-  const [playingSource, setPlayingSource] = useState<string | null>(null);
+  const { preferences } = usePrivacy();
+  const { active: playing, activate } = useSocialEmbed(embedsAllowed && resource && !resource.mp4 ? source : null);
   const [failedImage, setFailedImage] = useState<string | null>(null);
   const player = useRef<HTMLIFrameElement>(null);
-  const imageUrl = safeHttpsUrl(visualImage?.url);
-  const playing = embedsAllowed && playingSource !== null && playingSource === source;
-
-  if (playingSource !== null && !playing) setPlayingSource(null);
+  const poster = visualImage?.url;
+  const imageUrl = poster && /^\/(?![/\\])[^\s\\]*$/.test(poster) ? poster : safeHttpsUrl(poster);
 
   useEffect(() => {
     if (playing) player.current?.focus();
@@ -42,8 +43,9 @@ export function VisualResource({
   if (!source || !resource) return image || null;
 
   const provider = embedProvider(resource);
+  const social = resource.mode === "Red social";
   return (
-    <div className="min-w-0 rounded-lg border border-web-border bg-web-surface p-4 font-sans text-web-ink print:hidden">
+    <div className="min-w-0 rounded-home-lg border border-home-border bg-home-surface p-4 font-home text-home-ink print:hidden">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <p className="font-semibold">{provider}</p>
         <a href={source} target="_blank" rel="noopener noreferrer"
@@ -57,12 +59,20 @@ export function VisualResource({
       ) : playing ? (
         <iframe ref={player} src={resource.preview} title={provider} width={640} height={360}
           sandbox="allow-scripts allow-same-origin allow-presentation" referrerPolicy="strict-origin-when-cross-origin"
-          loading="lazy" allowFullScreen className={`aspect-video w-full rounded-lg ${focus}`} />
+          loading="lazy" allowFullScreen className={`w-full rounded-lg ${social ? "aspect-[4/5]" : "aspect-video"} ${focus}`} />
+      ) : social && embedsAllowed ? (
+        <div className="grid gap-3 text-sm leading-relaxed text-home-ink-body">
+          {image}
+          {!preferences?.social && <p>Al cargar esta publicación te conectas con {provider}, que puede usar cookies.</p>}
+          <button type="button" className={buttonBlue} onClick={activate}>
+            {preferences?.social ? "Reproducir" : "Cargar contenido de"} {provider}
+          </button>
+        </div>
       ) : (
         <div className="grid aspect-video place-items-center rounded-lg border border-web-border">
           {image && <div className="col-start-1 row-start-1 w-full">{image}</div>}
           {embedsAllowed ? (
-            <button type="button" onClick={() => setPlayingSource(source)}
+            <button type="button" onClick={activate}
               className={`z-10 col-start-1 row-start-1 min-h-11 min-w-11 rounded-lg bg-web-brand px-4 py-2 text-sm font-semibold text-web-on-brand ${focus}`}>
               Reproducir
             </button>

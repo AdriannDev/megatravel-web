@@ -11,6 +11,7 @@ import { Carousel } from "./detail/carousel";
 import { ItineraryDialogButton, ItineraryTimeline, RelatedDetailsButton, SupplementsDialogButton } from "./detail/detail-dialogs";
 import { Experiences } from "./detail/experiences";
 import type { ProgramCardProps } from "./program-card";
+import { VisualResource } from "./visual-resource";
 import type { DetailTour, PassengerPhoto, ProgramDetailMedia, ProgramDetailProps } from "./program-detail";
 
 type SectionData = {
@@ -34,13 +35,13 @@ export function photoUrl(url: string | null | undefined) {
 }
 const itineraryPhotosOf = (media?: ProgramDetailMedia) => media?.itineraryPhotos?.filter(({ url }) => photoUrl(url)) ?? [];
 
-/** Reel card source (D12): an MP4 plays in place; any other HTTPS link opens the publication; else the visual image only. */
+/** Social posts use the consent facade. Other links keep the external publication fallback. */
 function reelOf(program: ProgramJson, media?: ProgramDetailMedia) {
   const link = safeHttpsUrl(program.reel?.url) ?? safeHttpsUrl(program.embedUrl);
   const resource = link ? visualResource(link) : null;
   const poster = [media?.visualImage, media?.gallery?.[0], media?.heroImage].find((image) => photoUrl(image?.url)) ?? null;
   if (!link && !photoUrl(media?.visualImage?.url)) return null;
-  return { link, video: resource?.mp4 ? resource.preview : null, poster, caption: program.reel?.caption?.trim() || null };
+  return { link, social: resource?.mode === "Red social", video: resource?.mp4 ? resource.preview : null, poster, caption: program.reel?.caption?.trim() || null };
 }
 
 /** Sticky-nav anchors of the sections that render, in page order (prototype `getSections`). */
@@ -191,7 +192,13 @@ function Inclusions({ program, media }: { program: ProgramJson; media?: ProgramD
   );
 }
 
-function ReelCard({ title, link, video, poster, caption }: NonNullable<ReturnType<typeof reelOf>> & { title: string }) {
+function ReelCard({ title, link, video, social, poster, caption }: NonNullable<ReturnType<typeof reelOf>> & { title: string }) {
+  if (social) return (
+    <article aria-label={`Recurso del programa ${title}`} className="w-[min(100%,422px)] justify-self-center print:hidden">
+      <VisualResource embedUrl={link} visualImage={poster} sizes="(max-width: 760px) 100vw, 422px" />
+      {caption && <p className="mt-3 text-sm text-home-ink-body">{caption}</p>}
+    </article>
+  );
   const posterUrl = photoUrl(poster?.url);
   const cover = posterUrl && poster && (
     <Image src={posterUrl} alt={link ? "" : poster.alt} fill sizes="(max-width: 760px) 100vw, 422px" className="object-cover" />
@@ -437,7 +444,7 @@ function Conditions({ items, notice, terms, href, mode }: NonNullable<SectionDat
         </p>
       )}
       {href && (
-        <a href={href} target={mode === "auto" ? undefined : "_blank"} rel={mode === "auto" ? undefined : "noopener noreferrer"}
+        <a data-download={mode === "link" ? undefined : "pdf"} href={href} target={mode === "auto" ? undefined : "_blank"} rel={mode === "auto" ? undefined : "noopener noreferrer"}
           className={`${buttonOutline} mt-6 min-h-[46px] max-[760px]:w-full print:hidden`}>
           {mode === "auto" ? <Download aria-hidden="true" size={17} className="shrink-0" /> : <ExternalLink aria-hidden="true" size={17} className="shrink-0" />}
           {mode === "link" ? "Ver documento completo de condiciones" : "Ver documento completo de condiciones (PDF)"}

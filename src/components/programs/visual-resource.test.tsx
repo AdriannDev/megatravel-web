@@ -1,4 +1,5 @@
-import { Children, isValidElement, useEffect, useRef, useState, type ReactNode } from "react";
+import { byName, findAll, mountHooks } from "./detail/hook-harness";
+import { savePreferences } from "../public/privacy-state";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, test, vi } from "vitest";
 import { VisualResource } from "./visual-resource";
@@ -18,38 +19,55 @@ test("starts on a local facade with a safe external link", () => {
   expect(html).toContain(`href="${embedUrl}" target="_blank" rel="noopener noreferrer"`);
 });
 
-test("mounts the sandboxed player after activating play and keeps the external link", () => {
-  const setPlayingSource = vi.fn();
-  vi.mocked(useState).mockReturnValueOnce([null, setPlayingSource]).mockReturnValueOnce([null, vi.fn()]);
-  vi.mocked(useEffect).mockImplementation(() => {});
-  vi.mocked(useRef).mockImplementation((current) => ({ current }));
-
-  const tree = VisualResource({ embedUrl });
-  const facade = Children.toArray(tree?.props.children).at(-1);
-  if (!isValidElement<{ children: ReactNode }>(facade)) throw new Error("Missing playback facade");
-  const play = Children.toArray(facade.props.children).at(-1);
-  if (!isValidElement<{ onClick: () => void }>(play) || play.type !== "button") throw new Error("Missing play button");
-  play.props.onClick();
-  expect(setPlayingSource).toHaveBeenCalledWith(embedUrl);
-
-  vi.mocked(useState).mockReturnValueOnce([embedUrl, vi.fn()]);
-  const html = renderToStaticMarkup(<VisualResource embedUrl={embedUrl} />);
-  expect(html).toContain('<iframe src="https://www.youtube-nocookie.com/embed/abc" title="YouTube"');
-  expect(html).toContain('sandbox="allow-scripts allow-same-origin allow-presentation"');
-  expect(html).toContain('referrerPolicy="strict-origin-when-cross-origin"');
-  expect(html).toContain('loading="lazy"');
-  expect(html).toContain("Abrir en YouTube");
+test("mounts a sandboxed player only on play and removes it when disabled", () => {
+  const view = mountHooks(VisualResource, { embedUrl, embedsAllowed: true });
+  view.act(byName(view.tree, "Reproducir", "button").props.onClick as () => void);
+  const frame = () => findAll(view.tree, (element) => element.type === "iframe")[0];
+  expect(frame().props).toMatchObject({
+    src: "https://www.youtube-nocookie.com/embed/abc", title: "YouTube", loading: "lazy",
+    sandbox: "allow-scripts allow-same-origin allow-presentation", referrerPolicy: "strict-origin-when-cross-origin",
+  });
+  expect(byName(view.tree, "Abrir en YouTube", "a").props.href).toBe(embedUrl);
+  view.render({ embedsAllowed: false });
+  expect(frame()).toBeUndefined();
+  expect(byName(view.tree, "Para reproducir este contenido, acepta las cookies de terceros", "p")).toBeDefined();
+  expect(byName(view.tree, "Abrir en YouTube", "a")).toBeDefined();
+  view.render({ embedsAllowed: true });
+  expect(frame()).toBeUndefined();
 });
 
-test("with consent denied leaves the provider link and removes the player even after activation", () => {
-  const reset = vi.fn();
-  vi.mocked(useState).mockReturnValueOnce([embedUrl, reset]);
-  const html = renderToStaticMarkup(<VisualResource embedUrl={embedUrl} embedsAllowed={false} />);
-  expect(html).not.toContain("<iframe");
-  expect(html).not.toContain("Reproducir");
-  expect(html).toContain("Para reproducir este contenido, acepta las cookies de terceros");
-  expect(html).toContain("Abrir en YouTube");
-  expect(reset).toHaveBeenCalledWith(null);
+test("social consent is per resource, never autoplays and responds to revocation", () => {
+  vi.useFakeTimers();
+  try {
+    const view = mountHooks(VisualResource, { embedUrl: "https://www.instagram.com/p/abc/" });
+    const play = (label: string) => view.act(byName(view.tree, label, "button").props.onClick as () => void);
+    const frames = () => findAll(view.tree, (el) => el.type === "iframe");
+    expect(frames()).toHaveLength(0);
+    play("Cargar contenido de Instagram");
+    expect(frames()[0].props.title).toBe("Instagram");
+    view.render({ embedUrl: "https://www.tiktok.com/@viajes/video/12345" });
+    expect(frames()).toHaveLength(0);
+    savePreferences({ analytics: false, social: true });
+    view.render();
+    expect(frames()).toHaveLength(0);
+    play("Reproducir TikTok");
+    expect(frames()).toHaveLength(1);
+    savePreferences({ analytics: false, social: false });
+    view.render();
+    expect(frames()).toHaveLength(0);
+    expect(byName(view.tree, "Cargar contenido de TikTok", "button")).toBeDefined();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("a Facebook post uses its local poster and keeps the provider link before consent", () => {
+  const html = renderToStaticMarkup(<VisualResource embedUrl="https://www.facebook.com/viajes/posts/123"
+    visualImage={{ url: "/viajes/portada.jpg", alt: "Costa del Egeo" }} />);
+  expect(html).toContain('alt="Costa del Egeo"');
+  expect(html).toContain("Abrir en Facebook");
+  expect(html).toContain("Cargar contenido de Facebook");
+  expect(html).not.toMatch(/<iframe|plugins\/post/);
 });
 
 test("uses native MP4 controls without preloading", () => {

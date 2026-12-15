@@ -23,7 +23,7 @@ export function PromoVideo({ media, title, embedsAllowed }: {
   const [failedSource, setFailedSource] = useState<string | null>(null);
   const https = safeHttpsUrl(media.url);
   const resource = https && visualResource(https);
-  if (resource && resource.mode === "Video" && !resource.mp4) {
+  if (resource && !resource.mp4) {
     return <VisualResource embedUrl={https} embedsAllowed={embedsAllowed} />;
   }
   const src = promoHref(media.url);
