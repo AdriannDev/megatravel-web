@@ -240,7 +240,7 @@ test("read-only roles see the images, captions and downloads without controls", 
   const media = { hero: [photo("h1")], card: [], gallery: [photo("g1"), photo("g2")], passenger: [photo("p1", "Pie de pasajero")] };
   const downloads = { social: { kind: "social" as const, mode: "link" as const, url: "https://drive.example.test/kit", fileName: null, bytes: null } };
   const markup = renderToStaticMarkup(<>
-    <Media data={general} media={media} downloads={downloads} programId={general.id} />
+    <Media media={media} downloads={downloads} programId={general.id} />
     <Block8 items={media.passenger} />
   </>);
 

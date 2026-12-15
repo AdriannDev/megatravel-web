@@ -85,7 +85,8 @@ export async function saveVisualResource(programId: string, version: number, raw
   const mediaMode = mode === "image" || mode === "video";
   let embedUrl: string | null = null;
   if (mode === "link") {
-    if (Object.keys(fields).length !== 1 || typeof fields.url !== "string") return VALIDATION;
+    if (typeof fields.url !== "string" || Object.keys(fields).some((key) => key !== "url" && key !== "mediaAssetId") ||
+      (fields.mediaAssetId != null && !isId(fields.mediaAssetId))) return VALIDATION;
     const result = resolveEmbedUrl(fields.url);
     if ("error" in result) return result;
     embedUrl = fields.url.trim();
@@ -94,12 +95,13 @@ export async function saveVisualResource(programId: string, version: number, raw
   } else if (mode !== "hidden" || Object.keys(fields).length !== 0) return VALIDATION;
 
   return getDb().transaction(async (tx) => {
-    const [asset] = mediaMode ? await tx.select({
+    const kind = mode === "link" && fields.mediaAssetId ? "image" : mediaMode ? mode : null;
+    const [asset] = kind ? await tx.select({
       id: mediaAssets.id, objectKey: mediaAssets.objectKey, mimeType: mediaAssets.mimeType, title: mediaAssets.title,
     }).from(mediaAssets)
-      .where(and(eq(mediaAssets.id, fields.mediaAssetId as string), eq(mediaAssets.kind, mode), eq(mediaAssets.source, "r2")))
+      .where(and(eq(mediaAssets.id, fields.mediaAssetId as string), eq(mediaAssets.kind, kind), eq(mediaAssets.source, "r2")))
       .for("key share") : [];
-    if (mediaMode) {
+    if (kind) {
       if (!asset?.objectKey) return VALIDATION;
       const url = publicMediaUrl(asset.objectKey);
       if (!url) return VALIDATION;
@@ -111,10 +113,10 @@ export async function saveVisualResource(programId: string, version: number, raw
     const [updated] = await writeProgram(tx, programId, version, { embedUrl }, actor);
     if (!updated) return CONFLICT;
 
-    // A social link can take precedence over a saved photo. Release any previous uploaded video.
+    // Older clients omit the cover. Keep the previous image only in that case.
     const videos = tx.select({ id: mediaAssets.id }).from(mediaAssets).where(eq(mediaAssets.kind, "video"));
     await tx.delete(programMedia).where(and(eq(programMedia.programId, programId), eq(programMedia.slot, "visual"),
-      mode === "link" ? inArray(programMedia.mediaAssetId, videos) : undefined));
+      mode === "link" && fields.mediaAssetId === undefined ? inArray(programMedia.mediaAssetId, videos) : undefined));
     if (asset) await tx.insert(programMedia).values({
       programId, mediaAssetId: asset.id, slot: "visual", position: 0, caption: asset.title.slice(0, 160),
       createdBy: actor, updatedBy: actor,

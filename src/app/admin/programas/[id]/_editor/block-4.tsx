@@ -89,7 +89,7 @@ const modes = { hidden: "Ocultar", image: "Imagen", video: "Video subido", link:
 type Mode = keyof typeof modes;
 export type VisualItem = SlotItem & { kind: "image" | "video" };
 export type VisualDraft = {
-  visual: { mode: "hidden" } | { mode: "link"; url: string } | { mode: "image" | "video"; mediaAssetId: string };
+  visual: { mode: "hidden" } | { mode: "link"; url: string; mediaAssetId?: string | null } | { mode: "image" | "video"; mediaAssetId: string };
   asset?: PickedImage;
 };
 export const linkErrors = {
@@ -97,32 +97,35 @@ export const linkErrors = {
   full_link_required: "Pega el enlace completo de la publicación en lugar del enlace corto.",
 };
 
-function ResourceEditor({ saved, item, media, editing, active }: {
-  saved: string | null; item?: VisualItem; media?: ProgramMediaSlots; editing?: BlockEditing; active: boolean;
+function ResourceEditor({ title, saved, item, media, editing, active }: {
+  title?: string; saved: string | null; item?: VisualItem; media?: ProgramMediaSlots; editing?: BlockEditing; active: boolean;
 }) {
   const draft = editing?.draft("embedUrl");
   const pending = draft && "visual" in draft ? draft : undefined;
   const video = saved && visualResource(saved)?.mp4;
   const [mode, setMode] = useState<Mode>(pending?.visual.mode ?? (video ? "video" : saved ? "link" : item?.kind ?? "hidden"));
   const [url, setUrl] = useState(pending?.visual.mode === "link" ? pending.visual.url : video ? "" : saved ?? "");
-  const [asset, setAsset] = useState<PickedImage | undefined>(pending?.asset ?? (item && { ...item, id: item.mediaAssetId }));
+  const [asset, setAsset] = useState<PickedImage | undefined>(pending ? pending.asset : (item && { ...item, id: item.mediaAssetId }));
   const [picker, setPicker] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
   const blocked = editing?.blocked || uploading;
-  const selected = asset?.kind === mode ? asset : undefined;
+  const kind = mode === "link" ? "image" : mode;
+  const selected = asset?.kind === kind ? asset : undefined;
   const resolved = resolveEmbedUrl(url);
   const message = !url.trim() ? requiredText : "error" in resolved ? linkErrors[resolved.error] : undefined;
   const preview = mode === "link" ? url : mode === "video" ? selected?.url ?? (video ? saved : null) : null;
-  const stage = (next: Mode, text = url, picked = asset) => {
+  const stage = (next: Mode, text = url, picked: PickedImage | null | undefined = asset) => {
     setError("");
     setMode(next);
     if (next === "hidden") editing?.stage("embedUrl", { visual: { mode: next } });
-    else if (next === "link") editing?.stage("embedUrl", { visual: { mode: next, url: text } });
-    else editing?.stage("embedUrl", picked?.kind === next ? { visual: { mode: next, mediaAssetId: picked.id }, asset: picked } : null);
+    else if (next === "link") {
+      const cover = picked?.kind === "image" ? picked : undefined;
+      editing?.stage("embedUrl", { visual: { mode: next, url: text, mediaAssetId: cover?.id ?? null }, asset: cover });
+    } else editing?.stage("embedUrl", picked?.kind === next ? { visual: { mode: next, mediaAssetId: picked.id }, asset: picked } : null);
   };
   const select = (picked: PickedImage) => {
-    if (picked.kind !== mode || !picked.url || (mode === "video" && !visualResource(picked.url)?.mp4)) {
+    if (picked.kind !== kind || !picked.url || (mode === "video" && !visualResource(picked.url)?.mp4)) {
       setError(mode === "video" ? "Selecciona un video MP4 subido a la biblioteca." : "Selecciona una imagen disponible.");
       return;
     }
@@ -168,10 +171,13 @@ function ResourceEditor({ saved, item, media, editing, active }: {
         showError={editing.failed === "embedUrl"} placeholder="https://"
         change={(value) => { setUrl(value); stage("link", value); }} />
     </>}
-    {(mode === "image" || mode === "video") && editing && <>
+    {mode !== "hidden" && editing && <>
+      {mode === "link" && <span className="text-xs font-bold text-mt-ink">Portada (opcional)</span>}
       <button type="button" className={buttonSecondary} disabled={blocked} onClick={() => setPicker(true)}>
-        Elegir de la biblioteca
+        {mode === "link" && selected ? "Cambiar portada" : "Elegir de la biblioteca"}
       </button>
+      {mode === "link" && selected && <button type="button" className={buttonSecondary} disabled={blocked}
+        onClick={() => { setAsset(undefined); stage("link", url, null); }}>Quitar portada</button>}
       {mode === "video" && <label className="grid min-w-0 gap-1 text-xs font-bold text-mt-ink">Subir MP4 (hasta 100 MB)
         <input type="file" accept="video/mp4" disabled={blocked} className={blockInput} onChange={(event) => {
           const file = event.target.files?.[0];
@@ -183,11 +189,11 @@ function ResourceEditor({ saved, item, media, editing, active }: {
       {picker && <MediaPicker context="programas" videos={mode === "video"} onClose={() => setPicker(false)}
         onSelect={([picked]) => select(picked)} />}
       {selected && <p className="text-xs wrap-anywhere text-mt-secondary">{selected.title}</p>}
-      {(error || (editing.failed === "embedUrl" && !selected)) &&
+      {(error || (mode !== "link" && editing.failed === "embedUrl" && !selected)) &&
         <p role="alert" className="text-xs font-semibold text-rose-700">{error || "Elige un recurso antes de guardar."}</p>}
     </>}
-    {active && (mode !== "link" || !message || !editing || saved === url) && <VisualResource embedUrl={preview} sizes="280px"
-      posterUrl={(item?.kind === "image" ? item.url : null) ?? media?.hero[0]?.url ?? media?.gallery[0]?.url}
+    {active && (mode !== "link" || !message || !editing || saved === url) && <VisualResource title={title} embedUrl={preview} sizes="280px"
+      posterUrl={media?.hero[0]?.url ?? media?.gallery[0]?.url}
       cardUrl={media?.card[0]?.url}
       visualImage={selected?.kind === "image" && selected.url ? { url: selected.url, alt: selected.title } : null} />}
     {editing && <div className="flex justify-end"><SaveButton group="embedUrl" editing={editing} /></div>}
@@ -195,8 +201,8 @@ function ResourceEditor({ saved, item, media, editing, active }: {
 }
 
 /** Section 4 «Incluye y no incluye» (brechas §1.3); the program conditions moved to section 9. */
-export default function Block4({ data, editing, visual, media, canEditMedia = true, active = true }: {
-  data: IncludesData; editing?: BlockEditing; visual?: VisualItem; media?: ProgramMediaSlots; canEditMedia?: boolean; active?: boolean;
+export default function Block4({ title, data, editing, visual, media, canEditMedia = true, active = true }: {
+  title?: string; data: IncludesData; editing?: BlockEditing; visual?: VisualItem; media?: ProgramMediaSlots; canEditMedia?: boolean; active?: boolean;
 }) {
   const own = ["incluye", "no_incluye", "requisito"] as const;
   const [lists, setLists] = useState(() => Object.fromEntries(own.map((kind) =>
@@ -218,6 +224,6 @@ export default function Block4({ data, editing, visual, media, canEditMedia = tr
       </div>
       {editing && <div className="flex justify-end border-t border-mt-border pt-4"><SaveButton group="lists" editing={editing} /></div>}
     </div>
-    <ResourceEditor active={active} saved={data.embedUrl} item={visual} media={media} editing={canEditMedia ? editing : undefined} />
+    <ResourceEditor title={title} active={active} saved={data.embedUrl} item={visual} media={media} editing={canEditMedia ? editing : undefined} />
   </div></div>;
 }

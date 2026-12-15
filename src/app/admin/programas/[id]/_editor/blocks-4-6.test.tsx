@@ -89,7 +89,16 @@ test("previews links only after consent and identifies shortened URLs in the edi
 test("previews the saved photo behind a link without fetching the player", () => {
   const data = { items: [], defaultConditions: [], useGlobalConditions: false, embedUrl: "https://youtu.be/xyz" };
   const visual = { kind: "image" as const, url: "https://media.example/visual.jpg", mediaAssetId: "asset", alt: "", title: "Foto", caption: "" };
-  const html = renderToStaticMarkup(<Block4 data={data} visual={visual} />);
+  const editing = { blocked: false, failed: undefined, isDirty: () => false, stage: vi.fn(), save: vi.fn(), draft: vi.fn() };
+  const html = renderToStaticMarkup(<Block4 title="Viaje a Lima" data={data} visual={visual} editing={editing} />);
+  expect(html).toContain("Portada (opcional)");
+  expect(html).toContain("Cambiar portada");
+  expect(html).toContain("Quitar portada");
+  expect(html).toContain("Viaje a Lima");
+  editing.draft.mockReturnValue({ visual: { mode: "link", url: data.embedUrl, mediaAssetId: null } });
+  const removed = renderToStaticMarkup(<Block4 data={data} visual={visual} editing={editing} />);
+  expect(removed).not.toContain(encodeURIComponent(visual.url));
+  expect(removed).toContain("maxresdefault.jpg");
   expect(html).toContain(encodeURIComponent(visual.url));
   expect(html).toContain("Se conectará con YouTube");
   expect(html).not.toContain("<iframe");
