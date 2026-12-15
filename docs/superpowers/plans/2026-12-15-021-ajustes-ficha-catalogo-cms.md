@@ -2,7 +2,7 @@
 
 > Use superpowers:executing-plans for implementation and superpowers:verification-before-completion for evidence. UI workers also use impeccable.
 
-**Status:** Draft for owner review, 2026-12-15.
+**Status:** Approved, 2026-12-15.
 
 **Goal:** Improve program media and catalog filtering, repair the WhatsApp settings flow, and update the program model and its consumers after the initial draft load.
 

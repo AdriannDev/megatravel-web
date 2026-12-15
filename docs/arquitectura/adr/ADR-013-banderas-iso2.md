@@ -1,6 +1,6 @@
 # ADR-013 · Banderas de países por ISO2
 
-**Estado:** borrador para el Board · **Fecha:** 2026-12-15
+**Estado:** aceptado por el responsable el 2026-12-15 · **Fecha:** 2026-12-15
 
 **Contexto:** [spec 021, R4](../../specs/021-ajustes-ficha-catalogo-cms/spec.md) · RF-67.
 
@@ -20,7 +20,7 @@ Fuentes consultadas el 2026-12-15. Los tamaños corresponden al SVG de Perú en 
 
 En los fixtures aparecen también códigos inventados de importación y países sin código. El nombre es el fallback previsto. La cobertura de los países cargados en `develop` todavía requiere un inventario de solo lectura de códigos distintos después de 011. Cruzar el inventario con el directorio fijado y reportar faltantes antes de desplegar. El inventario no condiciona la visualización de nombres.
 
-## Decisión propuesta
+## Decisión
 
 Elegir A. Usar el SVG rectangular para identificar banderas en espacios pequeños sin recortar elementos del diseño. Versionar únicamente los SVG revisados para los ISO2 reales del catálogo y fixtures públicos necesarios, con licencia y referencia al commit de origen. Validar y normalizar código a minúsculas al resolver contra el inventario local. Si se incorpora una bandera más adelante, ampliar el inventario en la misma actualización. Servir con dimensiones fijas, cacheado estático y carga diferida fuera del viewport. Evitar solicitudes para códigos sin archivo y usar el nombre cuando una imagen no cargue.
 

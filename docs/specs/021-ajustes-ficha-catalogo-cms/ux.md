@@ -1,6 +1,6 @@
 # UX 021 · Ajustes de ficha, catálogo y CMS
 
-**Estado:** borrador · **Contrato:** [spec 021](spec.md).
+**Estado:** aprobado el 2026-12-15 · **Contrato:** [spec 021](spec.md).
 
 ## Superficies
 
