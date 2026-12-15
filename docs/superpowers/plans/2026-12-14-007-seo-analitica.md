@@ -2,20 +2,20 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Use superpowers:test-driven-development in every task and superpowers:verification-before-completion before reporting. UI tasks also use the impeccable skill (audit + polish against 017). Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** Draft pending owner decisions in spec §7 and approval of ADR-012.
+**Status:** Approved by the owner (2026-12-14, spec D8; ADR-012 option B accepted).
 
 **Goal:** Make the catalog and available programs discoverable and shareable. Measure public interactions and provide the applicable choices for analytics cookies and social embeds.
 
-**Architecture:** T1 resolves public paths and host eligibility at the request boundary. T2 emits metadata and discovery files from the cached public catalog. T3 handles the approved vendor and consent state. T4 wires the public UI and existing controls. T5 verifies fidelity if captures diverge. T6 checks the integrated build and documents activation. One PR for the spec.
+**Architecture:** T1 resolves public paths and host eligibility at the request boundary. T2 emits metadata and discovery files from the cached public catalog. T3 owns the GA4 loader and consent state. T4 owns the consent banner, preferences and public actions. T5 verifies fidelity if captures diverge. T6 checks the integrated build and documents activation. One PR for the spec.
 
-**Tech Stack:** Next.js 16 App Router (Node 24), React 19.3, Tailwind v4 (`--color-mt-*` tokens), TypeScript, Drizzle + PostgreSQL 18, R2 and Vitest. One external script under ADR-012. No migrations or npm additions under the proposed options.
+**Tech Stack:** Next.js 16 App Router (Node 24), React 19.3, Tailwind v4 (`--color-mt-*` tokens), TypeScript, Drizzle + PostgreSQL 18, R2 and Vitest. One external GA4 script under ADR-012, with no migrations or npm additions.
 
 **Spec:** [spec.md](../../specs/007-seo-analitica/spec.md) and [ux.md](../../specs/007-seo-analitica/ux.md). See design §9–10, [017](../../specs/017-web-publica-prototipo/spec.md) and [ADR-012](../../arquitectura/adr/ADR-012-analitica-seo.md).
 
 ## Global Constraints
 
-- Begin after the owner resolves spec §7 and approves the spec and ADR. If a choice changes the draft scope or file ownership, update the plan before assigning tasks. Use codebase-memory (`search_graph`, `get_code_snippet`, `trace_path`) and the code map before edits, and `detect_changes` after edits.
-- Public web at 360, 768, 1280 and 1440 px. CMS desktop at 1280 and 1440 px only if Configuration is added (D6). Review default, accepted, rejected, settings, active embed, revoked and 404 states against 017 where applicable.
+- Use codebase-memory (`search_graph`, `get_code_snippet`, `trace_path`) and the code map before edits, and `detect_changes` after edits.
+- Public web at 360, 768, 1280 and 1440 px. Review default, accepted, rejected, settings, active embed, revoked and 404 states against 017 where applicable. Preserve CMS behavior at the D6 desktop widths.
 - Playwright is authorized for screenshots. Reuse Chromium at `C:/Users/KelingMireyaMachacua/AppData/Local/ms-playwright/chromium-1234/`. Keep captures and browser binaries outside the repo. Use synthetic data in screenshots and CI.
 - Read and document variable names in `.env.example` only. Keep other `.env*` files and credentials out of commands and output. Use the [runbook](../../ops/runbook.md) wrapper with an isolated PostgreSQL 18 database. Run DB suites with `--hookTimeout=60000` and preserve the default 5 s for spawn-based tests and existing CI thresholds.
 - **Reuse inventory:** `parseMtpe`, `loadPublishedCatalogSnapshot`, `getPublishedProgramDetail`, `invalidatePublicCatalog` and the availability HEAD probe; Next Metadata API, metadata routes and `next/script`; public media URL resolution, `getAgencyConfig`, `PublicShell`, dialog primitives, `VisualResource` and the embed sanitizer.
@@ -27,10 +27,10 @@
 
 ## Review Focus
 
-1. Public path and lifecycle (R1): title changes, legacy links, one-hop responses, true 404, direct and client navigation, and unchanged numeric endpoints.
+1. Public path and lifecycle (R1): title changes, legacy links, one-hop 301 responses, true 404 on loss of availability, direct and client navigation, and the numeric `GET /api/programas/<codigo>` contract from 002 R15.
 2. Indexability and previews (R2–R3): canonical agreement, R2 fallback, real version timestamps, indexable host, preview exclusions and cache refresh.
-3. Analytics payload and consent (R4–R5): no prefetch or duplicate views, clean payloads, zero applicable third-party requests before the applicable action and zero collection after withdrawal.
-4. Public UI (R5, UX1–UX8): button parity, keyboard, focus, provider links, independent embed actions and responsive screenshots.
+3. Analytics payload and consent (R4–R5): explicit events, no prefetch or duplicate views, clean payloads, zero GA4 requests and cookies before acceptance and zero collection after withdrawal.
+4. Public UI (R5, UX1–UX8): button parity, permanent footer preferences, keyboard, focus, provider links, independent embed actions and responsive screenshots.
 5. Release quality (R6): validators, performance with vendor off/on, clean integrated CI and documented disable and recheck steps.
 
 ---
@@ -56,30 +56,30 @@
 **Interfaces (consumes/produces):** Consumes T1 path, host, timestamps and R2 media. Produces Next metadata, OG fallback, `Organization` and `BreadcrumbList`, robots and sitemap. Supplies the metadata helper to the optional T4 privacy page and passes analytics page context through the T3/T4 props contract.
 
 - [ ] Add metadata and canonical links for home and detail, an institutional OG fallback using the brand mark, verified image dimensions and JSON-LD. Cover filters, unavailable state and the demo case. Set document language and verify bot-visible HTML.
-- [ ] Emit one sitemap and robots policy from eligible data and a trusted origin. Use the catalog tag and lifetime for sitemap output and coordinate preview `404` with T1. Cover published, edited, retired and unindexable fixtures.
+- [ ] Emit one sitemap and robots policy from eligible data and the configured HTTPS site origin. Include `/privacidad` only once published. Use the catalog tag and lifetime for sitemap output and coordinate preview `404` with T1. Cover published, edited, retired and unindexable fixtures.
 - [ ] Run focused metadata and route tests and check raw HTML, XML, asset fetches and header behavior on a built app.
 
-### Task 3 · Analytics and consent state (B4, shared B5)
+### Task 3 · GA4 loader and consent state (B4, shared B5)
 
 **Worker:** Backend · Codex `gpt-6.2-sol` high.
 
-**Files (exclusive):** `.env.example`, `src/lib/content/public-analytics-config{,.test}.ts`, `src/components/public/analytics{,.test}.tsx`, `src/components/public/privacy-state{,.test}.tsx`.
+**Files (exclusive):** `.env.example`, `src/lib/content/public-analytics-config{,.test}.ts`, `src/components/public/ga4-analytics{,.test}.tsx`, `src/components/public/privacy-state{,.test}.tsx`.
 
-**Interfaces (consumes/produces):** Consumes T1 origin policy, selected ADR and approved notice link. Produces sanitized public config, typed public event emitter and consent state for T4. Agree on the page-context and action interface with T2 and T4 before integration.
+**Interfaces (consumes/produces):** Consumes T1 origin policy and ADR-012 option B. Produces sanitized public config, the GA4 loader, a typed event emitter and shared consent state. T4 mounts the supplied loader through PublicShell and owns the banner and preferences UI. Agree on the page-context and action interface with T2 and T4 before integration.
 
-- [ ] Test and implement disabled defaults, ID validation, explicit view deduplication and event payload allowlist. Load the selected script with `afterInteractive` and require prior consent for GA4. Exercise failures and inspect the final network payload and headers.
-- [ ] Implement versioned preferences and per-resource activation state. For GA4, stop collection on revocation and expire site-controlled analytics cookies. Follow the ADR allowlist with the effective deployment CSP.
-- [ ] Run unit and browser-level consent tests with synthetic IDs and controlled network. Verify zero real collection from preview and CMS.
+- [ ] Implement disabled defaults and validate the deployment measurement ID. Mount GA4 with `afterInteractive` only after consent on the eligible public host. Keep advertising consent denied, suppress automatic views and discard events before acceptance.
+- [ ] Implement explicit view deduplication and the R4 event allowlist. Inspect actual GA4 payloads for personal data, contact data, `user_id` and raw URLs. Exercise script failures without blocking user actions.
+- [ ] Implement versioned preferences and per-resource activation state. Stop GA4 collection on revocation before clearing its first-party cookies. Verify no requests or new cookies in disallowed states and no collection after withdrawal, including the next navigation. Verify that a new acceptance resumes collection without replaying events. Test the GA4 allowlist with report-only CSP first per ADR-012.
 
 ### Task 4 · Public consent, embeds and action wiring (B5, UX1–UX8)
 
 **Worker:** UI · Codex `gpt-6.3-astra` high, impeccable and Playwright.
 
-**Files (exclusive):** `src/components/public/{site-shell,whatsapp-contact,privacy-controls}{,.test}.tsx`, `src/lib/content/home-copy.ts`, `src/components/programs/{visual-resource,action-bar,program-detail,program-detail-sections,departures-calendar,program-card}{,.test}.tsx`, `src/components/programs/detail/{detail-dialogs,mobile-booking}{,.test}.tsx`, `src/components/promo/promo-popup{,.test}.tsx`, `src/app/privacidad/page.tsx` if approved.
+**Files (exclusive):** `src/components/public/{site-shell,whatsapp-contact,privacy-controls}{,.test}.tsx`, `src/lib/content/home-copy.ts`, `src/components/programs/{visual-resource,action-bar,program-detail,program-detail-sections,departures-calendar,program-card}{,.test}.tsx`, `src/components/programs/detail/{detail-dialogs,mobile-booking}{,.test}.tsx`, `src/components/promo/promo-popup{,.test}.tsx`, `src/app/privacidad/page.tsx` when the text is approved.
 
-**Interfaces (consumes/produces):** Consumes T2 metadata helper and T3 page context, consent state and event emitter. Produces accessible preferences and social click-to-load, notice link and annotated existing public interactions. Use the agreed props to integrate via PublicShell and keep CMS previews isolated.
+**Interfaces (consumes/produces):** Consumes the T2 metadata helper and the T3 loader, page context, consent state and event emitter. Owns the public consent banner, accessible preferences, contextual social consent, privacy link and event wiring. Integrate through PublicShell and keep CMS previews isolated.
 
-- [ ] Add the footer controls, accessible notice and settings. Use approved privacy copy or the approved official link. Ensure the notice fits alongside mobile sticky controls.
+- [ ] Add the banner with equal «Aceptar» and «Rechazar» controls, settings for independent consent and the permanent «Preferencias de cookies» footer link. Check the banner alongside mobile sticky controls. Publish `/privacidad` when the agency’s designee approves Marketing’s text.
 - [ ] Reuse the sanitized source and existing click-to-mount behavior. Verify the per-resource action, fallbacks, withdrawal, first-party media and the editor preview guard.
 - [ ] Connect existing download, contact and share actions and test keyboard, focus, natural link behavior and network failure. Capture responsive states at D6 widths outside the repo.
 
@@ -103,4 +103,4 @@
 
 - [ ] Exercise the R1–R5 HTTP, indexability, lifecycle and network matrix using synthetic data. Validate canonical matches, XML URLs, social previews and JSON-LD. Confirm cross-process retirement after normal catalog refresh and preserve JSON export, downloads and CMS permissions.
 - [ ] Run R6 Lighthouse and Web Vitals comparisons, verify the D6 captures, run `npm run check` and `npm run build` per the runbook and record outcomes and evidence.
-- [ ] Document the production host and vendor settings by name, privacy approval, alert-free activation checks, quota and retention ownership, and rollback to disabled analytics. Record field measurements when traffic permits. Send the evidence for owner review before any production activation.
+- [ ] Keep `ANALYTICS_PROVIDER=off` until the agency confirms the HTTPS origin, publishes the approved privacy text and reviews the activation evidence. Document the deployment variables, disabled Google signals and enhanced measurement, report-only CSP results, quota and retention ownership and rollback. Record field measurements when traffic permits.
