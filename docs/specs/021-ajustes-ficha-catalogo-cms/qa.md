@@ -1,0 +1,91 @@
+# QA de integración · Spec 021 · Ola A
+
+15 de diciembre de 2026 · `AdriannDev/021-qa` · Código probado `c113da774630f19db00b58353968feac74357c24` · Línea base `568876fcea8f93379ebd0484125154d678e5dcb0`. Builds locales de producción con Next.js 16.4.6 y Node 24.22.1. Datos sintéticos en PostgreSQL de QA. [Spec](spec.md) · [UX](ux.md) · [Plan](../../superpowers/plans/2026-12-15-021-ajustes-ficha-catalogo-cms.md).
+
+**Veredicto · CAMBIOS REQUERIDOS** (3 hallazgos P1).
+
+| Nivel | Pantalla y criterio | Pasos | Esperado | Observado y evidencia |
+| --- | --- | --- | --- | --- |
+| P1 | Inicio · promociones, «No debe cambiar» | Abrir inicio con un banner de video y activar **Reproducir** en ambos builds. | La promoción conserva la presentación y el comportamiento de la línea base. | A 1280 px la fachada pasa de 1198 × 740 a 1198 × 674 px. Antes de activar, el banner y el popup pasan de fondo blanco a azul marino y muestran un aviso de conexión. Tras activar aparece **Cerrar** dentro del banner. Evidencia en `public.log` y `inicio-banner-*.png`. [Componente](../../../src/components/programs/visual-resource.tsx#L72) |
+| P1 | Inicio · R11 | Medir `/` cinco veces por versión con 4G móvil y caché fría. | La mediana de Ola A es como máximo la de `origin/develop`. | La mediana pasó de 1276 a 1452 ms (+176 ms). El candidato fue `h1#home-title` en las diez corridas de inicio. Evidencia en `lcp-result.json` y las cascadas `waterfall-home-*.json`. |
+| P1 | Ficha · suite de ruta pública R1 y R3 | Ejecutar `src/app/programas/[codigo]/page.test.tsx`. | Pasa la suite de integración de la página pública. | Fallan las expectativas del HTML inicial de los descargables y del selector de miniaturas. Las comprobaciones de navegador cubren ambos flujos. [Aserciones](../../../src/app/programas/%5Bcodigo%5D/page.test.tsx#L198) |
+
+## Criterios y evidencia
+
+| Criterio | Resultado observado |
+| --- | --- |
+| R1 · Galería | A 360, 768, 1280 y 1440 px pasaron miniaturas, Enter, Espacio, flechas, anuncio del índice, foto activa en ampliación, Escape y retorno de foco. Se verificaron el foco visible, el tamaño táctil de los controles y las variantes con una o cero imágenes. |
+| R2 · Ficha | Foto propia, flyer y azul marino a 360, 768, 1280 y 1440 px. Cero solicitudes externas e iframes antes de activar. Ocho URLs probadas con respuesta de proveedor controlada. Tras **Cerrar**, desapareció el iframe y volvió el foco. El error simulado devolvió el enlace externo tras 15 s y retiró el iframe. El reel heredado se conservó fuera de Incluye. El video nativo de la ficha mantuvo sus controles sin reproducción automática. El programa sin medios mostró «Galería en preparación» y la sección Incluye no montó recurso alguno. |
+| R2 · CMS | Los cuatro modos se guardaron y se recargaron en 1280 y 1440 px. La URL corta fue rechazada y el cambio de sección conservó el borrador. Marketing no recibió controles de edición. Guardar otra sección conservó una URL heredada. Se comprobó en la ficha el resultado público de cada modo tras guardar. El ensayo inicial confirma el conflicto de dos pestañas. En la repetición expiró la espera del control de guardado. |
+| R3 · Documentos | Se activaron tres descargas reales con respuesta 200, nombre y firma esperados. Word, PDF y condiciones se sirvieron como adjuntos. El contenido para redes abrió en otra pestaña con `opener` nulo. Funcionaron imprimir y las anclas. Los tres adjuntos de prueba conservaron sus nombres originales. También se compararon las cabeceras de los tres descargables generados y el enlace de reserva móvil con la línea base. |
+| R8 · WhatsApp | Se pegaron dos enlaces HTTPS completos de prueba. La previsualización y el guardado conservaron los dígitos y la cotización incluyó el programa. Se rechazaron un número local y un dominio parecido. La edición conservó el texto si falló otro campo y preservó el dato heredado al guardar una opción independiente. Se comprobó el prefijo `00` con caracteres invisibles. Al vaciar y recargar el campo se retiraron los enlaces de cotización, y un valor heredado inválido no los habilitó. |
+| Accesibilidad | Los controles nuevos mostraron nombres accesibles y anillo de foco. Las fachadas conservaron contraste sobre foto y flyer. Los controles medidos alcanzaron 44 px. Se ensayó movimiento reducido. |
+| Regresión de ficha e inicio | Se conservaron los encabezados, las anclas, la barra fija de reserva a 360 px y el comportamiento del enlace de reserva externa. En inicio, banner y popup montaron el iframe solo al activar. El banner cambió de tamaño y controles. |
+| R11 · LCP móvil | Inicio 1276 → 1452 ms (+176 ms), con `h1#home-title` como candidato. Ficha 19 756 → 19 032 ms (−724 ms), con la imagen principal como candidato. Se registraron cinco corridas, TTFB y cascadas por combinación. Inicio incumple el umbral de R11. |
+
+## Validaciones
+
+| Comprobación | Código | Resultado |
+| --- | --- | --- |
+| `npm ci` y `npm run build` en ambas referencias | 0 | Builds de producción. 30 de 30 páginas generadas por referencia. |
+| Lint, TypeScript, jscpd y Knip | 0 | Pasaron los cuatro pasos. jscpd detectó cero duplicados. |
+| `bash scripts/with-test-db.sh npm run check` | 1 | 103 archivos pasaron y 41 fallaron. 1602 pruebas pasaron, 2 fallaron y 818 quedaron sin ejecutar. Hubo esperas agotadas en hooks de BD y las dos aserciones de ficha. |
+| Reintento con los dos límites de 60 s | 1 / 0 | Primer lote de 46 archivos, 44 aprobados y 2 fallidos. 1071 pruebas pasaron y 3 fallaron. Se repitieron las dos aserciones de ficha y la prueba de rollback de `0004` agotó su propio límite de 30 s. Los otros 3 archivos pasaron sus 9 pruebas. |
+| Suite completa en PostgreSQL 18 local aislado, con límites de 60 s | 1 | 143 de 144 archivos pasaron. 2419 pruebas pasaron, 2 fallaron en la ficha y 1 quedó omitida. |
+| Suite de la ficha en la línea base | 0 | 21 de 21 pruebas aprobadas. |
+| Público / CMS / Chrome instalado | 0 / 1 / 1 | YouTube, Facebook e Instagram cargaron los reproductores en Chrome visible solo tras activar. Después del clic, los tres videos siguieron en pausa con `currentTime=0`. El ensayo directo de los embeds también agotó el tiempo. La reproducción real queda sin confirmar. |
+| Limpieza de datos de navegador | 0 | Cero filas sintéticas restantes. Ajustes originales restaurados. Eventos de auditoría conservados. |
+
+## No verificado
+
+- El enlace con formato de barra se pegó desde el portapapeles del navegador de prueba. La copia física desde la barra de direcciones queda sin cubrir. Se usaron datos sintéticos y medios locales o controlados, sin abrir WhatsApp ni acceder a despliegues.
+- Las capturas, salidas y cascadas completas forman parte del informe de auditoría del encargo. El ensayo empleó teclado y árbol de accesibilidad de Chromium. La lectura con un lector de pantalla quedó pendiente.
+
+## Segunda pasada · 15 de diciembre de 2026
+
+`AdriannDev/021-qa` · Código probado `6af895836aab5d19b6b8df5d3b0465a2069f9824` · Base `568876fcea8f93379ebd0484125154d678e5dcb0`.
+
+**Veredicto · CAMBIOS REQUERIDOS** (1 P1 abierto).
+
+| Hallazgo de la primera pasada | Estado | Evidencia de la segunda pasada |
+| --- | --- | --- |
+| P1 · Presentación de las promociones de inicio | Cerrado | YouTube y Vimeo conservaron las dimensiones, los fondos, los textos, los controles y los atributos y la URL del iframe antes y después de activar en banner y popup a 360, 768, 1280 y 1440 px. Se comprobó la misma presentación con MP4 local, que avanzó al reproducirse, y con imagen, que decodificó en ambas superficies. Para la imagen se compararon la ruta y los parámetros de Next, prescindiendo del puerto local de cada servidor. `promo-*.json`, `promo-image-comparison.log` y capturas. |
+| P1 · R11 en inicio | Abierto | Medianas de 1216 ms (base), 1248 ms (Ola A) y 1220 ms (control). Ola − base dio +32 ms y control − base, +4 ms. El delta de ola quedó dentro del rango [−1552, +1616] ms y también entre Q1 y Q3 [−84, +74] ms de las diferencias control − base por ronda. La medición no permite atribuir la diferencia al código. R11 exige una mediana como máximo igual a la base. `lcp-result.json` y 55 cascadas. |
+| P1 · Suite de integración de la ficha | Cerrado | Pasaron las 21 pruebas, incluidas las aserciones de los descargables y las miniaturas que fallaron en la primera pasada. `test-page.log`. |
+
+### R11 · Corridas comparables
+
+| Ruta | Brazo | Corridas válidas | LCP mín. / Q1 / mediana / Q3 / máx. (ms) | TTFB mediano (ms) | Candidato |
+| --- | --- | ---: | --- | ---: | --- |
+| Inicio | Base | 15 | 1152 / 1192 / 1216 / 1398 / 2804 | 3,8 | `h1#home-title` |
+| Inicio | Ola A | 15 | 1156 / 1176 / 1248 / 1414 / 2892 | 3,5 | `h1#home-title` |
+| Inicio | Control de base | 15 | 1148 / 1186 / 1220 / 1376 / 2828 | 3,8 | `h1#home-title` |
+| Ficha | Base | 5 | 18 968 / 19 000 / 19 104 / 19 492 / 19 744 | 27,1 | Imagen principal |
+| Ficha | Ola A | 5 | 18 120 / 18 388 / 18 896 / 19 028 / 19 032 | 24,0 | Imagen principal |
+
+Se calentaron los servidores locales en modo producción con los mismos datos sintéticos de QA. Se alternaron los tres brazos de inicio, con el control en un proceso separado de la misma compilación de base. Se usó el perfil Pixel 5 con CPU ×4, 4G, contexto nuevo y caché de navegador fría. Hubo cero errores de navegación. Se conservó cada corrida con su TTFB, candidato, cascada y CPU global. La mediana de ficha bajó 208 ms y cumplió el umbral de R11.
+
+El umbral original de CPU detuvo el primer arranque antes de registrar LCP. Coordinación autorizó usar el contador agregado de Windows «% de tiempo de procesador» y un promedio de 60 s menor a 25 %. Se inició con 24,968 % tras 436,445 s de espera. El protocolo, su enmienda y el muestreo están en el informe de auditoría del encargo.
+
+### Ficha y CMS
+
+- Las 12 combinaciones de ancho y variante de fachada (foto propia, flyer o fondo azul sin imagen) pasaron con teclado. Hubo cero solicitudes al proveedor antes de **Reproducir**. La activación montó el iframe, **Cerrar** lo retiró y el foco volvió al botón de reproducción. Las respuestas de YouTube y Vimeo en esta pasada fueron controladas. `detail-cms.log`.
+- El conflicto del bloque 4 pasó en una corrida. A guardó Vimeo y cambió de versión 1 a 2. B intentó guardar Instagram desde la versión 1 y recibió el aviso de conflicto y **Ver datos actuales**. La versión 2 y la URL de A siguieron guardadas. En la repetición histórica expiró el clic de **Guardar cambios** de A a los 12 s, antes del guardado de B. El registro histórico no permite identificar por qué ese botón no llegó a estar disponible. `detail-cms.log`, `cms-conflicto-dos-pestanas.png` y `cms-reintento.log` de la primera pasada.
+
+### Validaciones de la segunda pasada
+
+| Comprobación | Código de salida | Resultado |
+| --- | ---: | --- |
+| Builds de base y ola antes de medir | 0 / 0 | 30 de 30 páginas en ambas referencias. |
+| Suite de ficha | 0 | 21 de 21 pruebas aprobadas. |
+| Suite completa con `npm test` y PostgreSQL 18.7 local | 0 | 144 archivos aprobados. 2432 pruebas aprobadas, una omitida. Límites de 60 s. |
+| Rollback aislado de `0004` | 0 | Una prueba aprobada y 98 excluidas por el filtro. La prueba conservó su límite de 30 s. |
+| Lint, tipos, jscpd, Knip y build de ola | 0 / 0 / 0 / 0 / 0 | Cero advertencias de ESLint, cero duplicados y 30 de 30 páginas en el build. |
+
+La ejecución directa inicial de la suite completa terminó con código 1 porque las pruebas de scripts requieren `npm_execpath`. La repetición usó `npm test` en un clúster limpio de PostgreSQL 18.7 y pasó con los mismos límites. Las consultas de cierre devolvieron cero esquemas de prueba sobrantes.
+
+La limpieza verificó cero filas de los registros sintéticos de esta pasada y el mismo contenido de la fila de ajustes antes y después. Se conservaron los eventos de auditoría. Se verificó el cierre de procesos y puertos de QA. El informe de auditoría contiene las salidas, capturas y cascadas.
+
+## Decisión sobre R11 · 15 de diciembre de 2026
+
+El responsable acepta el resultado de `/` en la Ola A (+32 ms en la mediana, dentro del ruido del control) y autoriza el PR a `develop`. El criterio literal de R11 no se cumplió en esta medición y no se cambia para las siguientes. Con esta aceptación no quedan P0 ni P1 abiertos en la Ola A.

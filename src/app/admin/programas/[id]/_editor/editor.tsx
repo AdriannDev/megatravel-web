@@ -16,9 +16,9 @@ import { buttonPrimary, buttonSecondary } from "../../../_ui/styles";
 import type { DownloadKind, getProgramDownloads } from "../../../../../lib/media/downloads";
 import { DownloadContext } from "./downloads";
 import { saveProgramMediaSlotAction } from "../../../medios/actions";
-import { prepareWordBlocksAction, restoreProgramTemplateAction, saveBlockAction, saveWordProgramGroupAction, setProgramState, updateProgram } from "../../actions";
+import { prepareWordBlocksAction, restoreProgramTemplateAction, saveBlockAction, saveVisualResourceAction, saveWordProgramGroupAction, setProgramState, updateProgram } from "../../actions";
 import WordDialog, { type WordFile, type WordSelection } from "./word-dialog";
-import Block4, { type IncludesData } from "./block-4";
+import Block4, { type IncludesData, type VisualDraft, type VisualItem, linkErrors } from "./block-4";
 import Block5 from "./block-5";
 import Block6, { type PricesData } from "./block-6";
 import Block7, { type ToursData } from "./block-7";
@@ -29,7 +29,7 @@ import Media, { NO_MEDIA } from "./media";
 import { MEDIA_SLOTS, SingleSlot, type MediaSlot, type ProgramMediaSlots } from "./media-slots";
 import { SECTIONS, SectionCard, SectionNav, isSectionKey, sectionHref, type SectionKey } from "./sections";
 import type { PastedDay } from "../../../../../lib/content/paste";
-export const errors = { conflict: "Los datos cambiaron. Revisa la versión actual antes de guardar",
+export const errors = { ...linkErrors, conflict: "Los datos cambiaron. Revisa la versión actual antes de guardar",
   confirmation_required: "Confirma los cambios que aparecerán en la ficha pública.",
   forbidden: "Tu rol no permite realizar esta acción", validation: "Revisa los campos indicados antes de guardar",
   connection: "No pudimos confirmar el guardado. Revisa los datos actuales antes de reintentar" };
@@ -41,7 +41,7 @@ type Group = GeneralGroup | DraftGroup;
 type GeneralTemplate = "conditions" | "legalNotice";
 export type TemplateTarget = Exclude<ProgramField, "embedUrl"> | GeneralTemplate;
 const saveGroup = (group: Group | GeneralTemplate) => group === "conditions" || group === "legalNotice" ? "general" : group;
-type Write = { rows: unknown[] } | { value: string | string[] | null };
+type Write = VisualDraft | { rows: unknown[] } | { value: string | string[] | null };
 type Drafts = Partial<Record<DraftGroup, Write | null>>;
 export type BlockEditing = {
   blocked: boolean;
@@ -56,7 +56,7 @@ export type BlockEditing = {
   commit?: <T extends { version: number }>(run: (version: number) => Promise<T | { error: string }>) => Promise<T | { error: string }>;
 };
 type Content = { includes: IncludesData; itinerary: PastedDay[]; prices: PricesData; tours: ToursData; related: RelatedData;
-  media?: ProgramMediaSlots; downloads?: Awaited<ReturnType<typeof getProgramDownloads>> };
+  media?: ProgramMediaSlots & { visual?: VisualItem[] }; downloads?: Awaited<ReturnType<typeof getProgramDownloads>> };
 const positions: Partial<Record<DraftGroup, number>> = {
   lists: 3, embedUrl: 3, itinerary: 4, hotels: 5, rates: 5, supplements: 5, hotelNotes: 5, rateNotes: 5, supplementNotes: 5,
   tours: 6, sharedTours: 6, related: 8, card: 0, hero: 2, gallery: 2, passenger: 7,
@@ -73,8 +73,10 @@ function wordSnapshot(general: GeneralData, content: Content, catalogs: Catalogs
     cities: data.getAll("cities").map(String), newBadgeEnabled: data.getAll("newBadgeEnabled").includes("on") };
   const includes = { ...content.includes };
   if (drafts.lists && "rows" in drafts.lists) includes.items = drafts.lists.rows as IncludesData["items"];
-  if (drafts.embedUrl && "value" in drafts.embedUrl) includes.embedUrl = drafts.embedUrl.value as string | null;
-  if (drafts.embedUrl === null) includes.embedUrl = document.querySelector<HTMLInputElement>('[data-editor-group="embedUrl"] input')?.value ?? null;
+  if (drafts.embedUrl && "visual" in drafts.embedUrl) {
+    const { visual, asset } = drafts.embedUrl;
+    includes.embedUrl = visual.mode === "link" ? visual.url : visual.mode === "video" ? asset?.url ?? null : null;
+  }
   const prices = { ...content.prices };
   for (const key of ["hotelNotes", "rateNotes", "supplementNotes"] as const) {
     const draft = drafts[key];
@@ -118,11 +120,11 @@ function CardSlot({ media = NO_MEDIA, editing }: { media?: ProgramMediaSlots; ed
   return <SingleSlot slot="card" items={media.card} fallback={media.hero[0]} label="Imagen de la tarjeta" editing={editing} />;
 }
 
-function ContentBlock({ content, position, owner, editing, general, changed, canConfigure }: {
+function ContentBlock({ content, position, owner, editing, general, changed, canConfigure, canEditMedia, active }: {
   content: Content; position: number; owner: string; editing?: BlockEditing; general: GeneralData;
-  changed?: (target?: GeneralTemplate) => void; canConfigure?: boolean;
+  changed?: (target?: GeneralTemplate) => void; canConfigure?: boolean; canEditMedia?: boolean; active?: boolean;
 }) {
-  if (position === 3) return <Block4 data={content.includes} editing={editing} />;
+  if (position === 3) return <Block4 active={active} data={content.includes} visual={content.media?.visual?.[0]} media={content.media} editing={editing} canEditMedia={canEditMedia} />;
   if (position === 4) return <Block5 itinerary={content.itinerary} editing={editing} />;
   if (position === 5) return <Block6 data={content.prices} editing={editing} />;
   if (position === 6) return <Block7 data={content.tours} editing={editing} />;
@@ -169,7 +171,8 @@ export async function saveEditor(id: string, version: number, data: FormData, di
       active = group;
       const draft = drafts[group];
       if (!draft) return { version, saved, error: "validation" as const, failed: group };
-      const result = await (wordGroups.includes(group) && "rows" in draft ?
+      const result = await ("visual" in draft ? saveVisualResourceAction(id, version, draft.visual) :
+        wordGroups.includes(group) && "rows" in draft ?
         saveWordProgramGroupAction(id, version, group, draft.rows, confirmed) :
         isMediaSlot(group) && "rows" in draft ?
         saveProgramMediaSlotAction({ programId: id, version, slot: group, items: draft.rows }) :
@@ -251,7 +254,7 @@ export default function Editor({ general, canEdit, canEditMedia = canEdit, canDe
     if (name) {
       document.querySelector<HTMLElement>(`#editor-general [name="${name}"], [form="editor-general"][name="${name}"]`)?.focus();
       focusField.current = undefined;
-    } else if (failed && error === "validation") {
+    } else if (failed && (error === "validation" || error === "invalid_embed_url" || error === "full_link_required")) {
       const group = document.querySelector<HTMLElement>(`[data-editor-group="${failed}"]`);
       (group?.querySelector<HTMLElement>('[aria-invalid="true"]') ?? group)?.focus();
     }
@@ -339,7 +342,7 @@ export default function Editor({ general, canEdit, canEditMedia = canEdit, canDe
       focusField.current = firstField;
       if (firstField) setActive(mediaFields.some((key) => key === firstField) ? "media-resources" : "general");
       const failedPosition = result.failed ? positions[result.failed] : undefined;
-      if (failedPosition !== undefined && result.error === "validation") setActive(SECTIONS[failedPosition].key);
+      if (failedPosition !== undefined && (result.error === "validation" || result.failed === "embedUrl")) setActive(SECTIONS[failedPosition].key);
       if (result.fieldErrors || result.saved.includes("general")) setFieldErrors(result.fieldErrors ?? {});
       setError(result.error);
       setFailed(result.failed);
@@ -512,9 +515,9 @@ export default function Editor({ general, canEdit, canEditMedia = canEdit, canDe
             media={content?.media} programId={id} editing={mediaEditing} /></fieldset>}
         {content && position >= 3 && (canEdit || ((key === "passengers" || key === "related-conditions") && canEditMedia) ?
           <fieldset key={`${reset}-${staged?.keys[position] ?? 0}`} disabled={pending} className="grid min-w-0 gap-4">
-            <ContentBlock content={staged && position <= 5 ? staged.content : content} position={position} owner={id} editing={canEdit || key === "passengers" ? editing : undefined} general={general} canConfigure={canDelete}
+            <ContentBlock active={key === active} content={staged && position <= 5 ? staged.content : content} position={position} owner={id} editing={canEdit || key === "passengers" ? editing : undefined} general={general} canConfigure={canDelete} canEditMedia={canEditMedia}
               changed={(target) => mark(target ?? "general")} />
-          </fieldset> : <ContentBlock content={content} position={position} owner={id} general={general} />)}
+          </fieldset> : <ContentBlock active={key === active} content={content} position={position} owner={id} general={general} />)}
       </SectionCard>)}</div>
       </DownloadContext>
     </div>

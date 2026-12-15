@@ -45,7 +45,7 @@ test.each([null, "javascript:alert(1)", "https://example.com/admin/programas/100
 test("renders valid downloads and, on request, disabled pending ones", () => {
   const downloads = { wordUrl: "https://cdn.example.com/itinerario.docx", pdfUrl: "data:application/pdf,abc" };
   const markup = renderToStaticMarkup(<ProgramActionBar title={title} shareUrl={shareUrl} downloads={downloads} />);
-  expect(markup).toMatch(/href="https:\/\/cdn\.example\.com\/itinerario\.docx" download="">.*Descargar Word/);
+  expect(markup).toMatch(/href="https:\/\/cdn\.example\.com\/itinerario\.docx"[^>]*download=""[^>]*>.*Descargar Word/);
   expect(markup).not.toMatch(/PDF|Contenido para redes/);
   const pending = renderToStaticMarkup(<ProgramActionBar title={title} shareUrl={shareUrl} downloads={downloads} showPendingActions />);
   expect(pending.match(/disabled=""/g)).toHaveLength(2);
@@ -57,6 +57,17 @@ test("keeps the configured PDF and social link before the existing actions", () 
   const downloads = { pdfUrl: "https://example.org/archivo", socialContentUrl: "https://example.org/redes" };
   const html = renderToStaticMarkup(<ProgramActionBar title={title} shareUrl={shareUrl} downloads={downloads} />);
   expect(html).toMatch(/href="https:\/\/example.org\/archivo".*Descargar PDF.*href="https:\/\/example.org\/redes".*Contenido para redes.*Imprimir.*Copiar enlace.*Compartir/);
+});
+
+test("opens generated and configured resources in new tabs with one accessible notice each", () => {
+  const downloads = { wordUrl: "/programas/10038/descargables/word", pdfUrl: "/programas/10038/descargables/pdf", socialContentUrl: "https://example.org/redes" };
+  const html = renderToStaticMarkup(<ProgramActionBar code={10038} title={title} downloads={downloads} />);
+  for (const url of Object.values(downloads)) {
+    const anchor = html.split('href="' + url + '"')[1].split("</a>")[0];
+    expect(anchor).toContain('target="_blank" rel="noopener noreferrer"');
+    expect(anchor.match(/pestaña nueva/g)).toHaveLength(1);
+    expect(anchor).not.toContain("download=");
+  }
 });
 
 test("rejects arbitrary relative paths, protocol-relative URLs and internal social links", () => {

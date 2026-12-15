@@ -2,7 +2,7 @@ import { emptyProgress, general } from "./editor-fixtures";
 import { Children, isValidElement, useEffect, useRef, useState, useTransition, type ComponentPropsWithRef, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { saveBlockAction, setProgramState, updateProgram } from "../../actions";
+import { saveBlockAction, saveVisualResourceAction, setProgramState, updateProgram } from "../../actions";
 import Block4, { visualResource } from "./block-4";
 import Block5, * as itineraryComponents from "./block-5";
 import Block6, { priceAmount, reviewTable } from "./block-6";
@@ -11,7 +11,7 @@ import Editor, { saveEditor } from "./editor";
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 vi.mock("react", { spy: true });
-vi.mock("../../actions", () => ({ saveBlockAction: vi.fn(), setProgramState: vi.fn(), updateProgram: vi.fn() }));
+vi.mock("../../actions", () => ({ saveBlockAction: vi.fn(), saveVisualResourceAction: vi.fn(), setProgramState: vi.fn(), updateProgram: vi.fn() }));
 beforeEach(() => vi.resetAllMocks());
 afterEach(() => {
   vi.restoreAllMocks();
@@ -68,17 +68,63 @@ test("builds visual previews from a supported source and rejects unsafe URLs", (
   }
 });
 
+test.each(["full_link_required", "invalid_embed_url", "conflict", "forbidden"] as const)("keeps the pending resource on %s", async (error) => {
+  const visual = { mode: "link" as const, url: "https://vm.tiktok.com/abc" };
+  vi.mocked(saveVisualResourceAction).mockResolvedValueOnce({ error });
+  const result = await saveEditor("programa", 7, new FormData(), ["embedUrl"], true, { embedUrl: { visual } });
+  expect(result).toEqual({ version: 7, saved: [], failed: "embedUrl", error });
+  expect(setProgramState).not.toHaveBeenCalled();
+});
+
+test("previews links only after consent and identifies shortened URLs in the editor", () => {
+  const editing = { blocked: false, isDirty: () => true, stage: vi.fn(), save: vi.fn(), draft: vi.fn(), failed: "embedUrl" as const };
+  const render = (embedUrl: string) => renderToStaticMarkup(<Block4 data={{ items: [], defaultConditions: [], useGlobalConditions: false, embedUrl }} editing={editing} />);
+  const html = render("https://youtu.be/xyz");
+  expect(html).toMatch(/Ocultar.*Imagen.*Video subido.*Enlace/);
+  expect(html).toContain("Ver video de YouTube");
+  expect(html).not.toContain("<iframe");
+  expect(render("https://vm.tiktok.com/abc")).toMatch(/aria-invalid="true".*enlace completo/);
+});
+
+test("previews the saved photo behind a link without fetching the player", () => {
+  const data = { items: [], defaultConditions: [], useGlobalConditions: false, embedUrl: "https://youtu.be/xyz" };
+  const visual = { kind: "image" as const, url: "https://media.example/visual.jpg", mediaAssetId: "asset", alt: "", title: "Foto", caption: "" };
+  const html = renderToStaticMarkup(<Block4 data={data} visual={visual} />);
+  expect(html).toContain(encodeURIComponent(visual.url));
+  expect(html).toContain("Se conectará con YouTube");
+  expect(html).not.toContain("<iframe");
+});
+
+test.each(["image", "video"] as const)("saves the selected %s without sending preview data to the action", async (mode) => {
+  const visual = { mode, mediaAssetId: "asset" };
+  const asset = { id: "asset", kind: mode, title: "Valle del Colca", url: "https://cdn.example.com/colca.mp4" };
+  vi.mocked(saveVisualResourceAction).mockResolvedValueOnce({ version: 8, embedUrl: mode === "video" ? asset.url : null });
+  const result = await saveEditor("programa", 7, new FormData(), ["embedUrl"], false, { embedUrl: { visual, asset } });
+  expect(saveVisualResourceAction).toHaveBeenCalledExactlyOnceWith("programa", 7, visual);
+  expect(result).toEqual({ saved: ["embedUrl"], version: 8 });
+});
+
+test("preserves a draft but unmounts its preview outside section 4", () => {
+  const data = { items: [], defaultConditions: [], useGlobalConditions: false, embedUrl: null };
+  const editing = { blocked: false, isDirty: () => true, stage: vi.fn(), save: vi.fn(), failed: undefined,
+    draft: () => ({ visual: { mode: "link" as const, url: "https://vimeo.com/123" } }) };
+  const html = renderToStaticMarkup(<Block4 data={data} editing={editing} active={false} />);
+  expect(html).toContain('value="https://vimeo.com/123"');
+  expect(html).not.toContain("Ver video de Vimeo");
+});
+
 test("shares the returned version between block and scalar saves before publishing", async () => {
   vi.mocked(saveBlockAction).mockResolvedValueOnce({ version: 8 }).mockResolvedValueOnce({ version: 10 });
-  vi.mocked(updateProgram).mockResolvedValueOnce({ version: 9 }).mockResolvedValueOnce({ version: 11 });
+  vi.mocked(saveVisualResourceAction).mockResolvedValueOnce({ version: 9, embedUrl: null });
+  vi.mocked(updateProgram).mockResolvedValueOnce({ version: 11 });
   vi.mocked(setProgramState).mockResolvedValueOnce({ version: 12 });
   const dirty = ["itinerary", "embedUrl", "rates", "hotelNotes"] as const;
-  const drafts = { itinerary: { rows: itinerary }, embedUrl: { value: null }, rates: { rows: rates }, hotelNotes: { value: [] } };
+  const drafts = { itinerary: { rows: itinerary }, embedUrl: { visual: { mode: "hidden" as const } }, rates: { rows: rates }, hotelNotes: { value: [] } };
   const result = await saveEditor("programa", 7, new FormData(), [...dirty], true, drafts);
   expect(saveBlockAction).toHaveBeenNthCalledWith(1, "programa", 7, "itinerary", itinerary);
-  expect(updateProgram).toHaveBeenNthCalledWith(1, "programa", 8, { embedUrl: null });
+  expect(saveVisualResourceAction).toHaveBeenCalledWith("programa", 8, { mode: "hidden" });
   expect(saveBlockAction).toHaveBeenNthCalledWith(2, "programa", 9, "rates", rates);
-  expect(updateProgram).toHaveBeenNthCalledWith(2, "programa", 10, { hotelNotes: [] });
+  expect(updateProgram).toHaveBeenNthCalledWith(1, "programa", 10, { hotelNotes: [] });
   expect(setProgramState).toHaveBeenCalledWith("programa", "publicado", "Publicación desde el CMS");
   expect(updateProgram).toHaveBeenCalledBefore(vi.mocked(setProgramState));
   expect(result).toEqual({ saved: dirty, version: 12 });
@@ -87,7 +133,7 @@ test("shares the returned version between block and scalar saves before publishi
 test.each(["conflict", "validation"] as const)("keeps the unsaved block and stops publication on %s", async (error) => {
   vi.mocked(saveBlockAction).mockResolvedValueOnce({ version: 8 }).mockResolvedValueOnce({ error: "conflict" });
   const result = await saveEditor("programa", 7, new FormData(), ["hotels", "rates", "embedUrl"], true, {
-    hotels: { rows: hotels }, rates: error === "validation" ? null : { rows: rates }, embedUrl: { value: null },
+    hotels: { rows: hotels }, rates: error === "validation" ? null : { rows: rates }, embedUrl: { visual: { mode: "hidden" as const } },
   });
   expect(result).toEqual({ version: 8, saved: ["hotels"], failed: "rates", error });
   expect(saveBlockAction).toHaveBeenCalledTimes(error === "validation" ? 1 : 2);

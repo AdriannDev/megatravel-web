@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, test, vi } from "vitest";
 import { HomeHeroBanner } from "./home-hero-banner";
 import { PromoBannerStrip } from "./promo-banner-strip";
-import { PromoCarousel, PromoCountdown, PromoPopup } from "./promo-popup";
+import { PromoCarousel, PromoCountdown, PromoPopup, PromoVideo } from "./promo-popup";
 
 vi.mock("react", async (original) => {
   const react = await original<typeof import("react")>();
@@ -60,6 +60,39 @@ test("keeps the external player behind consent and preserves both destinations",
   const allowed = renderToStaticMarkup(<HomeHeroBanner banners={[external]} />);
   expect(allowed).toContain(">Reproducir</button>");
   expect(allowed).not.toContain("<iframe");
+});
+
+test("keeps the white 16:9 promotion player separate from the program facade", () => {
+  const media = { kind: "video" as const, alt: "", url: "https://youtu.be/abc" };
+  const html = renderToStaticMarkup(<PromoVideo media={media} title={first.title} />);
+  expect(html).toContain("border-web-border bg-web-surface p-4");
+  expect(html).toContain("grid aspect-video place-items-center rounded-lg border border-web-border");
+  expect(html).toContain(">Reproducir</button>");
+  expect(html).not.toMatch(/bg-home-navy|Se conectará|conexión|Cerrar|<iframe|<img/);
+});
+
+test.each([
+  ["https://www.youtu.be/ab_C-1", "https://www.youtube-nocookie.com/embed/ab_C-1"],
+  ["https://m.youtube.com/watch?v=abc", "https://www.youtube-nocookie.com/embed/abc"],
+  ["https://www.youtube.com/shorts/abc", "https://www.youtube-nocookie.com/embed/abc"],
+  ["https://vimeo.com/123", "https://player.vimeo.com/video/123"],
+  ["https://player.vimeo.com/video/123?h=abcdef1234", "https://player.vimeo.com/video/123"],
+])("plays %s with the original promotion URL and iframe attributes", (url, preview) => {
+  vi.mocked(useState).mockReturnValueOnce([null, vi.fn()]).mockReturnValueOnce([url, vi.fn()]);
+  const html = renderToStaticMarkup(<PromoVideo media={{ kind: "video", alt: "", url }} title={first.title} />);
+  expect(html).toContain(`<iframe src="${preview}"`);
+  expect(html).toContain('width="640" height="360" sandbox="allow-scripts allow-same-origin allow-presentation"');
+  expect(html).toContain('referrerPolicy="strict-origin-when-cross-origin" loading="lazy" allowFullScreen=""');
+  expect(html).not.toMatch(/Cerrar|Reproducir| allow="/);
+});
+
+test.each([
+  "https://www.instagram.com/reel/abc/", "https://www.tiktok.com/@demo/video/123",
+  "https://www.facebook.com/reel/123", "https://vimeo.com/123/abcdef1234", "https://example.org/video.mp4",
+])("keeps the native promotion path for %s", (url) => {
+  const html = renderToStaticMarkup(<PromoVideo media={{ kind: "video", alt: "", url }} title={first.title} />);
+  expect(html).toContain(`<video src="${url}"`);
+  expect(html).not.toMatch(/Reproducir|<iframe/);
 });
 
 test("shows at most two ordered pieces and only includes a deadline before the grid", () => {

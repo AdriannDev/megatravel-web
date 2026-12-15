@@ -101,7 +101,7 @@ async function getProgramDetailRecord(code: number) {
   if (!own) return null;
   const { program, downloads } = own;
   const db = getDb();
-  const [{ media, passengerPhotos }, manual, countryRows, airlineRows, tours, images, [config]] = await Promise.all([
+  const [{ media, cardImage, passengerPhotos }, manual, countryRows, airlineRows, tours, images, [config]] = await Promise.all([
     getProgramMedia(own.id),
     db.select({ code: programs.mtpeCode }).from(programRelated).innerJoin(programs, eq(programRelated.relatedId, programs.id))
       .where(eq(programRelated.programId, own.id)).orderBy(asc(programRelated.position)),
@@ -118,7 +118,7 @@ async function getProgramDetailRecord(code: number) {
   ]);
   const imageUrls = new Map(images.map(({ id, key }) => [id, key ? publicMediaUrl(key) : null]));
   return {
-    program, manualCodes: manual.map((row) => row.code), media, passengerPhotos, downloads,
+    program, manualCodes: manual.map((row) => row.code), media: cardImage ? { ...media, cardImage } : media, passengerPhotos, downloads,
     countries: countryRows.map(({ name, iso2, flagKey }) => ({ name: plain(name), iso2, flagUrl: flagKey ? publicMediaUrl(flagKey) : null })),
     airlines: airlineRows.map(({ name, iata, logoKey, logoBg }) => ({ name: plain(name), iata, logoUrl: logoKey ? publicMediaUrl(logoKey) : null, logoBg })),
     optionalTours: tours.map(({ name, body, amount, city, mediaAssetId }) => ({

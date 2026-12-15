@@ -2,10 +2,9 @@
 
 import Image, { getImageProps } from "next/image";
 import React, { useEffect, useRef, useState, type ReactNode } from "react";
-import { visualResource } from "../../lib/content/embed";
 import { safeHttpsUrl } from "../../lib/content/format";
 import type { PublicBanner, PublicPopupSlide } from "../../lib/media/banners";
-import { VisualResource } from "../programs/visual-resource";
+import { PromoPlayer, promoPlayer } from "./promo-player";
 
 type Media = Pick<NonNullable<PublicBanner["media"]>, "kind" | "url" | "alt"> & { width?: number | null; height?: number | null };
 export type PromoBanner = Pick<PublicBanner, "id" | "title" | "alt" | "subtitle" | "linkUrl"> &
@@ -22,10 +21,8 @@ export function PromoVideo({ media, title, embedsAllowed }: {
 }) {
   const [failedSource, setFailedSource] = useState<string | null>(null);
   const https = safeHttpsUrl(media.url);
-  const resource = https && visualResource(https);
-  if (resource && resource.mode === "Video" && !resource.mp4) {
-    return <VisualResource embedUrl={https} embedsAllowed={embedsAllowed} />;
-  }
+  const resource = https && promoPlayer(https);
+  if (resource) return <PromoPlayer source={https} {...resource} embedsAllowed={embedsAllowed} />;
   const src = promoHref(media.url);
   return !src || src === failedSource ? (
     <p className="grid aspect-video place-items-center bg-home-surface p-4 text-center">No se pudo reproducir el video</p>
