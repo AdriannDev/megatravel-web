@@ -1,6 +1,6 @@
 # API 020 · Programas para terceros
 
-**Estado:** borrador. Las decisiones abiertas están en [spec.md](spec.md#7-preguntas-al-responsable).
+**Estado:** aprobada por el responsable (2026-12-14; preguntas 1–5 resueltas en D6). [Spec 020, decisiones](spec.md#8-decisiones)
 
 ## Acceso y formato común
 
@@ -12,10 +12,10 @@
 
 `GET /api/v1/programas`
 
-| Parámetro | Contrato propuesto |
+| Parámetro | Contrato |
 |---|---|
 | `modificadosDesde` | Opcional. RFC 3339 con fecha, `T`, hora con segundos y zona `Z` o `±HH:MM`. Admite de 1 a 3 dígitos fraccionales y excluye segundos intercalares. El instante debe ser representable y corresponder a una fecha y hora válidas. Se normaliza a UTC y se incluye `lastModified >= modificadosDesde`. Para offsets positivos, codificar `+` como `%2B`. |
-| `limite` | Opcional. Dígitos ASCII, entero de 1 a 100. Valor por defecto 50 (Q1). |
+| `limite` | Opcional. Dígitos ASCII, entero de 1 a 100. Valor por defecto 50. |
 | `cursor` | Opcional. Cadena opaca base64url de hasta 512 caracteres. El cliente la copia al continuar con el mismo límite efectivo y filtro normalizado. Omitir para empezar. |
 
 `200`. Los resultados se ordenan por MTPE ascendente. El cursor vincula el último MTPE de la página, los parámetros efectivos y una huella del conjunto ordenado de resúmenes filtrados. El servidor verifica su formato, parámetros, posición y huella antes de continuar. Si el conjunto válido cambió, devuelve `409 CATALOG_CHANGED`. `nextCursor: null` indica fin del recorrido, incluido un catálogo vacío. La huella y el cursor se calculan solo sobre datos públicos.
@@ -41,9 +41,9 @@
 
 `GET /api/v1/programas/<codigo>`
 
-`<codigo>` se expresa en ASCII con 1 a 10 dígitos, sin ceros iniciales, y como máximo `2147483647`. El listado, la ficha y los enlaces canónicos comparten el mismo MTPE. Una ficha sin programa elegible devuelve `404` (Q2).
+`<codigo>` se expresa en ASCII con 1 a 10 dígitos, sin ceros iniciales, y como máximo `2147483647`. El listado, la ficha y los enlaces canónicos comparten el mismo MTPE. La ficha solo incluye salidas vigentes según el criterio de la web pública y devuelve `404` si el programa no es elegible.
 
-`200`. El objeto siempre incluye `code`, `title`, `canonicalUrl`, `lastModified` y `fromPrice` con el mismo contrato que el listado. Al omitir `secciones` incluye también todos los campos de la tabla. Con `?secciones=itinerario,precios`, incluye los cinco campos comunes y solo los campos de ambos bloques. Los bloques válidos se ordenan internamente según esta tabla para serializar la misma selección de forma determinista (Q4).
+`200`. El objeto siempre incluye `code`, `title`, `canonicalUrl`, `lastModified` y `fromPrice` con el mismo contrato que el listado. Al omitir `secciones` incluye también todos los campos de la tabla. Con `?secciones=itinerario,precios`, incluye los cinco campos comunes y solo los campos de ambos bloques. Los bloques válidos se ordenan internamente según esta tabla para serializar la misma selección de forma determinista.
 
 | Sección | Campos y tipos adicionales |
 |---|---|
@@ -55,12 +55,12 @@
 | `condiciones` | `requirements`, `conditions` arreglos de texto. `legalNotice` texto o `null`. |
 | `hoteles` | `hotels` arreglo de `{ country, city, hotel, category }` en texto y `hotelNotes` arreglo de texto. |
 | `tours` | `optionalTours` arreglo de `{ name, body, amount }`, con nombre y cuerpo en texto e importe numérico o `null`. |
-| `medios` | `coverImage` objeto `{ url, alt }` o `null`, con portada principal y respaldo de la imagen de tarjeta. `gallery` arreglo ordenado de `{ url, alt }`. `url` es HTTPS público y `alt` es texto, que puede estar vacío. Se usa el recurso publicado por 010 (Q3). |
+| `medios` | `coverImage` objeto `{ url, alt }` o `null`, con portada principal y respaldo de la imagen de tarjeta. `gallery` arreglo ordenado de `{ url, alt }`. Se devuelve una `url` pública HTTPS por imagen en el tamaño almacenado por 010. `alt` es el texto alternativo y puede estar vacío. |
 | `documentos` | `documents` objeto con `wordUrl`, `pdfUrl`, `socialContentUrl`, `conditionsUrl`, cada uno URL HTTPS absoluta o `null`. |
 
 Una promoción pública tiene `label` y `color` de texto y `style` en `estandar`, `flash_sale` o `cinta`. Las listas de secciones incluidas siempre son arreglos, con `[]` si están vacías. Las claves de secciones omitidas están ausentes. La proyección v1 selecciona los campos indicados, incluidos los de objetos anidados. Una ampliación futura de `ProgramJson` requiere revisar explícitamente el contrato público de v1.
 
-Los descargables automáticos de [006](../006-documentos/spec.md) conservan la ruta `/programas/<codigo>/descargables/{word,pdf,condiciones}`, resuelta contra el origen configurado. Se entregan las URLs externas HTTPS ya publicadas. Un recurso no disponible, retirado o con un identificador interno conocido en su URL da `null` en la propuesta Q5. En particular, los adjuntos de R2 construidos con el UUID interno del programa dan `null`. El consumidor debe tratar cada recurso como opcional y abrir su URL publicada como una petición aparte.
+Los documentos generados de [006](../006-documentos/spec.md) se enlazan en `/programas/<codigo>/descargables/{word,pdf,condiciones}`, con URL absoluta en el origen configurado. También se devuelven las URLs externas HTTPS ya publicadas. Los adjuntos subidos manualmente cuya URL R2 contiene el ID interno del programa devuelven `null`, al igual que los recursos no disponibles, retirados o cuya URL contiene un identificador interno conocido. El consumidor trata cada recurso como opcional y abre su URL publicada como una petición aparte.
 
 `secciones` es una sola lista separada por comas, sin blancos ni valores repetidos. Una lista vacía, un nombre desconocido o duplicado, o un parámetro repetido produce `400`. Cada ruta acepta exclusivamente los parámetros indicados para ella.
 

@@ -1,22 +1,22 @@
 # Spec 020 · Third-Party Programs API — Implementation Plan
 
-> **For agentic workers:** Use superpowers:subagent-driven-development or superpowers:executing-plans to execute this plan after approval. Use superpowers:test-driven-development for implementation and superpowers:verification-before-completion before reporting. Track steps with checkboxes.
+> **For agentic workers:** Use superpowers:subagent-driven-development or superpowers:executing-plans to execute this plan. Use superpowers:test-driven-development for implementation and superpowers:verification-before-completion before reporting. Track steps with checkboxes.
 
-**Status:** Draft (2026-12-14). Owner decisions D1–D5 are recorded. Q1–Q5 and the proposed operating limits await approval.
+**Status:** Approved by the owner (2026-12-14, spec D6).
 
-**Goal:** Let an agency server publish eligible Megatravel programs by MTPE and keep its catalog in sync with authenticated, versioned reads.
+**Goal:** Let the server for another Megatravel website publish eligible programs by MTPE and keep its catalog in sync with authenticated, versioned reads.
 
 **Architecture:** T1 handles access and HTTP response policy. T2 builds read models from the public catalog and program resources. T3 assembles the two routes. T4 verifies the integrated contract and documents operations. One PR for the spec.
 
-**Tech Stack:** Next.js 16 App Router, Node 24 `node:crypto`, TypeScript, existing Drizzle and PostgreSQL 18 data loaders, Vitest. No proposed dependencies or migrations.
+**Tech Stack:** Next.js 16 App Router, Node 24 `node:crypto`, TypeScript, existing Drizzle and PostgreSQL 18 data loaders, Vitest. No new dependencies or migrations.
 
 **Spec:** [spec.md](../../specs/020-api-programas/spec.md) and [api.md](../../specs/020-api-programas/api.md). The API contract uses the [002 error envelope](../../specs/002-modelo-contenido/api.md) and consumes public links from [006](../../specs/006-documentos/spec.md) and [010](../../specs/010-medios-blog/spec.md).
 
 ## Global Constraints
 
-- Start after owner approval. Confirm that 007 is integrated with `buildPublicProgramPath`, `getPublicSiteOrigin` and `CatalogEntry.lastModified?: Date` from `640a602` on `feat/007-seo-analitica`. The published loader must populate the timestamp for every returned entry.
+- Start implementation after 007 is merged into `develop`. Confirm that it includes `buildPublicProgramPath`, `getPublicSiteOrigin` and `CatalogEntry.lastModified?: Date` from `640a602` on `feat/007-seo-analitica`. The published loader must populate the timestamp for every returned entry.
 - Use codebase-memory `search_graph`, `get_code_snippet` and `trace_path` before code changes. Run `detect_changes` after edits.
-- Preserve 002 R15 (`GET /api/programas/<codigo>`), RF-50, public pages, downloads and CMS behavior. No UI task. Replan if Q5 requires a change to 006 or 010.
+- Preserve 002 R15 (`GET /api/programas/<codigo>`), RF-50, public pages, downloads and CMS behavior. D6 defines the API projection for manually uploaded documents. No UI task.
 - Use the [runbook](../../ops/runbook.md) wrapper and isolated PostgreSQL 18. Run DB suites with `--hookTimeout=60000` and the runbook test timeout for remote latency. Keep existing CI thresholds.
 - Read or edit only `.env.example` among `.env*` files. Use synthetic tokens in fixtures and set deployment secrets through the authorized environment. Keep credentials out of evidence and command output.
 - One instance serves both routes. Authorize every request, including conditional requests. Reuse public cache tags, and keep catalog reads independent of tokens and query combinations.
@@ -53,7 +53,7 @@
 - Resolve the internal program identity by published MTPE only when a requested section needs resources. Consume `getProgramMedia` and `getPublicProgramDownloads` for the one eligible detail, supplying the snapshot download context. Return the common fields and only the requested section fields, with nulls or empty arrays per the contract. T3 handles wire parsing, paging and status mappings.
 
 - [ ] Implement B2–B4 against the current serializer and public eligibility. Load adjuncts in parallel when needed and cache by eligible program with existing tags and TTL. Exercise an actual invalidation path for both media and downloads.
-- [ ] Verify past-retirement, sold-out, draft, withdrawn and mixed eligibility, and prove that hidden quota, nested private fields and R2 document record IDs are excluded. Assert from price, canonical URL and timestamp parity with 007.
+- [ ] Verify past-retirement, sold-out, draft, withdrawn and mixed eligibility. Check stored-size images with alt text, generated and external document URLs, and nulls for manually uploaded URLs with embedded internal IDs. Check hidden quota, nested private fields and from-price, canonical URL and timestamp parity with 007.
 
 ### Task 3: Versioned list and detail routes (worker: Codex `gpt-6.2-sol`, high) — wave 2 after T1/T2
 
@@ -64,7 +64,7 @@
 - Consume T1 access, response and logging policy and T2 read models. The list handler accepts `modificadosDesde`, `limite` and `cursor` and returns `{ items, nextCursor }`. The detail handler takes a decimal MTPE and optional `secciones`.
 - The route query functions normalize timestamps and sections, validate inputs and bind cursors to the filtered summary set. Return typed validation and conflict outcomes for the HTTP handlers.
 
-- [ ] Cover R2–R4 at the route entry points. Prove inclusive milliseconds, equivalent offsets, stable pagination, conflicts, unsupported parameters, missing origin configuration and selected fields.
+- [ ] Cover R2–R4 at the route entry points. Prove inclusive milliseconds, equivalent offsets, cursor stability with the 50 default and 100 maximum, conflicts, invalid inputs, full detail by default and field selection.
 - [ ] Verify that invalid access and inputs short-circuit data reads, that conditional requests still pass through access and visibility checks, and that no CORS headers are emitted.
 
 ### Task 4: Integration QA and operations (worker: Codex `gpt-6.2-sol`, high) — wave 3 after T3
