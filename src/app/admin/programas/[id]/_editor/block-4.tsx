@@ -7,7 +7,7 @@ import type { BlockEditing } from "./editor";
 import { VisualResource } from "../../../../../components/programs/visual-resource";
 import { MediaPicker, titleOf, type PickedImage } from "../../../_picker/media-picker";
 import { confirmVideoUploadAction, requestVideoUploadAction } from "../../../medios/actions";
-import type { SlotItem } from "./media-slots";
+import type { ProgramMediaSlots, SlotItem } from "./media-slots";
 
 export { visualResource };
 
@@ -97,7 +97,9 @@ export const linkErrors = {
   full_link_required: "Pega el enlace completo de la publicación en lugar del enlace corto.",
 };
 
-function ResourceEditor({ saved, item, editing, active }: { saved: string | null; item?: VisualItem; editing?: BlockEditing; active: boolean }) {
+function ResourceEditor({ saved, item, media, editing, active }: {
+  saved: string | null; item?: VisualItem; media?: ProgramMediaSlots; editing?: BlockEditing; active: boolean;
+}) {
   const draft = editing?.draft("embedUrl");
   const pending = draft && "visual" in draft ? draft : undefined;
   const video = saved && visualResource(saved)?.mp4;
@@ -185,14 +187,16 @@ function ResourceEditor({ saved, item, editing, active }: { saved: string | null
         <p role="alert" className="text-xs font-semibold text-rose-700">{error || "Elige un recurso antes de guardar."}</p>}
     </>}
     {active && (mode !== "link" || !message || !editing || saved === url) && <VisualResource context="program" embedUrl={preview} sizes="280px"
+      posterUrl={(item?.kind === "image" ? item.url : null) ?? media?.hero[0]?.url ?? media?.gallery[0]?.url}
+      cardUrl={media?.card[0]?.url}
       visualImage={selected?.kind === "image" && selected.url ? { url: selected.url, alt: selected.title } : null} />}
     {editing && <div className="flex justify-end"><SaveButton group="embedUrl" editing={editing} /></div>}
   </aside>;
 }
 
 /** Section 4 «Incluye y no incluye» (brechas §1.3); the program conditions moved to section 9. */
-export default function Block4({ data, editing, visual, canEditMedia = true, active = true }: {
-  data: IncludesData; editing?: BlockEditing; visual?: VisualItem; canEditMedia?: boolean; active?: boolean;
+export default function Block4({ data, editing, visual, media, canEditMedia = true, active = true }: {
+  data: IncludesData; editing?: BlockEditing; visual?: VisualItem; media?: ProgramMediaSlots; canEditMedia?: boolean; active?: boolean;
 }) {
   const own = ["incluye", "no_incluye", "requisito"] as const;
   const [lists, setLists] = useState(() => Object.fromEntries(own.map((kind) =>
@@ -214,6 +218,6 @@ export default function Block4({ data, editing, visual, canEditMedia = true, act
       </div>
       {editing && <div className="flex justify-end border-t border-mt-border pt-4"><SaveButton group="lists" editing={editing} /></div>}
     </div>
-    <ResourceEditor active={active} saved={data.embedUrl} item={visual} editing={canEditMedia ? editing : undefined} />
+    <ResourceEditor active={active} saved={data.embedUrl} item={visual} media={media} editing={canEditMedia ? editing : undefined} />
   </div></div>;
 }

@@ -26,6 +26,7 @@ export type PassengerPhoto = ProgramCardImage & { caption: string };
 
 export type ProgramDetailMedia = {
   heroImage?: ProgramCardImage | null;
+  cardImage?: ProgramCardImage | null;
   gallery?: ProgramCardImage[];
   visualImage?: ProgramCardImage | null;
   itineraryPhotos?: PassengerPhoto[];

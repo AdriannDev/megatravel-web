@@ -81,9 +81,18 @@ test("previews links only after consent and identifies shortened URLs in the edi
   const render = (embedUrl: string) => renderToStaticMarkup(<Block4 data={{ items: [], defaultConditions: [], useGlobalConditions: false, embedUrl }} editing={editing} />);
   const html = render("https://youtu.be/xyz");
   expect(html).toMatch(/Ocultar.*Imagen.*Video subido.*Enlace/);
-  expect(html).toContain("Cargar recurso de YouTube");
+  expect(html).toContain("Ver video de YouTube");
   expect(html).not.toContain("<iframe");
   expect(render("https://vm.tiktok.com/abc")).toMatch(/aria-invalid="true".*enlace completo/);
+});
+
+test("previews the saved photo behind a link without fetching the player", () => {
+  const data = { items: [], defaultConditions: [], useGlobalConditions: false, embedUrl: "https://youtu.be/xyz" };
+  const visual = { kind: "image" as const, url: "https://media.example/visual.jpg", mediaAssetId: "asset", alt: "", title: "Foto", caption: "" };
+  const html = renderToStaticMarkup(<Block4 data={data} visual={visual} />);
+  expect(html).toContain(encodeURIComponent(visual.url));
+  expect(html).toContain("Se conectará con YouTube");
+  expect(html).not.toContain("<iframe");
 });
 
 test.each(["image", "video"] as const)("saves the selected %s without sending preview data to the action", async (mode) => {
@@ -101,7 +110,7 @@ test("preserves a draft but unmounts its preview outside section 4", () => {
     draft: () => ({ visual: { mode: "link" as const, url: "https://vimeo.com/123" } }) };
   const html = renderToStaticMarkup(<Block4 data={data} editing={editing} active={false} />);
   expect(html).toContain('value="https://vimeo.com/123"');
-  expect(html).not.toContain("Cargar recurso de Vimeo");
+  expect(html).not.toContain("Ver video de Vimeo");
 });
 
 test("shares the returned version between block and scalar saves before publishing", async () => {

@@ -256,6 +256,10 @@ describe("getPublishedProgramDetail against PostgreSQL (R16, R18, R20, R22)", ()
     expect(JSON.stringify(detail)).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/);
   });
 
+  test("R2: passes the card to the detail as a last resort for the video cover", async () => {
+    expect((await getPublishedProgramDetail(10041))?.media.cardImage).toEqual(img("card"));
+  });
+
   test("R14, RF-09: a program without media gets empty slots, so ProgramDetail hides those blocks", async () => {
     const detail = await getPublishedProgramDetail(10039);
     expect(detail?.media).toEqual({ heroImage: null, gallery: [], visualImage: null, itineraryPhotos: [] });

@@ -135,9 +135,31 @@ test("keeps the gallery reel separate and prioritizes the block 4 player over a 
   const html = render({ program: { ...complete.program, reel, embedUrl: "https://youtu.be/abc" } });
   const section = between(html, 'id="incluye"', 'id="itinerario"');
   expect(html.slice(0, html.indexOf('id="salidas"'))).toMatch(/Ampliar galería.*instagram.com\/reel\/xyz.*Recorrido en barco/);
-  expect(section).toContain("Cargar recurso de YouTube");
+  expect(section).toContain("Ver video de YouTube");
   expect(section).not.toMatch(/iframe|Mapa del viaje|Recorrido en barco/);
   expect(markup(<ProgramDetail program={{ ...minimal, reel }} />)).not.toContain('id="incluye"');
+});
+
+test.each([
+  ["visual.jpg", "hero.jpg", "first.jpg", "card.jpg", "visual.jpg"],
+  [null, "hero.jpg", "first.jpg", "card.jpg", "hero.jpg"],
+  [null, "clip.mp4", "first.jpg", "card.jpg", "first.jpg"],
+  [null, null, null, "card.jpg", "card.jpg"],
+  [null, null, null, null, null],
+])("selects the cover from %s, %s, %s and %s", (visual, hero, first, card, expected) => {
+  const image = (name: string) => ({ url: "https://media.example/" + name, alt: name });
+  const media = {
+    visualImage: visual ? image(visual) : null, heroImage: hero ? image(hero) : null,
+    gallery: first ? [image(first), image("second.jpg")] : [], cardImage: card ? image(card) : null,
+  };
+  const html = render({ program: { ...complete.program, embedUrl: "https://youtu.be/abc" }, media });
+  const section = between(html, 'id="incluye"', 'id="itinerario"');
+  expect(section).toContain("Ver video de YouTube");
+  if (expected) {
+    expect(section.match(/<img /g)).toHaveLength(1);
+    expect(section).toContain(encodeURIComponent(image(expected).url));
+    expect(section).toContain('alt=""');
+  } else expect(section).not.toContain("<img");
 });
 
 test("plays native MP4 and keeps safe unsupported URLs navigable without mounting them", () => {

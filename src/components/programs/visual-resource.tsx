@@ -11,6 +11,8 @@ type VisualResourceProps = {
   embedUrl?: string | null;
   embedsAllowed?: boolean;
   visualImage?: ProgramCardImage | null;
+  posterUrl?: string | null;
+  cardUrl?: string | null;
   preload?: boolean;
   sizes?: string;
 };
@@ -18,7 +20,7 @@ type VisualResourceProps = {
 const focus = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-web-focus";
 
 export function VisualResource({
-  context = "promo", embedUrl, embedsAllowed = true, visualImage, preload,
+  context = "promo", embedUrl, embedsAllowed = true, visualImage, posterUrl, cardUrl, preload,
   sizes = "(min-width: 1280px) 1248px, calc(100vw - 2rem)",
 }: VisualResourceProps) {
   const source = safeHttpsUrl(embedUrl);
@@ -59,7 +61,12 @@ export function VisualResource({
   }
 
   const { provider, preview, sandbox, allow, aspectRatio, referrerPolicy } = resource;
-  const action = `Cargar recurso de ${provider}`;
+  const facade = context === "program" && !playing;
+  const photo = imageUrl ?? safeHttpsUrl(posterUrl);
+  const cover = photo ?? safeHttpsUrl(cardUrl);
+  const post = (provider === "Instagram" && preview.includes("/p/")) ||
+    (provider === "Facebook" && preview.includes("/plugins/post.php"));
+  const action = post ? "Ver publicación" : "Ver video";
   return (
     <div className={`mx-auto w-full min-w-0 overflow-hidden rounded-lg border border-web-border bg-web-surface font-sans text-web-ink print:hidden ${aspectRatio === "9 / 16" ? "max-w-[360px]" : ""}`}>
       <div className="flex flex-wrap items-center justify-between gap-x-2 px-3">
@@ -67,20 +74,27 @@ export function VisualResource({
         <a href={source} target="_blank" rel="noopener noreferrer" className={linkStyle}>Abrir en {provider}{newTab}</a>
       </div>
       <div className="relative grid place-items-center bg-home-navy text-center text-sm text-white" style={{ aspectRatio }}>
+        {facade && cover && cover !== failedImage && <>
+          <Image src={cover} alt="" fill sizes={sizes} loading="lazy" fetchPriority="low" className="object-cover"
+            onError={() => setFailedImage(cover)} />
+          <div className={`absolute inset-0 ${photo ? "bg-black/60" : "bg-black/80"}`} />
+        </>}
         {playing && <iframe ref={player} src={preview} title={provider} sandbox={sandbox} allow={allow}
           referrerPolicy={referrerPolicy} allowFullScreen className="absolute inset-0 size-full" loading="lazy"
           onLoad={() => setSession({ source, status: "ready" })} onError={() => setSession({ source, status: "error" })} />}
-        <div className={playing ? "absolute -top-11 left-0" : "grid justify-items-center gap-2 px-2"}>
-          <p role="status" className={loading ? "absolute left-2 top-12 w-max rounded-md bg-home-navy p-2" : "px-2"}>
+        <div className={playing ? "absolute -top-11 left-0" : "relative grid justify-items-center gap-2 px-2"}>
+          <p role="status" className={loading ? "absolute left-2 top-12 w-max rounded-md bg-home-navy p-2" : facade ? "order-last px-2 text-sm" : "px-2"}>
             {loading ? "Cargando recurso…" : session?.status === "error" ? "No se pudo cargar el recurso" :
               !embedsAllowed ? "Para reproducir este contenido, acepta las cookies de terceros" :
-                !playing && `Se abrirá una conexión con ${provider}.`}
+                facade ? `Se conectará con ${provider}` : !playing && `Se abrirá una conexión con ${provider}.`}
           </p>
-          {embedsAllowed && <button ref={toggle} type="button" onClick={() => {
+          {embedsAllowed && <button ref={toggle} type="button" aria-label={facade ? `${action} de ${provider}` : undefined} onClick={() => {
             setSession(playing ? null : { source, status: "loading" });
             if (playing) toggle.current?.focus();
-          }} className={`min-h-11 min-w-11 rounded-lg bg-web-brand px-3 py-2 font-semibold text-web-on-brand ${focus}`}>
-            {playing ? "Cerrar" : context === "program" ? action : "Reproducir"}
+          }} className={facade
+            ? "inline-flex min-h-11 items-center gap-2 rounded-full bg-white px-5 py-2 font-semibold text-home-navy hover:bg-home-outline-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+            : `min-h-11 min-w-11 rounded-lg bg-web-brand px-3 py-2 font-semibold text-web-on-brand ${focus}`}>
+            {playing ? "Cerrar" : facade ? <>{!post && <span aria-hidden="true">▶&#xfe0e;</span>}{action}</> : "Reproducir"}
           </button>}
         </div>
       </div>

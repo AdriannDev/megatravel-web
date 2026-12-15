@@ -13,11 +13,32 @@ test("starts on a local facade with a safe external link", () => {
   const html = renderToStaticMarkup(<VisualResource context="program" embedUrl={embedUrl} />);
   expect(html).not.toContain("<iframe");
   expect(html).not.toContain("youtube-nocookie.com");
-  expect(html).toContain("Cargar recurso de YouTube");
-  expect(html).toContain("conexión");
+  expect(html).toContain("Ver video de YouTube");
+  expect(html).toContain("Se conectará con YouTube");
   expect(html).toContain("pestaña nueva");
   expect(html).toContain("Abrir en YouTube");
   expect(html).toContain(`href="${embedUrl}" target="_blank" rel="noopener noreferrer"`);
+});
+
+test("uses a lazy decorative cover only on the program facade", () => {
+  const html = renderToStaticMarkup(<VisualResource context="program" embedUrl={embedUrl} visualImage={photo} />);
+  expect(html).toContain('aria-label="Ver video de YouTube"');
+  expect(html).toContain("▶");
+  expect(html).toContain('alt=""');
+  expect(html).toContain('loading="lazy"');
+  expect(html).toContain('fetchPriority="low"');
+  expect(html).toContain(encodeURIComponent(photo.url));
+  expect(html).not.toContain('rel="preload"');
+  const promo = renderToStaticMarkup(<VisualResource embedUrl={embedUrl} visualImage={photo} />);
+  expect(promo).toContain("Reproducir");
+  expect(promo).not.toMatch(/<img|Ver video/);
+});
+
+test("distinguishes Instagram posts from reels", () => {
+  const html = renderToStaticMarkup(<VisualResource context="program" embedUrl="https://www.instagram.com/p/xyz/" />);
+  expect(html).toContain('aria-label="Ver publicación de Instagram"');
+  expect(html).toContain("Se conectará con Instagram");
+  expect(html).not.toMatch(/<img|<iframe|Ver video|▶/);
 });
 
 test.each([
@@ -33,7 +54,7 @@ test.each([
   const area = () => findAll(ui.tree, (el) => (el.props.style as React.CSSProperties)?.aspectRatio === aspectRatio);
   expect(frame()).toBeUndefined();
   expect(area()).toHaveLength(1);
-  ui.act(() => (byName(ui.tree, "Cargar recurso de " + provider, "button").props.onClick as () => void)());
+  ui.act(() => (byName(ui.tree, "Ver video de " + provider, "button").props.onClick as () => void)());
   expect(area()).toHaveLength(1);
   expect(frame().props).toMatchObject({ src, title: provider, allowFullScreen: true, loading: "lazy",
     sandbox: "allow-scripts allow-same-origin allow-presentation allow-popups",
@@ -48,7 +69,7 @@ test.each([
 
 test("retains the alternative on failure and forgets consent across sources and revocation", () => {
   const ui = mountHooks(VisualResource, { context: "program", embedUrl, embedsAllowed: true });
-  const start = () => ui.act(() => (byName(ui.tree, /Cargar recurso/, "button").props.onClick as () => void)());
+  const start = () => ui.act(() => (byName(ui.tree, /Ver video/, "button").props.onClick as () => void)());
   const frame = () => findAll(ui.tree, (el) => el.type === "iframe")[0];
   start();
   ui.act(frame().props.onError as () => void);

@@ -124,7 +124,7 @@ function ContentBlock({ content, position, owner, editing, general, changed, can
   content: Content; position: number; owner: string; editing?: BlockEditing; general: GeneralData;
   changed?: (target?: GeneralTemplate) => void; canConfigure?: boolean; canEditMedia?: boolean; active?: boolean;
 }) {
-  if (position === 3) return <Block4 active={active} data={content.includes} visual={content.media?.visual?.[0]} editing={editing} canEditMedia={canEditMedia} />;
+  if (position === 3) return <Block4 active={active} data={content.includes} visual={content.media?.visual?.[0]} media={content.media} editing={editing} canEditMedia={canEditMedia} />;
   if (position === 4) return <Block5 itinerary={content.itinerary} editing={editing} />;
   if (position === 5) return <Block6 data={content.prices} editing={editing} />;
   if (position === 6) return <Block7 data={content.tours} editing={editing} />;
