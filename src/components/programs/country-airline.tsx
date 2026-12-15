@@ -21,7 +21,7 @@ export function flagPath(iso2: string | null) {
 }
 
 const decorative = {
-  alt: "", loading: "lazy", fetchPriority: "low",
+  loading: "lazy", fetchPriority: "low",
   onError: (event: React.SyntheticEvent<HTMLImageElement>) => { event.currentTarget.style.visibility = "hidden"; },
 } as const;
 const label = "inline-flex min-w-0 max-w-full items-center gap-1.5 align-middle wrap-anywhere";
@@ -30,7 +30,7 @@ export function CountryName({ name, iso2 }: CountryDisplay) {
   const src = flagPath(iso2);
   return <span className={label}>
     <span aria-hidden="true" className="h-[15px] w-5 shrink-0">
-      {src && <Image key={src} {...decorative} src={src} width={20} height={15} unoptimized className="rounded-[2px]" />}
+      {src && <Image key={src} alt="" {...decorative} src={src} width={20} height={15} unoptimized className="rounded-[2px]" />}
     </span>
     <span>{name}</span>
   </span>;
@@ -40,7 +40,7 @@ export function AirlineName({ name, logoUrl, logoBg }: Pick<AirlineDisplay, "nam
   const src = safeHttpsUrl(logoUrl);
   return <span className={label}>
     <span aria-hidden="true" className="h-5 w-9 shrink-0">
-      {src && <Image key={src} {...decorative} src={src} width={36} height={20} className="h-full w-full rounded-[3px] object-contain"
+      {src && <Image key={src} alt="" {...decorative} src={src} width={36} height={20} className="h-full w-full rounded-[3px] object-contain"
         style={logoBg && /^#[0-9a-f]{6}$/i.test(logoBg) ? { backgroundColor: logoBg } : undefined} />}
     </span>
     <span>{name}</span>
