@@ -1,3 +1,4 @@
+import { formatTitle } from "../../content/title-case";
 import { wordIssue, type WordCatalogs, type WordGeneral, type WordHotel, type WordIssue } from "./types";
 
 export const labelKey = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, "").trim().toLowerCase().replace(/\s+/g, " ");
@@ -50,15 +51,23 @@ export function wordCatalogReferences(catalogs: WordCatalogs, checkTime: () => v
   const allCities = cityIndex(catalogs.countries, checkTime);
   const citiesByCountry = new Map<string, Map<string, Named[]>>();
   return {
-    general(data: WordGeneral, issues: WordIssue[]) {
-      const resolvedCountries = data.countries?.flatMap((name) => resolveName(countries, name, issues, "countries") ?? []);
-      const resolvedAirlines = data.airlines?.flatMap((name) => resolveName(airlines, name, issues, "airlines") ?? []);
-      if (resolvedCountries?.length) data.countryIds = [...new Set(resolvedCountries.map(({ id }) => id))];
-      if (resolvedAirlines?.length) data.airlineIds = [...new Set(resolvedAirlines.map(({ id }) => id))];
-      if (data.cities) {
+    general(data: WordGeneral, issues: WordIssue[], sourceCities = data.cities) {
+      const countryMatches = data.countries?.map((name) => resolveName(countries, name, issues, "countries"));
+      const airlineMatches = data.airlines?.map((name) => resolveName(airlines, name, issues, "airlines"));
+      const resolvedCountries = countryMatches?.filter((country) => country !== undefined);
+      const resolvedAirlines = airlineMatches?.filter((airline) => airline !== undefined);
+      if (resolvedCountries?.length) {
+        data.countryIds = [...new Set(resolvedCountries.map(({ id }) => id))];
+        data.countries = data.countries?.map((name, position) => countryMatches?.[position]?.name ?? name);
+      }
+      if (resolvedAirlines?.length) {
+        data.airlineIds = [...new Set(resolvedAirlines.map(({ id }) => id))];
+        data.airlines = data.airlines?.map((name, position) => airlineMatches?.[position]?.name ?? name);
+      }
+      if (sourceCities) {
         const cities = resolvedCountries?.length && resolvedCountries.length === data.countries?.length ?
           cityIndex([...new Map(resolvedCountries.map((country) => [country.id, country])).values()], checkTime) : allCities;
-        data.cities = data.cities.map((name) => resolveName(cities, name, issues, "cities")?.name ?? name);
+        data.cities = sourceCities.map((name) => formatTitle(resolveName(cities, name, issues, "cities")?.name ?? name));
       }
     },
     hotel(data: WordHotel, issues: WordIssue[], row: number) {

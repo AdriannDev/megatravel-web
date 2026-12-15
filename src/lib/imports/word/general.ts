@@ -1,6 +1,7 @@
+import { formatTitle } from "../../content/title-case";
 import { labelKey } from "./catalogs";
 import type { WordElement } from "./document";
-import { wordBlock, wordIssue, type WordGeneral, type WordIssue } from "./types";
+import { wordBlock, wordIssue, type WordGeneral, type WordGeneralBlock, type WordIssue } from "./types";
 
 const fields = {
   title: /^(?:titulo|titulo del programa|programa|nombre del programa|paquete)$/,
@@ -118,6 +119,11 @@ export function generalCandidate(
     } else data[field] = value;
   }
 
+  const { title, cities } = data;
   resolve?.(data, issues);
-  return wordBlock(data, Object.keys(data).length > 0, issues);
+  if (data.title !== undefined) data.title = formatTitle(data.title);
+  if (data.cities !== undefined) data.cities = data.cities.map(formatTitle);
+  const block: WordGeneralBlock = wordBlock(data, Object.keys(data).length > 0, issues);
+  if (title !== undefined || cities !== undefined) block.source = { title, cities };
+  return block;
 }

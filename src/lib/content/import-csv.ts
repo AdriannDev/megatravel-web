@@ -7,6 +7,7 @@ import type { OperationsTx } from "../operations/audit";
 import { createDeparture, isQuota, parseDepartureInput, updateDeparture, type DepartureInput, type NewDeparture } from "./departures";
 import { formatMtpe, parseMtpe } from "./mtpe";
 import { createProgram, isDate, isId, isVersion, parseProgramInput, type NewProgram } from "./programs";
+import { formatTitle } from "./title-case";
 
 type Fields = Record<string, string | number | boolean | null>;
 type ImportRow = {
@@ -229,7 +230,7 @@ async function planPrograms(sources: Source[], tx?: OperationsTx): Promise<Plan[
 
     const values: Record<string, unknown> = { mtpeCode: mtpe };
     for (const [column, field, value, message] of [
-      ["titulo", "title", cells.titulo.trim(), "Indica un título válido."],
+      ["titulo", "title", formatTitle(cells.titulo), "Indica un título válido."],
       ["dias", "days", integer(cells.dias), "Indica un número entero de días mayor que cero."],
       ["noches", "nights", integer(cells.noches), "Indica un número entero de noches igual o mayor que cero."],
     ] as const) {

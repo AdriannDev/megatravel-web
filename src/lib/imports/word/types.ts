@@ -38,6 +38,7 @@ export type WordGeneral = {
   countryIds?: string[];
   airlineIds?: string[];
 };
+export type WordGeneralBlock = WordBlock<WordGeneral> & { source?: Pick<WordGeneral, "title" | "cities"> };
 export type WordItineraryDay = { day: number; title: string; body: string };
 export type WordListRow<K extends "incluye" | "no_incluye"> = { kind: K; body: string };
 export type WordHotel = {
@@ -51,7 +52,7 @@ export type WordHotel = {
 export type WordRate = { label: string; amount: number };
 
 type WordBlocks = {
-  general: WordBlock<WordGeneral>;
+  general: WordGeneralBlock;
   includes: WordBlock<WordListRow<"incluye">[]>;
   excludes: WordBlock<WordListRow<"no_incluye">[]>;
   itinerary: WordBlock<WordItineraryDay[]>;

@@ -77,6 +77,17 @@ test("create stores the whitelisted fields, codes upper-case, and the actor", as
   expect(await db().select().from(s.destinations)).toMatchObject([{ name: "Italia" }]);
 });
 
+test("021 R7: formats new and edited countries and cities and preserves untouched entries", async () => {
+  const { id } = (await upsert("country", null, { name: "ESTADOS UNIDOS", cities: ["LOS ÁNGELES"] })) as { id: string };
+  const country = async () => (await db().select().from(s.countries).where(eq(s.countries.id, id)))[0];
+  expect(await country()).toMatchObject({ name: "Estados Unidos", cities: ["Los Ángeles"] });
+  await db().update(s.countries).set({ name: "ESTADOS UNIDOS", cities: ["LOS ÁNGELES"] }).where(eq(s.countries.id, id));
+  expect(await upsert("country", id, { name: "ESTADOS UNIDOS", cities: ["LOS ÁNGELES"], iso2: "us" })).toEqual({ id });
+  expect(await country()).toMatchObject({ name: "ESTADOS UNIDOS", cities: ["LOS ÁNGELES"], iso2: "US" });
+  expect(await upsert("country", id, { cities: ["LOS ÁNGELES", "NUEVA YORK"] })).toEqual({ id });
+  expect(await country()).toMatchObject({ name: "ESTADOS UNIDOS", cities: ["Los Ángeles", "Nueva York"] });
+});
+
 test("rename changes only the given fields; an unknown id is a conflict", async () => {
   const { id } = (await upsert("airline", null, NEW.airline)) as { id: string };
   as("administrador");
