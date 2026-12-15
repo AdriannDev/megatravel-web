@@ -26,6 +26,8 @@ const r2PathSuffixes = r2Url?.pathname === "/" ? ["/*", "/**/*"] : ["/**/*"];
 const nextConfig: NextConfig = {
   agentRules: false,
   cacheComponents: true,
+  // Preserve the router origin so unavailable-program rewrites stay internal behind TLS termination.
+  skipProxyUrlNormalize: true,
   images: {
     remotePatterns: r2Url ? r2PathSuffixes.map((suffix) => ({
       protocol: "https" as const,

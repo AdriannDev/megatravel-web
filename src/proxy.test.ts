@@ -1,6 +1,7 @@
 import { getRewrittenUrl, isRewrite, unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { NextRequest, type NextResponse } from "next/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import nextConfig from "../next.config";
 import { SESSION_COOKIE, validateSessionToken } from "./lib/auth/session";
 import { config, proxy } from "./proxy";
 
@@ -86,9 +87,17 @@ test("a numeric code asks the HEAD probe over strict loopback, never the client'
   expect(JSON.stringify(fetchMock.mock.calls)).not.toContain("evil.example");
 });
 
-test("a 404 from the probe rewrites to no-disponible keeping the visible URL", async () => {
+test.each(["https", "http"])("a probe 404 rewrites within the router origin with forwarded proto %s", async (protocol) => {
+  // The Next.js router sets this flag from next.config before constructing the Proxy request.
+  vi.stubEnv("__NEXT_NO_MIDDLEWARE_URL_NORMALIZE", nextConfig.skipProxyUrlNormalize ? "1" : undefined);
   fetchMock.mockResolvedValue(new Response(null, { status: 404 }));
-  for (const method of ["GET", "HEAD"]) expect(isUnavailable(await proxy(request("/programas/10002", { method })))).toBe(true);
+  const origin = `${protocol}://127.0.0.1:4321`;
+  for (const method of ["GET", "HEAD"]) {
+    const input = new NextRequest(`${origin}/programas/10002`, { method, headers: { "x-forwarded-proto": protocol } });
+    const response = await proxy(input);
+    expect(isUnavailable(response), method).toBe(true);
+    expect(getRewrittenUrl(response), method).toBe(`${origin}/programas/no-disponible`);
+  }
 });
 
 test("a 5xx, a network error or a timeout lets page.tsx render (next) for error.tsx", async () => {
