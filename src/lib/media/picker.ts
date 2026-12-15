@@ -25,6 +25,7 @@ async function pickerAccess(context: unknown) {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const session = token ? await validateSessionToken(token) : null;
   if (!session) return { error: "unauthenticated" } as const;
+  if (session.mustChangePassword) return { error: "forbidden" } as const;
   if (typeof context !== "string" || !Object.hasOwn(contexts, context)) return { error: "validation" } as const;
   const { permission, uploadFolder } = contexts[context as PickerContext];
   if (!can(permission, session.role)) return { error: "forbidden" } as const;

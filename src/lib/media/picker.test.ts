@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import sharp from "sharp";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { POST } from "../../app/admin/selector-medios/[contexto]/route";
 import { getDb } from "../../db/client";
 import { mediaAssets, users } from "../../db/schema";
 import { registerTestSchema } from "../../db/test-schema";
@@ -39,6 +40,20 @@ function uploadRequest(bytes = image) {
   form.set("alt", "Foto de viaje");
   return new Request("http://localhost/media", { method: "POST", body: form });
 }
+
+test("requires a completed password change to list picker items", async () => {
+  vi.mocked(validateSessionToken).mockResolvedValue({ userId, role: "administrador", mustChangePassword: true });
+  expect(await listPickerMediaAction("banners")).toEqual({ error: "forbidden" });
+});
+
+test("requires a completed password change to upload picker images", async () => {
+  vi.mocked(validateSessionToken).mockResolvedValue({ userId, role: "administrador", mustChangePassword: true });
+  const request = uploadRequest();
+  const response = await POST(request, { params: Promise.resolve({ contexto: "banners" }) });
+  expect(response.status).toBe(403);
+  expect(request.bodyUsed).toBe(false);
+  expect(putMediaObject).not.toHaveBeenCalled();
+});
 
 test.each([
   ["administrador", true, true],
