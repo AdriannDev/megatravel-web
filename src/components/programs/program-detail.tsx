@@ -14,7 +14,7 @@ import { Gallery } from "./detail/gallery";
 import { MobileBooking } from "./detail/mobile-booking";
 import { ProgramNav } from "./detail/program-nav";
 import type { ProgramCardImage, ProgramCardProps } from "./program-card";
-import { conditionsOf, DetailSections, detailSectionIds, photoUrl } from "./program-detail-sections";
+import { conditionsOf, DetailSections, detailSectionIds, GalleryReel, photoUrl } from "./program-detail-sections";
 
 export type AgencyContact = {
   whatsapp?: string | null;
@@ -133,7 +133,10 @@ function Presentation({ program, departures, contact, shareUrl, downloads, media
           </div>
         </div>
         <div className="grid min-w-0 content-start gap-5 max-[760px]:contents print:my-4 print:block">
-          <div className="min-w-0 max-[760px]:order-0 print:hidden"><Gallery photos={photos} title={title} /></div>
+          <div className="min-w-0 max-[760px]:order-0 print:hidden">
+            <Gallery photos={photos} title={title} />
+            <GalleryReel reel={program.reel} />
+          </div>
           {(places.length > 0 || cities.length > 0) && (
             <div className={`${panel} px-5 pb-[15px] pt-[18px] max-[760px]:order-5 max-[760px]:px-4 max-[760px]:pb-3 max-[760px]:pt-3.5`}>
               {places.length > 0 && (

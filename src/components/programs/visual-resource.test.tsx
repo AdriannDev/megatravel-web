@@ -1,4 +1,4 @@
-import { Children, isValidElement, useEffect, useRef, useState, type ReactNode } from "react";
+import { byName, findAll, mountHooks, textOf } from "./detail/hook-harness";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, test, vi } from "vitest";
 import { VisualResource } from "./visual-resource";
@@ -10,46 +10,61 @@ const embedUrl = "https://youtu.be/abc";
 const photo = { url: "https://cdn.example.com/viaje.jpg", alt: "Vista de Cusco" };
 
 test("starts on a local facade with a safe external link", () => {
-  const html = renderToStaticMarkup(<VisualResource embedUrl={embedUrl} />);
+  const html = renderToStaticMarkup(<VisualResource context="program" embedUrl={embedUrl} />);
   expect(html).not.toContain("<iframe");
   expect(html).not.toContain("youtube-nocookie.com");
-  expect(html).toContain("Reproducir");
+  expect(html).toContain("Cargar recurso de YouTube");
+  expect(html).toContain("conexión");
+  expect(html).toContain("pestaña nueva");
   expect(html).toContain("Abrir en YouTube");
   expect(html).toContain(`href="${embedUrl}" target="_blank" rel="noopener noreferrer"`);
 });
 
-test("mounts the sandboxed player after activating play and keeps the external link", () => {
-  const setPlayingSource = vi.fn();
-  vi.mocked(useState).mockReturnValueOnce([null, setPlayingSource]).mockReturnValueOnce([null, vi.fn()]);
-  vi.mocked(useEffect).mockImplementation(() => {});
-  vi.mocked(useRef).mockImplementation((current) => ({ current }));
-
-  const tree = VisualResource({ embedUrl });
-  const facade = Children.toArray(tree?.props.children).at(-1);
-  if (!isValidElement<{ children: ReactNode }>(facade)) throw new Error("Missing playback facade");
-  const play = Children.toArray(facade.props.children).at(-1);
-  if (!isValidElement<{ onClick: () => void }>(play) || play.type !== "button") throw new Error("Missing play button");
-  play.props.onClick();
-  expect(setPlayingSource).toHaveBeenCalledWith(embedUrl);
-
-  vi.mocked(useState).mockReturnValueOnce([embedUrl, vi.fn()]);
-  const html = renderToStaticMarkup(<VisualResource embedUrl={embedUrl} />);
-  expect(html).toContain('<iframe src="https://www.youtube-nocookie.com/embed/abc" title="YouTube"');
-  expect(html).toContain('sandbox="allow-scripts allow-same-origin allow-presentation"');
-  expect(html).toContain('referrerPolicy="strict-origin-when-cross-origin"');
-  expect(html).toContain('loading="lazy"');
-  expect(html).toContain("Abrir en YouTube");
+test.each([
+  [embedUrl, "YouTube", "https://www.youtube-nocookie.com/embed/abc", "16 / 9"],
+  ["https://youtube.com/shorts/abc", "YouTube", "https://www.youtube-nocookie.com/embed/abc", "9 / 16"],
+  ["https://vimeo.com/123", "Vimeo", "https://player.vimeo.com/video/123", "16 / 9"],
+  ["https://instagram.com/reel/abc", "Instagram", "https://www.instagram.com/reel/abc/embed/", "9 / 16"],
+  ["https://www.tiktok.com/@viaje/video/123", "TikTok", "https://www.tiktok.com/player/v1/123", "9 / 16"],
+  ["https://facebook.com/reel/123", "Facebook", "https://www.facebook.com/plugins/video.php?href=https%3A%2F%2Fwww.facebook.com%2Freel%2F123", "9 / 16"],
+])("reserves the player area for %s and loads only on demand", (url, provider, src, aspectRatio) => {
+  const ui = mountHooks(VisualResource, { context: "program", embedUrl: url });
+  const frame = () => findAll(ui.tree, (el) => el.type === "iframe")[0];
+  const area = () => findAll(ui.tree, (el) => (el.props.style as React.CSSProperties)?.aspectRatio === aspectRatio);
+  expect(frame()).toBeUndefined();
+  expect(area()).toHaveLength(1);
+  ui.act(() => (byName(ui.tree, "Cargar recurso de " + provider, "button").props.onClick as () => void)());
+  expect(area()).toHaveLength(1);
+  expect(frame().props).toMatchObject({ src, title: provider, allowFullScreen: true, loading: "lazy",
+    sandbox: "allow-scripts allow-same-origin allow-presentation allow-popups",
+    referrerPolicy: "strict-origin-when-cross-origin", allow: expect.stringContaining("fullscreen") });
+  expect(textOf(ui.tree)).toContain("Cargando");
+  ui.act(frame().props.onLoad as () => void);
+  expect(textOf(ui.tree)).not.toContain("Cargando");
+  ui.act(() => (byName(ui.tree, /Cerrar/, "button").props.onClick as () => void)());
+  expect(frame()).toBeUndefined();
+  ui.unmount();
 });
 
-test("with consent denied leaves the provider link and removes the player even after activation", () => {
-  const reset = vi.fn();
-  vi.mocked(useState).mockReturnValueOnce([embedUrl, reset]);
-  const html = renderToStaticMarkup(<VisualResource embedUrl={embedUrl} embedsAllowed={false} />);
-  expect(html).not.toContain("<iframe");
-  expect(html).not.toContain("Reproducir");
-  expect(html).toContain("Para reproducir este contenido, acepta las cookies de terceros");
-  expect(html).toContain("Abrir en YouTube");
-  expect(reset).toHaveBeenCalledWith(null);
+test("retains the alternative on failure and forgets consent across sources and revocation", () => {
+  const ui = mountHooks(VisualResource, { context: "program", embedUrl, embedsAllowed: true });
+  const start = () => ui.act(() => (byName(ui.tree, /Cargar recurso/, "button").props.onClick as () => void)());
+  const frame = () => findAll(ui.tree, (el) => el.type === "iframe")[0];
+  start();
+  ui.act(frame().props.onError as () => void);
+  expect(textOf(ui.tree)).toContain("No se pudo cargar el recurso");
+  expect(byName(ui.tree, /Abrir en YouTube/, "a").props.href).toBe(embedUrl);
+  expect(frame()).toBeUndefined();
+  start();
+  ui.render({ embedsAllowed: false });
+  expect(frame()).toBeUndefined();
+  expect(textOf(ui.tree)).toContain("acepta las cookies");
+  ui.render({ embedsAllowed: true });
+  expect(frame()).toBeUndefined();
+  start();
+  ui.render({ embedUrl: "https://vimeo.com/123" });
+  expect(frame()).toBeUndefined();
+  ui.unmount();
 });
 
 test("uses native MP4 controls without preloading", () => {

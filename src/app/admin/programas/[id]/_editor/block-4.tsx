@@ -1,10 +1,13 @@
-import { CheckCircle2, ClipboardList, ExternalLink, Image as ImageIcon, Plus, ScrollText, Trash2, XCircle, type LucideIcon } from "lucide-react";
+import { CheckCircle2, ClipboardList, Plus, ScrollText, Trash2, XCircle, type LucideIcon } from "lucide-react";
 import { useId, useState } from "react";
-import { visualResource, type VisualResource } from "../../../../../lib/content/embed";
-import { buttonPrimary, segmentedItem } from "../../../_ui/styles";
+import { resolveEmbedUrl, visualResource } from "../../../../../lib/content/embed";
+import { buttonPrimary, buttonSecondary, segmentedItem } from "../../../_ui/styles";
 import { BlockField, SaveButton, blockInput, heading, hint, iconButton, panel, requiredText } from "./block-5";
 import type { BlockEditing } from "./editor";
-import { Placeholder } from "./media";
+import { VisualResource } from "../../../../../components/programs/visual-resource";
+import { MediaPicker, titleOf, type PickedImage } from "../../../_picker/media-picker";
+import { confirmVideoUploadAction, requestVideoUploadAction } from "../../../medios/actions";
+import type { SlotItem } from "./media-slots";
 
 export { visualResource };
 
@@ -82,63 +85,115 @@ export function ListEditor({ kind, items, editing, change }: {
   </section>;
 }
 
-const modes = ["Video", "Red social", "Imagen", "Ocultar"] as const;
-type Mode = (typeof modes)[number];
+const modes = { hidden: "Ocultar", image: "Imagen", video: "Video subido", link: "Enlace" };
+type Mode = keyof typeof modes;
+export type VisualItem = SlotItem & { kind: "image" | "video" };
+export type VisualDraft = {
+  visual: { mode: "hidden" } | { mode: "link"; url: string } | { mode: "image" | "video"; mediaAssetId: string };
+  asset?: PickedImage;
+};
+export const linkErrors = {
+  invalid_embed_url: "Introduce un enlace válido de una de las redes admitidas.",
+  full_link_required: "Pega el enlace completo de la publicación en lugar del enlace corto.",
+};
 
-function Preview({ resource, url }: { resource: VisualResource; url: string }) {
-  return <div className="grid min-w-0 gap-2">
-    <div className="overflow-hidden rounded-xl border border-mt-border bg-mt-ink-strong">
-      {resource.mp4 ? <video src={resource.preview} controls preload="none" aria-label="Previsualización del recurso"
-        width={480} height={270} className="aspect-video h-auto w-full" /> :
-        <iframe src={resource.preview} title="Previsualización del recurso" width={480} height={270} loading="lazy"
-          referrerPolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-presentation"
-          allowFullScreen className="aspect-video h-auto w-full" />}
-    </div>
-    <a href={url} target="_blank" rel="noopener noreferrer"
-      className="inline-flex min-h-11 items-center gap-1.5 text-xs font-bold text-mt-blue underline">
-      <ExternalLink className="size-3.5" aria-hidden="true" />Abrir recurso en otra pestaña</a>
-  </div>;
-}
-
-/** Vertical resource next to the lists (prototype `InclusionsMediaField`): video or social link; image waits for 010. */
-function ResourceEditor({ saved, editing }: { saved: string | null; editing?: BlockEditing }) {
-  const [url, setUrl] = useState(saved ?? "");
-  const [mode, setMode] = useState<Mode>(() => saved ? visualResource(saved)?.mode ?? "Video" : "Ocultar");
-  const resource = visualResource((editing ? url : saved ?? "").trim());
-  const title = <div><h3 className={heading}>Recurso visual</h3><p className={hint}>Se muestra junto a las listas en la ficha pública.</p></div>;
-  if (!editing) return <aside className={panel}>{title}
-    {resource && saved ? <><p className="text-xs font-bold text-mt-secondary">{resource.mode}</p><Preview resource={resource} url={saved} /></> :
-      <p className="text-sm wrap-anywhere text-mt-muted">{saved || "Sin recurso (oculto)"}</p>}
-  </aside>;
-  const showsUrl = mode === "Video" || mode === "Red social";
-  const valid = resource?.mode === mode;
-  const message = !url.trim() ? requiredText : !valid ? "Introduce una URL de un proveedor de este tipo" : undefined;
-  const stage = (nextMode: Mode, nextUrl: string) => {
-    if (nextMode === "Imagen") editing.stage("embedUrl", undefined);
-    else if (nextMode === "Ocultar") editing.stage("embedUrl", { value: null });
-    else editing.stage("embedUrl", visualResource(nextUrl.trim())?.mode === nextMode ? { value: nextUrl.trim() } : null);
+function ResourceEditor({ saved, item, editing, active }: { saved: string | null; item?: VisualItem; editing?: BlockEditing; active: boolean }) {
+  const draft = editing?.draft("embedUrl");
+  const pending = draft && "visual" in draft ? draft : undefined;
+  const video = saved && visualResource(saved)?.mp4;
+  const [mode, setMode] = useState<Mode>(pending?.visual.mode ?? (video ? "video" : saved ? "link" : item?.kind ?? "hidden"));
+  const [url, setUrl] = useState(pending?.visual.mode === "link" ? pending.visual.url : video ? "" : saved ?? "");
+  const [asset, setAsset] = useState<PickedImage | undefined>(pending?.asset ?? (item && { ...item, id: item.mediaAssetId }));
+  const [picker, setPicker] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState("");
+  const blocked = editing?.blocked || uploading;
+  const selected = asset?.kind === mode ? asset : undefined;
+  const resolved = resolveEmbedUrl(url);
+  const message = !url.trim() ? requiredText : "error" in resolved ? linkErrors[resolved.error] : undefined;
+  const preview = mode === "link" ? url : mode === "video" ? selected?.url ?? (video ? saved : null) : null;
+  const stage = (next: Mode, text = url, picked = asset) => {
+    setError("");
+    setMode(next);
+    if (next === "hidden") editing?.stage("embedUrl", { visual: { mode: next } });
+    else if (next === "link") editing?.stage("embedUrl", { visual: { mode: next, url: text } });
+    else editing?.stage("embedUrl", picked?.kind === next ? { visual: { mode: next, mediaAssetId: picked.id }, asset: picked } : null);
   };
-  return <aside data-editor-group="embedUrl" tabIndex={-1} className={panel}>{title}
-    {/* The kit's segmented control without wrapping (E-03): the four modes share one row of the 20rem column. */}
-    <div role="group" aria-label="Tipo de recurso"
-      className="flex gap-1 rounded-xl bg-slate-100 p-1 [&>button]:flex-1 [&>button]:justify-center [&>button]:px-2 [&>button]:whitespace-nowrap">{modes.map((name) =>
-      <button key={name} type="button" aria-pressed={mode === name} disabled={editing.blocked} className={segmentedItem}
-        onClick={() => { setMode(name); stage(name, url); }}>{name}</button>)}</div>
-    {mode === "Imagen" && <Placeholder icon={<ImageIcon className="size-4" aria-hidden="true" />} title="Imagen vertical"
-      text="Se elige con la Biblioteca Visual (spec 010)." />}
-    {mode === "Ocultar" && <p className="text-xs text-mt-muted">La ficha no muestra recurso junto a las listas.</p>}
-    {showsUrl && <>
-      <BlockField label={mode === "Red social" ? "URL de Instagram, TikTok o Facebook" : "URL de YouTube, Vimeo o MP4"} value={url}
-        readOnly={editing.blocked} error={message} showError={editing.failed === "embedUrl"} placeholder="https://"
-        change={(value) => { setUrl(value); stage(mode, value); }} />
-      {valid && <Preview resource={resource} url={url.trim()} />}
+  const select = (picked: PickedImage) => {
+    if (picked.kind !== mode || !picked.url || (mode === "video" && !visualResource(picked.url)?.mp4)) {
+      setError(mode === "video" ? "Selecciona un video MP4 subido a la biblioteca." : "Selecciona una imagen disponible.");
+      return;
+    }
+    setAsset(picked);
+    stage(mode, url, picked);
+  };
+  const upload = async (file: File) => {
+    if (file.type !== "video/mp4" || !file.size || file.size > 104_857_600) {
+      setError("Elige un archivo MP4 de hasta 100 MB.");
+      return;
+    }
+    setUploading(true);
+    setError("");
+    try {
+      const folder = "programas";
+      const ticket = await requestVideoUploadAction({ folder, mimeType: file.type, bytes: file.size });
+      if ("error" in ticket) throw new Error();
+      const headers = new Headers(ticket.requiredHeaders);
+      headers.delete("Content-Length"); // The browser sets the signed length from the file.
+      const response = await fetch(ticket.uploadUrl, { method: "PUT", headers, body: file });
+      if (!response.ok) throw new Error();
+      const result = await confirmVideoUploadAction({ folder, objectKey: ticket.objectKey, title: titleOf(file) });
+      if ("error" in result) throw new Error();
+      select(result);
+    } catch {
+      setError("No se pudo subir el video. Inténtalo de nuevo.");
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  return <aside data-editor-group="embedUrl" tabIndex={-1} className={panel}>
+    <div><h3 className={heading}>Recurso visual</h3><p className={hint}>Se muestra junto a las listas en la ficha pública.</p></div>
+    {editing && <div role="group" aria-label="Tipo de recurso"
+      className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 [&>button]:justify-center [&>button]:px-2">
+      {(Object.keys(modes) as Mode[]).map((key) => <button key={key} type="button" aria-pressed={mode === key}
+        disabled={blocked} className={segmentedItem} onClick={() => stage(key)}>{modes[key]}</button>)}
+    </div>}
+    {mode === "hidden" && <p className="text-xs text-mt-muted">La ficha no muestra recurso junto a las listas.</p>}
+    {mode === "link" && editing && <>
+      <p className={hint}>YouTube, Vimeo, Instagram, TikTok o Facebook.</p>
+      <BlockField label="Enlace de la publicación" value={url} readOnly={blocked} error={message}
+        showError={editing.failed === "embedUrl"} placeholder="https://"
+        change={(value) => { setUrl(value); stage("link", value); }} />
     </>}
-    <div className="flex justify-end"><SaveButton group="embedUrl" editing={editing} /></div>
+    {(mode === "image" || mode === "video") && editing && <>
+      <button type="button" className={buttonSecondary} disabled={blocked} onClick={() => setPicker(true)}>
+        Elegir de la biblioteca
+      </button>
+      {mode === "video" && <label className="grid min-w-0 gap-1 text-xs font-bold text-mt-ink">Subir MP4 (hasta 100 MB)
+        <input type="file" accept="video/mp4" disabled={blocked} className={blockInput} onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          if (file) void upload(file);
+        }} />
+      </label>}
+      {uploading && <p role="status" className={hint}>Subiendo video…</p>}
+      {picker && <MediaPicker context="programas" videos={mode === "video"} onClose={() => setPicker(false)}
+        onSelect={([picked]) => select(picked)} />}
+      {selected && <p className="text-xs wrap-anywhere text-mt-secondary">{selected.title}</p>}
+      {(error || (editing.failed === "embedUrl" && !selected)) &&
+        <p role="alert" className="text-xs font-semibold text-rose-700">{error || "Elige un recurso antes de guardar."}</p>}
+    </>}
+    {active && (mode !== "link" || !message || !editing || saved === url) && <VisualResource context="program" embedUrl={preview} sizes="280px"
+      visualImage={selected?.kind === "image" && selected.url ? { url: selected.url, alt: selected.title } : null} />}
+    {editing && <div className="flex justify-end"><SaveButton group="embedUrl" editing={editing} /></div>}
   </aside>;
 }
 
 /** Section 4 «Incluye y no incluye» (brechas §1.3); the program conditions moved to section 9. */
-export default function Block4({ data, editing }: { data: IncludesData; editing?: BlockEditing }) {
+export default function Block4({ data, editing, visual, canEditMedia = true, active = true }: {
+  data: IncludesData; editing?: BlockEditing; visual?: VisualItem; canEditMedia?: boolean; active?: boolean;
+}) {
   const own = ["incluye", "no_incluye", "requisito"] as const;
   const [lists, setLists] = useState(() => Object.fromEntries(own.map((kind) =>
     [kind, data.items.filter((item) => item.kind === kind).map(({ body }) => body)])) as Record<(typeof own)[number], string[]>);
@@ -159,6 +214,6 @@ export default function Block4({ data, editing }: { data: IncludesData; editing?
       </div>
       {editing && <div className="flex justify-end border-t border-mt-border pt-4"><SaveButton group="lists" editing={editing} /></div>}
     </div>
-    <ResourceEditor saved={data.embedUrl} editing={editing} />
+    <ResourceEditor active={active} saved={data.embedUrl} item={visual} editing={canEditMedia ? editing : undefined} />
   </div></div>;
 }

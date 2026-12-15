@@ -10,6 +10,7 @@ import { buttonOutline, container, eyebrow, focusRing, photoTag } from "./detail
 import { Carousel } from "./detail/carousel";
 import { ItineraryDialogButton, ItineraryTimeline, RelatedDetailsButton, SupplementsDialogButton } from "./detail/detail-dialogs";
 import { Experiences } from "./detail/experiences";
+import { VisualResource } from "./visual-resource";
 import type { ProgramCardProps } from "./program-card";
 import type { DetailTour, PassengerPhoto, ProgramDetailMedia, ProgramDetailProps } from "./program-detail";
 
@@ -34,14 +35,8 @@ export function photoUrl(url: string | null | undefined) {
 }
 const itineraryPhotosOf = (media?: ProgramDetailMedia) => media?.itineraryPhotos?.filter(({ url }) => photoUrl(url)) ?? [];
 
-/** Reel card source (D12): an MP4 plays in place; any other HTTPS link opens the publication; else the visual image only. */
-function reelOf(program: ProgramJson, media?: ProgramDetailMedia) {
-  const link = safeHttpsUrl(program.reel?.url) ?? safeHttpsUrl(program.embedUrl);
-  const resource = link ? visualResource(link) : null;
-  const poster = [media?.visualImage, media?.gallery?.[0], media?.heroImage].find((image) => photoUrl(image?.url)) ?? null;
-  if (!link && !photoUrl(media?.visualImage?.url)) return null;
-  return { link, video: resource?.mp4 ? resource.preview : null, poster, caption: program.reel?.caption?.trim() || null };
-}
+const hasVisual = (program: ProgramJson, media?: ProgramDetailMedia) =>
+  safeHttpsUrl(program.embedUrl) || photoUrl(media?.visualImage?.url);
 
 /** Sticky-nav anchors of the sections that render, in page order (prototype `getSections`). */
 export function conditionsOf({ program, downloads, generalTermsUrl }: Pick<ProgramDetailProps, "program" | "downloads" | "generalTermsUrl">) {
@@ -59,7 +54,7 @@ export function conditionsOf({ program, downloads, generalTermsUrl }: Pick<Progr
 export function detailSectionIds({ program, media, tours, passengerPhotos, relatedPrograms, conditions }: SectionData) {
   const visible: [string, string, unknown][] = [
     ["salidas", "Salidas", true],
-    ["incluye", "Incluye", nonEmpty([...program.includes, ...program.excludes, ...program.requirements]).length || reelOf(program, media) || safeHttpsUrl(program.descriptionUrl)],
+    ["incluye", "Incluye", nonEmpty([...program.includes, ...program.excludes, ...program.requirements]).length || hasVisual(program, media) || safeHttpsUrl(program.descriptionUrl)],
     ["itinerario", "Itinerario", program.itinerary.length],
     ["tarifas", "Tarifas", program.hotels.length || program.rates.length || program.supplements.length],
     ["opcionales", "Opcionales", tours.length],
@@ -161,13 +156,13 @@ function ServiceList({ title, items, icon, tone, divided }: { title: string; ite
 
 function Inclusions({ program, media }: { program: ProgramJson; media?: ProgramDetailMedia }) {
   const [includes, excludes, requirements] = [program.includes, program.excludes, program.requirements].map(nonEmpty);
-  const reel = reelOf(program, media);
+  const visual = hasVisual(program, media);
   const descriptionUrl = safeHttpsUrl(program.descriptionUrl);
   const hasLists = includes.length + excludes.length + requirements.length > 0;
-  if (!hasLists && !reel && !descriptionUrl) return null;
+  if (!hasLists && !visual && !descriptionUrl) return null;
   return (
     <Section id="incluye">
-      <div className={`grid items-start gap-8 max-[760px]:gap-6 print:block ${reel ? "grid-cols-[minmax(0,735fr)_minmax(0,553fr)] max-[760px]:grid-cols-1" : ""}`}>
+      <div className={`grid items-start gap-8 max-[760px]:gap-6 print:block ${visual ? "grid-cols-[minmax(0,735fr)_minmax(0,553fr)] max-[760px]:grid-cols-1" : ""}`}>
         <div className="min-w-0">
           <div className="mb-8 max-[760px]:mb-6">
             <SectionHeading id="incluye" kicker={hasLists ? "Qué incluye" : "Información del programa"} title={hasLists ? "Todo lo que va en el programa" : "Descriptivo del programa"} />
@@ -185,47 +180,27 @@ function Inclusions({ program, media }: { program: ProgramJson; media?: ProgramD
             </a>
           )}
         </div>
-        {reel && <ReelCard title={program.title} {...reel} />}
+        {visual && <VisualResource context="program" embedUrl={program.embedUrl}
+          visualImage={photoUrl(media?.visualImage?.url) ? media?.visualImage : null}
+          sizes="(max-width: 760px) 100vw, (max-width: 1280px) 43vw, 553px" />}
       </div>
     </Section>
   );
 }
 
-function ReelCard({ title, link, video, poster, caption }: NonNullable<ReturnType<typeof reelOf>> & { title: string }) {
-  const posterUrl = photoUrl(poster?.url);
-  const cover = posterUrl && poster && (
-    <Image src={posterUrl} alt={link ? "" : poster.alt} fill sizes="(max-width: 760px) 100vw, 422px" className="object-cover" />
-  );
-  return (
-    <article aria-label={`Recurso del programa ${title}`}
-      className="w-[min(100%,422px)] justify-self-center overflow-clip rounded-home-xl border border-home-border bg-home-surface shadow-detail-card max-[760px]:w-full print:hidden">
-      <header className="flex min-h-[59px] items-center gap-2.5 px-3.5 py-2.5">
-        <span aria-hidden="true" className="grid size-9 flex-none place-items-center rounded-full bg-home-navy text-xs font-bold text-white">MT</span>
-        <div className="min-w-0">
-          <strong className="block text-sm text-home-ink">Mega Travel</strong>
-          <span className="block truncate text-xs leading-[15px] text-home-catalog-muted">{title}</span>
-        </div>
-        {link && !video && (
-          <a href={link} target="_blank" rel="noopener noreferrer"
-            className={`ms-auto inline-flex min-h-11 items-center whitespace-nowrap rounded-home-sm text-[13px] font-semibold text-home-blue hover:underline ${focusRing}`}>
-            Ver publicación<span className="sr-only"> (se abre en una pestaña nueva)</span>
-          </a>
-        )}
-      </header>
-      <div className="relative aspect-[4/5] w-full bg-home-ink-body max-[760px]:aspect-square">
-        {video ? <video src={video} poster={posterUrl ?? undefined} controls playsInline preload="metadata" aria-label={caption ?? title} className="size-full object-cover" />
-          : link ? (
-            <a href={link} target="_blank" rel="noopener noreferrer" aria-label={`Ver la publicación de ${title} (se abre en una pestaña nueva)`}
-              className={`group grid size-full place-items-center focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-white`}>
-              {cover}
-              <span className="relative grid size-14 place-items-center rounded-full bg-home-ink/70 text-white transition-transform group-hover:scale-105 motion-reduce:transition-none">
-                <Play aria-hidden="true" size={22} fill="currentColor" className="translate-x-0.5" />
-              </span>
-            </a>
-          ) : cover}
-      </div>
-      {caption && <p className="px-3.5 pb-3.5 pt-2.5 text-[13px] leading-[1.6]">{caption}</p>}
-    </article>
+export function GalleryReel({ reel }: { reel: ProgramJson["reel"] }) {
+  const href = safeHttpsUrl(reel?.url);
+  if (!href) return null;
+  const label = <><Play aria-hidden="true" size={16} fill="currentColor" />{reel?.caption?.trim() || "Ver reel"}</>;
+  const style = `mt-1 inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-home-sm text-sm font-semibold text-home-blue hover:underline ${focusRing}`;
+  return visualResource(href)?.mp4 ? (
+    <details><summary className={style}>{label}</summary>
+      <video src={href} aria-label={reel?.caption || "Reel"} controls playsInline preload="none" className="max-h-[70vh] w-full rounded-home-xl bg-home-ink" />
+    </details>
+  ) : (
+    <a href={href} target="_blank" rel="noopener noreferrer" className={style}>
+      {label}<span className="sr-only"> (se abre en una pestaña nueva)</span>
+    </a>
   );
 }
 
@@ -391,7 +366,10 @@ function RelatedPrograms({ programs, subtitle, whatsapp }: { programs: ProgramCa
                   <span title={country ?? undefined} className={`${eyebrow} truncate tracking-[1.1px]`}>{country}</span><span>{formatMtpe(program.code)}</span>
                 </p>
                 <h3 title={program.title} className={`${clamp2} mt-2.5 min-h-[2lh] text-[19px] font-bold leading-[1.28] tracking-[-.45px] text-home-ink`}>
-                  <Link href={detailHref} className={`rounded-home-sm hover:text-home-blue ${focusRing}`}>{program.title}</Link>
+                  <Link href={detailHref} {...(safeHttpsUrl(detailHref) && { target: "_blank", rel: "noopener noreferrer" })}
+                    className={`rounded-home-sm hover:text-home-blue ${focusRing}`}>{program.title}
+                    {safeHttpsUrl(detailHref) && <span className="sr-only"> (se abre en una pestaña nueva)</span>}
+                  </Link>
                 </h3>
                 <p title={route ?? undefined} className={`${clamp2} mb-3.5 mt-1.5 min-h-[2lh] text-[11px] leading-normal text-home-catalog-muted`}>{route}</p>
                 <p className="mt-auto grid border-t border-home-border pt-3.5 text-xs leading-[1.45] text-home-catalog-muted">
@@ -437,11 +415,11 @@ function Conditions({ items, notice, terms, href, mode }: NonNullable<SectionDat
         </p>
       )}
       {href && (
-        <a href={href} target={mode === "auto" ? undefined : "_blank"} rel={mode === "auto" ? undefined : "noopener noreferrer"}
+        <a href={href} target="_blank" rel="noopener noreferrer"
           className={`${buttonOutline} mt-6 min-h-[46px] max-[760px]:w-full print:hidden`}>
           {mode === "auto" ? <Download aria-hidden="true" size={17} className="shrink-0" /> : <ExternalLink aria-hidden="true" size={17} className="shrink-0" />}
           {mode === "link" ? "Ver documento completo de condiciones" : "Ver documento completo de condiciones (PDF)"}
-          <span className="sr-only">{mode === "auto" ? " (se descarga)" : " (se abre en una pestaña nueva)"}</span>
+          <span className="sr-only"> (se abre en una pestaña nueva)</span>
         </a>
       )}
     </Section>

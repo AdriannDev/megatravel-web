@@ -83,7 +83,10 @@ export function ProgramActionBar({ code, title, shareUrl, downloads, showPending
       <div data-program-actions role="group" aria-label="Material del programa" className="flex flex-wrap gap-2 max-[760px]:grid max-[760px]:grid-cols-2">
         {downloadActions.map(([label, href, Icon]) => {
           // Generated routes set Content-Disposition on success and can return a readable error page.
-          if (href) return <a key={label} className={action} href={href} download={!href.startsWith("/")}><Icon aria-hidden="true" size={16} className="shrink-0" />{label}</a>;
+          if (href) return <a key={label} className={action} href={href} target="_blank" rel="noopener noreferrer"
+            download={label !== "Contenido para redes" && !href.startsWith("/")}>
+            <Icon aria-hidden="true" size={16} className="shrink-0" />{label}<span className="sr-only"> (se abre en una pestaña nueva)</span>
+          </a>;
           return showPendingActions
             ? <button key={label} className={action} type="button" disabled aria-describedby={pendingId}><Icon aria-hidden="true" size={16} className="shrink-0" />{label}</button>
             : null;

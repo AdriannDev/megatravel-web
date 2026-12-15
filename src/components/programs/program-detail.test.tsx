@@ -123,11 +123,36 @@ test("shows the quota number only for departures with a visible quota", () => {
   expect(html).not.toMatch(/Agotado|Disponibilidad:/);
 });
 
-test("renders includes, excludes, requirements, the original description link and the reel card", () => {
+test("renders includes, excludes, requirements, the original description link and the dedicated image", () => {
   const html = between(render(), 'id="incluye"', 'id="itinerario"');
   expect(html).toMatch(/El viaje incluye.*Desayuno.*El viaje no incluye.*Propinas.*Requisitos del viaje.*Pasaporte/);
   expect(html).toMatch(/href="https:\/\/docs\.example\/descriptivo\.pdf"[^>]*>Ver descriptivo original/);
-  expect(html).toMatch(/Mega Travel.*<img[^>]*alt="Mapa del viaje"/);
+  expect(html).toMatch(/<img[^>]*alt="Mapa del viaje"/);
+});
+
+test("keeps the gallery reel separate and prioritizes the block 4 player over a saved photo", () => {
+  const reel = { url: "https://instagram.com/reel/xyz", caption: "Recorrido en barco" };
+  const html = render({ program: { ...complete.program, reel, embedUrl: "https://youtu.be/abc" } });
+  const section = between(html, 'id="incluye"', 'id="itinerario"');
+  expect(html.slice(0, html.indexOf('id="salidas"'))).toMatch(/Ampliar galería.*instagram.com\/reel\/xyz.*Recorrido en barco/);
+  expect(section).toContain("Cargar recurso de YouTube");
+  expect(section).not.toMatch(/iframe|Mapa del viaje|Recorrido en barco/);
+  expect(markup(<ProgramDetail program={{ ...minimal, reel }} />)).not.toContain('id="incluye"');
+});
+
+test("plays native MP4 and keeps safe unsupported URLs navigable without mounting them", () => {
+  const mp4 = render({ program: { ...minimal, embedUrl: "https://media.example/clip.mp4" } });
+  expect(mp4).toMatch(/id="incluye".*<video[^>]+controls=""[^>]+clip.mp4/);
+  const legacy = render({ program: { ...minimal, embedUrl: "https://example.org/legacy" } });
+  expect(legacy).toContain('href="https://example.org/legacy" target="_blank" rel="noopener noreferrer"');
+  expect(legacy).toContain('alt="Mapa del viaje"');
+  expect(legacy).not.toContain("<iframe");
+});
+
+test("opens generated conditions in a new tab and keeps the local anchor", () => {
+  const html = render({ downloads: { conditionsMode: "auto", conditionsUrl: "/programas/10038/descargables/condiciones" } });
+  expect(html).toMatch(/href="#condiciones"[^>]*>/);
+  expect(html).toMatch(/descargables\/condiciones" target="_blank" rel="noopener noreferrer".*pestaña nueva/);
 });
 
 test("previews three itinerary days with the rest reachable without JavaScript and in print", () => {
