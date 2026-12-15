@@ -92,9 +92,9 @@ El responsable acepta el resultado de `/` en la Ola A (+32 ms en la mediana, den
 
 ## Ficha · Ola C · 15 de diciembre de 2026
 
-`AdriannDev/021-qa-c` · Código probado `56f19e6d2b406927c86f417bcd5fcaa7e2c55e15`, con `c9132d4` integrado · Base de comparación prevista `242cde6953baa323f4f06fe9359ceb4a36314f07`.
+`AdriannDev/021-qa-c` · Primera pasada en `56f19e6d2b406927c86f417bcd5fcaa7e2c55e15`, con `c9132d4` integrado · Cierre en `e157403` · Base de comparación `242cde6953baa323f4f06fe9359ceb4a36314f07`.
 
-**P1 de portada cerrado · Verificación de ficha parcial.**
+**APROBADO · Cierre de ficha sin hallazgos nuevos. P1 de portada cerrado.**
 
 | Hallazgo | Criterio | Esperado | Resultado en Chromium |
 | --- | --- | --- | --- |
@@ -105,10 +105,20 @@ El responsable acepta el resultado de `/` en la Ola A (+32 ms en la mediana, den
 | Criterio | Resultado observado en producción local |
 | --- | --- |
 | R1 · Galería | A 360 y 1280 px decodificaron la foto principal y tres fotos de galería distintas, en orden. Se verificaron chevrones blancos con sombra y sin fondo sobre fotos clara y oscura, áreas de 44 × 44 px, límites, miniatura activa, clic, teclado, foco visible, anuncio y ausencia de diálogo. Se guardaron capturas a 768 y 1440 px. Las dos miniaturas del ensayo previo correspondían a sus dos fotos. Su tercera entrada era un video, que [excluye la consulta de fotos](../../../src/lib/media/program-media.ts#L129). Las variantes de uno y cero medios pasaron a 360 y 1280 px en la pasada previa. |
-| P5 · Campos retirados | El caso con descriptivo como único contenido de Inclusiones devolvió cero secciones y cero enlaces a `#incluye` al cargar el documento. Quedan por verificar tras la carga completa y comprobar los textos retirados en el caso con galería. |
-| P6 · Experiencias y diálogos | Experiencias pasó movimiento, pausa, flecha de teclado y clic sin diálogo a 360 px. Itinerario abrió, cerró con Escape y devolvió el foco en los cuatro anchos. Pendiente el diálogo con más de dos suplementos. La base y el código probado tienen el mismo [calendario de salidas](../../../src/components/programs/departures-calendar.tsx#L280). La lista se expande en la página y el resumen enlaza a las fechas. El calendario carece de diálogo. Pendiente contrastar ese flujo en navegador. |
+| P5 · Campos retirados | En `e157403`, tras la carga completa a 360 y 1280 px, la ficha con galería, reel, texto del reel y descriptivo heredados guardados omitió «Ampliar galería», el enlace y el texto del reel y «Ver descriptivo original». Con solo el descriptivo heredado como contenido de Inclusiones, quedaron cero secciones y cero enlaces `#incluye`. [Galería](../../../src/components/programs/detail/gallery.tsx#L13) e [Inclusiones](../../../src/components/programs/program-detail-sections.tsx#L157). |
+| P6 · Experiencias y diálogos | Experiencias pasó movimiento, pausa, flecha de teclado y clic sin diálogo a 360 px. Itinerario abrió, cerró con Escape y devolvió el foco en los cuatro anchos. En `e157403`, a 360 y 1280 px, el diálogo mostró los tres suplementos y Escape devolvió el foco. La lista se expandió de una a tres salidas y volvió a una. El resumen enfocó cada fecha, el enlace de precios llegó a `#salidas` y la reserva de fila llegó al destino simulado. El calendario abrió cero diálogos. [Suplementos](../../../src/components/programs/detail/detail-dialogs.tsx#L102) y [calendario](../../../src/components/programs/departures-calendar.tsx#L280). |
 | R2 · Tarjetas | TikTok, Instagram, YouTube normal y Shorts, Facebook y Vimeo pasaron las 24 combinaciones de variante y ancho con respuestas de proveedor controladas. Se comprobó cero solicitudes a proveedores antes de activar, destinos `_blank` con `noopener`, nombres accesibles, foco en el iframe y ausencia de texto bajo la tarjeta en reposo y con el iframe montado. La verificación posterior registró 24 de 24 activaciones sin desplazamiento ni cambio de tamaño. El desplazamiento del ensayo anterior ocurrió al intentar pulsar controles dentro del iframe. |
-| R2 · Error, imagen y MP4 | Instagram recuperó la portada y el foco a los 15,346 s con el mensaje de error y el enlace externo visibles. La imagen decodificó. El programa del ensayo MP4 tenía el medio asociado y la URL del recurso vacía. [El flujo de carga guarda ambos datos](../../../src/lib/media/program-media.ts#L108). Quedan pendientes los controles nativos, la pausa inicial y la reproducción. |
+| R2 · Error, imagen y MP4 | Instagram recuperó la portada y el foco a los 15,346 s con el mensaje de error y el enlace externo visibles. La imagen decodificó. En `e157403` se asoció el medio y se guardó la URL del MP4 como en el CMS. A 1280 px se comprobaron controles nativos, pausa a 0 s y avance a 0,227 s tras llamar a `video.play()` con la respuesta simulada. [Guardado](../../../src/lib/media/program-media.ts#L108) y [reproductor](../../../src/components/programs/visual-resource.tsx#L64). |
+
+### Comparación pública con `242cde6`
+
+| Comprobación | Resultado con el mismo programa sintético en ambos builds |
+| --- | --- |
+| [JSON público](../../../src/app/api/programas/%5Bcodigo%5D/route.ts#L8) | HTTP 200 y `application/json` en ambos. Los 36 campos de `data` y el cuerpo completo dan cero diferencias. |
+| [Descargables automáticos](../../../src/app/programas/%5Bcodigo%5D/descargables/%5Btipo%5D/route.ts#L51) | Word devolvió HTTP 200, `application/vnd.openxmlformats-officedocument.wordprocessingml.document` y `MTPE-84699667-descriptivo.docx`. PDF devolvió HTTP 200, `application/pdf` y `MTPE-84699667-descriptivo.pdf`. Las firmas de ambos formatos se verificaron. |
+| [Reserva](../../../src/components/programs/program-detail.tsx#L126) y [anclas](../../../src/components/programs/detail/program-nav.tsx#L31) | A 1280 px, «Reservar ahora» conservó el destino, `target="_blank"` y `rel="noopener noreferrer"`. A 360 px, la barra quedó fija al pie y «Reservar» llegó al destino simulado. Funcionaron `#salidas`, `#incluye`, `#tarifas` y `#condiciones`. |
+| [Impresión](../../../src/components/programs/action-bar.tsx#L94) | «Imprimir» invocó la impresión. Con el medio `print`, se mantuvieron título e inclusiones y se ocultaron la tarjeta de Instagram, la reserva y las acciones. Dos capturas. |
+| [Banner y popup en inicio](../../../src/app/page.tsx#L129) | La lista de archivos cambiados y el grafo de imports dieron cero coincidencias en los 27 archivos del flujo promocional. La configuración de imágenes conserva los patrones de R2 y añade `i.ytimg.com/vi/**`. [Configuración](../../../next.config.ts#L31). |
 
 ### Validaciones de la ficha
 
@@ -118,8 +128,12 @@ El responsable acepta el resultado de `/` en la Ola A (+32 ms en la mediana, den
 | `npm run build` | 0 | 30 de 30 páginas generadas en el código probado. `ficha-build.log`. |
 | Navegador en producción local | 1 | 45 comprobaciones aprobadas de 60. Las 15 restantes se detuvieron en aserciones o esperas, según la tabla. `ficha-browser.log`. |
 | Galería en producción local | 0 | Dos anchos con comprobación completa y dos con solo captura. Seis capturas, cero filas sintéticas y puerto cerrado. `cierre-1-galeria.log`. |
+| Suplementos y salidas en producción local | 0 | Dos anchos, dos capturas, cero filas sintéticas y puerto cerrado. `cierre-2-dialogos.log`. |
+| Campos retirados en producción local | 0 | Dos programas en dos anchos, cero filas sintéticas y puerto cerrado. `cierre-3-retirados.log`. |
+| MP4 en producción local | 0 | Controles, pausa y reproducción comprobados. Una captura, cero filas sintéticas y puerto cerrado. `cierre-4-mp4.log`. |
+| Comparación pública en producción local | 0 | Los dos builds se sirvieron en serie. Cero diferencias en el JSON, cero filas sintéticas y puerto cerrado. `cierre-5-publico.log`. |
 | Suite completa, lint, tipos, jscpd y Knip de la primera pasada | 0 | En `a646cb0`, 144 archivos aprobados, 2438 pruebas aprobadas y una omitida. Cero advertencias de ESLint y cero duplicados. |
 
 El informe externo conserva las salidas y las capturas `ficha-portada-*.png`, `ficha-tarjeta-*.png`, `ficha-experiencias.png`, `ficha-dialogo-itinerario.png` y `ficha-error-15s.png`. La limpieza dejó cero filas sintéticas, conservó los ajustes y cerró los dos puertos de prueba.
 
-Pendientes de esta pasada los suplementos y las salidas en navegador, los textos y enlaces retirados con ambos valores heredados guardados, el caso con solo descriptivo tras la carga completa, el MP4 y la comparación de banner, popup, descargables, impresión, reserva, anclas y JSON público contra `242cde6`. La reproducción con proveedores en HTTPS se registra en un ensayo anterior. CMS y LCP conservan el estado pendiente de la primera pasada.
+La reproducción con proveedores en HTTPS se registra en un ensayo anterior. Las comprobaciones de CMS y LCP siguen pendientes de la primera pasada.
