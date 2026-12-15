@@ -1,6 +1,7 @@
 "use client";
 
 import { Edit3, ImageIcon, Plus, Search, Trash2, X } from "lucide-react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState, useTransition } from "react";
 import { AirlineName, CountryName, flagPath } from "../../../../components/programs/country-airline";
@@ -325,8 +326,13 @@ export function CatalogEditor({ kind, label: title, items, ...controls }: Contro
           <Cities country={item} canWrite={controls.canWrite} />
         </div>}
         {kind === "airline" && <div className="flex items-center gap-3">
+          <span aria-hidden="true" className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-xl border border-mt-border text-xs font-extrabold"
+            style={{ backgroundColor: item.logoBg ?? "#f8fafc", color: item.color ?? "#0f172a" }}>
+            {item.logoUrl ? <Image key={item.logoUrl} src={item.logoUrl} alt="" width={48} height={48} className="size-full object-contain"
+              onError={(event) => { event.currentTarget.style.visibility = "hidden"; }} /> : item.iata ?? "—"}
+          </span>
           <div className="min-w-0 flex-1">
-            <h3 className="text-sm font-bold text-mt-ink"><AirlineName {...item} /></h3>
+            <h3 className="text-sm font-bold wrap-anywhere text-mt-ink">{item.name}</h3>
             <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-mt-muted">
               <span>IATA {item.iata ?? "sin código"}</span>
               <span className="inline-flex items-center gap-1"><span aria-hidden="true" className="size-3 rounded-sm border border-mt-border" style={{ backgroundColor: item.color ?? "#ffffff" }} />Marca {item.color ?? "sin color"}</span>

@@ -72,13 +72,13 @@ describe("ProgramCard", () => {
   test.each([{}, { variant: "home" }, { variant: "home", view: "lista" }] as const)(
     "keeps names next to low-priority decorative flags and logos in %j", (props) => {
       const display = {
-        countries: [{ name: "Perú", iso2: "Pe" }, { name: "Sin código", iso2: null }],
+        countries: [{ name: "Perú", iso2: "Pe" }, { name: "Sin bandera", iso2: "ZZ" }],
         airlines: [
           { name: "Aire Sur", logoUrl: "https://media.example/sur.webp", logoBg: "#123456", iata: null },
           { name: "Sin logo", logoUrl: null, logoBg: null, iata: null },
         ],
       };
-      const html = render({ countries: ["Perú", "Sin código"], airlines: ["Aire Sur", "Sin logo"] }, { ...props, display });
+      const html = render({ countries: ["Perú", "Sin bandera"], airlines: ["Aire Sur", "Sin logo"] }, { ...props, display });
       const images = html.match(/<img\b[^>]*>/g) ?? [];
       expect(images).toHaveLength(2);
       for (const img of images) {
@@ -86,7 +86,9 @@ describe("ProgramCard", () => {
         expect(img).toMatch(/width="\d+" height="\d+"/);
         expect(img).toMatch(/fetchPriority="low"/i);
       }
-      expect(html).toMatch(/\/flags\/pe\.svg.*Perú.*Sin código.*background-color:#123456.*sur\.webp.*Aire Sur.*Sin logo/);
+      expect(html).toMatch(/\/flags\/pe\.svg.*Perú.*Sin bandera.*background-color:#123456.*sur\.webp.*Aire Sur.*Sin logo/);
+      expect(html).toMatch(/<span class="[^"]*">Sin bandera<\/span>/);
+      expect(html).toMatch(/<span class="[^"]*">Sin logo<\/span>/);
     },
   );
 

@@ -31,7 +31,10 @@ vi.mock("next/navigation", async (importOriginal) => ({
 
 const rows: Record<CatalogKind, object[]> = {
   country: [{ id: "pa", name: "Perú", iso2: "PE", flagKey: null, cities: ["Cusco", "Arequipa"] }],
-  airline: [{ id: "ae", name: "Aerolínea", iata: "L8", color: "#142536", logoKey: "aerolineas/logo.webp", logoBg: "#abcdef" }],
+  airline: [
+    { id: "ae", name: "Aerolínea", iata: "L8", color: "#142536", logoKey: "aerolineas/logo.webp", logoBg: "#abcdef" },
+    { id: "ae2", name: "Aire Norte", iata: "XN", color: "#123456", logoKey: null, logoBg: "#fedcba" },
+  ],
   tour: [{ id: "to", name: "Visita", body: "Recorrido", amount: "45.00", city: "Cusco", mediaAssetId: "img" }],
   zone: [{ id: "zo", name: "Sudamérica" }, { id: "z2", name: "Asia" }],
   hotelCategory: [{ id: "ho", name: "Superior" }],
@@ -185,6 +188,13 @@ test("previews the country and explains missing, malformed and unavailable flags
   expect(textOf(ui.tree)).toContain("Sin bandera disponible");
   type("iso2", "cr");
   expect(findAll(ui.tree, (node) => node.props.src === "/flags/cr.svg")).toHaveLength(1);
+});
+
+test("airline cards use the same square for a logo or the IATA code in brand colours", async () => {
+  const markup = (await html("aerolineas")).replace(/<!-- -->/g, "");
+  expect(markup).toMatch(/<span[^>]*size-12[^>]*background-color:#abcdef[^>]*><img[^>]*logo\.webp/);
+  expect(markup).toMatch(/<span[^>]*size-12[^>]*background-color:#fedcba;color:#123456[^>]*>XN<\/span>/);
+  expect(markup).toMatch(/<h3[^>]*>Aire Norte<\/h3><p[^>]*><span>IATA XN/);
 });
 
 test("changes and clears the airline logo through its dedicated picker", () => {

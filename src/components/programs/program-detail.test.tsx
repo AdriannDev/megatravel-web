@@ -101,13 +101,13 @@ test("shows only local country flags and always keeps the country name", () => {
   const countries = between(render(), "Países", "Ciudades:");
   expect(countries).toMatch(/<img[^>]*alt=""[^>]*src="\/flags\/gr\.svg"[^>]*\/><\/span><span>Grecia<\/span>/);
   expect(countries).toMatch(/<img[^>]*alt=""[^>]*src="\/flags\/tr\.svg"[^>]*\/><\/span><span>Turquía<\/span>/);
-  expect(countries).toMatch(/<span aria-hidden="true"[^>]*><\/span><span>Chipre<\/span>/);
+  expect(countries).toMatch(/<span class="[^"]*">Chipre<\/span>/);
 });
 
 test("shows every airline logo with its background, or the airline name without a logo", () => {
   const flight = between(render(), "Vuelo incluido", "fechas de salida");
   expect(flight).toMatch(/<img(?=[^>]*alt="")(?=[^>]*background-color:#ffffff)(?=[^>]*aerolineas%2Fa3\.png)[^>]*\/><\/span><span>Aegean<\/span>/);
-  expect(flight).toMatch(/<span[^>]*>Iberia<\/span>/);
+  expect(flight).toMatch(/<span class="[^"]*">Iberia<\/span>/);
 });
 
 test("keeps carriers and routes separate from an optional flight label", () => {

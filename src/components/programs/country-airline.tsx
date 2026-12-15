@@ -28,9 +28,10 @@ const label = "inline-flex min-w-0 max-w-full items-center gap-1.5 align-middle 
 
 export function CountryName({ name, iso2 }: CountryDisplay) {
   const src = flagPath(iso2);
+  if (!src) return <span className={label}>{name}</span>;
   return <span className={label}>
     <span aria-hidden="true" className="h-[15px] w-5 shrink-0">
-      {src && <Image key={src} alt="" {...decorative} src={src} width={20} height={15} unoptimized className="rounded-[2px]" />}
+      <Image key={src} alt="" {...decorative} src={src} width={20} height={15} unoptimized className="rounded-[2px]" />
     </span>
     <span>{name}</span>
   </span>;
@@ -38,10 +39,11 @@ export function CountryName({ name, iso2 }: CountryDisplay) {
 
 export function AirlineName({ name, logoUrl, logoBg }: Pick<AirlineDisplay, "name"> & Partial<Pick<AirlineDisplay, "logoUrl" | "logoBg">>) {
   const src = safeHttpsUrl(logoUrl);
+  if (!src) return <span className={label}>{name}</span>;
   return <span className={label}>
     <span aria-hidden="true" className="h-5 w-9 shrink-0">
-      {src && <Image key={src} alt="" {...decorative} src={src} width={36} height={20} className="h-full w-full rounded-[3px] object-contain"
-        style={logoBg && /^#[0-9a-f]{6}$/i.test(logoBg) ? { backgroundColor: logoBg } : undefined} />}
+      <Image key={src} alt="" {...decorative} src={src} width={36} height={20} className="h-full w-full rounded-[3px] object-contain"
+        style={logoBg && /^#[0-9a-f]{6}$/i.test(logoBg) ? { backgroundColor: logoBg } : undefined} />
     </span>
     <span>{name}</span>
   </span>;

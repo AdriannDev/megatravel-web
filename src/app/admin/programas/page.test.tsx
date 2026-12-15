@@ -88,7 +88,7 @@ test("R8 the card shows image, days and nights, flags, promotions, departures, p
   expect(html).toContain("MTPE-10038");
   expect(html).toContain("8D / 7N");
   expect(html).toMatch(/<img[^>]*alt=""[^>]*src="\/flags\/pe\.svg"[^>]*\/><\/span><span>Perú<\/span>/);
-  expect(html).toMatch(/<span aria-hidden="true"[^>]*><\/span><span>Atlántida<\/span>/);
+  expect(html).toMatch(/<span class="[^"]*">Atlántida<\/span>/);
   expect(html).toMatch(/· (<!-- -->)?1 ciudad</);
   expect(html).toMatch(/aria-label="Promociones destacadas"[^]*Cyber Wow/);
   expect(html).toContain("3 salidas activas");
