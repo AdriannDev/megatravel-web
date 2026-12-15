@@ -193,7 +193,8 @@ function ResourceEditor({ title, saved, item, media, editing, active }: {
         <p role="alert" className="text-xs font-semibold text-rose-700">{error || "Elige un recurso antes de guardar."}</p>}
     </>}
     {active && (mode !== "link" || !message || !editing || saved === url) && <VisualResource title={title} embedUrl={preview} sizes="280px"
-      posterUrl={media?.hero[0]?.url ?? media?.gallery[0]?.url}
+      posterUrl={media?.hero[0]?.url}
+      galleryUrl={media?.gallery[0]?.url}
       cardUrl={media?.card[0]?.url}
       visualImage={selected?.kind === "image" && selected.url ? { url: selected.url, alt: selected.title } : null} />}
     {editing && <div className="flex justify-end"><SaveButton group="embedUrl" editing={editing} /></div>}

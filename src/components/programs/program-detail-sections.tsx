@@ -175,7 +175,9 @@ function Inclusions({ program, media }: { program: ProgramJson; media?: ProgramD
         </div>
         {visual && <VisualResource title={program.title} embedUrl={program.embedUrl}
           visualImage={photoUrl(media?.visualImage?.url) ? media?.visualImage : null}
-          posterUrl={photoUrl(media?.heroImage?.url) ?? media?.gallery?.map(({ url }) => photoUrl(url)).find(Boolean)} cardUrl={photoUrl(media?.cardImage?.url)}
+          posterUrl={photoUrl(media?.heroImage?.url)}
+          galleryUrl={media?.gallery?.map(({ url }) => photoUrl(url)).find(Boolean)}
+          cardUrl={photoUrl(media?.cardImage?.url)}
           sizes="(max-width: 760px) 100vw, (max-width: 1280px) 43vw, 553px" />}
       </div>
     </Section>

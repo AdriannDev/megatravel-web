@@ -1,8 +1,13 @@
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import type { ProgramJson } from "../../lib/content/export";
+import { findAll, mountHooks } from "./detail/hook-harness";
 import { ProgramDetail, type ProgramDetailProps } from "./program-detail";
+import { DetailSections } from "./program-detail-sections";
+
+vi.mock("react", { spy: true });
+afterEach(() => vi.resetAllMocks());
 
 const minimal: ProgramJson = {
   code: 10038, title: "Islas del Egeo", days: 8, nights: 7,
@@ -161,6 +166,26 @@ test.each([
     expect(section).toContain(encodeURIComponent(image(expected).url));
     expect(section).toContain('alt=""');
   } else expect(section).not.toContain("<img");
+});
+
+test.each([
+  { first: "first.jpg", order: ["hero.jpg", "first.jpg", "card.jpg"] },
+  { first: "hero.jpg", order: ["hero.jpg", "card.jpg"] },
+])("tries each distinct cover once with $first first in the gallery", ({ first, order }) => {
+  const image = (name: string) => ({ url: "https://media.example/" + name, alt: name });
+  const ui = mountHooks(DetailSections, {
+    program: { ...minimal, embedUrl: "https://instagram.com/reel/abc" },
+    media: { heroImage: image("hero.jpg"), gallery: [image(first), image("second.jpg")], cardImage: image("card.jpg") },
+    tours: [], passengerPhotos: [], relatedPrograms: [], conditions: null,
+  }, undefined, ["Inclusions", "VisualResource"]);
+  const cover = () => findAll(ui.tree, (el) => typeof el.props.src === "string")[0];
+  for (const name of order) {
+    expect(cover().props.src).toBe(image(name).url);
+    ui.act(cover().props.onError as () => void);
+  }
+  expect(cover()).toBeUndefined();
+  expect(findAll(ui.tree, (el) => String(el.props.className).includes("bg-home-navy"))).toHaveLength(1);
+  ui.unmount();
 });
 
 test("plays native MP4 and keeps safe unsupported URLs navigable without mounting them", () => {
