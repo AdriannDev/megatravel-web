@@ -281,6 +281,18 @@ describe("listPublishedCatalog against PostgreSQL (R9–R11, R15, R18)", () => {
     expect(await day("2027-05-01")).toEqual([]);
   });
 
+  test("021 R4: presents country codes and airline logos alongside the unchanged JSON", async () => {
+    await conn().update(countries).set({ iso2: "TR", flagKey: "develop/paises_banderas/tr.webp" }).where(eq(countries.name, "Turquía"));
+    await conn().update(airlines).set({ logoKey: "develop/aerolineas/tk.webp", logoBg: "#f8fafc" }).where(eq(airlines.name, "Turkish Airlines"));
+    const result = await listPublishedCatalog({ pais: "Turquía" });
+    expect(result.display).toStrictEqual({ 10038: {
+      countries: [{ name: "Grecia", iso2: null }, { name: "Turquía", iso2: "TR" }],
+      airlines: [{ name: "Turkish Airlines", iata: "TK", logoUrl: "https://media.test/develop/aerolineas/tk.webp", logoBg: "#f8fafc" }],
+    } });
+    expect(result.items[0]).toMatchObject({ countries: ["Grecia", "Turquía"], airlines: ["Turkish Airlines"] });
+    expect(result.items[0]).not.toHaveProperty("display");
+  });
+
   test("R9: only published programs with an available departure, at the agency time zone, without internal data", async () => {
     const result = await listPublishedCatalog({});
     expect(codes(result)).toEqual([110038, 10038, 20001]); // destacados: priority 1 first, then the next departure

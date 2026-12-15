@@ -13,6 +13,7 @@ import { getPublishedProgramWithDownloads, type ProgramJson } from "./export";
 import { plain, safeHttpsUrl } from "./format";
 import { parseMtpe } from "./mtpe";
 import { type CatalogEntry, loadPublishedCatalogSnapshot } from "./public-catalog";
+import type { AirlineDisplay, CatalogProgramDisplay, CountryDisplay } from "./public-catalog-params";
 
 // Server-only. Spec 004 Parte 2 §6 (Board P5–P7 option a): data of the public route /programas/[codigo].
 
@@ -27,13 +28,13 @@ export type PublicAgencyConfig = {
 
 export type PublishedProgramDetail = {
   program: ProgramJson;
-  countries: { name: string; iso2: string | null; flagUrl: string | null }[];
-  airlines: { name: string; iata: string | null; logoUrl: string | null; logoBg: string | null }[];
+  countries: (CountryDisplay & { flagUrl: string | null })[];
+  airlines: AirlineDisplay[];
   optionalTours: (ProgramJson["optionalTours"][number] & { city: string | null; imageUrl: string | null })[];
   generalTermsUrl: string | null;
   agency: PublicAgencyConfig;
   shareUrl: string | null;
-  relatedPrograms: ProgramCardProps[];
+  relatedPrograms: (ProgramCardProps & { display?: CatalogProgramDisplay })[];
   /** 005 R14: images of the program, always set; empty slots hide their block in ProgramDetail (RF-09). */
   media: ProgramDetailMedia;
   passengerPhotos: PassengerPhoto[];
@@ -85,8 +86,8 @@ export async function getAgencyConfig(): Promise<PublicAgencyConfig> {
 }
 
 const nextDeparture = (program: ProgramJson) => program.departures[0].date;
-const toCard = ({ program, cardImage }: CatalogEntry): ProgramCardProps => ({
-  program, departuresHref: `/programas/${program.code}#salidas`, detailHref: `/programas/${program.code}`, image: cardImage ?? null,
+const toCard = ({ program, cardImage, display }: CatalogEntry): PublishedProgramDetail["relatedPrograms"][number] => ({
+  program, departuresHref: `/programas/${program.code}#salidas`, detailHref: `/programas/${program.code}`, image: cardImage ?? null, display,
 });
 
 /**
@@ -105,7 +106,7 @@ async function getProgramDetailRecord(code: number) {
     getProgramMedia(own.id),
     db.select({ code: programs.mtpeCode }).from(programRelated).innerJoin(programs, eq(programRelated.relatedId, programs.id))
       .where(eq(programRelated.programId, own.id)).orderBy(asc(programRelated.position)),
-    db.select({ name: countries.name, iso2: countries.iso2, flagKey: countries.flagKey }).from(programCountries)
+    db.select({ name: countries.name, iso2: countries.iso2 }).from(programCountries)
       .innerJoin(countries, eq(programCountries.targetId, countries.id)).where(eq(programCountries.programId, own.id)).orderBy(asc(countries.name)),
     db.select({ name: airlines.name, iata: airlines.iata, logoKey: airlines.logoKey, logoBg: airlines.logoBg }).from(programAirlines)
       .innerJoin(airlines, eq(programAirlines.targetId, airlines.id)).where(eq(programAirlines.programId, own.id)).orderBy(asc(airlines.name)),
@@ -119,7 +120,7 @@ async function getProgramDetailRecord(code: number) {
   const imageUrls = new Map(images.map(({ id, key }) => [id, key ? publicMediaUrl(key) : null]));
   return {
     program, manualCodes: manual.map((row) => row.code), media: cardImage ? { ...media, cardImage } : media, passengerPhotos, downloads,
-    countries: countryRows.map(({ name, iso2, flagKey }) => ({ name: plain(name), iso2, flagUrl: flagKey ? publicMediaUrl(flagKey) : null })),
+    countries: countryRows.map(({ name, iso2 }) => ({ name: plain(name), iso2, flagUrl: null })),
     airlines: airlineRows.map(({ name, iata, logoKey, logoBg }) => ({ name: plain(name), iata, logoUrl: logoKey ? publicMediaUrl(logoKey) : null, logoBg })),
     optionalTours: tours.map(({ name, body, amount, city, mediaAssetId }) => ({
       name: plain(name), body: plain(body), amount: amount === null ? null : Number(amount),

@@ -3,7 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vi
 import { getDb } from "../../db/client";
 import { registerTestSchema } from "../../db/test-schema";
 import {
-  countries, departures, itineraryDays, mediaAssets, programCardPromotions, programCountries, programListItems, programMedia,
+  airlines, countries, departures, itineraryDays, mediaAssets, programAirlines, programCardPromotions, programCountries, programListItems, programMedia,
   programRates, programZones, programs, promotions, settings, zones,
 } from "../../db/schema";
 import { completeness } from "./completeness";
@@ -80,6 +80,8 @@ describe("listPrograms (R9)", () => {
   });
 
   test("018 B3: program cards get duration, country codes, card media and ordered promotions", async () => {
+    const [airline] = await conn().insert(airlines).values({ name: "Aerolínea 021", logoKey: "develop/aerolineas/logo.webp", logoBg: "#f8fafc" }).returning();
+    await conn().insert(programAirlines).values({ programId: peru, targetId: airline.id });
     const [image] = await conn().insert(mediaAssets).values({ folder: "programas", kind: "image", source: "r2",
       objectKey: "develop/programas/peru.webp", title: "Perú", alt: "Cusco", mimeType: "image/webp", bytes: 10, width: 800,
       height: 600, sha256: "a".repeat(64) }).returning();
@@ -92,9 +94,10 @@ describe("listPrograms (R9)", () => {
     ]);
     const [withCard, withoutCard] = await listPrograms();
     expect(withCard).toMatchObject({ days: 8, nights: 7, countries: [{ name: "Perú", iso2: "PE" }],
+      airlines: [{ name: "Aerolínea 021", iata: null, logoUrl: "https://media.test/develop/aerolineas/logo.webp", logoBg: "#f8fafc" }],
       cardImage: { url: "https://media.test/develop/programas/peru.webp", alt: "Cusco" },
       cardPromotions: [{ id: late.id, label: "Verano", color: "#0055FF" }, { id: early.id, label: "Alfa", color: "#123456" }] });
-    expect(withoutCard).toMatchObject({ cardImage: null, cardPromotions: [], countries: [] });
+    expect(withoutCard).toMatchObject({ cardImage: null, cardPromotions: [], countries: [], airlines: [] });
   });
 
   test("gives completeness, active departures and lowest price per program", async () => {
