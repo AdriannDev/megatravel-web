@@ -92,23 +92,33 @@ El responsable acepta el resultado de `/` en la Ola A (+32 ms en la mediana, den
 
 ## Ficha · Ola C · 15 de diciembre de 2026
 
-`AdriannDev/021-qa-c` · Código evaluado `a646cb09a670b0a04d1a367d3db01807181cf4e3` · Base `242cde6953baa323f4f06fe9359ceb4a36314f07`.
+`AdriannDev/021-qa-c` · Código probado `56f19e6d2b406927c86f417bcd5fcaa7e2c55e15`, con `c9132d4` integrado · Base de comparación prevista `242cde6953baa323f4f06fe9359ceb4a36314f07`.
 
-**Veredicto · CAMBIOS REQUERIDOS** (1 P1 identificado por inspección de código, con cobertura parcial).
+**P1 de portada cerrado · Verificación de ficha parcial.**
 
-| Hallazgo | Criterio | Esperado | Resultado por inspección |
+| Hallazgo | Criterio | Esperado | Resultado en Chromium |
 | --- | --- | --- | --- |
-| P1 · La ficha omite la primera foto de galería cuando falla la imagen principal | R2 | Una ficha con video social, sin portada del bloque 4, con imagen principal que devuelve 404 y primera foto de galería que carga debe mostrar esa foto antes de recurrir a la tarjeta o al fondo azul. | La ficha elige entre la URL principal y la de galería antes de cargar la imagen. Si la URL principal devuelve un error, la fachada pasa a la tarjeta o al fondo azul. [Selección de la URL](../../../src/components/programs/program-detail-sections.tsx#L178) y [cascada de carga](../../../src/components/programs/visual-resource.tsx#L78). |
+| P1 · La ficha omitía la primera foto de galería cuando fallaba la imagen principal | R2 | Si la principal devuelve 404, mostrar la primera foto de galería disponible. Si faltan las fotos, usar el flyer y, agotadas las portadas, el azul marino. | A 360, 768, 1280 y 1440 px cargó y decodificó la foto de galería tras el 404. También se comprobaron flyer y azul marino con dos programas sintéticos adicionales. Pasaron las 12 combinaciones. [Opciones recibidas por la tarjeta](../../../src/components/programs/program-detail-sections.tsx#L178) y [cascada de carga](../../../src/components/programs/visual-resource.tsx#L78). |
+
+### Cobertura en navegador
+
+| Criterio | Resultado observado en producción local |
+| --- | --- |
+| R1 · Galería | Pasaron las variantes de uno y cero medios a 360 y 1280 px. La lectura inmediata de la galería de un medio a 768 y 1440 px devolvió cero coincidencias. El caso múltiple encontró dos miniaturas y el ensayo esperaba tres, así que se detuvo antes de comprobar chevrones, tamaño táctil, límites, anuncios, teclado y ausencia de ampliación. |
+| P5 · Campos retirados | El caso con descriptivo como único contenido de Inclusiones devolvió cero secciones y cero enlaces a `#incluye` al cargar el documento. Quedan por verificar tras la carga completa y comprobar los textos retirados en el caso con galería. |
+| P6 · Experiencias y diálogos | Experiencias pasó movimiento, pausa, flecha de teclado y clic sin diálogo a 360 px. Itinerario abrió, cerró con Escape y devolvió el foco en los cuatro anchos. El programa tenía un suplemento y el botón requiere más de dos. **Ver salidas con precios** apunta a `#salidas` tanto en la base como en el código probado. Queda pendiente ubicar y verificar el diálogo de salidas que pide P6. |
+| R2 · Tarjetas | TikTok, Instagram, YouTube normal y Shorts, Facebook y Vimeo pasaron las 24 combinaciones de variante y ancho con respuestas de proveedor controladas. Se comprobó cero solicitudes a proveedores antes de activar, destinos `_blank` con `noopener`, nombres accesibles, foco en el iframe y ausencia de texto bajo la tarjeta en reposo y con el iframe montado. Las tarjetas sociales completas cabían bajo la barra a 1280 × 720 antes de activar. El registro muestra posiciones fuera del área visible tras activar TikTok y las dos variantes de YouTube a ese ancho. Falta aislar cuándo se produjo ese desplazamiento. |
+| R2 · Error, imagen y MP4 | Instagram recuperó la portada y el foco a los 15,346 s con el mensaje de error y el enlace externo visibles. La imagen decodificó. El selector del MP4 en Incluye agotó la espera antes de comprobar controles y reproducción. |
 
 ### Validaciones de la ficha
 
 | Comprobación | Código de salida | Resultado |
 | --- | ---: | --- |
-| `npm ci` | 0 | Instalación con Node 24.22.1. |
-| Suite completa con `npm test` y PostgreSQL 18.7 aislado | 0 | 144 archivos aprobados, 2438 pruebas aprobadas y una omitida. Límites de 60 s y un worker. |
-| Lint, tipos, jscpd y Knip | 0 / 0 / 0 / 0 | Cero advertencias de ESLint y cero duplicados. |
-| `npm run build` | 0 | 30 de 30 páginas generadas. |
+| `npm ci` | 0 | Instalación con Node 24.22.1 tras integrar la corrección. |
+| `npm run build` | 0 | 30 de 30 páginas generadas en el código probado. `ficha-build.log`. |
+| Navegador en producción local | 1 | 45 comprobaciones aprobadas de 60. Las 15 restantes se detuvieron en aserciones o esperas, según la tabla. `ficha-browser.log`. |
+| Suite completa, lint, tipos, jscpd y Knip de la primera pasada | 0 | En `a646cb0`, 144 archivos aprobados, 2438 pruebas aprobadas y una omitida. Cero advertencias de ESLint y cero duplicados. |
 
-La revisión del diff y de las referencias a los reproductores identificó que la portada pública usa un componente distinto al de las promociones de inicio. Quedó pendiente comprobar el HTML y JS compilados de inicio, medir LCP de ficha y comparar banner, popup, descargables, impresión, reserva, anclas y JSON público con la base.
+El informe externo conserva las salidas y las capturas `ficha-portada-*.png`, `ficha-tarjeta-*.png`, `ficha-experiencias.png`, `ficha-dialogo-itinerario.png` y `ficha-error-15s.png`. La limpieza dejó cero filas sintéticas, conservó los ajustes y cerró los dos puertos de prueba.
 
-Quedaron pendientes la comprobación en navegador de R1 y R2, la reproducción del P1, la matriz de Shorts y las pruebas de CMS de portada, permisos, conflicto y conservación de los campos retirados. El informe de auditoría conserva las salidas disponibles de esta ejecución parcial.
+Pendientes de esta pasada las comprobaciones parciales de la tabla, la comparación de banner, popup, descargables, impresión, reserva, anclas y JSON público contra `242cde6`, y la cobertura de YouTube con enlaces cortos y publicaciones adicionales de Instagram. La reproducción real con proveedores en HTTPS se registra en un ensayo anterior. CMS y LCP conservan el estado pendiente de la primera pasada.
