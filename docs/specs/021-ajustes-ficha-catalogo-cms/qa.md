@@ -89,3 +89,26 @@ La limpieza verificó cero filas de los registros sintéticos de esta pasada y e
 ## Decisión sobre R11 · 15 de diciembre de 2026
 
 El responsable acepta el resultado de `/` en la Ola A (+32 ms en la mediana, dentro del ruido del control) y autoriza el PR a `develop`. El criterio literal de R11 no se cumplió en esta medición y no se cambia para las siguientes. Con esta aceptación no quedan P0 ni P1 abiertos en la Ola A.
+
+## Ficha · Ola C · 15 de diciembre de 2026
+
+`AdriannDev/021-qa-c` · Código evaluado `a646cb09a670b0a04d1a367d3db01807181cf4e3` · Base `242cde6953baa323f4f06fe9359ceb4a36314f07`.
+
+**Veredicto · CAMBIOS REQUERIDOS** (1 P1 identificado por inspección de código, con cobertura parcial).
+
+| Hallazgo | Criterio | Esperado | Resultado por inspección |
+| --- | --- | --- | --- |
+| P1 · La ficha omite la primera foto de galería cuando falla la imagen principal | R2 | Una ficha con video social, sin portada del bloque 4, con imagen principal que devuelve 404 y primera foto de galería que carga debe mostrar esa foto antes de recurrir a la tarjeta o al fondo azul. | La ficha elige entre la URL principal y la de galería antes de cargar la imagen. Si la URL principal devuelve un error, la fachada pasa a la tarjeta o al fondo azul. [Selección de la URL](../../../src/components/programs/program-detail-sections.tsx#L178) y [cascada de carga](../../../src/components/programs/visual-resource.tsx#L78). |
+
+### Validaciones de la ficha
+
+| Comprobación | Código de salida | Resultado |
+| --- | ---: | --- |
+| `npm ci` | 0 | Instalación con Node 24.22.1. |
+| Suite completa con `npm test` y PostgreSQL 18.7 aislado | 0 | 144 archivos aprobados, 2438 pruebas aprobadas y una omitida. Límites de 60 s y un worker. |
+| Lint, tipos, jscpd y Knip | 0 / 0 / 0 / 0 | Cero advertencias de ESLint y cero duplicados. |
+| `npm run build` | 0 | 30 de 30 páginas generadas. |
+
+La revisión del diff y de las referencias a los reproductores identificó que la portada pública usa un componente distinto al de las promociones de inicio. Quedó pendiente comprobar el HTML y JS compilados de inicio, medir LCP de ficha y comparar banner, popup, descargables, impresión, reserva, anclas y JSON público con la base.
+
+Quedaron pendientes la comprobación en navegador de R1 y R2, la reproducción del P1, la matriz de Shorts y las pruebas de CMS de portada, permisos, conflicto y conservación de los campos retirados. El informe de auditoría conserva las salidas disponibles de esta ejecución parcial.
