@@ -2,7 +2,7 @@ import { and, asc, eq, gte, lte, notInArray, sql, type SQL } from "drizzle-orm";
 import { cache } from "react";
 import { getDb } from "../../db/client";
 import {
-  airlines, bookings, departureOperations, departures, destinations, operationAttachments, operationDeadlines, operationNotes,
+  airlines, bookings, departureOperations, departures, operationAttachments, operationDeadlines, operationNotes,
   passengers, programAirlines, programs, programZones, quotaMovements, settings, zones,
 } from "../../db/schema";
 import { formatMtpe } from "../content/mtpe";
@@ -94,7 +94,6 @@ async function queryOperationRows(now: Date, today: string, scope: SQL | undefin
       days: programs.days, nights: programs.nights,
     },
     zone: { id: primaryZone.id, name: primaryZone.name },
-    destinationZone: { id: zones.id, name: zones.name },
     airline: { iata: primaryAirline.iata, name: primaryAirline.name, logoKey: primaryAirline.logoKey, logoBg: primaryAirline.logoBg },
     timezone: settings.timezone,
     notesCount: db.$count(operationNotes, eq(operationNotes.departureId, departures.id)),
@@ -103,14 +102,12 @@ async function queryOperationRows(now: Date, today: string, scope: SQL | undefin
   }).from(departures)
     .innerJoin(departureOperations, eq(departureOperations.departureId, departures.id))
     .innerJoin(programs, eq(departures.programId, programs.id))
-    .leftJoin(destinations, eq(programs.destinationId, destinations.id))
-    .leftJoin(zones, eq(destinations.name, zones.name))
     .leftJoinLateral(primaryZone, sql`true`)
     .leftJoinLateral(primaryAirline, sql`true`)
     .leftJoin(settings, eq(settings.id, 1))
     .where(scope).orderBy(asc(departures.date), asc(programs.mtpeCode), asc(departures.id));
 
-  return rows.map(({ departure, operation, program, zone, destinationZone, airline, timezone, movements, activeSeats, deadlines, notesCount, attachmentsCount }) => {
+  return rows.map(({ departure, operation, program, zone, airline, timezone, movements, activeSeats, deadlines, notesCount, attachmentsCount }) => {
     const data = {
       ...operation, id: departure.id, date: departure.date, movements, bookings: [{ status: "activa" as const, passengers: activeSeats }], deadlines,
     };
@@ -126,7 +123,7 @@ async function queryOperationRows(now: Date, today: string, scope: SQL | undefin
 
     const row: OperationRow = {
       departureId: departure.id, programId: departure.programId, mtpe: formatMtpe(program.mtpe), programName: program.name,
-      zone: zone ?? destinationZone, airline: airline?.iata ? {
+      zone, airline: airline?.iata ? {
         iata: airline.iata, name: airline.name, logoUrl: airline.logoKey ? publicMediaUrl(airline.logoKey) : null, logoBg: airline.logoBg,
       } : null,
       route: program.route ?? "", date: departure.date, days: program.days, nights: program.nights,

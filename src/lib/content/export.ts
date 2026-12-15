@@ -2,12 +2,13 @@ import { and, asc, eq } from "drizzle-orm";
 import { unionAll } from "drizzle-orm/pg-core";
 import { getDb } from "../../db/client";
 import {
-  airlines, categories, countries, cruiseLines, departureOperations, departures, destinations, itineraryDays, optionalTours, programAirlines, programZones,
+  airlines, countries, cruiseLines, departureOperations, departures, itineraryDays, optionalTours, programAirlines, programZones,
   programCardPromotions, programCountries, programHotels, programListItems, programOptionalTours, programRates, programs, promotions, settings, supplements,
   tourCatalog, zones,
 } from "../../db/schema";
 import { type DownloadKind, getProgramDownloads, getPublicProgramDownloads } from "../media/downloads";
 import { plain } from "./format";
+import { programColumns } from "./programs";
 import { showsLastSeats } from "../operations/rules";
 import { type Clock, fromPrice, isDepartureAvailable, isPromotionActive, retirementDate, returnDate } from "./rules";
 import { hoursSince, todayIn } from "./time";
@@ -27,11 +28,10 @@ export type ProgramJson = {
   zones: string[];
   destination: string | null;
   origin: string | null;
-  category: string;
   countries: string[];
   airlines: string[];
   cities: string[];
-  flightLabel: string | null;
+  flightLabel: Program["flightLabelTyped"];
   airRoute: string | null;
   bookingUrl: string | null;
   descriptionUrl: string | null;
@@ -77,7 +77,7 @@ const plainOrNull = (text: string | null) => (text === null ? null : plain(text)
 const amount = (value: string) => Number(value);
 
 type Program = Pick<typeof programs.$inferSelect, "mtpeCode" | "title" | "days" | "nights" | "cities" | "origin"
-  | "flightLabel" | "airRoute" | "bookingUrl" | "descriptionUrl" | "embedUrl" | "reelUrl" | "reelCaption"
+  | "destination" | "flightLabelTyped" | "airRoute" | "bookingUrl" | "descriptionUrl" | "embedUrl" | "reelUrl" | "reelCaption"
   | "hotelNotes" | "rateNotes" | "supplementNotes" | "useGlobalConditions" | "legalNotice" | "relatedSubtitle"
   | "newBadgeEnabled" | "newBadgeLabel" | "newBadgeEndsOn">;
 type Departure = Pick<typeof departures.$inferSelect, "date" | "state" | "quota" | "quotaVisible" | "retirementLeadDays"
@@ -92,8 +92,6 @@ type ListKind = (typeof programListItems.$inferSelect)["kind"];
 export type ProgramRows = {
   program: Program;
   zones: string[];
-  destination: string | null;
-  category: string | null;
   cruiseLine: string | null;
   countries: string[];
   defaultConditions: string[];
@@ -132,13 +130,12 @@ export function serializeProgram(rows: ProgramRows, clock: Clock): ProgramJson {
     days: program.days,
     nights: program.nights,
     zones: rows.zones.map(plain),
-    destination: plainOrNull(rows.destination),
+    destination: plainOrNull(program.destination),
     origin: plainOrNull(program.origin),
-    category: plain(rows.category ?? (rows.cruiseLine === null ? "Circuito" : "Crucero")),
     countries: rows.countries.map(plain),
     airlines: rows.airlines.map(plain),
     cities: program.cities.map(plain),
-    flightLabel: plainOrNull(program.flightLabel),
+    flightLabel: program.flightLabelTyped,
     airRoute: plainOrNull(program.airRoute),
     bookingUrl: plainOrNull(program.bookingUrl),
     descriptionUrl: plainOrNull(program.descriptionUrl),
@@ -191,7 +188,7 @@ export function serializeProgram(rows: ProgramRows, clock: Clock): ProgramJson {
 const now = () => new Date(Math.round(hoursSince(new Date(0)) * 3_600_000));
 
 async function readPublishedProgram(db: Pick<ReturnType<typeof getDb>, "select">, code: number) {
-  const [program] = await db.select().from(programs).where(and(eq(programs.mtpeCode, code), eq(programs.state, "publicado")));
+  const [program] = await db.select(programColumns).from(programs).where(and(eq(programs.mtpeCode, code), eq(programs.state, "publicado")));
   if (!program) return null;
   const id = program.id;
   const names = (table: typeof countries | typeof airlines, bridge: typeof programCountries) =>
@@ -203,17 +200,10 @@ async function readPublishedProgram(db: Pick<ReturnType<typeof getDb>, "select">
   const [config] = await db.select({ timezone: settings.timezone, defaultConditions: settings.defaultConditions, legalNotice: settings.legalNotice }).from(settings);
   const linkedZones = await db.select({ name: zones.name }).from(programZones).innerJoin(zones, eq(programZones.zoneId, zones.id))
     .where(eq(programZones.programId, id)).orderBy(programZones.position, zones.id);
-  const [destination] = program.destinationId
-    ? await db.select({ name: destinations.name, matchingZone: zones.name }).from(destinations)
-      .leftJoin(zones, eq(zones.name, destinations.name)).where(eq(destinations.id, program.destinationId))
-    : [];
   const [cruiseLine] = program.cruiseLineId
     ? await db.select({ name: cruiseLines.name }).from(cruiseLines).where(eq(cruiseLines.id, program.cruiseLineId))
     : [];
   const countryNames = await names(countries, programCountries);
-  const [category] = program.categoryId
-    ? await db.select({ name: categories.name }).from(categories).where(eq(categories.id, program.categoryId))
-    : [];
   const airlineNames = await names(airlines, programAirlines);
   const cardPromotions = await db.select({ promotion: promotions }).from(programCardPromotions)
     .innerJoin(promotions, eq(programCardPromotions.promotionId, promotions.id))
@@ -236,10 +226,9 @@ async function readPublishedProgram(db: Pick<ReturnType<typeof getDb>, "select">
       .where(eq(programOptionalTours.programId, id)),
   );
   const zoneNames = linkedZones.map(({ name }) => name);
-  if (!zoneNames.length && destination?.matchingZone) zoneNames.push(destination.matchingZone);
   const rows: ProgramRows = {
-    program, zones: zoneNames, destination: destination?.name ?? null, cruiseLine: cruiseLine?.name ?? null,
-    countries: countryNames, category: category?.name ?? null, airlines: airlineNames,
+    program, zones: zoneNames, cruiseLine: cruiseLine?.name ?? null,
+    countries: countryNames, airlines: airlineNames,
     defaultConditions: config.defaultConditions, defaultLegalNotice: config.legalNotice,
     cardPromotions: cardPromotions.map(({ promotion }) => promotion),
     departures: departureRows.map(({ departure, promotion, lastSeatsThreshold }) => ({ ...departure, promotion, lastSeatsThreshold })),

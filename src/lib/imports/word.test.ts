@@ -22,13 +22,13 @@ test("extrae los seis bloques del Word sintético con datos aptos para revisar",
   expect(result.issues.map((issue) => issue.code)).toEqual(["departure_dates"]);
   expect(result.blocks).toEqual({
     general: {
-      confidence: "Alta", issues: [], data: {
+      confidence: "Revisar", issues: [expect.objectContaining({ code: "flight_label_review", field: "flightLabel" })], data: {
         mtpeCode: 990011, title: "Circuito del Bosque Ámbar", days: 3, nights: 2,
         recorrido: "Villa Ámbar – Puerto Nube", cities: ["Villa Ámbar", "Puerto Nube"],
-        countries: ["República Nube"], airlines: ["Aerolínea Aurora"], flightLabel: "AU 011", airRoute: "VAM – PNU",
+        countries: ["República Nube"], airlines: ["Aerolínea Aurora"], airRoute: "VAM – PNU",
         countryIds: ["country"], airlineIds: ["airline"],
       },
-      source: { title: "Circuito del Bosque Ámbar", cities: ["Villa Ámbar", "Puerto Nube"] },
+      source: { title: "Circuito del Bosque Ámbar", cities: ["Villa Ámbar", "Puerto Nube"], flightLabel: "AU 011" },
     },
     includes: { confidence: "Alta", issues: [], data: [{ kind: "incluye", body: "Traslado al hotel" }, { kind: "incluye", body: "Desayuno" }] },
     excludes: { confidence: "Alta", issues: [], data: [{ kind: "no_incluye", body: "Bebidas" }] },
@@ -50,6 +50,29 @@ test("extrae los seis bloques del Word sintético con datos aptos para revisar",
       ],
     },
   });
+});
+
+test("021 R9 y R10: conserva el destino libre y manda un vuelo sin equivalencia a revisión", () => {
+  const result = readWord(pkg(document([
+    "Título: Bosque Ámbar", "Destino: Villa Ámbar y Puerto Nube", "Vuelo: Incluye vuelo si hay disponibilidad",
+  ].map(paragraph).join(""))), { catalogs });
+  expect(result.blocks.general).toMatchObject({
+    confidence: "Revisar", data: { destination: "Villa Ámbar y Puerto Nube" },
+    source: { flightLabel: "Incluye vuelo si hay disponibilidad" },
+  });
+  expect(result.blocks.general.data).not.toHaveProperty("flightLabel");
+  expect(result.blocks.general.issues).toContainEqual(expect.objectContaining({ field: "flightLabel" }));
+});
+
+test.each([
+  ["Vuelo incluido", "Vuelo incluido"],
+  ["INCLÚYE  vuelo", "Vuelo incluido"],
+  ["Vuelo no incluido", "Vuelo no incluido"],
+  ["No incluye vuelo", "Vuelo no incluido"],
+])("021 R10: normaliza la equivalencia de vuelo %s", (source, flightLabel) => {
+  const result = readWord(pkg(document(paragraph(`Vuelo: ${source}`))), { catalogs });
+  expect(result.blocks.general).toMatchObject({ data: { flightLabel }, source: { flightLabel: source } });
+  expect(result.blocks.general.issues).not.toContainEqual(expect.objectContaining({ field: "flightLabel" }));
 });
 
 test("021 R7: presenta el título y las ciudades con la grafía que se guardará después de resolver catálogos", () => {
@@ -75,6 +98,7 @@ test("conserva los rótulos y no asigna referencias de catálogo ambiguas", () =
   expect(result.blocks.general).toMatchObject({
     confidence: "Revisar", data: { countries: ["República Nube"], airlines: ["Aerolínea Aurora"] },
     issues: [
+      { code: "flight_label_review", field: "flightLabel" },
       { code: "catalog_ambiguous", field: "countries" }, { code: "catalog_missing", field: "airlines" },
       { code: "catalog_ambiguous", field: "cities" },
     ],

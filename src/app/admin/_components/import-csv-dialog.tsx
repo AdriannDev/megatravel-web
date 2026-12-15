@@ -16,7 +16,7 @@ const actions = { create: "Alta", update: "Cambio", unchanged: "Sin cambios", er
 const fields: Record<string, string> = {
   precio_doble: "Precio doble", precio_anterior: "Precio anterior", mostrar_cupo: "Mostrar cupo",
   dias_antes_retiro: "Días antes del retiro", condicion_precio: "Condición de precio", cupo_inicial: "Cupo inicial",
-  titulo: "Título", dias: "Días", noches: "Noches", destino: "Destino", categoria: "Categoría",
+  titulo: "Título", dias: "Días", noches: "Noches", destino: "Destino",
 };
 
 function displayValue(value: CsvRow["fields"][string]) {

@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { getDb } from "../../db/client";
-import { airlines, bookings, departureOperations, departures, passengers, programAirlines, programs, quotaMovements } from "../../db/schema";
+import { airlines, bookings, departureOperations, departures, destinations, passengers, programAirlines, programs, quotaMovements, zones } from "../../db/schema";
 import { registerTestSchema } from "../../db/test-schema";
 import { operationRowByDeparture, listOperationRows } from "./rows";
 import { monthlySeats } from "./stats";
@@ -44,7 +44,11 @@ test("uses the Lima date floor in lists and charts, with prior dates available b
 
 test("derives quota, sales and status using active passengers and signed movements", async () => {
   const db = getDb();
-  const [program] = await db.insert(programs).values({ mtpeCode: 19002, title: "Selva", days: 8, nights: 7 }).returning();
+  const [destination] = await db.insert(destinations).values({ name: "Valle Ámbar" }).returning();
+  await db.insert(zones).values({ name: "Valle Ámbar" });
+  const [program] = await db.insert(programs).values({
+    mtpeCode: 19002, title: "Selva", days: 8, nights: 7, destinationId: destination.id, destination: "Valle Ámbar",
+  }).returning();
   const [departure] = await db.insert(departures).values({
     programId: program.id, date: "2099-01-20", quota: 1, quotaVisible: true, priceDouble: "1000",
   }).returning();

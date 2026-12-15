@@ -33,7 +33,6 @@ const program: ProgramJson = {
   origin: null,
   countries: ["Turquía", "Grecia", "Emiratos Árabes Unidos"],
   cities: ["Estambul", "Atenas", "Dubái"],
-  category: "Circuito",
   airlines: [],
   flightLabel: null,
   airRoute: null,

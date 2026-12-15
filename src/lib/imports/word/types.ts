@@ -1,3 +1,5 @@
+import type { ProgramJson } from "../../content/export";
+
 type WordConfidence = "Alta" | "Revisar" | "No detectado";
 
 const issueMessages = {
@@ -6,6 +8,7 @@ const issueMessages = {
   ambiguous: "Hay varios valores posibles. Elige el correcto en el editor.",
   catalog_missing: "No se encontró una coincidencia en el catálogo.",
   catalog_ambiguous: "Hay varias coincidencias en el catálogo. Elige la correcta en el editor.",
+  flight_label_review: "Revisa el texto de vuelo y elige la etiqueta en el editor.",
   currency: "Comprueba que el importe esté expresado en USD.",
   not_detected: "No se encontró contenido aplicable para este bloque.",
   forbidden: "Tu rol no permite proponer este bloque.",
@@ -29,16 +32,17 @@ export type WordGeneral = {
   title?: string;
   days?: number;
   nights?: number;
+  destination?: string;
   recorrido?: string;
   cities?: string[];
   countries?: string[];
   airlines?: string[];
-  flightLabel?: string;
+  flightLabel?: NonNullable<ProgramJson["flightLabel"]>;
   airRoute?: string;
   countryIds?: string[];
   airlineIds?: string[];
 };
-export type WordGeneralBlock = WordBlock<WordGeneral> & { source?: Pick<WordGeneral, "title" | "cities"> };
+export type WordGeneralBlock = WordBlock<WordGeneral> & { source?: Pick<WordGeneral, "title" | "cities"> & { flightLabel?: string } };
 export type WordItineraryDay = { day: number; title: string; body: string };
 export type WordListRow<K extends "incluye" | "no_incluye"> = { kind: K; body: string };
 export type WordHotel = {

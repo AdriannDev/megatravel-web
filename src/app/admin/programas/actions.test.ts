@@ -64,7 +64,7 @@ test("R2: unrelated program updates retain the legacy URL, even if the old form 
   expect(await updateProgram(id, 2, { days: 9, embedUrl })).toEqual({ version: 3 });
   expect(await updateProgram(id, 3, { embedUrl: "https://fb.watch/abc" })).toEqual({ error: "validation" });
   expect(await updateProgram(id, 3, { embedUrl: "<iframe></iframe>" })).toEqual({ error: "validation" });
-  expect(await byCode(mtpeCode)).toMatchObject([{ version: 3, embedUrl, title: "Nuevo título", days: 9 }]);
+  expect(await byCode(mtpeCode)).toMatchObject([{ version: 3, embedUrl, title: "Nuevo Título", days: 9 }]);
 });
 
 test("crea el borrador completo con una sola auditoría y conserva las plantillas del alta", async () => {
@@ -72,7 +72,8 @@ test("crea el borrador completo con una sola auditoría y conserva las plantilla
   const [{ id: airlineId }] = await db().insert(t.airlines).values({ name: "Aerolínea de prueba Word" }).returning({ id: t.airlines.id });
   const fields = newFields();
   const selection = {
-    general: { title: "Título del Word", cities: ["Lima"], countryIds: [countryId], airlineIds: [airlineId], airRoute: "LIM-MAD" },
+    general: { title: "Título del Word", cities: ["Lima"], countryIds: [countryId], airlineIds: [airlineId], airRoute: "LIM-MAD",
+      destination: "  Valle Ámbar  ", flightLabel: "Vuelo no incluido" },
     includes: included, excludes: [{ kind: "no_incluye", body: "Propinas" }], itinerary, rates,
     hotels: [{ country: "Perú", city: "Lima", hotel: "Hotel de prueba", hotelCategory: "4*", countryId }],
   };
@@ -80,7 +81,8 @@ test("crea el borrador completo con una sola auditoría y conserva las plantilla
   expect(result).toEqual({ id: expect.any(String), mtpeCode: fields.mtpeCode, version: 1 });
   if (!("id" in result)) throw new Error("Falta el borrador");
   const { id } = result;
-  expect(await byCode(fields.mtpeCode)).toMatchObject([{ ...fields, state: "borrador", cities: ["Lima"], airRoute: "LIM-MAD", hotelNotes: ["Nota predeterminada"] }]);
+  expect(await byCode(fields.mtpeCode)).toMatchObject([{ ...fields, state: "borrador", cities: ["Lima"], airRoute: "LIM-MAD",
+    destination: "Valle Ámbar", flightLabelTyped: "Vuelo no incluido", hotelNotes: ["Nota predeterminada"] }]);
   expect(await listsFor(id)).toEqual(expect.arrayContaining([
     ...included, ...selection.excludes, { kind: "condicion", body: "Condición predeterminada" },
   ]));
@@ -177,7 +179,7 @@ test("en una ficha publicada exige confirmación real, conserva su estado y usa 
   expect(await saveWordProgramGroupAction(id, 1, "general", changes, true)).toEqual({ version: 2 });
   expect(await saveWordProgramGroupAction(id, 1, "itinerary", itinerary, true)).toEqual({ error: "conflict" });
   expect(await saveWordProgramGroupAction(id, 2, "itinerary", itinerary, true)).toEqual({ version: 3 });
-  expect(await byCode(fields.mtpeCode)).toMatchObject([{ state: "publicado", version: 3, useGlobalConditions: false, ...changes }]);
+  expect(await byCode(fields.mtpeCode)).toMatchObject([{ state: "publicado", version: 3, useGlobalConditions: false, title: "Nuevo Título" }]);
   expect(await auditFor(id)).toEqual([{ action: "cambio", actor: productId }, { action: "cambio", actor: productId }]);
 });
 

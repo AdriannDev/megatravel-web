@@ -34,7 +34,11 @@ export async function submitProgram(data: FormData, openEditor: (href: string) =
       }
     }
   }
-  const input = { mtpeCode, title, days: Number(data.get("days")), nights: Number(data.get("nights")) };
+  const input = {
+    mtpeCode, title, days: Number(data.get("days")), nights: Number(data.get("nights")),
+    ...(data.has("destination") ? { destination: data.get("destination") || null } : {}),
+    ...(data.has("flightLabel") ? { flightLabel: data.get("flightLabel") || null } : {}),
+  };
   const result = await (cloneId ? cloneProgramAction(cloneId, mtpeCode)
     : word ? createProgramFromWordAction(input, word) : createProgram(input))
     .catch(() => ({ error: "connection" } as const));
@@ -124,15 +128,29 @@ export default function NewProgram({ cloneId, programTitle, returnHref = "/admin
                 {error?.field === name && <p id="error-alta" role="alert" className="text-xs font-semibold text-rose-700">{error.message}</p>}
               </div>
             ))}
+            {!cloneId && <>
+              <div className="grid gap-1.5">
+                <label htmlFor="alta-destination" className="text-xs font-bold text-mt-secondary">Destino</label>
+                <input id="alta-destination" name="destination" className={field} aria-describedby="alta-destination-help" />
+                <p id="alta-destination-help" className="text-xs text-mt-muted">Primera ciudad o país del recorrido</p>
+              </div>
+              <label className="grid gap-1.5 text-xs font-bold text-mt-secondary">Etiqueta de vuelo
+                <select name="flightLabel" defaultValue="" className={field}>
+                  <option value="">Sin etiqueta</option>
+                  <option>Vuelo incluido</option>
+                  <option>Vuelo no incluido</option>
+                </select>
+              </label>
+            </>}
             {error && !error.field && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">{error.message}</p>}
           </form>
         </AdminDialog>
       )}
       {importing && <WordDialog onClose={() => setImporting(false)} onApply={async (selection) => {
-        for (const { name } of fields) {
+        for (const name of [...fields.map((field) => field.name), "destination", "flightLabel"] as const) {
           const value = selection.general?.[name];
           const input = form.current?.elements.namedItem(name);
-          if (value !== undefined && input instanceof HTMLInputElement) input.value = String(value);
+          if (value !== undefined && (input instanceof HTMLInputElement || input instanceof HTMLSelectElement)) input.value = value === null ? "" : String(value);
         }
         setWord({ ...word, ...selection });
         setError(null);

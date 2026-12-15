@@ -1,4 +1,5 @@
 import { eq, sql } from "drizzle-orm";
+import { NodePgSession } from "drizzle-orm/node-postgres";
 import { updateTag } from "next/cache";
 import { beforeEach, expect, test, vi } from "vitest";
 import { createProgram, restoreProgramTemplateAction, setProgramState, updateProgram } from "../../app/admin/programas/actions";
@@ -6,7 +7,7 @@ import { updateContentSettingsAction } from "../../app/admin/catalogos/actions";
 import { programQuoteUrl } from "../../components/programs/detail";
 import { getDb } from "../../db/client";
 import { registerTestSchema } from "../../db/test-schema";
-import { categories, cruiseLines, destinations, programListItems, programs, settings, stateChanges, users } from "../../db/schema";
+import { cruiseLines, programListItems, programs, settings, stateChanges, users } from "../../db/schema";
 import type { Role } from "../auth/session";
 import { formatDepartureDate } from "./format";
 import { getContentSettings, updateContentSettings } from "./settings";
@@ -188,12 +189,27 @@ test("R9: of two saves from the same version the first wins and the second is a 
   expect(await allPrograms()).toMatchObject([{ title: "Primero", days: 9, nights: 7, version: 2 }]);
 });
 
-test("015 R2: create and edit accept the new program fields and validate catalog references", async () => {
-  const [destination] = await db().insert(destinations).values({ name: "Perú" }).returning();
-  const [category] = await db().insert(categories).values({ name: "Circuitos" }).returning();
+test.each(["borrador", "publicado", "retirado"] as const)("021 edits the new fields and rejects a stale edit in %s", async (state) => {
+  const queries = vi.spyOn(NodePgSession.prototype, "prepareQuery");
+  const { id } = await created({ ...PERU, destination: "  Valle Azul  ", flightLabel: "Vuelo incluido" });
+  const insert = queries.mock.calls.map(([query]) => query.sql).find((statement) => statement.includes('insert into "programs"'));
+  queries.mockRestore();
+  expect(insert).toContain('"flight_label_typed"');
+  expect(insert).not.toMatch(/"destination_id"|"category_id"|"flight_label"/);
+
+  await db().update(programs).set({ state }).where(eq(programs.id, id));
+  expect(await allPrograms()).toMatchObject([{ state, destination: "Valle Azul", flightLabelTyped: "Vuelo incluido" }]);
+  expect(await updateProgram(id, 1, { flightLabel: "vuelo incluido" })).toEqual({ error: "validation" });
+
+  expect(await updateProgram(id, 1, { destination: "   ", flightLabel: null })).toEqual({ version: 2 });
+  expect(await updateProgram(id, 1, { destination: "Valle Verde", flightLabel: "Vuelo no incluido" })).toEqual({ error: "conflict" });
+  expect(await allPrograms()).toMatchObject([{ state, destination: null, flightLabelTyped: null, version: 2 }]);
+  expect(await updateProgram(id, 2, { destination: "  Valle Verde ", flightLabel: "Vuelo no incluido" })).toEqual({ version: 3 });
+  expect(await allPrograms()).toMatchObject([{ state, destination: "Valle Verde", flightLabelTyped: "Vuelo no incluido", version: 3 }]);
+});
+
+test("015 R2: create and edit preserve the optional program details", async () => {
   const fields = {
-    destinationId: destination.id,
-    categoryId: category.id,
     bookingUrl: "https://example.com/book",
     descriptionUrl: "https://example.com/description",
     reelUrl: "https://example.com/reel",
@@ -211,7 +227,7 @@ test("015 R2: create and edit accept the new program fields and validate catalog
   expect(await updateProgram(id, 1, { destinationId: missing })).toEqual({ error: "validation" });
   expect(await updateProgram(id, 1, { categoryId: missing })).toEqual({ error: "validation" });
   expect(await updateProgram(id, 1, { bookingUrl: "javascript:void(0)" })).toEqual({ error: "validation" });
-  const cleared = { categoryId: null, destinationId: null, bookingUrl: null, useGlobalConditions: true };
+  const cleared = { bookingUrl: null, useGlobalConditions: true };
   expect(await updateProgram(id, 1, cleared)).toEqual({ version: 2 });
   expect(await allPrograms()).toMatchObject([{ ...cleared, version: 2 }]);
 });

@@ -57,17 +57,17 @@ function BoardKpis({ tab, counts, activate }: { tab: Tab; counts: Indicators; ac
   </div>;
 }
 
-/** Tabs with counters, flat/grouped switch and filters (destination, promotion, month and text that filters while typing). */
-export function BoardControls({ filters, grouped, counts, destinations, promotions, months, children }: {
+/** Tabs with counters, flat/grouped switch and filters (promotion, month and text that filters while typing). */
+export function BoardControls({ filters, grouped, counts, promotions, months, children }: {
   filters: BoardFilters; grouped: boolean; counts: Indicators;
-  destinations: [string, string][]; promotions: [string, string][]; months: string[]; children: ReactNode;
+  promotions: [string, string][]; months: string[]; children: ReactNode;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [query, setQuery] = useState(filters.q ?? "");
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
-  const active = Boolean(filters.q || filters.destinationId || filters.promotionId || filters.month);
+  const active = Boolean(filters.q || filters.promotionId || filters.month);
 
   function navigate(next: BoardFilters, group = grouped) {
     const params = new URLSearchParams();
@@ -125,7 +125,6 @@ export function BoardControls({ filters, grouped, counts, destinations, promotio
               }} />
           </label>
           {([
-            ["destinationId", "Destino", "Todos los destinos", destinations],
             ["promotionId", "Promoción", "Todas las promos", promotions],
             ["month", "Mes", "Todos los meses", months.map((month) => [month, monthLabel.format(new Date(`${month}-01T00:00:00Z`))])],
           ] as const).map(([name, label, all, options]) => (

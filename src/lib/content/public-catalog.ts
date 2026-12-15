@@ -3,7 +3,7 @@ import { cacheLife, cacheTag } from "next/cache";
 import type { ProgramCardImage } from "../../components/programs/program-card";
 import { getDb } from "../../db/client";
 import {
-  programs, zones, settings, departureOperations, departures, promotions, countries, programCountries, categories, destinations, programZones, airlines,
+  programs, zones, settings, departureOperations, departures, promotions, countries, programCountries, programZones, airlines,
   cruiseLines, programAirlines, programCardPromotions, programRates, supplements, itineraryDays, programListItems, programHotels, optionalTours, programOptionalTours, tourCatalog,
 } from "../../db/schema";
 import { getProgramCardImages } from "../media/program-media";
@@ -30,7 +30,7 @@ const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLo
 /** R10: every searchable block of RF-02 except the MTPE code, which is matched exactly (110038 is not 10038). */
 export function indexProgram(program: ProgramJson, airlineIatas: (string | null)[] = []): CatalogEntry {
   const text = [
-    program.title, ...program.zones, ...program.countries, ...program.cities, program.destination ?? "", program.category, ...program.airlines,
+    program.title, ...program.zones, ...program.countries, ...program.cities, program.destination ?? "", ...program.airlines,
     ...airlineIatas, program.cruiseLine ?? "", program.flightLabel ?? "", program.airRoute ?? "",
     ...program.itinerary.flatMap((day) => [day.title, day.body]),
     ...program.hotels.flatMap((hotel) => [hotel.country, hotel.city, hotel.hotel, hotel.category]),
@@ -47,7 +47,8 @@ const now = () => new Date(Math.round(hoursSince(new Date(0)) * 3_600_000));
 // R18: only the columns needed by serializeProgram and the snapshot joins.
 const PROGRAM_COLUMNS = {
   id: programs.id, mtpeCode: programs.mtpeCode, title: programs.title, days: programs.days, nights: programs.nights,
-  cities: programs.cities, origin: programs.origin, flightLabel: programs.flightLabel, airRoute: programs.airRoute,
+  cities: programs.cities, origin: programs.origin, destination: programs.destination,
+  flightLabelTyped: programs.flightLabelTyped, airRoute: programs.airRoute,
   bookingUrl: programs.bookingUrl, descriptionUrl: programs.descriptionUrl, hotelNotes: programs.hotelNotes,
   rateNotes: programs.rateNotes, supplementNotes: programs.supplementNotes, useGlobalConditions: programs.useGlobalConditions,
   embedUrl: programs.embedUrl, reelUrl: programs.reelUrl, reelCaption: programs.reelCaption,
@@ -86,10 +87,9 @@ export async function loadPublishedCatalogSnapshot(): Promise<CatalogEntry[]> {
   cacheLife({ stale: 30, revalidate: 60, expire: 60 });
   const db = getDb();
   const published = await db.select({
-    program: PROGRAM_COLUMNS, destination: destinations.name, destinationZone: zones.name, cruiseLine: cruiseLines.name, category: categories.name,
+    program: PROGRAM_COLUMNS, cruiseLine: cruiseLines.name,
   }).from(programs)
-    .leftJoin(destinations, eq(programs.destinationId, destinations.id)).leftJoin(zones, eq(destinations.name, zones.name))
-    .leftJoin(categories, eq(programs.categoryId, categories.id)).leftJoin(cruiseLines, eq(programs.cruiseLineId, cruiseLines.id))
+    .leftJoin(cruiseLines, eq(programs.cruiseLineId, cruiseLines.id))
     .where(eq(programs.state, "publicado")).orderBy(asc(programs.mtpeCode));
   if (published.length === 0) return [];
   const ids = published.map(({ program }) => program.id);
@@ -142,11 +142,9 @@ export async function loadPublishedCatalogSnapshot(): Promise<CatalogEntry[]> {
   const [dayOf, itemOf, hotelOf, tourOf] = [byProgram(dayRows), byProgram(itemRows), byProgram(hotelRows), byProgram([...tourRows, ...sharedTourRows].sort((a, b) => a.position - b.position))];
   const clock = { timezone: config.timezone, now: now() };
   return published
-    .map(({ program, destination, destinationZone, cruiseLine, category }) => {
-      const links = zonesOf(program.id).map(({ name }) => name);
-      const zoneNames = links.length ? links : destinationZone ? [destinationZone] : [];
+    .map(({ program, cruiseLine }) => {
       const rows: ProgramRows = {
-        program, zones: zoneNames, destination, cruiseLine, category,
+        program, zones: zonesOf(program.id).map(({ name }) => name), cruiseLine,
         defaultConditions: config.defaultConditions, defaultLegalNotice: config.legalNotice,
         countries: countryOf(program.id).map(({ name }) => name),
         airlines: airlineOf(program.id).map(({ name }) => name),

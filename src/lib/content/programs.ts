@@ -1,6 +1,6 @@
 import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "../../db/client";
-import { categories, cruiseLines, destinations, programListItems, programs, settings, stateChanges } from "../../db/schema";
+import { cruiseLines, programListItems, programs, settings, stateChanges } from "../../db/schema";
 import { recordCmsAudit } from "../admin/audit";
 import type { Action } from "./permissions";
 import { resolveEmbedUrl } from "./embed";
@@ -14,16 +14,50 @@ export type ContentError = { error: "conflict" | "forbidden" | "validation" };
 export const VALIDATION: ContentError = { error: "validation" };
 export const CONFLICT: ContentError = { error: "conflict" };
 
+export const programColumns = {
+  id: programs.id,
+  mtpeCode: programs.mtpeCode,
+  state: programs.state,
+  title: programs.title,
+  days: programs.days,
+  nights: programs.nights,
+  destination: programs.destination,
+  cities: programs.cities,
+  flightLabelTyped: programs.flightLabelTyped,
+  airRoute: programs.airRoute,
+  bookingUrl: programs.bookingUrl,
+  descriptionUrl: programs.descriptionUrl,
+  reelUrl: programs.reelUrl,
+  reelCaption: programs.reelCaption,
+  origin: programs.origin,
+  hotelNotes: programs.hotelNotes,
+  rateNotes: programs.rateNotes,
+  supplementNotes: programs.supplementNotes,
+  useGlobalConditions: programs.useGlobalConditions,
+  legalNotice: programs.legalNotice,
+  relatedSubtitle: programs.relatedSubtitle,
+  embedUrl: programs.embedUrl,
+  cruiseLineId: programs.cruiseLineId,
+  newBadgeEnabled: programs.newBadgeEnabled,
+  newBadgeLabel: programs.newBadgeLabel,
+  newBadgeEndsOn: programs.newBadgeEndsOn,
+  version: programs.version,
+  createdAt: programs.createdAt,
+  updatedAt: programs.updatedAt,
+  createdBy: programs.createdBy,
+  updatedBy: programs.updatedBy,
+};
+
 type ProgramRow = typeof programs.$inferInsert;
 type Editable = Pick<
   ProgramRow,
-  | "title" | "days" | "nights" | "destinationId" | "categoryId" | "cities" | "flightLabel" | "airRoute"
+  | "title" | "days" | "nights" | "destination" | "cities" | "flightLabelTyped" | "airRoute"
   | "bookingUrl" | "descriptionUrl" | "reelUrl" | "reelCaption" | "hotelNotes" | "rateNotes" | "supplementNotes"
   | "useGlobalConditions" | "legalNotice" | "relatedSubtitle" | "embedUrl" | "origin" | "cruiseLineId"
   | "newBadgeEnabled" | "newBadgeLabel" | "newBadgeEndsOn"
 >;
 export type ProgramInput = Partial<Editable>;
-export type NewProgram = Omit<ProgramRow, "id" | "state" | "version" | "createdAt" | "updatedAt" | "createdBy" | "updatedBy">;
+export type NewProgram = Pick<ProgramRow, "mtpeCode"> & Editable;
 type DbTx = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
 /** R13: the MTPE code given on create is already used by another program; nothing is written. */
 const DUPLICATE_CODE = { error: "DUPLICATE_CODE" } as const;
@@ -70,14 +104,14 @@ const href = (value: unknown) => {
   return typeof url === "string" ? safeHttpsUrl(url) ? url : INVALID : url;
 };
 
-const FIELDS: { [K in keyof Editable]-?: (value: unknown) => Editable[K] | typeof INVALID } = {
+type InputFields = Omit<Editable, "flightLabelTyped"> & { flightLabel: Editable["flightLabelTyped"] };
+const FIELDS: { [K in keyof InputFields]-?: (value: unknown) => InputFields[K] | typeof INVALID } = {
   title: nonEmpty,
   days: integer(1),
   nights: integer(0),
-  destinationId: nullableId,
-  categoryId: nullableId,
+  destination: optional,
   cities: list,
-  flightLabel: optional,
+  flightLabel: (value) => value === null || value === "Vuelo incluido" || value === "Vuelo no incluido" ? value : INVALID,
   airRoute: optional,
   bookingUrl: href,
   descriptionUrl: href,
@@ -109,13 +143,10 @@ const CREATE_FIELDS = {
 };
 const REQUIRED_ON_CREATE = ["mtpeCode", "title", "days", "nights"] as const;
 
-async function missingTaxonomy(tx: DbTx, { cruiseLineId, destinationId, categoryId }: ProgramInput) {
-  for (const [table, id] of [[cruiseLines, cruiseLineId], [destinations, destinationId], [categories, categoryId]] as const) {
-    if (!id) continue;
-    const [found] = await tx.select({ id: table.id }).from(table).where(eq(table.id, id)).for("key share");
-    if (!found) return true;
-  }
-  return false;
+async function missingCruiseLine(tx: DbTx, cruiseLineId: ProgramInput["cruiseLineId"]) {
+  if (!cruiseLineId) return false;
+  const [found] = await tx.select({ id: cruiseLines.id }).from(cruiseLines).where(eq(cruiseLines.id, cruiseLineId)).for("key share");
+  return !found;
 }
 
 export const isId = (value: unknown): value is string => typeof value === "string" && UUID.test(value);
@@ -132,7 +163,7 @@ export function parseProgramInput(raw: unknown, mode: "create" | "update"): Prog
     if (!Object.hasOwn(fields, key)) return null;
     const parsed = fields[key](value);
     if (parsed === INVALID) return null;
-    input[key] = parsed;
+    input[key === "flightLabel" ? "flightLabelTyped" : key] = parsed;
   }
   if (mode === "create" ? REQUIRED_ON_CREATE.some((key) => !(key in input)) : Object.keys(input).length === 0) return null;
   return input;
@@ -141,7 +172,7 @@ export function parseProgramInput(raw: unknown, mode: "create" | "update"): Prog
 /** Creates the draft with snapshots of the current default notes and conditions (015 R4). */
 export function createProgram(input: NewProgram, actor: string, options?: { tx?: DbTx; preserveNotes?: boolean }) {
   const run = async (tx: DbTx) => {
-    if (await missingTaxonomy(tx, input)) return VALIDATION;
+    if (await missingCruiseLine(tx, input.cruiseLineId)) return VALIDATION;
     let notes: Pick<ProgramRow, "hotelNotes" | "rateNotes" | "supplementNotes"> = {};
     let conditions: string[] = [];
     let fields = input;
@@ -160,18 +191,18 @@ export function createProgram(input: NewProgram, actor: string, options?: { tx?:
         ...(input.cities === undefined ? {} : { cities: input.cities.map(formatTitle) }),
       };
     }
-    const [created] = await tx
-      .insert(programs)
-      .values({
-        ...notes,
-        ...fields,
-        state: "borrador",
-        version: 1,
-        createdBy: actor,
-        updatedBy: actor,
-      })
-      .onConflictDoNothing({ target: programs.mtpeCode })
-      .returning({ id: programs.id, mtpeCode: programs.mtpeCode, version: programs.version });
+    const data = { ...notes, ...fields, state: "borrador" as const, version: 1, createdBy: actor, updatedBy: actor };
+    // Drizzle's table insert includes every schema column. Keep retired columns out of the SQL while 0015 retains them.
+    const columns = (Object.keys(data) as (keyof typeof data)[]).filter((key) => data[key] !== undefined);
+    const names = columns.map((key) => sql.identifier(programColumns[key].name));
+    const values = columns.map((key) => sql.param(data[key], programColumns[key]));
+    const { rows } = await tx.execute(sql`
+      insert into ${programs} (${sql.join(names, sql`, `)})
+      values (${sql.join(values, sql`, `)})
+      on conflict (${sql.identifier(programs.mtpeCode.name)}) do nothing
+      returning ${programs.id}, ${programs.mtpeCode} as "mtpeCode", ${programs.version}
+    `);
+    const created: Pick<typeof programs.$inferSelect, "id" | "mtpeCode" | "version"> | undefined = rows[0];
     if (!created) return DUPLICATE_CODE;
     if (conditions.length > 0) {
       await tx.insert(programListItems).values(conditions.map((body, position) => ({
@@ -216,7 +247,7 @@ export function updateProgram(id: string, version: number, input: ProgramInput, 
         else changes.cities = cities.map(formatTitle);
       }
     }
-    if (await missingTaxonomy(tx, input)) return VALIDATION;
+    if (await missingCruiseLine(tx, input.cruiseLineId)) return VALIDATION;
     const [updated] = await writeProgram(tx, id, version, changes, actor);
     if (!updated) return CONFLICT;
     await recordCmsAudit(tx, { entity: "program", entityId: id, actor, action: "cambio",

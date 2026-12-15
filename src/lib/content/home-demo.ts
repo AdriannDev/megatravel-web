@@ -60,7 +60,7 @@ const seeds: Seed[] = [
 function program(seed: Seed): ProgramJson {
   return {
     code: seed.code, title: seed.title, days: seed.days, nights: seed.days - 1, zones: [seed.zone], countries: seed.countries,
-    destination: seed.destination ?? null, origin: seed.origin ?? null, category: seed.cruiseLine ? "Crucero" : "Circuito",
+    destination: seed.destination ?? null, origin: seed.origin ?? null,
     airlines: [seed.airline], cities: seed.cities, flightLabel: null, airRoute: null,
     bookingUrl: null, descriptionUrl: null, embedUrl: null, reel: null, fromPrice: seed.price, cruiseLine: seed.cruiseLine ?? null,
     newBadge: seed.isNew ? { label: "NUEVO", endsOn: null } : null, cardPromotions: seed.cardPromotion ? [seed.cardPromotion] : [],

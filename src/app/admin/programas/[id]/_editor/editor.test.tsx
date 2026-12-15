@@ -28,13 +28,12 @@ vi.mock("../../../catalogos/actions", () => ({ upsertCatalogItemAction: vi.fn() 
 vi.mock("../../actions", () => ({ cloneProgramAction: vi.fn(),
   saveBlockAction: vi.fn(), setProgramState: vi.fn(), updateProgram: vi.fn() }));
 const program = { id: "peru", title: "Circuito Perú", mtpeCode: 10038, version: 7, state: "borrador" as const,
-  days: 2, nights: 1, cities: ["Cusco"], origin: null, cruiseLineId: null, destinationId: null, categoryId: null,
-  destination: null, flightLabelTyped: null,
-  airRoute: null, flightLabel: null, bookingUrl: null, descriptionUrl: null, reelUrl: null, reelCaption: null,
+  days: 2, nights: 1, cities: ["Cusco"], origin: null, cruiseLineId: null, destination: "Perú",
+  airRoute: null, flightLabelTyped: null, bookingUrl: null, descriptionUrl: null, reelUrl: null, reelCaption: null,
   legalNotice: null, relatedSubtitle: null, hotelNotes: [], rateNotes: [], supplementNotes: [], useGlobalConditions: false, embedUrl: null,
   createdAt: new Date(0), updatedAt: new Date(0), createdBy: null, updatedBy: null };
 const badge = { newBadgeEnabled: true, newBadgeLabel: "Recién llegado", newBadgeEndsOn: "2028-02-29" };
-const general = { ...program, ...badge, destination: "Perú", category: null, cruiseLine: null,
+const general = { ...program, ...badge, flightLabel: null, cruiseLine: null,
   countries: [{ id: "pe", name: "Perú" }], zones: [], cardPromotions: [], airlines: [] };
 const progress = completeness({ program: { ...program, ...badge, useGlobalConditions: false }, countries: general.countries,
   departures: [], rates: [], listItems: [], itinerary: [], hotels: [], supplements: [], optionalTours: [], sharedTours: [] });
@@ -46,7 +45,7 @@ const departure: BoardRow = {
   program: { id: program.id, mtpeCode: 10038, title: program.title, zoneId: null, zone: null, destination: null, days: 2, nights: 1 },
 };
 const loaded = (state: "borrador" | "publicado" = "borrador", useGlobalConditions = false) => ({
-  program: { ...program, ...badge, state, useGlobalConditions }, zone: "Perú", destination: general.destination, category: general.category, cruiseLine: general.cruiseLine, countries: general.countries,
+  program: { ...program, ...badge, state, useGlobalConditions }, zone: "Perú", cruiseLine: general.cruiseLine, countries: general.countries,
   zones: [], cardPromotions: [], defaultConditions: [], sharedTours: [], airlines: [], departures: [], rates: [], supplements: [], itinerary: [], listItems: [], hotels: [], optionalTours: [], related: [],
 });
 async function renderPage(role: "administrador" | "producto" | "marketing" | "reservas" | "ventas", seccion?: string, state?: "borrador" | "publicado") {
@@ -178,13 +177,13 @@ test("saves prototype program links and the conditions override", async () => {
   const data = new FormData();
   const fields = { title: program.title, days: "2", nights: "1", bookingUrl: "https://example.org/reserva",
     descriptionUrl: "https://example.org/descriptivo", reelUrl: "https://example.org/reel", reelCaption: "Viaja a Cusco",
-    destinationId: "", categoryId: "", legalNotice: "Aviso local",
+    destination: "", flightLabel: "", legalNotice: "Aviso local",
     relatedSubtitle: "Más viajes por Perú", useGlobalConditions: "off" };
   for (const [key, value] of Object.entries(fields)) data.set(key, value);
   vi.mocked(updateProgram).mockClear().mockResolvedValueOnce({ version: 8 });
   await saveEditor(program.id, 7, data, ["general"], false);
   expect(updateProgram).toHaveBeenCalledWith(program.id, 7, { ...fields, days: 2, nights: 1, cities: [],
-    destinationId: null, categoryId: null, useGlobalConditions: false });
+    destination: null, flightLabel: null, useGlobalConditions: false });
 });
 
 test("publishes after updating the pending blocks with consecutive versions and stops on conflict", async () => {

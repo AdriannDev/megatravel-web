@@ -23,7 +23,7 @@ const departure = (date: string, extra: Partial<Departure> = {}): Departure => (
   date, returnDate: date, priceDouble: 1000, pricePrevious: null, priceCondition: "Por persona en habitación doble", priority: null, retirementDate: date, quota: null, lastSeats: false, promotion: null, ...extra,
 });
 const program = (code: number, extra: Partial<ProgramJson> = {}): ProgramJson => ({
-  code, title: `Programa ${code}`, days: 8, nights: 7, zones: [], destination: null, origin: null, countries: [], category: "Circuito", airlines: [], cities: [],
+  code, title: `Programa ${code}`, days: 8, nights: 7, zones: [], destination: null, origin: null, countries: [], airlines: [], cities: [],
   flightLabel: null, airRoute: null, reel: null, bookingUrl: null, descriptionUrl: null, embedUrl: null,
   fromPrice: 1000, cruiseLine: null, newBadge: null, cardPromotions: [], departures: [departure("2027-05-01")], rates: [], supplements: [], itinerary: [], includes: [], excludes: [],
   requirements: [], conditions: [], hotels: [], optionalTours: [], hotelNotes: [], rateNotes: [], supplementNotes: [], legalNotice: null, relatedSubtitle: null, ...extra,
@@ -46,7 +46,7 @@ describe("filterCatalogSnapshot (R11–R13)", () => {
 
   test("facets only offer values the URL parser accepts back (≤ 80 characters)", () => {
     const [short, long] = ["é".repeat(80), "é".repeat(81)];
-    const facets = filterCatalogSnapshot([indexProgram(program(1, { zones: [long], countries: [short, long], category: long }))],
+    const facets = filterCatalogSnapshot([indexProgram(program(1, { zones: [long], countries: [short, long] }))],
       DEFAULT).facets;
     expect(facets).toMatchObject({ countries: [short], zones: [] });
     expect(parseCatalogParams({ pais: short }).pais).toEqual([short]);
@@ -83,14 +83,14 @@ describe("filterCatalogSnapshot (R11–R13)", () => {
 describe("the seven filter groups of 017 D1 over a snapshot", () => {
   const promo = (label: string, style: "estandar" | "flash_sale" | "cinta" = "estandar") => ({ label, color: "#123456", style });
   const snapshot = [
-    program(1, { countries: ["Italia"], zones: ["Europa", "Mediterráneo"], days: 8, cities: ["Roma"], airlines: ["Iberia"], category: "Clásico",
+    program(1, { countries: ["Italia"], zones: ["Europa", "Mediterráneo"], days: 8, cities: ["Roma"], airlines: ["Iberia"],
       hotels: [{ country: "Italia", city: "Roma", hotel: "H1", category: "Superior" }],
       departures: [departure("2027-05-03", { promotion: promo("FLASH SALE", "flash_sale") }), departure("2027-07-01")] }),
     program(2, { countries: ["Francia"], zones: ["Europa"], days: 12, cities: ["París"], airlines: ["Air France"],
       hotels: [{ country: "Francia", city: "París", hotel: "H2", category: "Turista" }], newBadge: { label: "NUEVO", endsOn: null },
       departures: [departure("2027-06-10")] }),
     program(3, { countries: ["Bahamas"], zones: ["Caribe"], days: 15, cities: ["Nassau"], cruiseLine: "MSC",
-      category: "Cruceros", departures: [departure("2027-05-20", { promotion: promo("VERANO", "cinta") })] }),
+      departures: [departure("2027-05-20", { promotion: promo("VERANO", "cinta") })] }),
     program(4, { countries: ["Italia", "Francia"], zones: ["Europa"], days: 5, cities: ["Roma", "París"], airlines: ["Iberia", "Air France"],
       cruiseLine: "Costa", departures: [departure("2027-08-01")] }),
   ].map((item) => indexProgram(item));
@@ -199,7 +199,7 @@ const reset = async () => {
 describe("listPublishedCatalog against PostgreSQL (R9–R11, R15, R18)", () => {
   beforeEach(async () => {
     await reset();
-    const [orient, caribe, , artico, oceania, med] = await conn().insert(zones)
+    const [orient, caribe, asia, artico, oceania, med] = await conn().insert(zones)
       .values(["Medio Oriente", "Caribe", "Asia", "Ártico", "Oceanía", "Mediterráneo"].map((name) => ({ name }))).returning();
     const [turquia, grecia, bahamas, japon, islandia, australia] = await conn().insert(countries)
       .values(["Turquía", "Grecia", "Bahamas", "Japón", "Islandia", "Australia"].map((name) => ({ name }))).returning();
@@ -217,8 +217,8 @@ describe("listPublishedCatalog against PostgreSQL (R9–R11, R15, R18)", () => {
       { ...common, mtpeCode: 10038, title: "Turquía y Grecia", days: 12, categoryId: clasico.id, cities: ["Estambul", "Atenas"],
         hotelNotes: ["Pasaporte con seis meses de vigencia"], origin: "Lima",
         newBadgeEnabled: true, newBadgeEndsOn: "2027-03-09" }, // the badge ended before today in Lima
-      { ...common, mtpeCode: 20001, title: "Crucero por el Caribe", days: 8, categoryId: cruceros.id, destinationId: easternSea.id, cruiseLineId: msc.id },
-      { ...common, mtpeCode: 110038, title: "Japón express", days: 15, categoryId: aventura.id, destinationId: japan.id, newBadgeEnabled: true,
+      { ...common, mtpeCode: 20001, title: "Crucero por el Caribe", days: 8, categoryId: cruceros.id, destinationId: easternSea.id, destination: "Mar Oriental", cruiseLineId: msc.id },
+      { ...common, mtpeCode: 110038, title: "Japón express", days: 15, categoryId: aventura.id, destinationId: japan.id, destination: "Japón", newBadgeEnabled: true,
         newBadgeEndsOn: "2027-03-10" },
       { ...common, mtpeCode: 30001, state: "borrador", title: "Islandia boreal", days: 6 },
       { ...common, mtpeCode: 30002, state: "retirado", title: "Islandia retirada", days: 6 },
@@ -229,7 +229,7 @@ describe("listPublishedCatalog against PostgreSQL (R9–R11, R15, R18)", () => {
       [a, turquia], [a, grecia], [b, bahamas], [c, japon], [d, islandia], [e, islandia], [g, australia],
     ].map(([program, country]) => ({ programId: program.id, targetId: country.id })));
     await conn().insert(programAirlines).values({ programId: a.id, targetId: turkish.id });
-    await conn().insert(programZones).values([[a, orient], [b, caribe], [d, artico], [e, artico], [f, artico], [g, oceania]]
+    await conn().insert(programZones).values([[a, orient], [b, caribe], [c, asia], [d, artico], [e, artico], [f, artico], [g, oceania]]
       .map(([program, zone]) => ({ programId: program.id, zoneId: zone.id, position: 1 })));
     await conn().insert(programZones).values({ programId: a.id, zoneId: med.id, position: 2 });
     const sale = (programId: string, date: string, priceDouble: string, extra: object = {}) =>
@@ -302,11 +302,25 @@ describe("listPublishedCatalog against PostgreSQL (R9–R11, R15, R18)", () => {
       fromPrice: 1500, zones: ["Medio Oriente", "Mediterráneo"], origin: "Lima",
       cardPromotions: [{ label: "FLASH SALE", color: "#FF0000", style: "flash_sale" }],
     });
-    expect(result.items[0]).toMatchObject({ zones: ["Asia"], destination: "Asia" });
+    expect(result.items[0]).toMatchObject({ zones: ["Asia"], destination: "Japón" });
     expect(turkey.departures.map((row) => [row.date, row.promotion?.label ?? null])).toEqual([
       ["2027-03-12", null], ["2027-04-20", "FLASH SALE"],
     ]);
     expect(JSON.stringify(result)).not.toMatch(/"id"|"state"/);
+  });
+
+  test("021 R9: searches free destination text and uses only configured zones", async () => {
+    await conn().update(programs).set({ destination: "Mediterráneo" }).where(eq(programs.mtpeCode, 110038));
+    const result = await listPublishedCatalog({ q: "mediterraneo", destino: "Asia", categoria: "Aventura" });
+    expect(codes(result)).toEqual([110038, 10038]);
+    expect(result.items[0]).toMatchObject({ destination: "Mediterráneo", zones: ["Asia"] });
+    expect(result.facets).not.toHaveProperty("destinations");
+
+    const [japan] = await conn().select({ id: programs.id }).from(programs).where(eq(programs.mtpeCode, 110038));
+    await conn().delete(programZones).where(eq(programZones.programId, japan.id));
+    const withoutZone = await listPublishedCatalog({ q: "japon" });
+    expect(withoutZone.items).toMatchObject([{ code: 110038, destination: "Mediterráneo", zones: [] }]);
+    expect(codes(await listPublishedCatalog({ q: "aventura" }))).toEqual([]);
   });
 
   test("R18: the loader selects the public origin and avoids audit columns", async () => {
@@ -316,7 +330,7 @@ describe("listPublishedCatalog against PostgreSQL (R9–R11, R15, R18)", () => {
     queries.mockRestore();
     expect(statements).toContain("mtpe_code");
     expect(statements).toContain("origin");
-    expect(statements).not.toMatch(/created_|updated_|quota_reviewed_at|version/);
+    expect(statements).not.toMatch(/created_|updated_|quota_reviewed_at|version|destination_id|category_id|"flight_label"|destinations|categories/);
   });
 
   test("R15: the snapshot is cached under the public tag for at most 60 seconds", async () => {
@@ -413,7 +427,7 @@ describe("volume of 300 programs × 20 departures (R16, RNF-03, RNF-08)", () => 
   const synthetic = (index: number) => program(50_000 + index, {
     title: `Circuito ${index} por Estambul y Capadocia`, days: 5 + (index % 15), zones: [`Zona ${index % 8}`],
     countries: [`País ${index % 20}`, `País ${(index + 3) % 20}`], cities: Array.from({ length: 8 }, (_, n) => `Ciudad ${n}`),
-    category: `Categoría ${index % 6}`, fromPrice: 1000 + index,
+    fromPrice: 1000 + index,
     airlines: [`Aerolínea ${index % 5}`], cruiseLine: index % 10 === 0 ? `Naviera ${index % 3}` : null,
     newBadge: index % 7 === 0 ? { label: "NUEVO", endsOn: null } : null,
     departures: Array.from({ length: DEPARTURES }, (_, n) => departure(`2027-${String(4 + (n % 9)).padStart(2, "0")}-${10 + (n % 18)}`,
