@@ -88,6 +88,7 @@ test("renders the presentation: eyebrow, code, actions, stats, price, flight and
   const html = render();
   const header = html.slice(0, html.indexOf('aria-label="Secciones del programa"'));
   expect(header).toMatch(/Europa · Mediterráneo.*MTPE-10038.*<h1 id="detalle-programa" tabindex="-1"[^>]*>Islas del Egeo<\/h1>/);
+  expect(header).toMatch(/<h1 [^>]*text-balance[^>]*font-semibold/);
   expect(header).toContain(`href="${booking}"`);
   expect(header).toMatch(/>Reservar ahora</);
   expect(header).toMatch(/<button[^>]*>Contactar asesor<\/button>/);

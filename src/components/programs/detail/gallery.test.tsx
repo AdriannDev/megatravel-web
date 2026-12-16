@@ -45,6 +45,17 @@ test("a single image has no navigation or zoom", () => {
   expect(findAll(harness.tree, (item) => item.type === "button")).toHaveLength(0);
 });
 
+test("places both arrows on translucent 44px circles with visible keyboard focus", () => {
+  const { harness } = mountGallery();
+  for (const name of ["Imagen anterior", "Imagen siguiente"]) {
+    const classes = byName(harness.tree, name).props.className;
+    expect(classes).toContain("size-11");
+    expect(classes).toContain("rounded-full");
+    expect(classes).toMatch(/bg-[\w-]+\/\d+/);
+    expect(classes).toContain("focus-visible:outline-2");
+  }
+});
+
 test("changes the hero inline, stops at each end and keeps the controls focusable", () => {
   const { harness, click, status, selected } = mountGallery(photos.slice(0, 2));
   const inactive = (name: string) => {

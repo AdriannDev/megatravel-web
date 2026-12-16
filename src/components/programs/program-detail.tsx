@@ -112,7 +112,7 @@ function Presentation({ program, departures, contact, shareUrl, downloads, media
                 {formatMtpe(code)}
               </span>
             </p>
-            <h1 id="detalle-programa" tabIndex={-1} className="mt-[5px] text-balance text-[clamp(38px,3.62vw,52px)] font-normal leading-[1.05] tracking-[-1.8px] text-home-ink-body outline-none
+            <h1 id="detalle-programa" tabIndex={-1} className="mt-[5px] text-balance text-[clamp(38px,3.62vw,52px)] font-semibold leading-[1.05] tracking-[-1.8px] text-home-ink-body outline-none
               max-[760px]:text-[clamp(27px,8.21vw,36px)] max-[760px]:leading-[1.1] max-[760px]:tracking-[-1px]">{title}</h1>
           </div>
           <div className="flex flex-none translate-y-[5px] gap-[22px] max-[960px]:gap-2 max-[760px]:hidden print:hidden">
