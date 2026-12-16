@@ -35,7 +35,7 @@ function httpsUrl(value: string): URL | null {
 function player(provider: SocialProvider, preview: string, vertical = false): EmbedPlayer {
   return {
     provider, preview, ...playerOptions[provider], aspectRatio: vertical ? "9 / 16" : "16 / 9",
-    sandbox: "allow-scripts allow-same-origin allow-presentation allow-popups",
+    sandbox: "allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox",
     referrerPolicy: "strict-origin-when-cross-origin",
   };
 }

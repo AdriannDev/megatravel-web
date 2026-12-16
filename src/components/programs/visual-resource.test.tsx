@@ -130,7 +130,7 @@ test.each([
   ui.act(play.props.onClick as () => void);
   expect(area()).toHaveLength(1);
   expect(frame().props).toMatchObject({ src, title: provider, allowFullScreen: true, loading: "lazy",
-    sandbox: "allow-scripts allow-same-origin allow-presentation allow-popups",
+    sandbox: "allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox",
     referrerPolicy: "strict-origin-when-cross-origin", allow: expect.stringContaining("fullscreen") });
   expect(byName(ui.tree, /Cargando/, "p").props.className).toContain("sr-only");
   expect(findAll(ui.tree, (el) => el.type === "a" || el.type === "button")).toHaveLength(0);
