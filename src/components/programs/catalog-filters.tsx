@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import React, { useEffect, useOptimistic, useRef, useState, useSyncExternalStore, useTransition, type FormEvent, type ReactNode } from "react";
-import { formatMonthYear } from "../../lib/content/format";
+import { formatMonthYear, formatShortDate } from "../../lib/content/format";
 import { homeCopy } from "../../lib/content/home-copy";
 import { buildCatalogHref, catalogRangeErrors, CATALOG_PAGE_SIZE, parseCatalogParams, type CatalogListKey, type CatalogPageResult,
   type CatalogQuery, type CatalogSort, type CatalogView } from "../../lib/content/public-catalog-params";
@@ -25,6 +25,10 @@ const resultsId = "catalog-results";
 const subscribe = () => () => {};
 
 type Option = { value: string; label: string; count?: number };
+
+function incompleteDate(field: HTMLInputElement | HTMLSelectElement) {
+  return field.type === "date" && (field.value ? !/^[2-9]\d{3}-\d{2}-\d{2}$/.test(field.value) : field.validity.badInput);
+}
 
 export function CatalogFilters({ query, rangeErrors, facets, total, catalogTotal, page, totalPages, banner, loading, children }:
   Pick<CatalogPageResult, "rangeErrors" | "facets" | "total" | "catalogTotal" | "page" | "totalPages"> &
@@ -59,6 +63,11 @@ export function CatalogFilters({ query, rangeErrors, facets, total, catalogTotal
     const raw: Record<string, string[]> = {};
     for (const [key, value] of new FormData(form)) (raw[key] ??= []).push(String(value));
     const next = parseCatalogParams(raw);
+    // Another filter can submit a partially typed year that the browser pads with zeros.
+    for (const name of ["desde", "hasta"] as const) {
+      const field = form.elements.namedItem(name);
+      if (field instanceof HTMLInputElement && incompleteDate(field)) next[name] = query[name];
+    }
     const errors = catalogRangeErrors(next);
     if (errors && form.querySelector("#desde")) id = errors.desde ? "desde" : "hasta";
     if (!errors && (event.nativeEvent as SubmitEvent).submitter?.hasAttribute("data-show-results")) {
@@ -69,7 +78,9 @@ export function CatalogFilters({ query, rangeErrors, facets, total, catalogTotal
     navigate(href, id, next);
   }
 
-  function changeFilter({ currentTarget: { form } }: { currentTarget: HTMLInputElement | HTMLSelectElement }) { form?.requestSubmit(); }
+  function changeFilter({ currentTarget }: { currentTarget: HTMLInputElement | HTMLSelectElement }) {
+    if (!incompleteDate(currentTarget)) currentTarget.form?.requestSubmit();
+  }
 
   function follow(event: { preventDefault(): void }, href: string, id?: string) {
     event.preventDefault();
@@ -91,7 +102,10 @@ export function CatalogFilters({ query, rangeErrors, facets, total, catalogTotal
   const hasDates = query.desde || query.hasta;
   const clearDates = { desde: undefined, hasta: undefined };
   const clearHref = buildCatalogHref(query, clearDates);
-  const rangeText = [query.desde && `desde ${query.desde}`, query.hasta && `hasta ${query.hasta}`].filter(Boolean).join(" ");
+  const rangeText = rangeErrors ? "" : [
+    query.desde && `desde ${formatShortDate(query.desde)}`,
+    query.hasta && `hasta ${formatShortDate(query.hasta)}`,
+  ].filter(Boolean).join(" ");
   const chips = [
     ...(hasDates && !rangeErrors ? [{ key: "fechas", text: `Salidas ${rangeText}`, changes: clearDates }] : []),
     ...(query.q ? [{ key: "q", text: `Búsqueda: ${query.q}`, changes: { q: "" } }] : []),
@@ -116,12 +130,20 @@ export function CatalogFilters({ query, rangeErrors, facets, total, catalogTotal
   const hidden = (href: string) => Array.from(new URLSearchParams(href.slice(2)), ([name, value], index) =>
     <input key={`${name}-${index}`} type="hidden" name={name} value={value} />);
   const filters = (
-    <form action="/" method="get" onSubmit={(event) => submit(event)} className="min-w-0 text-home-ink-body">
+    <form action="/" method="get" noValidate onSubmit={(event) => submit(event)} className="min-w-0 text-home-ink-body">
       <div className="flex min-h-[59px] items-center justify-between gap-[7px] border-b border-home-border-subtle px-4 py-2.5">
         <h3 className="flex items-center gap-[7px] text-[12px] font-bold max-[760px]:text-[13px]"><CatalogIcon name="sliders" size={16} />Afina tu búsqueda</h3>
-        <Link href="/" className={`-my-3 inline-flex min-h-11 items-center px-[3px] text-[12px] font-[580] text-home-navy hover:underline ${focus}`}
+        <Link href="/" className={`-my-3 inline-flex min-h-11 shrink-0 items-center px-[3px] text-[12px] font-[580] text-home-navy hover:underline ${focus}`}
           onNavigate={(event) => follow(event, "/")}>Limpiar</Link>
       </div>
+      <fieldset className="grid min-w-0 gap-2.5 border-b border-home-border-subtle px-4 pb-4 text-xs max-[760px]:text-[13px]">
+        <legend className="mb-2.5 pt-4 font-bold">Fecha de salida</legend>
+        <CatalogDate name="desde" value={query.desde} error={rangeErrors?.desde} onChange={changeFilter} />
+        <CatalogDate name="hasta" value={query.hasta} min={query.desde} error={rangeErrors?.hasta} onChange={changeFilter} />
+        <p className="leading-normal text-home-muted">Selecciona las fechas en el calendario. Para una fecha exacta, elige el mismo día.</p>
+        {hasDates && <Link href={clearHref} className={`${link} text-home-navy underline`}
+          onNavigate={(event) => follow(event, clearHref, "desde")}>Limpiar fechas</Link>}
+      </fieldset>
       {fields.map(({ key, label, options }) => {
         const values: string[] = selected[key];
         return <React.Fragment key={key}>
@@ -139,14 +161,6 @@ export function CatalogFilters({ query, rangeErrors, facets, total, catalogTotal
               </label>)}
             </div>
           </details>}
-          {key === "mes" && <fieldset className="grid min-w-0 gap-2.5 border-t border-home-border-subtle px-4 py-3 text-xs max-[760px]:text-[13px]">
-            <legend className="sr-only">Fechas de salida</legend>
-            <CatalogDate name="desde" value={query.desde} error={rangeErrors?.desde} hydrated={hydrated} />
-            <CatalogDate name="hasta" value={query.hasta} error={rangeErrors?.hasta} hydrated={hydrated} />
-            {hydrated && <button type="submit" className={button}>Aplicar filtros</button>}
-            {hasDates && <Link href={clearHref} className={`${link} text-home-navy underline`}
-              onNavigate={(event) => follow(event, clearHref, "desde")}>Limpiar fechas</Link>}
-          </fieldset>}
           {values.filter((value) => !options.some((option) => option.value === value)).map((value) =>
             <input key={value} type="hidden" name={key} value={value} />)}
         </React.Fragment>;

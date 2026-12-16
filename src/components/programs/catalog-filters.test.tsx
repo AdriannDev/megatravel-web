@@ -34,7 +34,12 @@ test("restores the seven ordered groups, cruise toggle, view and order in the na
   const panel = html.match(/<summary\b[^>]*>Filtros<\/summary>(<form\b[^>]*method="get".*?<\/form>)/)?.[1] ?? "";
   expect(panel).toMatch(/<button\b[^>]*type="submit"[^>]*>Aplicar filtros<\/button>/);
   expect(panel).not.toMatch(/Buscar ciudad|Origen|name="pagina"/);
-  expect(panel).toMatch(/Mes de salida.*>Desde<.*name="desde"[^>]*value="2027-01-05".*>Hasta<.*name="hasta"[^>]*value="2027-01-31".*Aerolínea/);
+  expect(panel).toMatch(/<form[^>]*noValidate/i);
+  expect(panel).toMatch(/Fecha de salida.*>Desde<.*name="desde"[^>]*value="2027-01-05".*>Hasta<.*name="hasta"[^>]*value="2027-01-31".*Zona.*Mes de salida/);
+  expect(panel.match(/type="date"/g)).toHaveLength(2);
+  expect(panel).toMatch(/<input(?=[^>]*name="hasta")(?=[^>]*min="2027-01-05")/);
+  expect(panel).toContain("Selecciona las fechas en el calendario. Para una fecha exacta, elige el mismo día.");
+  expect(html).toContain("Salidas desde 5 ene. 2027 hasta 31 ene. 2027");
   const groups = ["zona", "pais", "mes", "aerolinea", "categoria_hotel", "promocion", "naviera"] as const;
   const names = [...panel.matchAll(/<input\b(?=[^>]*type="checkbox")(?=[^>]*name="([^"]+)")/g)].map(([, name]) => name);
   expect([...new Set(names)]).toStrictEqual(groups);
