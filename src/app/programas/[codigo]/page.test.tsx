@@ -232,7 +232,9 @@ test("renders the published hero, gallery, visual, itinerary and passenger photo
   expect(markup).toMatch(/<img[^>]*alt="Vista de Cusco".*aria-label="Miniaturas del programa".*aria-label="Ver Plaza de Armas".*san-blas\.webp/);
   expect(markup).toMatch(/<img[^>]*alt="Mapa del viaje a Cusco"/);
   expect(markup).toMatch(/<figure>.*<img[^>]*alt="Mercado de San Pedro".*<figcaption[^>]*>Mercado del primer día<\/figcaption><\/figure>/);
-  expect(markup).toMatch(/id="experiencias".*viajeros\.webp.*Foto de pasajero · (<!-- -->)?El grupo en Cusco/);
+  const experiences = markup.match(/<section id="experiencias"[^>]*>(.*?)<\/section>/)?.[1];
+  expect(experiences).toMatch(/<img[^>]*alt="Viajeros en Cusco"[^>]*viajeros\.webp/);
+  expect(experiences?.replace(/<[^>]*>/g, "")).not.toMatch(/Foto de pasajero|El grupo en Cusco/);
 });
 
 test.each(["abc", "MTPE-10038", "010038", "+10038", "-5", "10038.5", "10038 ", "0", "2147483648", "9999999999"])(
