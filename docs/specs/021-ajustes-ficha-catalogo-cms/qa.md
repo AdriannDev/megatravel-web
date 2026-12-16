@@ -92,9 +92,9 @@ El responsable acepta el resultado de `/` en la Ola A (+32 ms en la mediana, den
 
 ## Ola B
 
-16 de diciembre de 2026 · Implementación `81c1f34` · Base `b1f698c`.
+16 de diciembre de 2026 · Implementación `81c1f34`, con los logos de Operaciones en `9af32fb` y `9e0cf83` · Base `b1f698c`.
 
-**APROBADO CON NOTAS en las verificaciones ejecutadas, con cierre parcial.** Verificación pública en `e7eb97d`. R11 se registra por separado. Quedan pendientes las guardas de servidor de Catálogos y los bloques de Importación y Operaciones.
+**APROBADO CON NOTAS.** Los P1 de R4 en Operaciones quedaron corregidos y verificados. El responsable aceptó la diferencia de R11 en la ficha. No quedan P0 ni P1 abiertos.
 
 | Comprobación | Evidencia |
 | --- | --- |
@@ -110,11 +110,23 @@ El responsable acepta el resultado de `/` en la Ola A (+32 ms en la mediana, den
 | CMS · Guardas de servidor | Conforme. 54 de 54 comprobaciones. El servidor rechazó el logo de otra carpeta, la etiqueta de vuelo inválida y las escrituras sin permiso de Marketing en Catálogos y de Ventas en el editor. Las filas y versiones verificadas se conservaron. [Catálogos](../../../src/app/admin/catalogos/actions.ts#L27) y [programas](../../../src/app/admin/programas/actions.ts#L88). |
 | CMS · Importación | Conforme. El CSV con `categoria` se rechazó con un mensaje y una descarga de la plantilla vigente. Se previsualizaron y guardaron tres borradores, con `destino` informado, vacío y sin la columna. El CSV de salidas conservó las diez columnas y permitió un alta y un cambio. Word propuso «Vuelo incluido» para «Vuelo Incluido» y avisó cuando el texto no tenía equivalencia. En ese caso se conservó «Vuelo no incluido» al guardar. [CSV](../../../src/lib/imports/csv.ts#L97) y [Word](../../../src/lib/imports/word/general.ts#L131). |
 | CMS · Inicio | Conforme. Buscar por un texto exclusivo del destino devolvió las tres salidas del programa y excluyó el otro programa. El reporte CSV conservó el destino completo en las tres filas. A 1280 px, el destino largo se truncó con puntos suspensivos en la vista plana y en la agrupada, sin desbordar la página. |
-| Operaciones · R4 · P1 | Las dos salidas conservaron zona, cupos, tarifas, reservas y alertas frente a la base. La tabla de salidas del programa mostró el nombre de la aerolínea sin su logo (P1). Datos y Consolidado mostraron el logo decorativo cuando estaba disponible y conservaron ambos nombres. En el resumen de stock, las filas con y sin logo midieron 57 y 41 px a 1280 px (P1). Las pantallas verificadas no muestran el país. [R4](spec.md#L27) · [Salidas](../../../src/app/admin/operaciones/programas/%5Bcodigo%5D/page.tsx#L66) · [Stock](../../../src/app/admin/operaciones/consolidado/_consolidado/stock.tsx#L74) |
+| Operaciones · Datos | Conforme. Las dos salidas conservaron zona, cupos, tarifas, reservas, pasajeros y alertas frente a la base. Las pantallas verificadas no muestran el país. |
+| Operaciones · R4 · P1 cerrados | La primera pasada encontró la aerolínea sin logo en las salidas de un programa, y filas de 57 px con logo y 41 px sin logo en el resumen de stock a 1280 px. La revisión añadió la misma omisión en Reservas y en «Editar datos operativos». Tras `9af32fb` y `9e0cf83`, a 1280 y 1440 px, las filas midieron lo mismo con logo, sin logo y con el logo fallido. 60 px en Programas y Reservas, 25 px en el resumen y 20 px en el campo del editor. Pasaron 220 pruebas de las pantallas y 42 de los editores. Estilo, tipos, duplicados, código sin uso y compilación terminaron con código 0. [R4](spec.md#L27) · [Salidas](../../../src/app/admin/operaciones/programas/%5Bcodigo%5D/page.tsx) · [Reservas](../../../src/app/admin/operaciones/reservas/_reservas/booking-search.tsx) · [Stock](../../../src/app/admin/operaciones/consolidado/_consolidado/stock.tsx) · [Editor](../../../src/app/admin/operaciones/_editors/operation-editor.tsx) |
 | LCP móvil · Portada | R11 cumplió. 15 corridas por brazo, con seis tarjetas sintéticas seleccionadas por búsqueda. Medianas de 2620 ms en la base, 2484 ms en la rama y 2520 ms en el control de la base. La rama bajó 136 ms. El LCP fue la imagen del banner en 38 de 45 corridas y el encabezado en las otras siete. |
-| LCP móvil · Ficha · P1 | Al abrir la misma ficha sintética cinco veces por versión, R11 exige una mediana igual o inferior a la base. La rama obtuvo 2780 ms frente a 2692 ms de la base (+88 ms). El LCP fue la foto principal en las diez corridas. El aumento quedó dentro del rango de variación del control de portada (−300 a +776 ms). En la ficha, 90 de 252 permutaciones produjeron un aumento de al menos 88 ms (35,7 %). [R11](spec.md#L34) y [galería](../../../src/components/programs/detail/gallery.tsx#L108). |
+| LCP móvil · Ficha · P1 aceptado | Al abrir la misma ficha sintética cinco veces por versión, R11 exige una mediana igual o inferior a la base. La rama obtuvo 2780 ms frente a 2692 ms de la base (+88 ms). El LCP fue la foto principal en las diez corridas. El aumento quedó dentro del rango de variación del control de portada (−300 a +776 ms). En la ficha, 90 de 252 permutaciones produjeron un aumento de al menos 88 ms (35,7 %). [R11](spec.md#L34) y [galería](../../../src/components/programs/detail/gallery.tsx#L108). Las dos mediciones posteriores y la decisión están debajo de la tabla. |
 
 LCP móvil medido con Pixel 5, CPU ×4 y red 4G simulada. Se inició con CPU media de 24,19 % durante 60 s. Se guardaron las 55 mediciones válidas, los cuartiles, el elemento LCP y la cascada de solicitudes por corrida.
+
+**Mediciones posteriores de la ficha.** 15 corridas por brazo, con orden rotado y criterio fijado antes de medir.
+
+| Medición | Base (ms) | Rama (ms) | Control de la base (ms) | Rama − base |
+| --- | ---: | ---: | ---: | --- |
+| Segunda | 2504 | 2548 | 2512 | +44 ms, p = 0,017. El montaje bloqueó el logo en la base y en el control, lo que los favorecía. |
+| Tercera | 2524 | 2556 | 2520 | +32 ms, p = 0,098. El logo respondió 200 en las 45 corridas. |
+
+En la tercera, la rama recibió unos 3,3 KB más antes de terminar la foto principal, que llegó unos 27 ms después. La causa más probable es la bandera, que antes era un emoji y ahora es un archivo SVG local.
+
+**Decisión sobre R11 · 16 de diciembre de 2026.** El responsable acepta los +32 ms de la ficha y autoriza el PR a `develop`. El criterio literal de R11 no se cumplió en la ficha y no se cambia. La velocidad se volverá a medir en la versión final destinada a producción.
 
 El ensayo de migración verificó las rutas y el guardado del CMS mediante solicitudes locales. La limpieza de los ensayos dejó cero filas de negocio sintéticas. Se conservó la evidencia de los tres eventos de auditoría del ensayo de migración.
 
