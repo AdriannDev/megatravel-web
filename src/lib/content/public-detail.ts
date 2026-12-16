@@ -13,7 +13,7 @@ import { getPublishedProgramWithDownloads, type ProgramJson } from "./export";
 import { plain, safeHttpsUrl } from "./format";
 import { parseMtpe } from "./mtpe";
 import { type CatalogEntry, loadPublishedCatalogSnapshot } from "./public-catalog";
-import type { AirlineDisplay, CatalogProgramDisplay, CountryDisplay } from "./public-catalog-params";
+import type { AirlineDisplay, CountryDisplay } from "./public-catalog-params";
 
 // Server-only. Spec 004 Parte 2 §6 (Board P5–P7 option a): data of the public route /programas/[codigo].
 
@@ -34,7 +34,7 @@ export type PublishedProgramDetail = {
   generalTermsUrl: string | null;
   agency: PublicAgencyConfig;
   shareUrl: string | null;
-  relatedPrograms: (ProgramCardProps & { display?: CatalogProgramDisplay })[];
+  relatedPrograms: ProgramCardProps[];
   /** 005 R14: images of the program, always set; empty slots hide their block in ProgramDetail (RF-09). */
   media: ProgramDetailMedia;
   passengerPhotos: PassengerPhoto[];
@@ -86,8 +86,8 @@ export async function getAgencyConfig(): Promise<PublicAgencyConfig> {
 }
 
 const nextDeparture = (program: ProgramJson) => program.departures[0].date;
-const toCard = ({ program, cardImage, display }: CatalogEntry): PublishedProgramDetail["relatedPrograms"][number] => ({
-  program, departuresHref: `/programas/${program.code}#salidas`, detailHref: `/programas/${program.code}`, image: cardImage ?? null, display,
+const toCard = ({ program, cardImage }: CatalogEntry): PublishedProgramDetail["relatedPrograms"][number] => ({
+  program, departuresHref: `/programas/${program.code}#salidas`, detailHref: `/programas/${program.code}`, image: cardImage ?? null,
 });
 
 /**

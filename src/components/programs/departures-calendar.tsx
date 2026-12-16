@@ -146,14 +146,14 @@ function Calendar({ rows, months, month, selected, onMonth, onSelect }: {
 }
 
 function DepartureRow({ row, selected, reserveUrl, quoteUrl }: { row: Row; selected: boolean; reserveUrl: string | null; quoteUrl: string | null }) {
-  const { id, date, returnDate, priceDouble, quota, lastSeats, promotion } = row;
+  const { id, date, returnDate, priceDouble, pricePrevious, quota, lastSeats, promotion } = row;
   const badge = "inline-flex min-h-[26px] max-w-full items-center gap-[5px] rounded-home-sm border px-[7px] py-[3px] text-[11px] font-bold leading-[15px] wrap-anywhere";
   return (
     <article id={id} tabIndex={-1} aria-label={formatDepartureDate(date)} data-selected={selected || undefined}
-      className={`grid min-h-[75px] scroll-mt-24 grid-cols-[minmax(126px,1.1fr)_minmax(91px,.6fr)_minmax(110px,1.3fr)_auto] items-center gap-2.5 px-5 py-3 outline-none break-inside-avoid
+      className={`grid min-h-[75px] scroll-mt-24 grid-cols-[minmax(126px,1.1fr)_minmax(132px,.6fr)_minmax(110px,1.3fr)_auto] items-center gap-2.5 px-5 py-3 outline-none break-inside-avoid
         [&+&]:border-t [&+&]:border-home-border focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-home-navy
-        max-[1180px]:grid-cols-[minmax(115px,1fr)_minmax(90px,.7fr)_minmax(0,1fr)] max-[1180px]:gap-x-2.5 max-[1180px]:gap-y-2
-        max-[760px]:grid-cols-[minmax(0,1fr)_min(40%,112px)] max-[760px]:items-start max-[760px]:gap-[9px] max-[760px]:rounded-home-lg max-[760px]:border max-[760px]:border-home-border max-[760px]:bg-home-surface max-[760px]:px-4 max-[760px]:py-3.5
+        max-[1180px]:grid-cols-[minmax(115px,1fr)_minmax(var(--price-min,132px),.7fr)_minmax(0,1fr)] max-[1180px]:gap-x-2.5 max-[1180px]:gap-y-2 max-[761px]:[--price-min:90px]
+        max-[760px]:grid-cols-[minmax(0,1fr)_min(44%,128px)] max-[760px]:items-start max-[760px]:gap-[9px] max-[760px]:rounded-home-lg max-[760px]:border max-[760px]:border-home-border max-[760px]:bg-home-surface max-[760px]:px-4 max-[760px]:py-3.5
         ${selected ? "bg-detail-selected-row shadow-[inset_3px_0_var(--color-home-blue)] max-[760px]:border-home-blue max-[760px]:shadow-none" : ""}`}>
       <div className="min-w-0 wrap-anywhere">
         <strong className="text-[15px] leading-[18px] text-home-ink">{formatDepartureDate(date)}</strong>
@@ -164,9 +164,12 @@ function DepartureRow({ row, selected, reserveUrl, quoteUrl }: { row: Row; selec
           </p>
         )}
       </div>
-      <p className="grid min-w-0 max-[760px]:justify-items-end max-[760px]:text-right">
+      <p className="grid min-w-0 wrap-anywhere max-[760px]:justify-items-end max-[760px]:text-right">
         <span className="text-[11px] leading-4 text-home-catalog-muted">Desde</span>
         <strong className="text-lg leading-[21px] tracking-[-.45px] text-home-ink tabular-nums">{formatUsd(priceDouble)}</strong>
+        {pricePrevious !== null && pricePrevious > priceDouble && (
+          <del className="text-xs text-home-catalog-muted tabular-nums"><span className="sr-only">Precio anterior </span>{formatUsd(pricePrevious)}</del>
+        )}
       </p>
       <div className="flex min-w-0 flex-wrap items-center gap-[5px] max-[760px]:col-span-2">
         {lastSeats

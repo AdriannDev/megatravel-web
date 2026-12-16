@@ -1,70 +1,85 @@
 "use client";
 
-import { Pause, Play } from "lucide-react";
 import Image from "next/image";
-import { useEffect, useRef, useState } from "react";
-import { buttonSubtle, container, eyebrow, focusRing, photoTag, reducedMotionQuery } from ".";
+import { useEffect, useRef } from "react";
+import { container, eyebrow, focusRing, reducedMotionQuery } from ".";
 import { useMediaQuery } from "./use-media-query";
 import type { GalleryPhoto } from "./gallery";
 
-const STEP_MS = 50;
-const label = (photo: GalleryPhoto) => photo.caption || photo.alt;
+const PIXELS_PER_SECOND = 20;
 
 export function Experiences({ photos }: { photos: GalleryPhoto[] }) {
   const reducedMotion = useMediaQuery(reducedMotionQuery, true);
-  const [pausedChoice, setPaused] = useState<boolean>();
-  const paused = pausedChoice ?? reducedMotion;
   const track = useRef<HTMLDivElement>(null);
+  const hovered = useRef(false);
+  const touched = useRef(false);
+  const groupSize = Math.ceil(photos.length / 8) * 8;
 
   useEffect(() => {
     const element = track.current;
-    if (paused || !element) return;
-    let timer: ReturnType<typeof setInterval> | undefined;
+    if (reducedMotion || !element) return;
+    const first = element.children[0] as HTMLElement;
+    const next = element.children[groupSize] as HTMLElement;
+    let frame: number;
+    let previous: number | undefined;
+    let fraction = 0;
+
+    const advance = (time: number) => {
+      frame = requestAnimationFrame(advance);
+      if (document.hidden || hovered.current || touched.current || element.matches(":focus-visible")) {
+        previous = undefined;
+        return;
+      }
+      const elapsed = Math.min(time - (previous ?? time), 100);
+      previous = time;
+      const width = next.offsetLeft - first.offsetLeft;
+      if (!width) return;
+      const position = (element.scrollLeft + fraction + elapsed * PIXELS_PER_SECOND / 1000) % width;
+      element.scrollLeft = position;
+      // Keep subpixel motion even when the browser rounds scrollLeft.
+      fraction = position - element.scrollLeft;
+    };
+
     const observer = new IntersectionObserver(([entry]) => {
-      clearInterval(timer);
-      if (!entry.isIntersecting) return;
-      timer = setInterval(() => {
-        if (document.hidden || element.contains(document.activeElement)) return;
-        if (matchMedia("(hover: hover) and (pointer: fine)").matches && element.matches(":hover")) return;
-        const last = element.scrollWidth - element.clientWidth;
-        if (last > 0) element.scrollLeft = element.scrollLeft >= last - 1 ? 0 : element.scrollLeft + 1;
-      }, STEP_MS);
+      cancelAnimationFrame(frame);
+      previous = undefined;
+      if (entry.isIntersecting) frame = requestAnimationFrame(advance);
     }, { threshold: 0.4 });
     observer.observe(element);
     return () => {
-      clearInterval(timer);
+      cancelAnimationFrame(frame);
       observer.disconnect();
     };
-  }, [paused, photos.length]);
+  }, [reducedMotion, groupSize]);
 
   if (!photos.length) return null;
   return (
     <section id="experiencias" aria-labelledby="experiencias-titulo" className="py-20 max-[760px]:py-12 print:hidden">
-      <div className={`${container} mb-8 flex items-end justify-between gap-4 max-[760px]:mb-5`}>
-        <div className="min-w-0">
-          <p className={`${eyebrow} flex items-center gap-2.5 before:h-0.5 before:w-[18px] before:flex-none before:bg-home-accent`}>Experiencias de pasajeros</p>
-          <h2 id="experiencias-titulo" className="mt-2 text-[clamp(28px,2.5vw,36px)] font-normal leading-[1.15] tracking-[-1.1px] text-home-ink text-balance">
-            Así viajan los pasajeros de tus colegas
-          </h2>
-          <p className="mt-3 text-[15px] leading-relaxed text-mt-secondary">Fotos compartidas por agencias y pasajeros en este programa.</p>
-        </div>
-        <button type="button" className={`${buttonSubtle} flex-none`} onClick={() => setPaused(!paused)}>
-          {paused ? <Play aria-hidden="true" size={14} /> : <Pause aria-hidden="true" size={14} />}
-          {paused ? "Reanudar" : "Pausar"}
-        </button>
+      <div className={`${container} mb-8 max-[760px]:mb-5`}>
+        <p className={`${eyebrow} flex items-center gap-2.5 before:h-0.5 before:w-[18px] before:flex-none before:bg-home-accent`}>Experiencias de pasajeros</p>
+        <h2 id="experiencias-titulo" className="mt-2 text-[clamp(28px,2.5vw,36px)] font-normal leading-[1.15] tracking-[-1.1px] text-home-ink text-balance">
+          Recuerdos que disfrutarán tus pasajeros
+        </h2>
+        <p className="mt-3 text-[15px] leading-relaxed text-mt-secondary">Fotos compartidas por agencias y pasajeros en este programa.</p>
       </div>
       <div ref={track} role="region" aria-label="Fotos de pasajeros" tabIndex={0}
-        className={`grid grid-flow-col auto-cols-[372px_180px_180px_372px_372px_260px] grid-rows-[repeat(2,200px)] gap-3 overflow-x-auto overflow-y-hidden overscroll-x-contain px-[var(--detail-gutter,clamp(24px,4.167vw,60px))] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden
+        onPointerEnter={(event) => { if (event.pointerType !== "touch") hovered.current = true; }}
+        onPointerLeave={() => { hovered.current = false; }}
+        onTouchStart={() => { touched.current = true; }}
+        onTouchEnd={(event) => { touched.current = event.touches.length > 0; }}
+        onTouchCancel={() => { touched.current = false; }}
+        className={`grid grid-flow-col auto-cols-[372px_180px_180px_372px_372px_260px] grid-rows-[repeat(2,200px)] gap-3 overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden
           max-[760px]:auto-cols-[172px_152px_142px_172px_168px_152px] max-[760px]:grid-rows-[repeat(2,132px)] max-[760px]:gap-2
           [&>:nth-child(8n+1)]:row-span-2 [&>:nth-child(8n+4)]:row-span-2 [&>:nth-child(8n+7)]:row-span-2 [&>:nth-child(8n+8)]:row-span-2 ${focusRing}`}>
-        {photos.map((photo, index) => (
-          <div key={`${photo.url}-${index}`} className="relative size-full overflow-clip rounded-home-lg bg-home-outline-hover">
-            <Image src={photo.url} alt={photo.alt} fill sizes="(max-width: 760px) 172px, 372px" className="object-cover" />
-            <span className={`${photoTag} absolute bottom-2.5 left-2.5 max-w-[calc(100%-20px)] text-left max-[760px]:bottom-1.5 max-[760px]:left-1.5 max-[760px]:text-[9px]`}>
-              Foto de pasajero · {label(photo)}
-            </span>
-          </div>
-        ))}
+        {Array.from({ length: groupSize * 3 }, (_, index) => {
+          const photo = photos[index % groupSize % photos.length];
+          const repeated = index >= photos.length;
+          return (
+            <div key={index} aria-hidden={repeated || undefined} className="relative size-full overflow-clip rounded-home-lg bg-home-outline-hover">
+              <Image src={photo.url} alt={repeated ? "" : photo.alt} fill sizes="(max-width: 760px) 172px, 372px" className="object-cover" />
+            </div>
+          );
+        })}
       </div>
     </section>
   );

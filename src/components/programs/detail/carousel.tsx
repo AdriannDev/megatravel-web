@@ -18,7 +18,7 @@
  */
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Children, useEffect, useRef, useState, type ReactNode } from "react";
-import { focusRing, iconButton, scrollBehavior } from ".";
+import { focusRing, iconButton, iconButtonShape, scrollBehavior } from ".";
 
 type CarouselProps = {
   label: string;
@@ -69,15 +69,16 @@ export function Carousel({ label, arrowsLabel, dotsLabel, heading, hint, variant
   }
 
   const overlay = variant === "single";
-  const arrow = `${iconButton} ${overlay ? "absolute top-1/2 -translate-y-1/2 border-transparent bg-white/95 shadow-detail-play disabled:hidden" : ""} print:hidden`;
+  const photoArrow = `${iconButtonShape} absolute top-1/2 -translate-y-1/2 border-transparent bg-white/95 text-home-navy shadow-detail-play hover:enabled:bg-home-outline-hover`;
+  const nextArrow = `${iconButtonShape} border-home-blue bg-home-blue text-white hover:enabled:bg-home-blue-hover`;
   const arrows = (
     <>
       <button type="button" aria-label={`${arrowsLabel} anteriores`} disabled={page === 0} onClick={() => go(page - 1)}
-        className={`${arrow} ${overlay ? "left-3.5" : ""}`}>
+        className={`print:hidden ${overlay ? `${photoArrow} left-3.5` : iconButton}`}>
         <ChevronLeft aria-hidden="true" size={20} />
       </button>
       <button type="button" aria-label={`${arrowsLabel} siguientes`} disabled={page >= pages - 1} onClick={() => go(page + 1)}
-        className={`${arrow} ${overlay ? "right-3.5" : "border-home-blue bg-home-blue text-white hover:enabled:bg-home-blue-hover"}`}>
+        className={`print:hidden ${overlay ? `${photoArrow} right-3.5` : nextArrow}`}>
         <ChevronRight aria-hidden="true" size={20} />
       </button>
     </>

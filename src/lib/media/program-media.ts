@@ -11,7 +11,7 @@ import { publicMediaUrl } from "./storage";
 // Server-only. Spec 005 R4 (ADR-005). Callers check program_media.write first (permissions.ts).
 
 type Slot = (typeof programMediaSlot.enumValues)[number];
-const EDITOR_SLOTS = ["hero", "card", "gallery", "passenger"] as const;
+const EDITOR_SLOTS = ["hero", "card", "gallery", "passenger", "itinerary"] as const;
 type EditorSlot = (typeof EDITOR_SLOTS)[number];
 export type EditorSlotItem = { mediaAssetId: string; url: string | null; alt: string; title: string; caption: string; position: number };
 type ProgramMediaItem = { mediaAssetId: string; slot: Slot; position: number; caption?: string };
@@ -139,13 +139,13 @@ const rows = (programIds: string[], slots?: Slot[], includeVisualVideo = false) 
 export async function getProgramMediaForEditor(programId: string): Promise<
   Record<EditorSlot, EditorSlotItem[]> & { visual?: (EditorSlotItem & { kind: "image" | "video" })[] }
 > {
-  const bySlot: Record<EditorSlot, EditorSlotItem[]> = { hero: [], card: [], gallery: [], passenger: [] };
+  const bySlot: Record<EditorSlot, EditorSlotItem[]> = { hero: [], card: [], gallery: [], passenger: [], itinerary: [] };
   const visual: (EditorSlotItem & { kind: "image" | "video" })[] = [];
   if (isId(programId)) {
     for (const { slot, key, kind, mediaAssetId, alt, title, caption, position } of await rows([programId], [...EDITOR_SLOTS, "visual"], true)) {
       const item = { mediaAssetId, url: key ? publicMediaUrl(key) : null, alt, title, caption, position };
       if (slot === "visual") visual.push({ ...item, kind });
-      else if (slot !== "itinerary") bySlot[slot].push(item);
+      else bySlot[slot].push(item);
     }
   }
   return { ...bySlot, visual };

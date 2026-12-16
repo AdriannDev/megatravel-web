@@ -14,7 +14,7 @@ import { PublicShell } from "../components/public/site-shell";
 import { homeCopy } from "../lib/content/home-copy";
 import { HOME_DEMO_HREF, homeDemoBanners, homeDemoBlogPosts, homeDemoCatalog, isHomeDemoEnabled } from "../lib/content/home-demo";
 import { listPublishedCatalog } from "../lib/content/public-catalog";
-import { buildCatalogHref, parseCatalogParams, type RawCatalogParams } from "../lib/content/public-catalog-params";
+import { buildCatalogHref, hasCatalogFilters, parseCatalogParams, type RawCatalogParams } from "../lib/content/public-catalog-params";
 import { getAgencyConfig } from "../lib/content/public-detail";
 import { getPublicActiveBanners } from "../lib/media/banners";
 import { getPublicMegaBlogPosts } from "../lib/media/blog";
@@ -71,6 +71,7 @@ async function CatalogPage({ searchParams }: HomePageProps) {
   } : realBanners;
   const blogDemo = isHomeDemoEnabled() && !posts?.length;
   const hero = banners?.hero ?? [];
+  const showCatalogBanners = !hasCatalogFilters(query);
   const catalogBanners = banners ? [...banners.fin_catalogo, ...banners.fin_catalogo_contador] : [];
   const heroPreloadsImage = hero[0]?.media?.kind === "image";
 
@@ -100,7 +101,7 @@ async function CatalogPage({ searchParams }: HomePageProps) {
             catalogTotal={catalog.catalogTotal}
             page={catalog.page}
             totalPages={catalog.totalPages}
-            banner={<PromoBannerStrip banners={catalogBanners} timezone={agency?.timezone} />}
+            banner={showCatalogBanners && <PromoBannerStrip banners={catalogBanners} timezone={agency?.timezone} />}
             loading={silhouettes}
           >
             {catalog.total === 0 ? (
@@ -115,10 +116,10 @@ async function CatalogPage({ searchParams }: HomePageProps) {
                 {catalog.items.map((program, index) => {
                   const detailHref = demo ? HOME_DEMO_HREF : `/programas/${program.code}`;
                   return <React.Fragment key={program.code}>
-                    <ProgramCard program={program} display={catalog.display?.[program.code]} detailHref={detailHref} variant="home" view={query.vista} demo={demo} whatsapp={agency?.contact?.whatsapp}
+                    <ProgramCard program={program} detailHref={detailHref} variant="home" view={query.vista} demo={demo} whatsapp={agency?.contact?.whatsapp}
                       departuresHref={demo ? HOME_DEMO_HREF : `${detailHref}#salidas`} image={catalog.cardImages?.[program.code] ?? null}
                       preload={index === 0 && !heroPreloadsImage} />
-                    {index === 5 && catalog.items.length > 6 && !!banners?.rompetrafico.length &&
+                    {showCatalogBanners && index === 5 && catalog.items.length > 6 && !!banners?.rompetrafico.length &&
                       <div className="col-span-full"><PromoBannerStrip banners={banners.rompetrafico} timezone={agency?.timezone} /></div>}
                   </React.Fragment>;
                 })}

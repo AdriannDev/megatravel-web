@@ -33,6 +33,10 @@ const CATALOG_LISTS = [
 ] as const;
 export type CatalogListKey = (typeof CATALOG_LISTS)[number];
 
+export function hasCatalogFilters(query: CatalogQuery): boolean {
+  return Boolean(query.q || query.crucero || query.desde || query.hasta || CATALOG_LISTS.some((key) => query[key].length));
+}
+
 export type CatalogQuery = {
   q: string;
   zona: string[];
@@ -70,7 +74,6 @@ export type CatalogFacetOptions = {
 
 export type CountryDisplay = { name: string; iso2: string | null };
 export type AirlineDisplay = { name: string; iata: string | null; logoUrl: string | null; logoBg: string | null };
-export type CatalogProgramDisplay = { countries: CountryDisplay[]; airlines: AirlineDisplay[] };
 
 export type CatalogPageResult = {
   /** Current page, at most CATALOG_PAGE_SIZE programs. */
@@ -86,8 +89,6 @@ export type CatalogPageResult = {
   facets: CatalogFacetOptions;
   /** Spec 005 §11.2 (R13): card image of each program of `items` that has one, by MTPE code; never internal UUIDs. */
   cardImages?: Record<number, ProgramCardImage>;
-  /** Country and airline records for the current page, by MTPE code. */
-  display?: Record<number, CatalogProgramDisplay>;
   rangeErrors?: CatalogRangeErrors;
 };
 

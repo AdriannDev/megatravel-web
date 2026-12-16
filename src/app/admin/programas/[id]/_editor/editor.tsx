@@ -26,7 +26,7 @@ import Block8 from "./block-8";
 import Block9, { type RelatedData } from "./block-9";
 import General, { collections, orderedCollections, validateGeneral, validateGeneralField, type Catalogs, type GeneralData, type GeneralErrors } from "./general";
 import Media, { NO_MEDIA } from "./media";
-import { MEDIA_SLOTS, SingleSlot, type MediaSlot, type ProgramMediaSlots } from "./media-slots";
+import { MEDIA_SLOTS, SingleSlot, type MediaSlot, type ProgramMediaSlots, type SlotItem } from "./media-slots";
 import { SECTIONS, SectionCard, SectionNav, isSectionKey, sectionHref, type SectionKey } from "./sections";
 import type { PastedDay } from "../../../../../lib/content/paste";
 export const errors = { ...linkErrors, conflict: "Los datos cambiaron. Revisa la versión actual antes de guardar",
@@ -55,10 +55,10 @@ export type BlockEditing = {
   /** A write saved at once (downloads, spec 010 D13): `run` gets the current version; success advances it and refreshes. */
   commit?: <T extends { version: number }>(run: (version: number) => Promise<T | { error: string }>) => Promise<T | { error: string }>;
 };
-type Content = { includes: IncludesData; itinerary: PastedDay[]; prices: PricesData; tours: ToursData; related: RelatedData;
+type Content = { includes: IncludesData; itinerary: PastedDay[]; itineraryPhotos?: SlotItem[]; prices: PricesData; tours: ToursData; related: RelatedData;
   media?: ProgramMediaSlots & { visual?: VisualItem[] }; downloads?: Awaited<ReturnType<typeof getProgramDownloads>> };
 const positions: Partial<Record<DraftGroup, number>> = {
-  lists: 3, embedUrl: 3, itinerary: 4, hotels: 5, rates: 5, supplements: 5, hotelNotes: 5, rateNotes: 5, supplementNotes: 5,
+  lists: 3, embedUrl: 3, itinerary: 4, itineraryPhotos: 4, hotels: 5, rates: 5, supplements: 5, hotelNotes: 5, rateNotes: 5, supplementNotes: 5,
   tours: 6, sharedTours: 6, related: 8, card: 0, hero: 2, gallery: 2, passenger: 7,
 };
 const isMediaSlot = (group: string): group is MediaSlot => MEDIA_SLOTS.some((slot) => slot === group);
@@ -120,12 +120,12 @@ function CardSlot({ media = NO_MEDIA, editing }: { media?: ProgramMediaSlots; ed
   return <SingleSlot slot="card" items={media.card} fallback={media.hero[0]} label="Imagen de la tarjeta" editing={editing} />;
 }
 
-function ContentBlock({ content, position, owner, editing, general, changed, canConfigure, canEditMedia, active }: {
+function ContentBlock({ content, position, owner, editing, general, changed, canConfigure, canEditMedia, mediaEditing, daysKey, active }: {
   content: Content; position: number; owner: string; editing?: BlockEditing; general: GeneralData;
-  changed?: (target?: GeneralTemplate) => void; canConfigure?: boolean; canEditMedia?: boolean; active?: boolean;
+  changed?: (target?: GeneralTemplate) => void; canConfigure?: boolean; canEditMedia?: boolean; mediaEditing?: BlockEditing; daysKey?: number; active?: boolean;
 }) {
   if (position === 3) return <Block4 title={general.title} active={active} data={content.includes} visual={content.media?.visual?.[0]} media={content.media} editing={editing} canEditMedia={canEditMedia} />;
-  if (position === 4) return <Block5 itinerary={content.itinerary} editing={editing} />;
+  if (position === 4) return <Block5 itinerary={content.itinerary} photos={content.itineraryPhotos} editing={editing} mediaEditing={mediaEditing} daysKey={daysKey} />;
   if (position === 5) return <Block6 data={content.prices} editing={editing} />;
   if (position === 6) return <Block7 data={content.tours} editing={editing} />;
   if (position === 7) return <Block8 items={(content.media ?? NO_MEDIA).passenger} editing={editing} />;
@@ -175,7 +175,7 @@ export async function saveEditor(id: string, version: number, data: FormData, di
         wordGroups.includes(group) && "rows" in draft ?
         saveWordProgramGroupAction(id, version, group, draft.rows, confirmed) :
         isMediaSlot(group) && "rows" in draft ?
-        saveProgramMediaSlotAction({ programId: id, version, slot: group, items: draft.rows }) :
+        saveProgramMediaSlotAction({ programId: id, version, slot: group === "itineraryPhotos" ? "itinerary" : group, items: draft.rows }) :
         "rows" in draft ? saveBlockAction(id, version, group, draft.rows) :
         updateProgram(id, version, { [group]: draft.value }));
       if ("error" in result) return { version, saved, error: result.error, failed: group };
@@ -512,10 +512,10 @@ export default function Editor({ general, canEdit, canEditMedia = canEdit, canDe
         {key === "departures" && children}
         {key === "media-resources" && <fieldset key={reset} disabled={pending} className="grid min-w-0 gap-4">
           <Media media={content?.media} programId={id} editing={mediaEditing} /></fieldset>}
-        {content && position >= 3 && (canEdit || ((key === "passengers" || key === "related-conditions") && canEditMedia) ?
-          <fieldset key={`${reset}-${staged?.keys[position] ?? 0}`} disabled={pending} className="grid min-w-0 gap-4">
+        {content && position >= 3 && (canEdit || ((key === "itinerary" || key === "passengers" || key === "related-conditions") && canEditMedia) ?
+          <fieldset key={`${reset}-${key === "itinerary" ? 0 : staged?.keys[position] ?? 0}`} disabled={pending} className="grid min-w-0 gap-4">
             <ContentBlock active={key === active} content={staged && position <= 5 ? staged.content : content} position={position} owner={id} editing={canEdit || key === "passengers" ? editing : undefined} general={general} canConfigure={canDelete} canEditMedia={canEditMedia}
-              changed={(target) => mark(target ?? "general")} />
+              mediaEditing={mediaEditing} daysKey={staged?.keys[4]} changed={(target) => mark(target ?? "general")} />
           </fieldset> : <ContentBlock active={key === active} content={content} position={position} owner={id} general={general} />)}
       </SectionCard>)}</div>
       </DownloadContext>

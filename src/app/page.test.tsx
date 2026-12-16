@@ -164,6 +164,15 @@ test.each(["empty", "video"])("only preloads the first card with a %s hero", asy
   expect((await render()).match(/<link rel="preload"[^>]*>/g)).toEqual([expect.stringContaining("card.webp")]);
 });
 
+test("preloads the first mobile hero image when the desktop hero starts with video", async () => {
+  useSnapshot([{ ...snapshot[0], cardImage }]);
+  const video = { ...heroBanner, id: "video", media: { ...heroBanner.media, kind: "video" as const, url: "/hero.webm" } };
+  const mobileMedia = { ...heroBanner.media, url: "/phone.webp" };
+  vi.mocked(getPublicActiveBanners).mockResolvedValue({ ...activeBanners, hero: [video, { ...heroBanner, mobileMedia }] });
+  const links = (await render()).match(/<link rel="preload"[^>]*>/g);
+  expect(links).toContainEqual(expect.stringMatching(/media="\(max-width: 760px\)".*phone.webp/));
+});
+
 test.each(["banners", "blog", "both"])("keeps catalog results when reading %s fails", async (failure) => {
   vi.mocked(getPublicActiveBanners).mockResolvedValue(activeBanners);
   vi.mocked(getPublicMegaBlogPosts).mockResolvedValue(posts);
@@ -192,14 +201,23 @@ test.each(["unavailable", "empty"])("omits both result promotions when the catal
   expect(html).not.toMatch(/Oferta en el catálogo|Oferta con contador|Promoción entre resultados/);
 });
 
-test("keeps the end-of-catalog banners and the legal note without matching programs", async () => {
+test.each([
+  { q: "Perú" }, { zona: "Sudamérica" }, { pais: "Perú" }, { mes: "2027-03" }, { aerolinea: "Aire" },
+  { categoria_hotel: "Superior" }, { promocion: "FLASH SALE" }, { naviera: "MSC" }, { crucero: "1" },
+  { desde: "2027-03-02" }, { hasta: "2027-03-02" }, { pais: "Japón" },
+])("hides both catalog placements while filtering by %j", async (query) => {
   vi.mocked(getPublicActiveBanners).mockResolvedValue(activeBanners);
-  const html = await render({ pais: "Japón" });
+  const html = await render(query);
 
-  expect(html).toContain("Oferta en el catálogo");
-  expect(html).toContain("Oferta con contador");
+  expect(html).not.toMatch(/Oferta en el catálogo|Oferta con contador|Promoción entre resultados/);
+  expect(html).toContain(`alt="${heroBanner.media.alt}"`);
   expect(html).toContain("Tarifas sujetas");
-  expect(html).not.toContain("Promoción entre resultados");
+});
+
+test("keeps both placements when only sorting, paging or changing view", async () => {
+  vi.mocked(getPublicActiveBanners).mockResolvedValue(activeBanners);
+  const html = await render({ orden: "precio_asc", vista: "lista", pagina: "2", mes: "2027-13" });
+  expect(html).toMatch(/Oferta en el catálogo.*Oferta con contador.*Promoción entre resultados/);
 });
 
 test("normalizes malformed parameters before rendering their values and escapes search text", async () => {

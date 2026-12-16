@@ -7,13 +7,11 @@ import {
   cruiseLines, programAirlines, programCardPromotions, programRates, supplements, itineraryDays, programListItems, programHotels, optionalTours, programOptionalTours, tourCatalog,
 } from "../../db/schema";
 import { getProgramCardImages } from "../media/program-media";
-import { publicMediaUrl } from "../media/storage";
 import { PUBLIC_CATALOG_TAG } from "./cache";
 import { type ProgramJson, type ProgramRows, serializeProgram } from "./export";
-import { plain } from "./format";
 import { parseMtpe } from "./mtpe";
 import {
-  CATALOG_PAGE_SIZE, type CatalogFacetOptions, type CatalogPageResult, type CatalogProgramDisplay,
+  CATALOG_PAGE_SIZE, type CatalogFacetOptions, type CatalogPageResult,
   type CatalogQuery, type CatalogSort, ACTIVE_PROMOTIONS, catalogRangeErrors, isCatalogValue, isReservedPromotion, NEW_PROMOTION, parseCatalogParams,
   type RawCatalogParams,
 } from "./public-catalog-params";
@@ -23,7 +21,7 @@ import { hoursSince } from "./time";
 // published catalog (≤ 300 programs, RNF-03); `unaccent` is not installed, so text is folded like editor.ts.
 
 /** A public program, its RF-02 content folded for search (lower case, no accents) and its card image (005 R13). */
-export type CatalogEntry = { program: ProgramJson; text: string; cardImage?: ProgramCardImage | null; display?: CatalogProgramDisplay };
+export type CatalogEntry = { program: ProgramJson; text: string; cardImage?: ProgramCardImage | null };
 
 const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
@@ -103,12 +101,11 @@ export async function loadPublishedCatalogSnapshot(): Promise<CatalogEntry[]> {
       .leftJoin(departureOperations, eq(departures.id, departureOperations.departureId))
       .where(and(inArray(departures.programId, ids), eq(departures.state, "publicado"))).orderBy(asc(departures.date)),
     db.select({ timezone: settings.timezone, defaultConditions: settings.defaultConditions, legalNotice: settings.legalNotice }).from(settings),
-    db.select({ programId: programCountries.programId, name: countries.name, iso2: countries.iso2 }).from(programCountries)
+    db.select({ programId: programCountries.programId, name: countries.name }).from(programCountries)
       .innerJoin(countries, eq(programCountries.targetId, countries.id)).where(inArray(programCountries.programId, ids)).orderBy(asc(countries.name)),
     db.select({ programId: programZones.programId, name: zones.name }).from(programZones)
       .innerJoin(zones, eq(programZones.zoneId, zones.id)).where(inArray(programZones.programId, ids)).orderBy(programZones.position, zones.id),
-    db.select({ programId: programAirlines.programId, name: airlines.name, iata: airlines.iata,
-      logoKey: airlines.logoKey, logoBg: airlines.logoBg }).from(programAirlines)
+    db.select({ programId: programAirlines.programId, name: airlines.name, iata: airlines.iata }).from(programAirlines)
       .innerJoin(airlines, eq(programAirlines.targetId, airlines.id)).where(inArray(programAirlines.programId, ids)).orderBy(asc(airlines.name)),
     db.select({ programId: itineraryDays.programId, day: itineraryDays.day, title: itineraryDays.title, body: itineraryDays.body })
       .from(itineraryDays).where(inArray(itineraryDays.programId, ids)).orderBy(asc(itineraryDays.day)),
@@ -161,19 +158,10 @@ export async function loadPublishedCatalogSnapshot(): Promise<CatalogEntry[]> {
     })
     .map(({ id, rows }) => ({ id, program: serializeProgram(rows, clock) }))
     .filter(({ program }) => program.departures.length > 0)
-    .map(({ id, program }) => {
-      const programAirlines = airlineOf(id);
-      return {
-        ...indexProgram(program, programAirlines.map(({ iata }) => iata)),
-        cardImage: cardImages.get(id) ?? null,
-        display: {
-          countries: countryOf(id).map(({ name, iso2 }) => ({ name: plain(name), iso2 })),
-          airlines: programAirlines.map(({ name, iata, logoKey, logoBg }) => ({
-            name: plain(name), iata, logoUrl: logoKey ? publicMediaUrl(logoKey) : null, logoBg,
-          })),
-        },
-      };
-    });
+    .map(({ id, program }) => ({
+      ...indexProgram(program, airlineOf(id).map(({ iata }) => iata)),
+      cardImage: cardImages.get(id) ?? null,
+    }));
 }
 
 /** R10: every term must match; a term that is an MTPE code (`10038`, `MTPE-10038`) also matches that exact program. */
@@ -269,7 +257,6 @@ export function filterCatalogSnapshot(snapshot: CatalogEntry[], query: CatalogQu
   return {
     items: current.map((entry) => entry.program),
     cardImages: Object.fromEntries(current.flatMap(({ program, cardImage }) => (cardImage ? [[program.code, cardImage]] : []))),
-    display: Object.fromEntries(current.flatMap(({ program, display }) => (display ? [[program.code, display]] : []))),
     total,
     catalogTotal: snapshot.length,
     page,

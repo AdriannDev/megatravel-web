@@ -39,7 +39,7 @@ export function Gallery({ photos }: { photos: GalleryPhoto[] }) {
 
   const video = visualResource(photo.url)?.mp4;
   const move = (amount: number) => setIndex(Math.max(0, Math.min(active + amount, count - 1)));
-  const arrow = "absolute top-1/2 grid size-11 -translate-y-1/2 place-items-center text-white drop-shadow-[0_1px_2px_black] focus-visible:outline-2 focus-visible:outline-white aria-disabled:opacity-60 [&>svg]:drop-shadow-[0_0_1px_black]";
+  const arrow = "absolute top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full bg-black/30 text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white focus-visible:ring-4 focus-visible:ring-black/60 aria-disabled:opacity-60 [&>svg]:drop-shadow-[0_1px_2px_black]";
   return (
     <div role="group" aria-label="Galería del programa" className="min-w-0"
       onKeyDown={(event) => {

@@ -200,6 +200,29 @@ test("R12: cloning a program with no children accepts numeric and plain text MTP
   expect(await cloneProgramAction(ids.relB, "20051")).toEqual({ id: expect.any(String), mtpeCode: 20051, version: 1 });
 });
 
+test("R15: cloning copies media in every slot with its order and captions", async () => {
+  const db = pg();
+  const [photo] = await db.insert(t.mediaAssets).values({
+    folder: "programas", kind: "image", source: "r2", objectKey: "test/programas/clone.webp",
+    mimeType: "image/webp", bytes: 10, width: 10, height: 10, sha256: "a".repeat(64), title: "Foto",
+  }).returning();
+  const slots = ["hero", "card", "gallery", "passenger", "visual", "itinerary"] as const;
+  const media = slots.flatMap((slot) => (slot === "itinerary" ? [1, 0] : [0]).map((position) => ({
+    mediaAssetId: photo.id, slot, position, caption: `Foto ${slot} ${position}`,
+  })));
+  await db.insert(t.programMedia).values(media.map((item) => ({ ...item, programId: ids.source })));
+  const result = await cloneProgramAction(ids.source, 20052);
+  if ("error" in result) throw new Error("expected clone to succeed");
+  const copied = await db.select().from(t.programMedia).where(eq(t.programMedia.programId, result.id))
+    .orderBy(asc(t.programMedia.position));
+  expect(copied).toHaveLength(media.length);
+  expect(copied).toEqual(expect.arrayContaining(media.map((item) => expect.objectContaining({
+    ...item, createdBy: staff.producto, updatedBy: staff.producto,
+  }))));
+  expect(copied.filter(({ slot }) => slot === "itinerary").map(({ caption }) => caption))
+    .toEqual(["Foto itinerary 0", "Foto itinerary 1"]);
+});
+
 test("R12: duplicate MTPE code returns DUPLICATE_CODE and writes nothing (including concurrent race)", async () => {
   expect(await cloneProgramAction(ids.source, 10038)).toEqual({ error: "DUPLICATE_CODE" });
   expect(await cloneProgramAction(ids.source, "MTPE-10039")).toEqual({ error: "DUPLICATE_CODE" });

@@ -64,10 +64,20 @@ test("renders a row with dates, visible quota, badges, price and both actions", 
   expect(markup).toMatch(/Jue 14 ene\. 2027[^]*Regreso: Mié 27 ene\. 2027[^]*4 cupos disponibles[^]*Desde[^]*USD 1,499\.50[^]*Disponible[^]*Promoción [^]*Venta anticipada/);
   expect(markup).toMatch(/Jue 28 ene\. 2027[^]*1 cupo disponible[^]*Últimos cupos/);
   expect(markup.match(/cupos? disponibles?/g)).toHaveLength(2);
-  expect(markup).not.toMatch(/<s>|<del>|Últimas plazas/);
+  expect(markup).not.toMatch(/<s>|Últimas plazas/);
   expect(markup).toMatch(/href="https:\/\/reservas\.example\.com\/10038"[^>]*>Reservar/);
   const quotes = [...markup.matchAll(/href="(https:\/\/wa\.me\/[^"]+)"/g)].map(([, href]) => new URL(href.replaceAll("&amp;", "&")).searchParams.get("text"));
   expect(quotes[0]).toBe("Hola, quiero cotizar Grecia & islas (MTPE-10038) con salida el Jue 14 ene. 2027.");
+});
+
+test("shows a higher previous price only on its own departure", () => {
+  const departures = [null, 1499.5, 1200, 1700].map((pricePrevious, index) =>
+    departure(`2027-01-1${index}`, { pricePrevious }));
+  const markup = renderToStaticMarkup(<DeparturesCalendar {...props} departures={departures} />);
+  const articles = markup.match(/<article[^]*?<\/article>/g);
+  expect(articles).toHaveLength(4);
+  expect(articles?.slice(0, 3).join("")).not.toMatch(/<del|Precio anterior/);
+  expect(articles?.[3]).toMatch(/USD 1,499\.50<\/strong><del[^>]*><span class="sr-only">Precio anterior <\/span>USD 1,700<\/del>/);
 });
 
 test.each([null, "javascript:alert(1)"])("hides unsafe or missing actions (%s)", (bookingUrl) => {

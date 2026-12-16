@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { findAll, mountHooks } from "../../../../../components/programs/detail/hook-harness";
 import { saveBlockAction, saveVisualResourceAction, setProgramState, updateProgram } from "../../actions";
+import { saveProgramMediaSlotAction } from "../../../medios/actions";
 import Block4, { visualResource } from "./block-4";
 import Block5, * as itineraryComponents from "./block-5";
 import Block6, { priceAmount, reviewTable } from "./block-6";
@@ -13,6 +14,7 @@ const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 vi.mock("react", { spy: true });
 vi.mock("../../actions", () => ({ saveBlockAction: vi.fn(), saveVisualResourceAction: vi.fn(), setProgramState: vi.fn(), updateProgram: vi.fn() }));
+vi.mock("../../../medios/actions", () => ({ saveProgramMediaSlotAction: vi.fn() }));
 beforeEach(() => vi.resetAllMocks());
 afterEach(() => {
   vi.restoreAllMocks();
@@ -213,6 +215,19 @@ test("shows the current saved itinerary when a read-only view already has local 
   expect(markup).not.toContain("Llegada a Cusco");
 });
 
+test("saves itinerary days and photos through separate actions with consecutive versions", async () => {
+  const items = [{ mediaAssetId: "foto", caption: "Cusco" }];
+  vi.mocked(saveBlockAction).mockResolvedValueOnce({ version: 8 });
+  vi.mocked(saveProgramMediaSlotAction).mockResolvedValueOnce({ version: 9 });
+  const dirty = ["itinerary", "itineraryPhotos"] as const;
+  const result = await saveEditor("programa", 7, new FormData(), [...dirty], false, {
+    itinerary: { rows: itinerary }, itineraryPhotos: { rows: items },
+  });
+  expect(saveBlockAction).toHaveBeenCalledExactlyOnceWith("programa", 7, "itinerary", itinerary);
+  expect(saveProgramMediaSlotAction).toHaveBeenCalledExactlyOnceWith({ programId: "programa", version: 8, slot: "itinerary", items });
+  expect(result).toEqual({ version: 9, saved: dirty });
+});
+
 test("shows saved block content without write controls in read-only mode", () => {
   const markup = renderToStaticMarkup(<>
     <Block4 data={{ items: [{ kind: "incluye", body: "Traslados" }, { kind: "condicion", body: "Pago anticipado" }],
@@ -222,7 +237,7 @@ test("shows saved block content without write controls in read-only mode", () =>
       hotelNotes: ["Consulta la disponibilidad"], rateNotes: ["Tarifa referencial"], supplementNotes: ["Sujeto a temporada"], categories: ["4 estrellas"] }} />
   </>);
   for (const text of ["Traslados", "El viaje incluye (1)", "Llegada a Cusco", "Casa Andina", "USD 99.50", "Tabla de hoteles previstos",
-    "Consulta la disponibilidad", "Tarifa referencial", "Sujeto a temporada", "Carrusel de fotos del itinerario"]) expect(markup).toContain(text);
+    "Consulta la disponibilidad", "Tarifa referencial", "Sujeto a temporada", "Fotos del itinerario (0 fotos)"]) expect(markup).toContain(text);
   for (const text of ["Pago anticipado", "Sujeto a disponibilidad"]) expect(markup).not.toContain(text);
   expect(markup).not.toMatch(/<(button|input|select|textarea)\b/);
 });

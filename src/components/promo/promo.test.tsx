@@ -40,7 +40,25 @@ test("renders the first hero artwork with preload and navigation for multiple ba
   expect(html).not.toContain("paracas.webp");
   expect(renderToStaticMarkup(<HomeHeroBanner banners={[first]} />)).not.toContain("Banner siguiente");
   const mobile = renderToStaticMarkup(<HomeHeroBanner banners={[{ ...first, mobileMedia: second.media }]} />);
-  expect(mobile).toMatch(/<picture><source media="\(max-width: 760px\)"[^>]*paracas/);
+  expect(mobile).toMatch(/<source media="\(max-width: 760px\)"[^>]*paracas/);
+});
+
+test("limits the desktop preload and image to wide screens when the hero has no mobile artwork", () => {
+  const html = renderToStaticMarkup(<HomeHeroBanner banners={[first]} />);
+  expect(html).toMatch(/<link [^>]*media="\(width &gt; 760px\)"[^>]*cusco/);
+  expect(html).toMatch(/<source media="\(width &gt; 760px\)"[^>]*cusco/);
+  expect(html).not.toMatch(/<img [^>]*cusco\.webp/);
+});
+
+test("counts only mobile images, including the mobile alternative of a video", () => {
+  const video = { ...first, id: "video", media: { ...first.media, kind: "video" as const, url: "/video.mp4" } };
+  const html = renderToStaticMarkup(<HomeHeroBanner banners={[
+    first, { ...video, mobileMedia: { ...first.media, url: "/movil.webp" } }, { ...second, mobileMedia: second.media },
+  ]} />);
+  expect(html).toMatch(/<source media="\(max-width: 760px\)"[^>]*movil/);
+  expect(html).toContain("Promoción 1 de 2: Promoción Cusco");
+  expect(html).toContain("Promoción 1 de 3: Promoción Cusco");
+  expect(html).not.toContain("<video");
 });
 
 test("keeps uploaded video on demand and does not preload the following image", () => {
@@ -105,6 +123,8 @@ test("shows at most two ordered pieces and only includes a deadline before the g
   expect(html).not.toContain("Oculta");
   expect(html.match(/<time /g)).toHaveLength(1);
   expect(html).toContain("America/Lima");
+  expect(html).not.toMatch(/bg-gradient|home-backdrop/);
+  expect(html).toMatch(/<p class="[^"]*bg-home-surface[^"]*">Salidas confirmadas/);
 });
 
 test("Task 2 P2: keeps the end-of-catalog pair at 1.4fr / 1fr down to 530 px, as the prototype", () => {

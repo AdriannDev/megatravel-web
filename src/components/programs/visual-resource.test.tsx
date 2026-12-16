@@ -35,7 +35,6 @@ test("uses a lazy decorative cover only on the program facade", () => {
 test.each([
   ["https://www.tiktok.com/@viaje.pe/video/123", "@viaje.pe"],
   ["https://www.tiktok.com/player/v1/123", "@megatravelperu"],
-  ["https://instagram.com/reel/xyz", "megatravelperu"],
   ["https://facebook.com/reel/123", "megatravelperuoficial"],
   ["https://facebook.com/viajes/videos/123", "viajes"],
   ["https://youtube.com/shorts/xyz", "Megatravel Perú"],
@@ -55,7 +54,12 @@ test("links the Instagram profile and post separately and hides decorative contr
   const html = renderToStaticMarkup(<VisualResource title="Viaje al Colca" embedUrl={url} />);
   expect(html).toContain(`href="${profile}" target="_blank" rel="noopener noreferrer"`);
   expect(html).toContain(`href="${url}" target="_blank" rel="noopener noreferrer"`);
-  expect(html.replace(/\s+/g, " ")).toMatch(/Audio original.*Ver perfil.*<button.*Ver más en Instagram.*Viaje al Colca.*aria-hidden="true"[^>]*>Añade un comentario…/);
+  expect(html).toContain('aria-label="Ver perfil (se abre en una pestaña nueva)"');
+  expect(html.replace(/\s+/g, " ")).toMatch(/megatravelperu.*Audio original.*Ver perfil.*<button.*Ver más en Instagram.*aria-hidden="true"[^>]*><svg/);
+  expect(html).toContain("/favicon-megatravel.png");
+  expect(html).not.toMatch(/Viaje al Colca|Añade un comentario|\d+ (Me gusta|comentarios|vistas)|<time/);
+  expect(html.match(/<button/g)).toHaveLength(1);
+  expect(html).not.toMatch(/<iframe|<script|<svg[^>]+tabindex/);
   expect(html.match(/<a /g)).toHaveLength(2);
 });
 
@@ -130,7 +134,7 @@ test.each([
   ui.act(play.props.onClick as () => void);
   expect(area()).toHaveLength(1);
   expect(frame().props).toMatchObject({ src, title: provider, allowFullScreen: true, loading: "lazy",
-    sandbox: "allow-scripts allow-same-origin allow-presentation allow-popups",
+    sandbox: "allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox",
     referrerPolicy: "strict-origin-when-cross-origin", allow: expect.stringContaining("fullscreen") });
   expect(byName(ui.tree, /Cargando/, "p").props.className).toContain("sr-only");
   expect(findAll(ui.tree, (el) => el.type === "a" || el.type === "button")).toHaveLength(0);
