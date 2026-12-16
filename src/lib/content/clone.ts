@@ -15,12 +15,12 @@ const PROGRAM_META = ["id", "mtpeCode", "state", "version", "createdAt", "update
 const DEPARTURE_META = ["id", "programId", "state", "version", "createdAt", "updatedAt", "createdBy", "updatedBy"] as const;
 const CHILD_META = ["id", "programId", "createdAt", "updatedAt", "createdBy", "updatedBy"] as const;
 
-// Non-departure tables from delete.ts PROGRAM_PARTS plus program_related (spec 009 §6).
+// Child content copied to the new program.
 // Departures are copied separately so they reset to borrador/version 1 without copying quota_history or state_changes.
 type ChildTable = PgTable & { programId: AnyPgColumn };
 const CLONE_PARTS: readonly ChildTable[] = [
   t.programRates, t.supplements, t.itineraryDays, t.programListItems, t.programHotels,
-  t.optionalTours, t.programCountries, t.programZones, t.programOptionalTours, t.programAirlines, t.programRelated,
+  t.optionalTours, t.programCountries, t.programZones, t.programOptionalTours, t.programAirlines, t.programRelated, t.programMedia,
 ];
 
 const isMtpeCode = (value: unknown): value is number =>
