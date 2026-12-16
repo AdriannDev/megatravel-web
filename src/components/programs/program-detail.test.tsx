@@ -218,6 +218,7 @@ test("previews three itinerary days with the rest reachable without JavaScript a
   const full = html.slice(html.indexOf("noscript:block"));
   expect(full).toMatch(/Día 1 en ruta.*Día 6 en ruta/);
   expect(html).toMatch(/<img[^>]*alt="Atenas de noche".*Atenas al anochecer/);
+  expect(html).not.toContain("Foto:");
 });
 
 test("lists hotels, rates with notes and two supplements with the rest reachable without JavaScript", () => {

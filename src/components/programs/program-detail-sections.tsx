@@ -211,7 +211,6 @@ function Itinerary({ program, photos, whatsapp }: { program: ProgramJson; photos
                 <figure key={index}>
                   <div className="relative aspect-[4/3] overflow-clip rounded-home-xl bg-home-outline-hover max-[760px]:aspect-[1.49]">
                     <Image src={photoUrl(photo.url) ?? ""} alt={photo.alt} fill sizes="(max-width: 760px) 100vw, 50vw" className="object-cover" />
-                    <span className={`${photoTag} absolute left-3 top-3`}><MapPin aria-hidden="true" size={11} />Foto: {photo.alt}</span>
                   </div>
                   {photo.caption.trim() && <figcaption className="mt-[13px] text-sm max-[760px]:mt-2 max-[760px]:text-xs">{photo.caption}</figcaption>}
                 </figure>
