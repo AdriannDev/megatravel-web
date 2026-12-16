@@ -175,4 +175,5 @@ test("spec 005 an existing video stays as main media and shows as «Video»", ()
   const harness = mountHooks(BannerForm, { banner: withVideo, positionFor: () => 1, pending: false, error: "", onSave: vi.fn(), onCancel: vi.fn() }, undefined, ["ImageField"]);
   expect(findAll(harness.tree, (element) => element.props.name === "mediaAssetId")[0].props.value).toBe("image");
   expect(findAll(harness.tree, (element) => element.props.fallbackLabel === "Video")).toHaveLength(1);
+  expect(renderToStaticMarkup(harness.tree)).toMatch(/Imagen para móvil.*opcional.*760 px/);
 });

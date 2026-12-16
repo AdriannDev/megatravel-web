@@ -1,17 +1,18 @@
 "use client";
 
 import { ArrowLeft, ArrowRight, Image as ImageIcon, Plus, Trash2 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { MediaPicker, type PickedImage } from "../../../_picker/media-picker";
 import { SafeImage } from "../../../_ui/safe-image";
+import { buttonPrimary } from "../../../_ui/styles";
 import { SaveButton } from "./block-5";
 import type { BlockEditing } from "./editor";
 
 /** One image of a program slot as the editor shows it (`getProgramMediaForEditor`, spec 010 B3). */
 export type SlotItem = { mediaAssetId: string; url: string | null; alt: string; title: string; caption: string };
-export const MEDIA_SLOTS = ["hero", "card", "gallery", "passenger"] as const;
+export const MEDIA_SLOTS = ["hero", "card", "gallery", "passenger", "itineraryPhotos"] as const;
 export type MediaSlot = (typeof MEDIA_SLOTS)[number];
-export type ProgramMediaSlots = Record<MediaSlot, SlotItem[]>;
+export type ProgramMediaSlots = Record<Exclude<MediaSlot, "itineraryPhotos">, SlotItem[]>;
 
 const softButton = "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-mt-blue-soft px-3 text-xs font-bold text-mt-blue transition-colors hover:bg-mt-blue-selected disabled:cursor-not-allowed disabled:opacity-50";
 const overlayButton = "grid size-11 shrink-0 place-items-center rounded-lg bg-slate-900/75 text-white transition-colors hover:bg-slate-900 disabled:opacity-50";
@@ -117,14 +118,30 @@ export function GallerySlot({ items: saved, editing }: { items: SlotItem[]; edit
 }
 
 /** Ordered passenger photos with editable caption (section 8, D6 and D8). */
-export function PassengerSlot({ items: saved, editing, header }: { items: SlotItem[]; editing?: BlockEditing; header: (count: number, open?: () => void) => ReactNode }) {
-  const [items, update] = useSlot("passenger", saved, editing);
+export function PhotoSlot({ slot, items: saved, editing, context, pickerTitle, title, hint, buttonLabel, orderLabel, empty }: {
+  slot: "passenger" | "itineraryPhotos";
+  items: SlotItem[];
+  editing?: BlockEditing;
+  context: "programas" | "pasajeros";
+  pickerTitle: string;
+  title: string;
+  hint: string;
+  buttonLabel: string;
+  orderLabel: string;
+  empty: string;
+}) {
+  const [items, update] = useSlot(slot, saved, editing);
   const [picking, setPicking] = useState(false);
   const blocked = Boolean(editing?.blocked);
-  return <div data-editor-group="passenger" tabIndex={-1} className="grid min-w-0 gap-4">
-    {picking && <SlotPicker context="pasajeros" title="Elegir fotos de Experiencias de Pasajeros" items={items} update={update} close={() => setPicking(false)} />}
-    {header(items.length, editing && !blocked ? () => setPicking(true) : undefined)}
-    {items.length ? <ol aria-label="Orden de las fotos de pasajeros" className="grid grid-cols-2 gap-4 lg:grid-cols-3">
+  return <div data-editor-group={slot} tabIndex={-1} className="grid min-w-0 gap-4">
+    {picking && <SlotPicker context={context} title={pickerTitle} items={items} update={update} close={() => setPicking(false)} />}
+    <div className="flex items-start justify-between gap-4">
+      <div className="min-w-0"><h3 className="text-sm font-extrabold text-mt-ink">{title} ({items.length} fotos)</h3>
+        <p className="mt-0.5 text-xs text-mt-muted">{hint}</p></div>
+      {editing && <button type="button" className={`${buttonPrimary} shrink-0`} disabled={blocked} onClick={() => setPicking(true)}>
+        <ImageIcon className="size-3.5" aria-hidden="true" />{buttonLabel}</button>}
+    </div>
+    {items.length ? <ol aria-label={orderLabel} className="grid grid-cols-2 gap-4 lg:grid-cols-3">
       {items.map((item, index) => <li key={item.mediaAssetId} className="overflow-hidden rounded-xl border border-mt-border bg-mt-canvas">
         <div className="group relative aspect-4/3">
           <SafeImage src={item.url ?? undefined} alt={item.caption || item.alt} className="size-full object-cover" />
@@ -136,7 +153,7 @@ export function PassengerSlot({ items: saved, editing, header }: { items: SlotIt
             onChange={(event) => { const caption = event.currentTarget.value; update(items.map((other, at) => at === index ? { ...other, caption } : other)); }} /> :
           <p className="text-xs text-mt-secondary">{item.caption || item.title}</p>}</div>
       </li>)}
-    </ol> : <p className="py-10 text-center text-xs text-mt-muted">Aún no hay fotos de pasajeros asignadas. Haz clic en «Añadir desde Biblioteca».</p>}
-    {editing && <div className="flex justify-end"><SaveButton group="passenger" editing={editing} label="Guardar fotos" /></div>}
+    </ol> : <p className="py-10 text-center text-xs text-mt-muted">{empty}</p>}
+    {editing && <div className="flex justify-end"><SaveButton group={slot} editing={editing} label="Guardar fotos" /></div>}
   </div>;
 }

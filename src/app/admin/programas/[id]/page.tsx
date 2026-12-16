@@ -67,6 +67,7 @@ async function ProgramEditor({ params, searchParams }: Props) {
     includes: { items: data.listItems.map(({ kind, body }) => ({ kind, body })), embedUrl: program.embedUrl,
       defaultConditions, useGlobalConditions },
     itinerary: data.itinerary.map(({ day, title, body }) => ({ day, title, body })),
+    itineraryPhotos: slots.itinerary,
     prices: {
       hotels: data.hotels.map(({ country, city, hotel, hotelCategory }) => ({ country, city, hotel, hotelCategory })),
       rates: data.rates.map(({ label, amount }) => ({ label, amount })),

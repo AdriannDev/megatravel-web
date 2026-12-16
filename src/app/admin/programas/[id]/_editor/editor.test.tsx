@@ -23,7 +23,7 @@ vi.mock("../../../../../lib/media/downloads", () => ({ getProgramDownloads: vi.f
 vi.mock("../../../../../lib/content/settings", () => ({ getContentSettings: async () => ({ defaultHotelNotes: ["Hoteles similares"],
   defaultRateNotes: [], defaultSupplementNotes: [] }) }));
 vi.mock("../../../../../lib/media/banners", () => ({ listBannerMediaOptions: async () => [] }));
-vi.mock("../../../../../lib/media/program-media", () => ({ getProgramMediaForEditor: vi.fn(async () => ({ hero: [], card: [], gallery: [], passenger: [] })) }));
+vi.mock("../../../../../lib/media/program-media", () => ({ getProgramMediaForEditor: vi.fn(async () => ({ hero: [], card: [], gallery: [], passenger: [], itinerary: [] })) }));
 vi.mock("../../../catalogos/actions", () => ({ upsertCatalogItemAction: vi.fn() }));
 vi.mock("../../actions", () => ({ cloneProgramAction: vi.fn(),
   saveBlockAction: vi.fn(), setProgramState: vi.fn(), updateProgram: vi.fn() }));
@@ -58,6 +58,21 @@ async function renderPage(role: "administrador" | "producto" | "marketing" | "re
   return new Response(stream).text();
 }
 const section = (html: string, key: string) => html.match(new RegExp(`<section[^>]*data-section="${key}"[^>]*>`))?.[0] ?? "";
+
+test.each([["marketing", true], ["ventas", false]] as const)("shows read-only itinerary days for %s and gates photo edits", async (role, canEditPhotos) => {
+  vi.mocked(getProgramMediaForEditor).mockResolvedValueOnce({
+    hero: [], card: [], gallery: [], passenger: [],
+    itinerary: [{ mediaAssetId: "foto", url: null, alt: "", title: "Cusco", caption: "Valle Sagrado", position: 0 }],
+  });
+  const html = await renderPage(role, "itinerary");
+  const block = html.match(/data-section="itinerary"[^>]*>[^]*?<\/section>/)?.[0] ?? "";
+  expect(block).toContain("Fotos del itinerario");
+  expect(block).toContain("Valle Sagrado");
+  expect(block).not.toMatch(/<(textarea|select)\b/);
+  expect(block).not.toContain("Guardar itinerario");
+  expect(block.includes("Añadir desde Biblioteca")).toBe(canEditPhotos);
+  expect(block.includes('aria-label="Pie de la foto 1"')).toBe(canEditPhotos);
+});
 
 test.each([
   ["administrador", true], ["producto", true], ["marketing", false], ["ventas", false], ["reservas", false],
@@ -300,7 +315,7 @@ test("validates both spellings of the clone code and keeps duplicates in place",
 
 test("measures sections 3 and 8 in the header with the hero, gallery and passenger photos (spec 010 B6)", async () => {
   const photo = (id: string) => ({ mediaAssetId: id, url: null, alt: id, title: id, caption: id, position: 0 });
-  vi.mocked(getProgramMediaForEditor).mockResolvedValueOnce({ hero: [photo("h")], card: [], gallery: [photo("g1"), photo("g2")], passenger: [photo("p")] });
+  vi.mocked(getProgramMediaForEditor).mockResolvedValueOnce({ hero: [photo("h")], card: [], gallery: [photo("g1"), photo("g2")], passenger: [photo("p")], itinerary: [] });
   const html = await renderPage("marketing", "media-resources");
 
   expect(html).toMatch(/Galería, video y archivos<span class="sr-only">, <!-- -->completa/);

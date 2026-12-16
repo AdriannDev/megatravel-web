@@ -70,25 +70,14 @@ function render(overrides: Partial<ProgramJson> = {}, props: Partial<Omit<Progra
 
 describe("ProgramCard", () => {
   test.each([{}, { variant: "home" }, { variant: "home", view: "lista" }] as const)(
-    "keeps names next to low-priority decorative flags and logos in %j", (props) => {
-      const display = {
-        countries: [{ name: "Perú", iso2: "Pe" }, { name: "Sin bandera", iso2: "ZZ" }],
-        airlines: [
-          { name: "Aire Sur", logoUrl: "https://media.example/sur.webp", logoBg: "#123456", iata: null },
-          { name: "Sin logo", logoUrl: null, logoBg: null, iata: null },
-        ],
-      };
-      const html = render({ countries: ["Perú", "Sin bandera"], airlines: ["Aire Sur", "Sin logo"] }, { ...props, display });
-      const images = html.match(/<img\b[^>]*>/g) ?? [];
-      expect(images).toHaveLength(2);
-      for (const img of images) {
-        expect(img).toMatch(/alt=""[^>]*loading="lazy"/);
-        expect(img).toMatch(/width="\d+" height="\d+"/);
-        expect(img).toMatch(/fetchPriority="low"/i);
+    "shows plain country names only on the default card in %j", (props) => {
+      const html = render({ countries: ["Perú", "Chile"], airlines: ["Aire Sur"] }, props);
+      expect(html).not.toMatch(/<img|Aerolínea|Aire Sur/);
+      if ("variant" in props) {
+        expect(html).not.toMatch(/País|Perú|Chile/);
+      } else {
+        expect(html).toContain("Perú · Chile");
       }
-      expect(html).toMatch(/\/flags\/pe\.svg.*Perú.*Sin bandera.*background-color:#123456.*sur\.webp.*Aire Sur.*Sin logo/);
-      expect(html).toMatch(/<span class="[^"]*">Sin bandera<\/span>/);
-      expect(html).toMatch(/<span class="[^"]*">Sin logo<\/span>/);
     },
   );
 
@@ -307,6 +296,12 @@ describe("ProgramCard home", () => {
 
     expect(html).toMatch(/bg-home-last-seats-bg.*¡Últimos cupos!/);
     expect(html).not.toMatch(/987|Últimas plazas/);
+  });
+
+  test("shares spare grid space across the details above the price", () => {
+    const html = render({}, home);
+    expect(html).toMatch(/<div class="[^"]*flex-col justify-between[^"]*"><div[^>]*>.*Medio Oriente.*<h3.*<dl.*Próxima salida.*Consulta disponibilidad/);
+    expect(html).not.toMatch(/<dl class="[^"]*mt-auto/);
   });
 
   test("keeps the flash_sale featured style with the prototype buttons", () => {

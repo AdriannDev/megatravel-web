@@ -1,7 +1,16 @@
 import { describe, expect, test } from "vitest";
-import { buildCatalogHref, type CatalogQuery, parseCatalogParams, type RawCatalogParams } from "./public-catalog-params";
+import { buildCatalogHref, type CatalogQuery, hasCatalogFilters, parseCatalogParams, type RawCatalogParams } from "./public-catalog-params";
 
 const DEFAULT = parseCatalogParams({});
+
+test("counts invalid dates and promotion tabs as filters but ignores discarded months", () => {
+  expect(hasCatalogFilters(parseCatalogParams({ desde: "2027-02-30" }))).toBe(true);
+  expect(hasCatalogFilters(parseCatalogParams({ hasta: "invalid" }))).toBe(true);
+  expect(hasCatalogFilters(parseCatalogParams({ promocion: "activas" }))).toBe(true);
+  expect(hasCatalogFilters(parseCatalogParams({ promocion: "nuevo" }))).toBe(true);
+  expect(hasCatalogFilters(parseCatalogParams({ mes: "2027-13" }))).toBe(false);
+});
+
 const roundTrip = (query: CatalogQuery) => {
   const params = new URL(buildCatalogHref(query), "http://x").searchParams;
   const raw: Record<string, string[]> = {};
