@@ -17,7 +17,7 @@ vi.mock("next/headers", () => ({
 vi.mock(import("next/cache"), async (original) => ({ ...await original(), revalidateTag: vi.fn() }));
 
 const url = "https://cms.example.test/api/admin/importaciones/csv";
-const programCsv = "mtpe;titulo;dias;noches;destino;categoria\n211021000;Perú;2;1;;\n";
+const programCsv = "mtpe;titulo;dias;noches;destino\n211021000;Perú;2;1;\n";
 const tokens = new Map<Role | "restricted" | "inactive", string>();
 let publishedId: string;
 
@@ -80,8 +80,16 @@ test("enforces the upload byte limit and returns recoverable file/header errors"
   expect(await response.json()).toMatchObject({ error: { code: "INVALID_HEADER", line: 1, message: expect.any(String) } });
 });
 
+test("021 R6: a retired category header is actionable before any confirmation proof", async () => {
+  const response = await post({ csv: "mtpe;titulo;dias;noches;destino;categoria\n211021010;Valle Ámbar;2;1;;\n" });
+  expect(response.status).toBe(400);
+  const body = await response.json();
+  expect(body).toMatchObject({ error: { code: "INVALID_HEADER", line: 1, message: expect.stringMatching(/categoria.*plantilla/i) } });
+  expect(body).not.toHaveProperty("data");
+});
+
 test("invalid rows describe the correction and cannot be confirmed", async () => {
-  const csv = "mtpe;titulo;dias;noches;destino;categoria\n211021002;;0;1;;\n";
+  const csv = "mtpe;titulo;dias;noches;destino\n211021002;;0;1;\n";
   const response = await post({ csv });
   expect(response.status).toBe(200);
   const payload = await response.json();

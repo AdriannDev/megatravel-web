@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, gte, sql } from "drizzle-orm";
 import { getDb } from "../../db/client";
-import { departureOperations, departures, destinations, programZones, programs, promotions, quotaHistory, quotaMovements, settings, stateChanges, users, zones } from "../../db/schema";
+import { departureOperations, departures, programZones, programs, promotions, quotaHistory, quotaMovements, settings, stateChanges, users, zones } from "../../db/schema";
 import { showsLastSeats } from "../operations/rules";
 import { type ContentState, retirementDate } from "./rules";
 import { addDays, hoursSince, todayIn } from "./time";
@@ -35,14 +35,13 @@ export type BoardRow = {
   priceDouble: number;
   pricePrevious: number | null;
   program: { id: string; mtpeCode: number; title: string; zoneId: string | null; zone: string | null;
-    destination: { id: string; name: string } | null; days: number; nights: number };
+    destination: string | null; days: number; nights: number };
   promotion: { id: string; label: string; color: string } | null;
 };
 export type BoardGroup = { program: BoardRow["program"]; minPrice: number; rows: BoardRow[] };
 export type BoardFilters = {
   tab: Tab;
   zoneId?: string | null;
-  destinationId?: string | null;
   promotionId?: string | null;
   /** "YYYY-MM" of the departure date. */
   month?: string | null;
@@ -63,11 +62,13 @@ async function load() {
   const db = getDb();
   const [[config], rows, links, movements] = await Promise.all([
     db.select({ timezone: settings.timezone }).from(settings),
-    db.select({ departure: departures, program: programs, promotion: promotions, destination: { id: destinations.id, name: destinations.name },
+    db.select({ departure: departures, promotion: promotions, program: {
+      id: programs.id, mtpeCode: programs.mtpeCode, title: programs.title, destination: programs.destination,
+      days: programs.days, nights: programs.nights,
+    },
       operation: { initialQuota: departureOperations.initialQuota, opState: departureOperations.opState, threshold: departureOperations.lastSeatsThreshold },
     }).from(departures)
       .innerJoin(programs, eq(departures.programId, programs.id))
-      .leftJoin(destinations, eq(programs.destinationId, destinations.id))
       .leftJoin(promotions, eq(departures.promotionId, promotions.id))
       .leftJoin(departureOperations, eq(departures.id, departureOperations.departureId))
       .orderBy(departures.date, programs.mtpeCode),
@@ -80,7 +81,7 @@ async function load() {
   const at = now();
   const today = todayIn(config.timezone, at);
   const horizon = addDays(today, RETIRING_WINDOW_DAYS);
-  return rows.map(({ departure: d, program: p, promotion, destination, operation }) => {
+  return rows.map(({ departure: d, program: p, promotion, operation }) => {
     const ownZones = links.filter((link) => link.programId === p.id);
     const firstZone = ownZones[0];
     // Operations already persists the net available seats in departures.quota.
@@ -94,7 +95,7 @@ async function load() {
       lastSeats, lastSeatsThreshold, lastSeatsSource: d.lastSeats ? "forced" : lastSeats ? "automatic" : null, opState: operation?.opState ?? null,
       priceDouble: Number(d.priceDouble), pricePrevious: money(d.pricePrevious),
       program: { id: p.id, mtpeCode: p.mtpeCode, title: p.title, zoneId: firstZone?.id ?? null, zone: firstZone?.name ?? null,
-        destination, days: p.days, nights: p.nights },
+        destination: p.destination, days: p.days, nights: p.nights },
       promotion: promotion && { id: promotion.id, label: promotion.label, color: promotion.color },
     };
     const tabs: Tab[] = ["todas", ({ borrador: "borradores", publicado: "publicadas", retirado: "retiradas" } as const)[d.state]];
@@ -108,16 +109,15 @@ async function load() {
 /** R1: departures of one tab, filtered; flat by date, or grouped by MTPE with each group's lowest double price. */
 export async function listDepartures(filters: BoardFilters & { group: true }): Promise<BoardGroup[]>;
 export async function listDepartures(filters: BoardFilters & { group?: false }): Promise<BoardRow[]>;
-export async function listDepartures({ tab, zoneId, destinationId, promotionId, month, q, group }: BoardFilters & { group?: boolean }) {
+export async function listDepartures({ tab, zoneId, promotionId, month, q, group }: BoardFilters & { group?: boolean }) {
   const query = q ? fold(q.trim()) : "";
   const rows = (await load())
     .filter(({ row, tabs, ownZones }) =>
       tabs.includes(tab) &&
       (!zoneId || ownZones.some((zone) => zone.id === zoneId)) &&
-      (!destinationId || row.program.destination?.id === destinationId) &&
       (!promotionId || row.promotion?.id === promotionId) &&
       (!month || row.date.startsWith(`${month}-`)) &&
-      (!query || [String(row.program.mtpeCode), row.program.title, row.program.destination?.name ?? ""].some((value) => fold(value).includes(query))))
+      (!query || [String(row.program.mtpeCode), row.program.title, row.program.destination ?? ""].some((value) => fold(value).includes(query))))
     .map(({ row }) => row);
   if (!group) return rows;
   const groups = new Map<string, BoardGroup>();

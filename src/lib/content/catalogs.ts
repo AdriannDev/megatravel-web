@@ -5,6 +5,7 @@ import { recordCmsAudit } from "../admin/audit";
 import { isSafeObjectKey } from "../media/validate";
 import { assertCan } from "./permissions";
 import { type ContentError, VALIDATION, isId, textList } from "./programs";
+import { formatTitle } from "./title-case";
 
 // Server-only. Spec 009 R16 (RF-67): create or rename catalog entries; deleting goes through delete.ts. The audited actor
 // is the session holding taxonomies.write (otherwise ForbiddenError). Flags and logos are own copies (spec 005 R4): flag_key and logo_key hold the object_key of an image in
@@ -38,8 +39,6 @@ const KINDS = {
   airline: { table: t.airlines, fields: { name, iata: code(/^[A-Za-z0-9]{2,3}$/), color, logoKey: objectKey, logoBg: color }, required: ["name"] },
   hotelCategory: { table: t.hotelCategories, fields: { name }, required: ["name"] },
   zone: { table: t.zones, fields: { name }, required: ["name"] },
-  category: { table: t.categories, fields: { name }, required: ["name"] },
-  destination: { table: t.destinations, fields: { name }, required: ["name"] },
   origin: { table: t.origins, fields: { name }, required: ["name"] },
   cruiseLine: { table: t.cruiseLines, fields: { name }, required: ["name"] },
   tour: { table: t.tourCatalog, fields: { name, body, amount, city, mediaAssetId: assetId }, required: ["name", "body"] },
@@ -53,8 +52,6 @@ const COLUMNS = {
   airline: { id: t.airlines.id, name: t.airlines.name, iata: t.airlines.iata, color: t.airlines.color, logoKey: t.airlines.logoKey, logoBg: t.airlines.logoBg },
   hotelCategory: { id: t.hotelCategories.id, name: t.hotelCategories.name },
   zone: { id: t.zones.id, name: t.zones.name },
-  category: { id: t.categories.id, name: t.categories.name },
-  destination: { id: t.destinations.id, name: t.destinations.name },
   origin: { id: t.origins.id, name: t.origins.name },
   cruiseLine: { id: t.cruiseLines.id, name: t.cruiseLines.name },
   tour: { id: t.tourCatalog.id, name: t.tourCatalog.name, body: t.tourCatalog.body, amount: t.tourCatalog.amount, city: t.tourCatalog.city, mediaAssetId: t.tourCatalog.mediaAssetId },
@@ -66,8 +63,6 @@ type CatalogRow = {
   airline: BaseItem & { iata: string | null; color: string | null; logoKey: string | null; logoBg: string | null };
   hotelCategory: BaseItem;
   zone: BaseItem;
-  category: BaseItem;
-  destination: BaseItem;
   origin: BaseItem;
   cruiseLine: BaseItem;
   tour: BaseItem & { body: string; amount: string | null; city: string | null; mediaAssetId: string | null };
@@ -125,13 +120,29 @@ export async function upsertCatalogItem(kind: CatalogKind, id: string | null, in
           .where(and(eq(m.id, input.mediaAssetId), eq(m.kind, "image"))).for("share");
         if (!image) return VALIDATION;
       }
+      const changes = { ...input };
+      if (kind === "country" && (typeof input.name === "string" || Array.isArray(input.cities))) {
+        const { countries } = t;
+        const [current] = id === null ? [] : await tx.select({ name: countries.name, cities: countries.cities })
+          .from(countries).where(eq(countries.id, id)).for("update");
+        if (id !== null && !current) return CONFLICT;
+        if (typeof input.name === "string") {
+          if (input.name === current?.name.trim()) delete changes.name;
+          else changes.name = formatTitle(input.name);
+        }
+        if (Array.isArray(input.cities)) {
+          const shownCities = current?.cities.map((city) => city.trim()).filter(Boolean);
+          if (JSON.stringify(input.cities) === JSON.stringify(shownCities)) delete changes.cities;
+          else changes.cities = input.cities.map(formatTitle);
+        }
+      }
       const result = { id: table.id, name: table.name };
       const [updated] = id === null
-        ? await tx.insert(table).values({ ...input, createdBy: actor, updatedBy: actor } as typeof table.$inferInsert).returning(result)
-        : await tx.update(table).set({ ...input, updatedBy: actor }).where(eq(table.id, id)).returning(result);
+        ? await tx.insert(table).values({ ...changes, createdBy: actor, updatedBy: actor } as typeof table.$inferInsert).returning(result)
+        : await tx.update(table).set({ ...changes, updatedBy: actor }).where(eq(table.id, id)).returning(result);
       if (!updated) return CONFLICT;
       await recordCmsAudit(tx, { entity: "catalog", entityId: updated.id, actor, action: id === null ? "alta" : "cambio",
-        record: updated.name, summary: { fields: Object.keys(input) } });
+        record: updated.name, summary: { fields: Object.keys(changes) } });
       return { id: updated.id };
     });
   } catch (error) {

@@ -95,6 +95,7 @@ async function CatalogPage({ searchParams }: HomePageProps) {
           <CatalogFilters
             query={query}
             facets={catalog.facets}
+            rangeErrors={catalog.rangeErrors}
             total={catalog.total}
             catalogTotal={catalog.catalogTotal}
             page={catalog.page}
@@ -105,7 +106,7 @@ async function CatalogPage({ searchParams }: HomePageProps) {
             {catalog.total === 0 ? (
               <div className="grid justify-items-center gap-[9px] rounded-[9px] border border-home-border bg-home-surface px-3.5 py-10 text-center text-home-muted">
                 <CatalogIcon name="search" size={28} className="text-home-blue" />
-                <h3 className="text-[17px] font-[740] text-home-ink">{homeCopy.catalog.empty.title}</h3>
+                <h3 className="text-[17px] font-[740] text-home-ink">{!catalog.rangeErrors && (query.desde || query.hasta) ? "No hay salidas vigentes en esas fechas" : homeCopy.catalog.empty.title}</h3>
                 <p>{homeCopy.catalog.empty.description}</p>
                 <Link className={`${recoveryLink} mt-[7px] justify-self-center`} href="/">{homeCopy.catalog.empty.action}</Link>
               </div>
@@ -114,7 +115,7 @@ async function CatalogPage({ searchParams }: HomePageProps) {
                 {catalog.items.map((program, index) => {
                   const detailHref = demo ? HOME_DEMO_HREF : `/programas/${program.code}`;
                   return <React.Fragment key={program.code}>
-                    <ProgramCard program={program} detailHref={detailHref} variant="home" view={query.vista} demo={demo} whatsapp={agency?.contact?.whatsapp}
+                    <ProgramCard program={program} display={catalog.display?.[program.code]} detailHref={detailHref} variant="home" view={query.vista} demo={demo} whatsapp={agency?.contact?.whatsapp}
                       departuresHref={demo ? HOME_DEMO_HREF : `${detailHref}#salidas`} image={catalog.cardImages?.[program.code] ?? null}
                       preload={index === 0 && !heroPreloadsImage} />
                     {index === 5 && catalog.items.length > 6 && !!banners?.rompetrafico.length &&

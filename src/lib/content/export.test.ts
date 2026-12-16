@@ -13,13 +13,13 @@ const departure = (date: string, extra: object = {}) => ({
 const rows = {
   program: {
     mtpeCode: 10001, title: "<b>Europa</b> clásica", days: 14, nights: 13, cities: ["Roma"],
-    flightLabel: null, airRoute: null, bookingUrl: null, descriptionUrl: null, embedUrl: null,
+    destination: "Roma", flightLabelTyped: null, airRoute: null, bookingUrl: null, descriptionUrl: null, embedUrl: null,
     useGlobalConditions: false, newBadgeEnabled: false, newBadgeLabel: null, newBadgeEndsOn: null,
     hotelNotes: ["Niños < 12"], rateNotes: ["<b>En USD</b>"], supplementNotes: ["Equipaje"],
     origin: "Lima", reelUrl: "https://example.com/reel", reelCaption: "<b>Conoce</b> Roma",
     legalNotice: null, relatedSubtitle: "Viajes <i>similares</i>",
   },
-  zones: ["Europa", "Mediterráneo"], destination: "Roma", category: "Clásico",
+  zones: ["Europa", "Mediterráneo"],
   countries: ["Italia"], airlines: [], cruiseLine: null,
   defaultConditions: ["Condición global"], defaultLegalNotice: "Aviso <b>global</b>",
   cardPromotions: [
@@ -44,7 +44,7 @@ const rows = {
 test("015 R5: serializes the exact public contract on the retirement day in Lima", () => {
   expect(serializeProgram(rows, clock)).toStrictEqual({
     code: 10001, title: "Europa clásica", days: 14, nights: 13, zones: ["Europa", "Mediterráneo"],
-    destination: "Roma", category: "Clásico", origin: "Lima", countries: ["Italia"], airlines: [], cities: ["Roma"],
+    destination: "Roma", origin: "Lima", countries: ["Italia"], airlines: [], cities: ["Roma"],
     flightLabel: null, airRoute: null, bookingUrl: null, descriptionUrl: null, embedUrl: null,
     reel: { url: "https://example.com/reel", caption: "Conoce Roma" },
     fromPrice: 1500, cruiseLine: null, newBadge: null,

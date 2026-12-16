@@ -1,5 +1,6 @@
 "use client";
 
+import { AirlineName } from "../../../../../components/programs/country-airline";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronDown, ChevronUp, Columns3, Download, ListFilter, Pencil, Plane, RotateCcw, Search, UsersRound } from "lucide-react";
@@ -61,6 +62,7 @@ function cell(column: Column, row: OperationRow, today: string): ReactNode {
         <strong className="font-bold">{row.programName}</strong>{row.route && <small className="text-xs font-medium text-mt-muted">{row.route}</small>}
       </Link>
     );
+    case "airline": return row.airline ? <AirlineName {...row.airline} name={airlineName(row)} /> : airlineName(row);
     case "type": return <Badge tone={row.type}>{TYPE_LABELS[row.type]}</Badge>;
     case "fare": return row.internalPrice === null ? "—" : (
       <span className="inline-flex items-center gap-1.5 font-semibold whitespace-nowrap">
@@ -138,6 +140,7 @@ export function Consolidated({ rows: all, today, range, canEdit, canEditState, c
   const starts = sort.key === "date" ? monthStarts(rows) : new Set<string>();
   const totals = footerTotals(rows, today);
   const zoneStock = groupStock(rows, "zone", today);
+  const carriers = new Map(rows.map((row) => [airlineName(row), row.airline]));
   const airlineStock = groupStock(rows, "airline", today);
   const zones = [...new Set(all.map(zoneName))].sort((a, b) => a.localeCompare(b, "es"));
   const airlines = [...new Set(all.map(airlineName))].sort((a, b) => a.localeCompare(b, "es"));
@@ -158,7 +161,7 @@ export function Consolidated({ rows: all, today, range, canEdit, canEditState, c
         <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.92fr)] gap-3">
           <StockSummary totals={stockStats(scoped)} status={filters.status} onStatus={(value: StatusFilter) => change("status", value)} />
           <StockDetail title="Bloqueos por zona" dimension="Zona" breakdown={zoneStock} count={`${zoneStock.length} ${zoneStock.length === 1 ? "zona" : "zonas"}`} />
-          <StockDetail title="Bloqueo por aerolínea" dimension="Aerolínea" breakdown={airlineStock}
+          <StockDetail title="Bloqueo por aerolínea" dimension="Aerolínea" breakdown={airlineStock} carriers={carriers}
             count={`${airlineStock.length} ${airlineStock.length === 1 ? "aerolínea" : "aerolíneas"}`} />
         </div>
         {rows.length > 0 && <p id="stock-available-note" className="mt-1.5 text-xs text-mt-secondary">Los cupos disponibles corresponden a salidas en operación.</p>}

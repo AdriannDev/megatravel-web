@@ -50,7 +50,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
 async function Board({ searchParams, role, readOnly }: { searchParams: Promise<SearchParams>; role: Role; readOnly: boolean }) {
   const params = await searchParams;
   const filters: BoardFilters = { tab: TABS.find((tab) => tab === params.tab) ?? "publicadas" };
-  for (const name of ["destinationId", "promotionId", "month", "q"] as const) {
+  for (const name of ["promotionId", "month", "q"] as const) {
     const value = params[name];
     if (typeof value === "string" && value.trim()) filters[name] = value.trim();
   }
@@ -68,11 +68,9 @@ async function Board({ searchParams, role, readOnly }: { searchParams: Promise<S
     edit: can("departures.write", role), quota: can("operations.movements", role),
     promote: can("promotions.assign", role), remove: role === "administrador",
   };
-  const destinations = new Map<string, string>();
   const programs = new Map<number, string>();
   const months = new Set<string>();
   for (const { program, date } of rows) {
-    if (program.destination) destinations.set(program.destination.id, program.destination.name);
     programs.set(program.mtpeCode, program.title);
     months.add(date.slice(0, 7));
   }
@@ -80,7 +78,7 @@ async function Board({ searchParams, role, readOnly }: { searchParams: Promise<S
   const shown = results.flatMap((result) => "rows" in result ? result.rows : [result]);
   const filterLabel = [
     filters.tab === "proximas" ? "Próximas a retirarse" : filters.tab[0].toUpperCase() + filters.tab.slice(1),
-    destinations.get(filters.destinationId ?? ""), catalog.find((promo) => promo.id === filters.promotionId)?.label,
+    catalog.find((promo) => promo.id === filters.promotionId)?.label,
     filters.month, filters.q,
   ].filter(Boolean).join(" · ");
 
@@ -90,8 +88,7 @@ async function Board({ searchParams, role, readOnly }: { searchParams: Promise<S
       {access.edit && <QuickAdd programs={[...programs].map(([mtpeCode, title]) => ({ mtpeCode, title }))}
         promotions={access.promote ? promotions : []} canPublish={can("departures.state", role)} />}
     </>} />
-    <BoardControls filters={filters} grouped={grouped} counts={counts} promotions={promotions} months={[...months].sort()}
-      destinations={[...destinations].sort(([, a], [, b]) => a.localeCompare(b, "es-PE"))}>
+    <BoardControls filters={filters} grouped={grouped} counts={counts} promotions={promotions} months={[...months].sort()}>
       <DepartureList key={JSON.stringify(filters) + grouped} results={results} can={access} promotions={promotions}
         today={todayIn("America/Lima")} />
     </BoardControls>

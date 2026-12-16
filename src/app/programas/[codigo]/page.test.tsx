@@ -22,7 +22,6 @@ const program: PublishedProgramDetail["program"] = {
   nights: 4,
   countries: ["Perú"],
   cities: ["Cusco"],
-  category: "Circuito",
   airlines: [],
   itinerary: [],
   hotels: [],
@@ -149,7 +148,7 @@ test("renders the public breadcrumb, anchor targets and configured actions", asy
   expect(markup).toMatch(/<button(?![^>]* disabled="")[^>]*>(<svg[^]*?<\/svg>)?Copiar enlace<\/button>/);
   expect(markup).toContain('href="/programas/10039"');
   expect(markup).toContain('aria-label="Ver detalles de Descubre Arequipa"');
-  expect(markup).toMatch(/<li[^>]*><span aria-hidden="true"[^>]*>🇵🇪<\/span>Perú<\/li>/);
+  expect(markup).toMatch(/<img[^>]*alt=""[^>]*src="\/flags\/pe\.svg"[^>]*\/><\/span><span>Perú<\/span>/);
   expect(markup).toMatch(/href="https:\/\/agencia\.pe\/terminos\.pdf"[^>]*>.*Ver términos y condiciones generales/);
   expect(markup).toMatch(/Machu Picchu.*USD 120.*por persona/);
   expect(markup).toContain('aria-label="Tarifa y reserva"');

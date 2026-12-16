@@ -24,7 +24,7 @@ vi.mock("../lib/media/blog", () => ({ getPublicMegaBlogPosts: vi.fn() }));
 
 const snapshot = Array.from({ length: 25 }, (_, index) => indexProgram({
   code: 10001 + index, title: `Crucero por Perú ${index + 1}`, days: 10, nights: 9,
-  zones: ["Sudamérica"], countries: ["Perú"], category: "Turismo", destination: null, origin: null, cities: ["Lima"], airlines: [],
+  zones: ["Sudamérica"], countries: ["Perú"], destination: null, origin: null, cities: ["Lima"], airlines: [],
   flightLabel: null, airRoute: null, reel: null,
   bookingUrl: "https://reservas.example/viaje", descriptionUrl: index ? "https://cafe.example/viaje" : null, embedUrl: null, fromPrice: 800,
   cruiseLine: "MSC", newBadge: null, cardPromotions: [],
@@ -331,4 +331,14 @@ test.each(["empty", "unavailable"])("fills a %s catalog with the demo when HOME_
   expect(html).toContain("Banner cuadrado de muestra");
   expect(html).not.toMatch(/href="\/programas\/|target="_blank"[^>]*>(?:<span>)?Reservar/);
   expect(html).toContain('href="#catalogo">Ver salidas');
+});
+
+test("offers a date-only recovery for an empty range and preserves errors for correction", async () => {
+  const html = await render({ pais: "Perú", hasta: "2000-01-01" });
+  expect(html).toContain("No hay salidas vigentes en esas fechas");
+  expect(html).toContain('href="/?pais=Per%C3%BA">Limpiar fechas');
+  const invalid = await render({ desde: "2027-02-30" });
+  expect(invalid).toContain('aria-describedby="desde-error"');
+  expect(invalid).toContain('value="2027-02-30"');
+  expect(invalid).not.toContain("No hay salidas vigentes en esas fechas");
 });

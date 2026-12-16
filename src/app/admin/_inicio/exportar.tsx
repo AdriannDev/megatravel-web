@@ -18,7 +18,7 @@ function cell(value: string | number | null) {
 
 export function departuresCsv(rows: BoardRow[]) {
   const lines = rows.map((row) => [
-    formatMtpe(row.program.mtpeCode), row.program.title, row.program.destination?.name ?? "", row.date,
+    formatMtpe(row.program.mtpeCode), row.program.title, row.program.destination ?? "", row.date,
     returnDate(row.date, row.program.days), row.priceDouble, row.pricePrevious, row.quota, row.lastSeats ? "SI" : "NO",
     row.promotion?.label ?? "", row.retirementDate, row.state,
   ].map(cell).join(","));

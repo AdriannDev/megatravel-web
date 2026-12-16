@@ -67,7 +67,9 @@ async function resolvedDownloads(programId: string, { db, context }: DownloadSna
 
 async function resolveEditorDownloads(programId: string) {
   return getDb().transaction(async (db) => {
-    const [program] = await db.select().from(programs).where(eq(programs.id, programId));
+    const [program] = await db.select({
+      mtpeCode: programs.mtpeCode, state: programs.state, useGlobalConditions: programs.useGlobalConditions, legalNotice: programs.legalNotice,
+    }).from(programs).where(eq(programs.id, programId));
     if (!program) return {};
     const [config] = await db.select({ timezone: settings.timezone, conditions: settings.defaultConditions, legalNotice: settings.legalNotice }).from(settings);
     const local = program.useGlobalConditions ? [] : await db.select({ body: programListItems.body }).from(programListItems)

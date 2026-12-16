@@ -68,8 +68,9 @@ beforeEach(async () => {
   const admin = { createdBy: staff.administrador, updatedBy: staff.administrador };
   [{ id: ids.source }, { id: ids.relA }, { id: ids.relB }] = await db.insert(t.programs).values([
     {
-      mtpeCode: 10038, state: "publicado", title: "Europa Clásica", days: 12, nights: 10,
-      destinationId: ids.destination, categoryId: ids.cat, cities: ["Madrid", "París"], flightLabel: "Vuelo directo", airRoute: "LIM-MAD-LIM",
+      mtpeCode: 10038, state: "publicado", title: "EUROPA CLÁSICA", days: 12, nights: 10,
+      destinationId: ids.destination, categoryId: ids.cat, flightLabel: "Vuelo directo",
+      destination: "Europa del sur", flightLabelTyped: "Vuelo incluido", cities: ["MADRID", "París"], airRoute: "LIM-MAD-LIM",
       bookingUrl: "https://meganet.test/10038", descriptionUrl: "https://cafe.test/10038", reelUrl: "https://media.test/clip", reelCaption: "Presentacion", relatedSubtitle: "Otros viajes",
       origin: "Lima", hotelNotes: ["Llevar pasaporte"], rateNotes: ["Vigencia"], supplementNotes: ["Seguro"], useGlobalConditions: false, legalNotice: "No reembolsable",
       embedUrl: "https://youtube.com/watch?v=abc", cruiseLineId: ids.cruise, version: 4, ...admin,
@@ -149,8 +150,9 @@ test("R12, R21: full clone copies all program fields, children, related and draf
   const byProd = { createdBy: staff.producto, updatedBy: staff.producto };
   expect(cloned.program).toMatchObject({
     id: res.id, mtpeCode: 20042, state: "borrador", version: 1,
-    title: "Europa Clásica", days: 12, nights: 10,
-    destinationId: ids.destination, categoryId: ids.cat, cities: ["Madrid", "París"], flightLabel: "Vuelo directo", airRoute: "LIM-MAD-LIM",
+    title: "EUROPA CLÁSICA", days: 12, nights: 10,
+    destinationId: null, categoryId: null, flightLabel: null,
+    destination: "Europa del sur", flightLabelTyped: "Vuelo incluido", cities: ["MADRID", "París"], airRoute: "LIM-MAD-LIM",
     bookingUrl: "https://meganet.test/10038", descriptionUrl: "https://cafe.test/10038", reelUrl: "https://media.test/clip", reelCaption: "Presentacion", relatedSubtitle: "Otros viajes",
     origin: "Lima", hotelNotes: ["Llevar pasaporte"], rateNotes: ["Vigencia"], supplementNotes: ["Seguro"], useGlobalConditions: false, legalNotice: "No reembolsable",
     embedUrl: "https://youtube.com/watch?v=abc", cruiseLineId: ids.cruise, ...byProd,

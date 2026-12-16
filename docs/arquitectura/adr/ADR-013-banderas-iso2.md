@@ -22,12 +22,14 @@ En los fixtures aparecen también códigos inventados de importación y países 
 
 ## Decisión
 
-Elegir A. Usar el SVG rectangular para identificar banderas en espacios pequeños sin recortar elementos del diseño. Versionar únicamente los SVG revisados para los ISO2 reales del catálogo y fixtures públicos necesarios, con licencia y referencia al commit de origen. Validar y normalizar código a minúsculas al resolver contra el inventario local. Si se incorpora una bandera más adelante, ampliar el inventario en la misma actualización. Servir con dimensiones fijas, cacheado estático y carga diferida fuera del viewport. Evitar solicitudes para códigos sin archivo y usar el nombre cuando una imagen no cargue.
+Elegir A. Versionar los 249 SVG rectangulares 4:3 de países y territorios ISO 3166-1 alpha-2 marcados con `iso: true` en [flag-icons, commit be7326a](https://github.com/lipis/flag-icons/tree/be7326a805e1b9fbcc0afcce17cbe4fc5782ec57), con la licencia MIT y el origen en `public/flags/`. El inventario de `develop` solo contiene Brasil. Al completar los 58 borradores, Producto podrá incorporar los demás países sin esperar otro despliegue para ver su bandera.
+
+Validar el ISO2 y normalizarlo a minúsculas contra el inventario local. Servir sin recorte, con dimensiones fijas, caché estática y carga diferida de baja prioridad. Evitar solicitudes para códigos sin archivo y mantener el nombre cuando una imagen no cargue.
 
 El campo histórico `flagKey` y sus objetos pueden quedar almacenados para recuperación editorial. La previsualización y el sitio usan el ISO2 local como fuente. Los logos de aerolínea mantienen su flujo de subida y lectura de R2 por `logo_key`.
 
 ## Consecuencias
 
-- Sin paquete de JavaScript. El coste se limita a los archivos versionados y a los que el navegador pide en cada superficie.
-- Un catálogo con código faltante o incorrecto requiere completar el ISO2 y, cuando corresponda, incluir el SVG. Queda visible el nombre en ese intervalo.
+- Los 249 SVG suman 1.656.428 bytes sin comprimir, además de la licencia y el origen. No se añade ninguna dependencia. El navegador solo solicita las imágenes de los códigos que se muestran.
+- Si falta el código o es incorrecto, basta con completar el ISO2 en Catálogos. Cuando cambie el estándar, actualizar juntos los archivos, el inventario y la prueba de seguridad y cobertura.
 - Revisar nombres, contenido SVG, licencia, tamaño total y de los ejemplos, ausencia de URLs externas y resultado visual en los cuatro anchos antes de aprobar.

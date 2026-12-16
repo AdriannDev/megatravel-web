@@ -12,6 +12,7 @@ import { publicMediaUrl } from "./storage";
 
 const contexts = {
   banners: { permission: "banners.write", uploadFolder: "banners" },
+  aerolineas: { permission: "taxonomies.write", uploadFolder: "aerolineas" },
   tours: { permission: "taxonomies.write", uploadFolder: "tours_opcionales" },
   programas: { permission: "program_media.write", uploadFolder: "programas" },
   pasajeros: { permission: "program_media.write", uploadFolder: "experiencias_pasajeros" },
@@ -47,11 +48,14 @@ export async function listPickerMedia(context: unknown, filters: unknown): Promi
     || typeof page !== "number" || !Number.isSafeInteger(page) || page < 1
     || typeof pageSize !== "number" || !Number.isInteger(pageSize) || pageSize < 1 || pageSize > 60
     || (page - 1) * pageSize > 2_147_483_647) return { error: "validation" };
+  const logos = context === "aerolineas";
+  if (logos && ((folder !== undefined && folder !== "aerolineas") || (kind !== undefined && kind !== "image"))) return { error: "validation" };
   const rows = await redactDbErrors("listPickerMedia", () => getDb().select({
     id: mediaAssets.id, folder: mediaAssets.folder, kind: mediaAssets.kind, title: mediaAssets.title, alt: mediaAssets.alt,
     width: mediaAssets.width, height: mediaAssets.height, objectKey: mediaAssets.objectKey, externalUrl: mediaAssets.externalUrl,
-  }).from(mediaAssets).where(and(folder === undefined ? undefined : eq(mediaAssets.folder, folder),
-    kind === undefined ? undefined : eq(mediaAssets.kind, kind), mediaSearch(search)))
+  }).from(mediaAssets).where(and(
+    logos ? eq(mediaAssets.folder, "aerolineas") : folder === undefined ? undefined : eq(mediaAssets.folder, folder),
+    logos ? eq(mediaAssets.kind, "image") : kind === undefined ? undefined : eq(mediaAssets.kind, kind), mediaSearch(search)))
     .orderBy(desc(mediaAssets.createdAt), desc(mediaAssets.id)).limit(pageSize + 1).offset((page - 1) * pageSize));
   return {
     items: rows.slice(0, pageSize).map(({ objectKey, externalUrl, ...asset }) => ({

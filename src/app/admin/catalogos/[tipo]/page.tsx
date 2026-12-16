@@ -1,28 +1,28 @@
-import { Compass, Globe, Hotel, MapPin, Navigation, Plane, Ship, Tags, type LucideIcon } from "lucide-react";
+import { Compass, Globe, Hotel, MapPin, Navigation, Plane, Ship, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { verifySession } from "../../../../lib/auth/dal";
 import { listCatalogItems, type CatalogKind } from "../../../../lib/content/catalogs";
 import { can } from "../../../../lib/content/permissions";
 import { listBannerMediaOptions } from "../../../../lib/media/banners";
+import { publicMediaUrl } from "../../../../lib/media/storage";
 import { PageHeader } from "../../_ui/page-header";
 import { CatalogEditor, SimpleCatalogList, type Item } from "../_catalogos/editor";
 
-/** Prototype tabs (`CatalogsView.tsx:119-126`) plus the two category tabs the web uses. */
+/** Prototype tabs (`CatalogsView.tsx:119-126`) plus hotel categories. */
 const tabs = [
   { slug: "paises", label: "Países y Ciudades", icon: Globe, kinds: ["country"] },
   { slug: "aerolineas", label: "Aerolíneas", icon: Plane, kinds: ["airline"] },
   { slug: "tours-opcionales", label: "Tours Opcionales", icon: Compass, kinds: ["tour"] },
-  { slug: "destinos", label: "Destinos y Zonas", icon: MapPin, kinds: ["destination", "zone"], alias: "zonas" },
+  { slug: "zonas", label: "Zonas", icon: MapPin, kinds: ["zone"], alias: "destinos" },
   { slug: "origenes", label: "Orígenes", icon: Navigation, kinds: ["origin"] },
   { slug: "navieras", label: "Navieras", icon: Ship, kinds: ["cruiseLine"] },
   { slug: "categorias-de-hotel", label: "Categorías de hotel", icon: Hotel, kinds: ["hotelCategory"] },
-  { slug: "categorias", label: "Categorías", icon: Tags, kinds: ["category"] },
 ] as const satisfies ReadonlyArray<{ slug: string; label: string; icon: LucideIcon; kinds: readonly CatalogKind[]; alias?: string }>;
 
 const lists: Partial<Record<CatalogKind, [string, string]>> = {
-  destination: ["Destinos", "destino"], zone: ["Zonas", "zona"], origin: ["Orígenes", "origen"], cruiseLine: ["Navieras", "naviera"],
-  hotelCategory: ["Categorías de hotel", "categoría de hotel"], category: ["Categorías", "categoría"],
+  zone: ["Zonas", "zona"], origin: ["Orígenes", "origen"], cruiseLine: ["Navieras", "naviera"],
+  hotelCategory: ["Categorías de hotel", "categoría de hotel"],
 };
 const KINDS = tabs.flatMap((tab) => tab.kinds as readonly CatalogKind[]);
 
@@ -38,7 +38,9 @@ export default async function CatalogPage({ params }: { params: Promise<{ tipo: 
   const controls = { canWrite, canDelete: role === "administrador" };
 
   const [rows, media] = await Promise.all([
-    Promise.all(KINDS.map((kind) => listCatalogItems(kind) as Promise<Item[]>)),
+    Promise.all(KINDS.map(async (kind): Promise<Item[]> => kind === "airline"
+      ? (await listCatalogItems(kind)).map(({ logoKey, ...item }) => ({ ...item, logoUrl: logoKey ? publicMediaUrl(logoKey) : null }))
+      : listCatalogItems(kind))),
     tab.slug === "tours-opcionales" ? listBannerMediaOptions() : [],
   ]).catch(() => [null, []] as const);
   const items = rows && Object.fromEntries(KINDS.map((kind, index) => [kind, rows[index]])) as Record<CatalogKind, Item[]>;

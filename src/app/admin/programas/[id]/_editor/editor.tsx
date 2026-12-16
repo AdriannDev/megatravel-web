@@ -105,12 +105,12 @@ function wordSnapshot(general: GeneralData, content: Content, catalogs: Catalogs
 }
 
 function wordComparison({ general, content }: ReturnType<typeof wordSnapshot>) {
-  const { mtpeCode, title, days, nights, cities, countries, airlines, airRoute, flightLabel } = general;
+  const { mtpeCode, title, days, nights, destination, cities, countries, airlines, airRoute, flightLabel } = general;
   const list = <K extends "incluye" | "no_incluye">(kind: K) =>
     content.includes.items.filter((item) => item.kind === kind).map(({ body }) => ({ kind, body }));
   return {
     general: { mtpeCode, title, days, nights, cities, countries: countries.map(({ name }) => name), airlines: airlines.map(({ name }) => name),
-      airRoute: airRoute ?? undefined, flightLabel: flightLabel ?? undefined },
+      destination: destination ?? undefined, airRoute: airRoute ?? undefined, flightLabel: flightLabel ?? undefined },
     includes: list("incluye"), excludes: list("no_incluye"), itinerary: content.itinerary, hotels: content.prices.hotels, rates: content.prices.rates,
   };
 }

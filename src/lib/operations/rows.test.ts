@@ -1,20 +1,26 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { getDb } from "../../db/client";
-import { bookings, departureOperations, departures, passengers, programs, quotaMovements } from "../../db/schema";
+import { airlines, bookings, departureOperations, departures, destinations, passengers, programAirlines, programs, quotaMovements, zones } from "../../db/schema";
 import { registerTestSchema } from "../../db/test-schema";
 import { operationRowByDeparture, listOperationRows } from "./rows";
 import { monthlySeats } from "./stats";
 
 registerTestSchema();
 vi.mock("../auth/dal", () => ({ requireRole: async () => ({ role: "marketing", userId: "marketing" }) }));
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+});
 
 test("uses the Lima date floor in lists and charts, with prior dates available by ID or range", async () => {
   vi.setSystemTime(new Date("2040-06-01T04:30:00Z")); // May 31 at 23:30 in Lima
+  vi.stubEnv("R2_PUBLIC_BASE_URL", "https://media.test");
   const db = getDb();
   const [program] = await db.insert(programs).values({
     mtpeCode: 19001, title: "Andes", days: 5, nights: 4, state: "publicado",
   }).returning();
+  const [airline] = await db.insert(airlines).values({ name: "Aerolínea 021", iata: "A1", logoKey: "develop/aerolineas/logo.webp", logoBg: "#f8fafc" }).returning();
+  await db.insert(programAirlines).values({ programId: program.id, targetId: airline.id });
   const [yesterday, today, draft, retiredFromCatalog] = await db.insert(departures).values([
     { date: "2040-05-30", quota: 5, state: "publicado", retirementLeadDays: 0 },
     { date: "2040-05-31", quota: 5, state: "publicado", retirementLeadDays: 0 },
@@ -27,6 +33,7 @@ test("uses the Lima date floor in lists and charts, with prior dates available b
     departureId: id, initialQuota: 5, opState: "abierta" as const, type: "bloqueo" as const,
   })));
   const rows = await listOperationRows();
+  expect(rows[0].airline).toEqual({ name: "Aerolínea 021", iata: "A1", logoUrl: "https://media.test/develop/aerolineas/logo.webp", logoBg: "#f8fafc" });
   expect(rows.map(({ departureId, webVisible }) => [departureId, webVisible])).toEqual([
     [today.id, true], [draft.id, false], [retiredFromCatalog.id, false],
   ]);
@@ -37,7 +44,11 @@ test("uses the Lima date floor in lists and charts, with prior dates available b
 
 test("derives quota, sales and status using active passengers and signed movements", async () => {
   const db = getDb();
-  const [program] = await db.insert(programs).values({ mtpeCode: 19002, title: "Selva", days: 8, nights: 7 }).returning();
+  const [destination] = await db.insert(destinations).values({ name: "Valle Ámbar" }).returning();
+  await db.insert(zones).values({ name: "Valle Ámbar" });
+  const [program] = await db.insert(programs).values({
+    mtpeCode: 19002, title: "Selva", days: 8, nights: 7, destinationId: destination.id, destination: "Valle Ámbar",
+  }).returning();
   const [departure] = await db.insert(departures).values({
     programId: program.id, date: "2099-01-20", quota: 1, quotaVisible: true, priceDouble: "1000",
   }).returning();

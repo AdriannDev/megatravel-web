@@ -12,7 +12,7 @@ afterEach(() => vi.resetAllMocks());
 const minimal: ProgramJson = {
   code: 10038, title: "Islas del Egeo", days: 8, nights: 7,
   zones: [], destination: null, origin: null, flightLabel: null, airRoute: null,
-  countries: [], cities: [], category: "Circuito", airlines: [],
+  countries: [], cities: [], airlines: [],
   bookingUrl: null, descriptionUrl: null, embedUrl: null, reel: null, fromPrice: null, departures: [],
   cruiseLine: null, newBadge: null, cardPromotions: [],
   includes: [], excludes: [], requirements: [], itinerary: [], hotels: [], rates: [], supplements: [],
@@ -102,23 +102,27 @@ test("renders the presentation: eyebrow, code, actions, stats, price, flight and
   expect(html).not.toContain("Contacto comercial");
 });
 
-test("shows each country flag from the catalog, else the iso2 emoji, else only the name", () => {
+test("shows only local country flags and always keeps the country name", () => {
   const countries = between(render(), "Países", "Ciudades:");
-  expect(countries).toMatch(/<li[^>]*><img(?=[^>]*alt="")[^>]*src="https:\/\/media\.example\/paises_banderas\/gr\.svg"[^>]*\/>Grecia<\/li>/);
-  expect(countries).toMatch(/<li[^>]*><span aria-hidden="true"[^>]*>🇹🇷<\/span>Turquía<\/li>/);
-  expect(countries).toMatch(/<li[^>]*>Chipre<\/li>/);
+  expect(countries).toMatch(/<img[^>]*alt=""[^>]*src="\/flags\/gr\.svg"[^>]*\/><\/span><span>Grecia<\/span>/);
+  expect(countries).toMatch(/<img[^>]*alt=""[^>]*src="\/flags\/tr\.svg"[^>]*\/><\/span><span>Turquía<\/span>/);
+  expect(countries).toMatch(/<span class="[^"]*">Chipre<\/span>/);
 });
 
 test("shows every airline logo with its background, or the airline name without a logo", () => {
   const flight = between(render(), "Vuelo incluido", "fechas de salida");
-  expect(flight).toMatch(/style="background-color:#ffffff"[^>]*><img[^>]*alt="Aegean"[^>]*src="https:\/\/media\.example\/aerolineas\/a3\.png"|style="background-color:#ffffff"[^>]*><img[^>]*src="https:\/\/media\.example\/aerolineas\/a3\.png"[^>]*alt="Aegean"/);
-  expect(flight).toMatch(/<span[^>]*>Iberia<\/span>/);
+  expect(flight).toMatch(/<img(?=[^>]*alt="")(?=[^>]*background-color:#ffffff)(?=[^>]*aerolineas%2Fa3\.png)[^>]*\/><\/span><span>Aegean<\/span>/);
+  expect(flight).toMatch(/<span class="[^"]*">Iberia<\/span>/);
 });
 
-test("titles the flight panel with the first airline when the program has no flight label", () => {
-  const html = render({ program: { ...complete.program, flightLabel: null, airRoute: null } });
-  expect(between(html, "Ciudades", "fechas de salida")).toMatch(/<strong[^>]*>Aegean<\/strong>/);
-  expect(render({ program: { ...complete.program, flightLabel: null, airRoute: null }, airlines: [] })).not.toContain("Vuelo incluido");
+test("keeps carriers and routes separate from an optional flight label", () => {
+  for (const airRoute of [null, "Lima – Atenas"]) {
+    const html = render({ program: { ...complete.program, flightLabel: null, airRoute } });
+    const flight = between(html, "Ciudades", "fechas de salida");
+    expect(flight).not.toMatch(/Vuelo incluido|<strong[^>]*>Aegean<\/strong>/);
+    expect(flight).toContain(">Aegean</span>");
+    if (airRoute) expect(flight).toContain(airRoute);
+  }
 });
 
 test("shows the quota number only for departures with a visible quota", () => {

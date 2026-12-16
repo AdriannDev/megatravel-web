@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeEach, expect, test, vi } from "vitest";
 import { getDb } from "../../db/client";
 import { registerTestSchema } from "../../db/test-schema";
-import { departureOperations, departures, destinations, programs, promotions, programZones, quotaHistory, quotaMovements, settings, stateChanges, users, zones } from "../../db/schema";
+import { departureOperations, departures, programs, promotions, programZones, quotaHistory, quotaMovements, settings, stateChanges, users, zones } from "../../db/schema";
 import { automationLog, indicators, listDepartures, listPromotions, retiringSoonCount, TABS, type Tab, userEmail } from "./board";
 
 registerTestSchema();
@@ -34,7 +34,7 @@ const names = (rows: { id: string }[]) => rows.map((row) => Object.keys(ids).fin
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: NOW });
-  await conn().execute(sql`truncate ${programs}, ${promotions}, ${zones}, ${destinations}, ${stateChanges} cascade`);
+  await conn().execute(sql`truncate ${programs}, ${promotions}, ${zones}, ${stateChanges} cascade`);
   await conn().update(settings).set({ timezone: "America/Lima" });
   [{ id: zoneId }] = await conn().insert(zones).values({ name: "Sudamérica" }).returning();
   [{ id: promotionId }] = await conn().insert(promotions).values({ name: "Verano", label: "Verano", color: "#FF6600", startsOn: "2027-01-01", endsOn: "2027-01-31" }).returning();
@@ -73,20 +73,19 @@ test("018 B1: sold-out departures keep their tabs and the indicators count publi
 });
 
 test("018 B1: destination, duration and Operations settings drive the board rows", async () => {
-  const [destination] = await conn().insert(destinations).values({ name: "Andes" }).returning();
-  await conn().update(programs).set({ destinationId: destination.id }).where(sql`${programs.id} = ${program.lima.id}`);
+  await conn().update(programs).set({ destination: "Andes" }).where(sql`${programs.id} = ${program.lima.id}`);
   await conn().update(departures).set({ quota: 5 }).where(sql`${departures.id} = ${ids.a}`);
   await conn().update(departures).set({ lastSeats: true }).where(sql`${departures.id} = ${ids.b}`);
   await conn().insert(departureOperations).values({ departureId: ids.a, type: "bloqueo", opState: "reduccion", initialQuota: 20, lastSeatsThreshold: 5 });
-  const filtered = await listDepartures({ tab: "publicadas", destinationId: destination.id, q: "andes" });
+  const filtered = await listDepartures({ tab: "publicadas", q: "andes" });
   expect(names(filtered)).toBe("abc");
   expect(filtered).toMatchObject([
-    { program: { destination: { id: destination.id, name: "Andes" }, days: 4, nights: 3 }, quota: 5,
+    { program: { destination: "Andes", days: 4, nights: 3 }, quota: 5,
       initialQuota: 20, opState: "reduccion", lastSeats: true, lastSeatsSource: "automatic", lastSeatsThreshold: 5 },
     { lastSeats: true, lastSeatsSource: "forced", opState: null },
     { lastSeats: false, lastSeatsSource: null },
   ]);
-  expect(await listDepartures({ tab: "todas", destinationId: destination.id, zoneId })).toEqual([]);
+  expect(await listDepartures({ tab: "todas", q: "andes", zoneId })).toEqual([]);
 });
 
 test("018 UX4: guaranteed seats are the initial quota plus every quota movement (016 D3)", async () => {

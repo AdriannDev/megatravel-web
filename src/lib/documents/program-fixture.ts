@@ -8,7 +8,6 @@ export const sampleProgram: ProgramJson = {
   zones: ["Andes"],
   destination: "Cusco",
   origin: "Lima",
-  category: "Circuito",
   countries: ["Perú"],
   airlines: [],
   cities: ["Pisac"],

@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, Globe2, MapPin, Moon, Plane, Sun } from "lucide-react";
-import Image from "next/image";
+import { AirlineName, CountryName } from "./country-airline";
 import Link from "next/link";
 import React from "react";
 import type { ProgramJson } from "../../lib/content/export";
@@ -55,14 +55,6 @@ export type ProgramDetailProps = {
 };
 
 const panel = "rounded-home-lg border border-home-border";
-const colorHex = /^#[0-9a-f]{6}$/i;
-
-/** Regional-indicator emoji of an ISO 3166-1 alpha-2 code («TR» → 🇹🇷); null for anything else. */
-function flagEmoji(iso2: string | null) {
-  if (!iso2 || !/^[a-z]{2}$/i.test(iso2)) return null;
-  return String.fromCodePoint(...[...iso2.toUpperCase()].map((letter) => 0x1f1e6 + letter.charCodeAt(0) - 65));
-}
-
 /** The program page (spec 017 §3): presentation, sticky nav, departures, the descriptive sections and the mobile bar. */
 export function ProgramDetail({
   program, contact, shareUrl, downloads, media, passengerPhotos = [], relatedPrograms = [],
@@ -105,7 +97,7 @@ function Presentation({ program, departures, contact, shareUrl, downloads, media
   const stats = ([[days, "días", Sun], [nights, "noches", Moon], [places.length, "países", Globe2], [cities.length, "ciudades", MapPin]] as const)
     .filter(([value], index) => index < 2 || value > 0);
   const previous = departures.find(({ priceDouble }) => priceDouble === fromPrice)?.pricePrevious ?? null;
-  const flightTitle = program.flightLabel?.trim() || carriers[0]?.name;
+  const flightTitle = program.flightLabel?.trim();
 
   return (
     <section aria-labelledby="detalle-programa" className={`${container} pb-16 pt-3.5 max-[760px]:pb-9 max-[760px]:pt-0 print:pb-6 print:pt-0`}>
@@ -143,7 +135,9 @@ function Presentation({ program, departures, contact, shareUrl, downloads, media
                 <div className="flex items-center gap-5">
                   <span className={`${eyebrow} tracking-[1.2px] max-[760px]:hidden`}>Países</span>
                   <ul className="flex flex-wrap items-center gap-x-5 gap-y-1.5 max-[760px]:gap-x-4">
-                    {places.map(({ name, iso2, flagUrl }) => <CountryItem key={name} name={name} flag={safeHttpsUrl(flagUrl)} symbol={flagEmoji(iso2)} />)}
+                    {places.map((country) => <li key={country.name} className="text-sm font-semibold text-home-ink-body max-[760px]:text-[13px]">
+                      <CountryName {...country} />
+                    </li>)}
                   </ul>
                 </div>
               )}
@@ -179,19 +173,21 @@ function Presentation({ program, departures, contact, shareUrl, downloads, media
             </strong>
             {fromPrice !== null && <span className="text-[13px] leading-4 text-home-catalog-muted">Por persona en habitación doble</span>}
           </div>
-          {(flightTitle || program.airRoute?.trim()) && (
+          {(flightTitle || program.airRoute?.trim() || carriers.length > 0) && (
             <div className={`${panel} grid min-h-[134px] grid-cols-[40px_minmax(0,1fr)] justify-items-start gap-x-3 gap-y-4 px-[22px] pb-[15px] pt-[18px]
               max-[760px]:order-4 max-[760px]:min-h-[70px] max-[760px]:grid-cols-[40px_minmax(0,1fr)_auto] max-[760px]:items-center max-[760px]:gap-2 max-[760px]:p-3`}>
               <span className="grid size-10 place-items-center rounded-home-card bg-home-outline-hover text-home-navy">
                 <Plane aria-hidden="true" size={20} strokeWidth={1.75} />
               </span>
-              <div className="min-w-0">
+              {(flightTitle || program.airRoute?.trim()) && <div className="min-w-0">
                 {flightTitle && <strong className="text-[15px] text-home-ink">{flightTitle}</strong>}
                 {program.airRoute?.trim() && <p className="mt-[3px] text-xs leading-[15px] text-home-catalog-muted">{program.airRoute}</p>}
-              </div>
+              </div>}
               {carriers.length > 0 && (
-                <div className={`col-start-2 flex flex-wrap gap-2 ${carriers.length > 1 ? "max-[760px]:col-span-2" : "max-[760px]:col-start-auto max-[760px]:justify-end"}`}>
-                  {carriers.map((airline) => <AirlineLogo key={airline.name} {...airline} />)}
+                <div className="col-start-2 flex min-w-0 max-w-full flex-wrap gap-2 max-[760px]:col-span-2">
+                  {carriers.map((airline) => <span key={airline.name} className="inline-flex min-h-[42px] max-w-full items-center rounded-home-md border border-home-outline-border bg-home-bg px-2 text-xs font-bold text-home-navy">
+                    <AirlineName {...airline} />
+                  </span>)}
                 </div>
               )}
             </div>
@@ -219,25 +215,5 @@ function Breadcrumbs({ zone, title }: { zone?: string; title: string }) {
         <li aria-current="page" className="flex items-center font-semibold max-[760px]:hidden">{chevron}{title}</li>
       </ol>
     </nav>
-  );
-}
-
-function CountryItem({ name, flag, symbol }: { name: string; flag: string | null; symbol: string | null }) {
-  return (
-    <li className="flex items-center gap-2 text-sm font-semibold text-home-ink-body max-[760px]:gap-[7px] max-[760px]:text-[13px]">
-      {flag ? <Image src={flag} alt="" width={22} height={16} unoptimized className="h-4 w-[22px] rounded-[2px] object-cover" />
-        : symbol && <span aria-hidden="true" className="text-base leading-none">{symbol}</span>}{name}
-    </li>
-  );
-}
-
-function AirlineLogo({ name, logoUrl, logoBg }: DetailAirline) {
-  const logo = safeHttpsUrl(logoUrl);
-  return (
-    <span style={logoBg && colorHex.test(logoBg) ? { backgroundColor: logoBg } : undefined}
-      className="grid min-h-[42px] place-items-center rounded-home-md border border-home-outline-border bg-home-bg px-[9px] py-[5px] max-[760px]:min-h-[38px] max-[760px]:p-1.5">
-      {logo ? <Image src={logo} alt={name} width={105} height={28} unoptimized className="h-7 w-[105px] object-contain max-[760px]:w-[86px] max-[370px]:w-[73px]" />
-        : <span className="text-xs font-bold text-home-navy">{name}</span>}
-    </span>
   );
 }

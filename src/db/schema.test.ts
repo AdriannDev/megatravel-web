@@ -160,7 +160,7 @@ test("deleting a user deletes their sessions", async () => {
 });
 
 const CATALOG_COLUMNS: Record<string, string[]> = {
-  programs: ["id", "mtpe_code", "state", "title", "days", "nights", "destination_id", "category_id", "cities", "flight_label", "air_route", "booking_url", "description_url", "reel_url", "reel_caption", "origin", "hotel_notes", "rate_notes", "supplement_notes", "use_global_conditions", "legal_notice", "related_subtitle", "embed_url", "cruise_line_id", "new_badge_enabled", "new_badge_label", "new_badge_ends_on", "version"],
+  programs: ["id", "mtpe_code", "state", "title", "days", "nights", "destination_id", "destination", "category_id", "cities", "flight_label", "flight_label_typed", "air_route", "booking_url", "description_url", "reel_url", "reel_caption", "origin", "hotel_notes", "rate_notes", "supplement_notes", "use_global_conditions", "legal_notice", "related_subtitle", "embed_url", "cruise_line_id", "new_badge_enabled", "new_badge_label", "new_badge_ends_on", "version"],
   departures: ["id", "program_id", "date", "retirement_lead_days", "price_condition", "priority", "quota", "quota_visible", "last_seats", "price_double", "price_previous", "state", "promotion_id", "version"],
   program_rates: ["id", "program_id", "label", "amount", "position"],
   supplements: ["id", "program_id", "label", "amount", "position"],
@@ -272,6 +272,70 @@ function ownSchema(migrations: number) {
   };
   return { ...fixture, migrationsFolder, migrateNext, dispose };
 }
+
+test("0015 backfills legacy travel fields once, validates new labels and rolls back without rewriting audit history", async () => {
+  const { db, create, migrate, migrateNext, migrationsFolder, rewriteSql, dispose } = ownSchema(15);
+  try {
+    await create();
+    await migrate(migrationsFolder);
+    await db.execute(sql`
+      INSERT INTO zones (name) VALUES ('Destino compartido');
+      INSERT INTO destinations (name) VALUES ('Destino compartido');
+      INSERT INTO categories (name) VALUES ('Categoría previa');
+      INSERT INTO programs (mtpe_code, state, title, days, nights, destination_id, flight_label, version)
+      SELECT 21001, 'publicado', 'Programa', 2, 1, id, E'  INCLÚYE\t VUELO ', 8 FROM destinations;
+      INSERT INTO programs (mtpe_code, state, title, days, nights, category_id, flight_label)
+      SELECT 21002, 'retirado', 'Retirado', 2, 1, id, 'Sujeto a confirmación' FROM categories;
+      INSERT INTO programs (mtpe_code, title, days, nights) VALUES (21003, 'Borrador', 2, 1)
+    `);
+    await migrateNext();
+
+    const fields = () => db.execute(sql`
+      SELECT p.mtpe_code, p.destination, p.flight_label_typed, p.version, z.name AS zone
+      FROM programs p LEFT JOIN program_zones pz ON pz.program_id = p.id
+      LEFT JOIN zones z ON z.id = pz.zone_id ORDER BY p.mtpe_code
+    `);
+    const eventCount = async () => (await db.execute(sql`
+      SELECT count(*)::int AS count FROM cms_audit_events WHERE actor = 'migration-021'
+    `)).rows[0]?.count;
+    const expanded = [
+      { mtpe_code: 21001, destination: "Destino compartido", flight_label_typed: "Vuelo incluido", version: 9, zone: "Destino compartido" },
+      { mtpe_code: 21002, destination: null, flight_label_typed: null, version: 2, zone: null },
+      { mtpe_code: 21003, destination: null, flight_label_typed: null, version: 1, zone: null },
+    ];
+    expect((await fields()).rows).toEqual(expanded);
+    expect(await eventCount()).toBe(2);
+
+    const migration = readFileSync("drizzle/0015_program_adjustments_expand.sql", "utf8");
+    const backfill = migration.split("--> statement-breakpoint").at(-1)!;
+    await db.execute(sql.raw(rewriteSql(backfill)));
+    expect((await fields()).rows).toEqual(expanded);
+    expect(await eventCount()).toBe(2);
+    expect(await constraintOf(db.execute(sql`
+      UPDATE programs SET flight_label_typed = 'vuelo incluido' WHERE mtpe_code = 21001
+    `))).toBe("programs_flight_label_typed_valid");
+
+    const rollback = readFileSync("drizzle/rollback/0015_program_adjustments_expand.down.sql", "utf8");
+    await db.transaction(async (tx) => {
+      for (const statement of rollback.split("--> statement-breakpoint")) {
+        await tx.execute(sql.raw(rewriteSql(statement)));
+      }
+    });
+    expect(await columnTypes("programs", db)).not.toHaveProperty("flight_label_typed");
+    expect((await db.execute(sql`SELECT * FROM program_zones`)).rows).toEqual([]);
+    expect(await eventCount()).toBe(4);
+
+    await migrateNext();
+    expect((await fields()).rows).toEqual([
+      { ...expanded[0], version: 10 },
+      { ...expanded[1], version: 3 },
+      expanded[2],
+    ]);
+    expect(await eventCount()).toBe(6);
+  } finally {
+    await dispose();
+  }
+}, 60_000);
 
 // Own schema: the rollback changes the schema, and the other test files share TEST_DATABASE_URL.
 test(

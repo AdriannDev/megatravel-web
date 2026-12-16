@@ -14,9 +14,9 @@ type WordComparison = Omit<WordSelection, "rates"> & { rates?: { label: string; 
 export type WordFile = { name: string; preview: WordPreview };
 export const wordLabels = { general: "Datos generales", includes: "Incluye", excludes: "No incluye", itinerary: "Itinerario", hotels: "Hoteles", rates: "Tarifas" };
 const blocks = Object.keys(wordLabels) as WordBlockId[];
-const generalKeys = ["mtpeCode", "title", "days", "nights", "recorrido", "cities", "countries", "airlines", "flightLabel", "airRoute"] as const;
+const generalKeys = ["mtpeCode", "title", "days", "nights", "destination", "recorrido", "cities", "countries", "airlines", "flightLabel", "airRoute"] as const;
 const wordFields: Record<string, string> = {
-  mtpeCode: "Código MTPE", title: "Título", days: "Días", nights: "Noches", recorrido: "Recorrido", cities: "Ciudades",
+  mtpeCode: "Código MTPE", title: "Título", days: "Días", nights: "Noches", destination: "Destino", recorrido: "Recorrido", cities: "Ciudades",
   countries: "Países", airlines: "Aerolíneas", flightLabel: "Vuelo", airRoute: "Ruta aérea", country: "País", city: "Ciudad",
   hotel: "Hotel", hotelCategory: "Categoría", label: "Concepto", amount: "Importe", day: "Día", body: "Descripción",
 };
@@ -26,11 +26,15 @@ const confidenceStyles = {
   "No detectado": { icon: CircleMinus, tone: "border-slate-200 bg-slate-100 text-slate-700" },
 };
 
-function wordDetails(data: WordSelection[WordBlockId] | WordComparison["rates"], fields: (typeof generalKeys)[number][]) {
+function wordDetails(data: WordSelection[WordBlockId] | WordComparison["rates"], fields: (typeof generalKeys)[number][],
+  source?: WordPreview["blocks"]["general"]["source"]) {
   if (!Array.isArray(data)) return fields.map((key) => {
     const value = data?.[key];
     const text = Array.isArray(value) ? value.join(", ") : String(value ?? "");
-    return <li key={key}><span className="font-semibold">{wordFields[key]}</span> · {text || "—"}</li>;
+    const candidate = key === "title" || key === "cities" || key === "flightLabel" ? source?.[key] : undefined;
+    const original = Array.isArray(candidate) ? candidate.join(", ") : candidate;
+    return <li key={key} className="wrap-anywhere"><span className="font-semibold">{wordFields[key]}</span> · {original && text && original !== text &&
+      <><span className="text-mt-secondary">{original}</span> → <span className="sr-only">Se guardará como </span></>}{text || "—"}</li>;
   });
   return data.map((row, index) => <li key={index}>{
     "day" in row ? <><strong>Día {row.day} · {row.title}</strong> {row.body}</> :
@@ -147,7 +151,7 @@ export default function WordDialog({ current, dirty, initial, onApply, onClose }
             const disabled = !available.includes(key);
             const checked = selected.includes(key);
             const details = current?.[key] ? wordDetails(current[key], fields) : [];
-            const proposal = wordDetails(data, fields);
+            const proposal = wordDetails(data, fields, key === "general" ? preview.blocks.general.source : undefined);
             return <section key={key} className={`min-w-0 rounded-xl border p-3 pt-1 ${checked ? "border-mt-blue ring-1 ring-mt-blue" : "border-mt-border"}`}>
               <label className={`flex min-h-11 items-center gap-2 font-bold ${disabled ? "cursor-not-allowed text-mt-secondary" : "cursor-pointer"}`}>
                 <span className="relative -ms-3 -me-2 grid size-11 place-items-center">
@@ -166,6 +170,8 @@ export default function WordDialog({ current, dirty, initial, onApply, onClose }
                   <ul>{details.length ? details : <li>Sin datos</li>}</ul></div>}
                 <div className="rounded-lg bg-mt-canvas p-3"><h3 className="mb-1 font-bold text-mt-blue">Del Word</h3>
                   <ul>{proposal.length ? proposal : <li>Sin datos</li>}</ul>
+                  {key === "general" && preview.blocks.general.source?.flightLabel && !preview.blocks.general.data.flightLabel &&
+                    <p className="mt-1">Texto de vuelo del Word · {preview.blocks.general.source.flightLabel} · Sin equivalencia. Se conserva la selección manual.</p>}
                   {issues.map(({ field, row, message }, index) => <p className="mt-1 text-amber-900" key={index}>
                     {row !== undefined && `Fila ${row} · `}{field && wordFields[field] && `${wordFields[field]} · `}{message}</p>)}
                   {disabled && !issues.length && <p>No hay datos aplicables en este bloque.</p>}

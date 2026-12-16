@@ -14,6 +14,7 @@
 import { useRouter } from "next/navigation";
 import { ChevronDown, Plus } from "lucide-react";
 import { useState, type ComponentPropsWithoutRef, type FormEvent, type ReactNode } from "react";
+import { AirlineName } from "../../../../components/programs/country-airline";
 import type { SaveOperationInput } from "../../../../lib/operations/composite";
 import type { DeadlineView } from "../../../../lib/operations/detail";
 import type { OperationRow } from "../../../../lib/operations/rows";
@@ -146,8 +147,9 @@ export function OperationEditor({ row, deadlines, canEditState, onClose }: {
     } else setError(result ? errors[result.error] : errors.failure);
   }
 
-  const catalog = [
-    ["MTPE", row.mtpe], ["Zona", zoneName(row)], ["Programa", row.programName], ["Aerolínea", airlineName(row)],
+  const catalog: [string, ReactNode][] = [
+    ["MTPE", row.mtpe], ["Zona", zoneName(row)], ["Programa", row.programName],
+    ["Aerolínea", row.airline ? <AirlineName key="airline" {...row.airline} name={airlineName(row)} compact /> : airlineName(row)],
     ["Salida", formatDate(row.date)], ["Duración", formatDuration(row)],
   ];
   const published = form.type === "tarifa_publicada";

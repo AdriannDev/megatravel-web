@@ -83,6 +83,17 @@ test("UX4 single mode: choosing closes the dialog; Banners and Tours keep receiv
   expect(onClose).toHaveBeenCalledOnce();
 });
 
+test("airlines only request their images and return one logo without loading other folders", async () => {
+  vi.mocked(listPickerMediaAction).mockResolvedValue({ items: [{ ...image("logo"), folder: "aerolineas" }], nextPage: null });
+  const { harness, onSelect, onClose } = await open({ context: "aerolineas" });
+  expect(listPickerMediaAction).toHaveBeenCalledExactlyOnceWith("aerolineas", { kind: "image", folder: "aerolineas", page: 1, pageSize: 24 });
+  expect(listLibraryAction).not.toHaveBeenCalled();
+  expect(queryByName(harness.tree, "Carpetas", "nav")).toBeUndefined();
+  click(harness, /Foto logo/);
+  expect(onSelect).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: "logo" }));
+  expect(onClose).toHaveBeenCalledOnce();
+});
+
 test("T3 contract: single mode in programas returns an array of one image", async () => {
   vi.mocked(listPickerMediaAction).mockResolvedValue({ items: [image("c")], nextPage: null });
   const { harness, onSelect } = await open({ context: "programas" });

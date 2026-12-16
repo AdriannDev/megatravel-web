@@ -6,7 +6,7 @@ import { recordCmsAudit, recordCmsAudits } from "../admin/audit";
 import type { WordBlockId } from "../imports/word";
 import { parseMtpeCode } from "./clone";
 import { assertCan, type Action } from "./permissions";
-import { type ContentError, VALIDATION, createProgram, isId, parseProgramInput } from "./programs";
+import { type ContentError, type ProgramInput, VALIDATION, createProgram, isId, parseProgramInput } from "./programs";
 
 // Server-only. Spec 009 R10 and R17 (ADR-005): saving a block replaces all its rows and bumps the program version.
 // Callers check permissions first (blockAction + permissions.ts).
@@ -104,7 +104,10 @@ const WORD_BLOCKS = ["general", "includes", "excludes", "itinerary", "hotels", "
 const WORD_GROUPS = ["itinerary", "hotels", "rates", "lists", "countries", "airlines"] as const satisfies readonly Block[];
 type WordGroup = (typeof WORD_GROUPS)[number];
 type WordGroups = Partial<Record<WordGroup, unknown[]>>;
-type WordGeneralChanges = { general: NonNullable<ReturnType<typeof parseProgramInput>>; mtpeCode?: number };
+type WordGeneralChanges = {
+  general: Omit<ProgramInput, "flightLabelTyped"> & { flightLabel?: ProgramInput["flightLabelTyped"] };
+  mtpeCode?: number;
+};
 
 export function isWordGroup(value: unknown): value is WordGroup {
   return WORD_GROUPS.some((group) => group === value);
@@ -114,7 +117,7 @@ export function wordRatesPermission(value: unknown): Action | undefined {
   if (isRow(value) && (Object.hasOwn(value, "hotels") || Object.hasOwn(value, "rates"))) return "rates.write";
 }
 
-const WORD_GENERAL_FIELDS = ["title", "days", "nights", "cities", "flightLabel", "airRoute"];
+const WORD_GENERAL_FIELDS = ["title", "days", "nights", "destination", "cities", "flightLabel", "airRoute"];
 const WORD_GENERAL_INFO = ["recorrido", "countries", "airlines"];
 const WORD_REFERENCES = { countries: "countryIds", airlines: "airlineIds" } as const;
 
@@ -138,7 +141,11 @@ function wordGeneral(raw: unknown, groups: WordGroups): WordGeneralChanges | nul
     if (!rows) return null;
     if (rows.length) groups[group] = rows;
   }
-  return { general, ...(typeof mtpeCode === "number" ? { mtpeCode } : {}) };
+  const { flightLabelTyped, ...normalized } = general;
+  return {
+    general: flightLabelTyped === undefined ? normalized : { ...normalized, flightLabel: flightLabelTyped },
+    ...(typeof mtpeCode === "number" ? { mtpeCode } : {}),
+  };
 }
 
 export function parseWordGroupRows(group: WordGroup, raw: unknown) {

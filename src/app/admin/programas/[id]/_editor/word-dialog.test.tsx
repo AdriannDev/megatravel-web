@@ -12,7 +12,8 @@ afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 const empty = { data: [], confidence: "No detectado" as const, issues: [] };
 const preview: WordPreview = { issues: [], blocks: {
-  general: { data: { title: "Bosque Ámbar", mtpeCode: 990011 }, confidence: "Alta", issues: [] },
+  general: { source: { title: "BOSQUE ÁMBAR", cities: ["LA PAZ"], flightLabel: "A confirmar" },
+      data: { title: "Bosque Ámbar", cities: ["La Paz"], destination: "SUR", mtpeCode: 990011 }, confidence: "Alta", issues: [] },
   includes: { data: [{ kind: "incluye", body: "Tren" }], confidence: "Alta", issues: [] },
   excludes: { ...empty, confidence: "Revisar" },
   hotels: empty, rates: empty, itinerary: empty,
@@ -35,7 +36,8 @@ it("compares local edits, starts empty and passes only the enabled, reviewed blo
   const onApply = vi.fn();
   const ui = mountHooks(WordDialog, { current, dirty: true, initial: file, onApply, onClose: vi.fn() });
   expect(textOf(ui.tree)).toContain("Título local");
-  expect(textOf(ui.tree)).toContain("Bosque Ámbar");
+  expect(textOf(ui.tree)).toMatch(/BOSQUE ÁMBAR.*Bosque Ámbar.*SUR.*LA PAZ.*La Paz/);
+  expect(textOf(ui.tree)).toMatch(/A confirmar.*sin equivalencia/i);
   expect(textOf(ui.tree)).toContain("sin guardar");
   expect(byName(ui.tree, apply, "button").props.disabled).toBeTruthy();
   const checks = findAll(ui.tree, (node) => node.props.type === "checkbox");

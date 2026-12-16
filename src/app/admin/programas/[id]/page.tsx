@@ -7,6 +7,7 @@ import { completeness } from "../../../../lib/content/completeness";
 import { getProgramForEditor } from "../../../../lib/content/editor";
 import { can } from "../../../../lib/content/permissions";
 import { getContentSettings } from "../../../../lib/content/settings";
+import { publicMediaUrl } from "../../../../lib/media/storage";
 import { listBannerMediaOptions } from "../../../../lib/media/banners";
 import { getProgramDownloads } from "../../../../lib/media/downloads";
 import { getProgramMediaForEditor } from "../../../../lib/media/program-media";
@@ -33,8 +34,8 @@ async function ProgramEditor({ params, searchParams }: Props) {
     <Link className="inline-flex min-h-11 items-center font-bold text-mt-blue underline" href="/admin/programas">Volver a Programas</Link></div>;
   const canEdit = can("programs.write", role);
   const canAssign = can("promotions.assign", role);
-  const { program, zones, cruiseLine, countries, destination, category, airlines, cardPromotions, defaultConditions } = data;
-  const catalogKinds = ["zone", "destination", "category", "cruiseLine", "origin", "country", "airline"] as const;
+  const { program, zones, cruiseLine, countries, airlines, cardPromotions, defaultConditions } = data;
+  const catalogKinds = ["zone", "cruiseLine", "origin", "country", "airline"] as const;
   const sources = await Promise.all([
     listDepartures({ tab: "todas", q: String(program.mtpeCode) }), canEdit ? listPromotions() : [],
     canEdit ? Promise.all(catalogKinds.map(listCatalogItems)) : [],
@@ -45,19 +46,23 @@ async function ProgramEditor({ params, searchParams }: Props) {
     getProgramMediaForEditor(program.id), getProgramDownloads(program.id, { resolveAvailability: true }),
   ]).catch(() => null);
   if (!sources) return failure;
-  const [rows, promotions, [zoneOptions, destinationOptions, categoryOptions, cruiseLineOptions, origins, countryOptions, airlineOptions],
+  const [rows, promotions, [zoneOptions, cruiseLineOptions, origins, countryOptions, airlineOptions],
     hotelCategories, tourCatalog, settings, media, slots, downloads] = sources;
   const eligiblePromotions = new Map(data.departures.flatMap(({ state, promotion }) =>
     state !== "retirado" && promotion ? [[promotion.id, { id: promotion.id, name: promotion.name }] as const] : []));
-  const catalogs = { zones: zoneOptions, destination: destinationOptions, category: categoryOptions, cruiseLine: cruiseLineOptions,
-    origins, countries: countryOptions, airlines: airlineOptions,
+  const catalogs = { zones: zoneOptions, cruiseLine: cruiseLineOptions,
+    origins, countries: countryOptions, airlines: airlineOptions?.map((item) => {
+      if (!("logoKey" in item)) return item;
+      const { logoKey, ...airline } = item;
+      return { ...airline, logoUrl: logoKey ? publicMediaUrl(logoKey) : null };
+    }),
     cardPromotions: canAssign ? Array.from(eligiblePromotions.values()) : undefined };
-  const { title, mtpeCode, state, version, days, nights, cities, destinationId, categoryId, origin, cruiseLineId,
-    airRoute, flightLabel, bookingUrl, descriptionUrl, reelUrl, reelCaption, newBadgeEnabled, newBadgeLabel, newBadgeEndsOn,
+  const { title, mtpeCode, state, version, days, nights, cities, destination, origin, cruiseLineId,
+    airRoute, flightLabelTyped, bookingUrl, descriptionUrl, reelUrl, reelCaption, newBadgeEnabled, newBadgeLabel, newBadgeEndsOn,
     useGlobalConditions, legalNotice, relatedSubtitle } = program;
-  const general = { id: program.id, title, mtpeCode, state, version, days, nights, cities, destinationId, categoryId, origin, cruiseLineId,
-    airRoute, flightLabel, bookingUrl, descriptionUrl, reelUrl, reelCaption, newBadgeEnabled, newBadgeLabel, newBadgeEndsOn,
-    useGlobalConditions, legalNotice, relatedSubtitle, zones, destination, category, cruiseLine, countries, airlines, cardPromotions };
+  const general = { id: program.id, title, mtpeCode, state, version, days, nights, cities, destination, origin, cruiseLineId,
+    airRoute, flightLabel: flightLabelTyped, bookingUrl, descriptionUrl, reelUrl, reelCaption, newBadgeEnabled, newBadgeLabel, newBadgeEndsOn,
+    useGlobalConditions, legalNotice, relatedSubtitle, zones, cruiseLine, countries, airlines, cardPromotions };
   const content = {
     includes: { items: data.listItems.map(({ kind, body }) => ({ kind, body })), embedUrl: program.embedUrl,
       defaultConditions, useGlobalConditions },
