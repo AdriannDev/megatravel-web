@@ -88,6 +88,7 @@ test("renders the presentation: eyebrow, code, actions, stats, price, flight and
   const html = render();
   const header = html.slice(0, html.indexOf('aria-label="Secciones del programa"'));
   expect(header).toMatch(/Europa · Mediterráneo.*MTPE-10038.*<h1 id="detalle-programa" tabindex="-1"[^>]*>Islas del Egeo<\/h1>/);
+  expect(header).toMatch(/<h1 [^>]*text-balance[^>]*font-semibold/);
   expect(header).toContain(`href="${booking}"`);
   expect(header).toMatch(/>Reservar ahora</);
   expect(header).toMatch(/<button[^>]*>Contactar asesor<\/button>/);
@@ -145,6 +146,7 @@ test("hides legacy fields and prioritizes the block 4 player over a saved photo"
   const section = between(html, 'id="incluye"', 'id="itinerario"');
   expect(html).not.toMatch(/Ampliar galería|instagram.com\/reel\/xyz|Recorrido en barco/);
   expect(section).toContain("Ver video de YouTube");
+  expect(section).toContain('sizes="(max-width: 760px) 288px, min(43vw, 439px)"');
   expect(section).not.toMatch(/iframe|Mapa del viaje|Recorrido en barco/);
   expect(markup(<ProgramDetail program={{ ...minimal, reel, descriptionUrl: "https://docs.example/old.pdf" }} />)).not.toContain('id="incluye"');
 });
@@ -164,10 +166,11 @@ test.each([
   const html = render({ program: { ...complete.program, embedUrl: "https://instagram.com/reel/abc" }, media });
   const section = between(html, 'id="incluye"', 'id="itinerario"');
   expect(section).toContain("Ver video de Instagram");
-  expect(section).toContain(complete.program.title);
+  expect(section).not.toContain(complete.program.title);
   if (expected) {
     expect(section.match(/<img /g)).toHaveLength(1);
     expect(section).toContain(encodeURIComponent(image(expected).url));
+    expect(section).toContain('sizes="(max-width: 760px) 304px, min(43vw, 407px)"');
     expect(section).toContain('alt=""');
   } else expect(section).not.toContain("<img");
 });
@@ -215,6 +218,7 @@ test("previews three itinerary days with the rest reachable without JavaScript a
   const full = html.slice(html.indexOf("noscript:block"));
   expect(full).toMatch(/Día 1 en ruta.*Día 6 en ruta/);
   expect(html).toMatch(/<img[^>]*alt="Atenas de noche".*Atenas al anochecer/);
+  expect(html).not.toContain("Foto:");
 });
 
 test("lists hotels, rates with notes and two supplements with the rest reachable without JavaScript", () => {
@@ -239,14 +243,24 @@ test("renders optional tours with the catalog image and city, or a styled placeh
   expect(placeholder).toContain("Imagen no disponible");
 });
 
-test("shows at most 8 related programs, each with a page link and the details dialog", () => {
+test("links both the title and details of up to eight related programs to their pages", () => {
   const html = between(render(), 'id="relacionados"', 'id="condiciones"');
   expect(html).toContain("Más rutas por el Mediterráneo");
   expect(html.match(/<article/g)).toHaveLength(8);
   expect(html).toContain('href="/programas/20007"');
   expect(html).not.toContain("20008");
-  expect(html.match(/aria-label="Ver detalles de Relacionado/g)).toHaveLength(8);
+  expect(html.match(/<a [^>]*aria-label="Ver detalles de Relacionado \d+"[^>]*>Ver detalles/g)).toHaveLength(8);
+  expect(html.match(/href="\/programas\/20007"/g)).toHaveLength(2);
+  expect(html).not.toContain('target="_blank"');
   expect(html).toMatch(/Atenas · Rodas/);
+});
+
+test("uses the same safe external destination for both links regardless of the departures URL", () => {
+  const external = { ...card(20000), detailHref: "https://example.com/viaje", departuresHref: "" };
+  const html = between(render({ relatedPrograms: [external, { ...card(20001), detailHref: "javascript:void(0)" }] }), 'id="relacionados"', 'id="condiciones"');
+  expect(html.match(/href="https:\/\/example.com\/viaje"/g)).toHaveLength(2);
+  expect(html.match(/target="_blank" rel="noopener noreferrer"/g)).toHaveLength(2);
+  expect(html).not.toContain("Relacionado 20001");
 });
 
 test("renders the conditions, the general terms button and the legal notice", () => {

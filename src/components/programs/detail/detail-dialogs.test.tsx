@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, test, vi } from "vitest";
-import { ContactDialogButton, ItineraryDialogButton, ItineraryTimeline, RelatedDetailsButton, SupplementsDialogButton } from "./detail-dialogs";
+import { ContactDialogButton, ItineraryDialogButton, ItineraryTimeline, SupplementsDialogButton } from "./detail-dialogs";
 import { DetailDialog } from "./dialog";
 import { byName, findAll, mountHooks, queryByName, type Element } from "./hook-harness";
 
@@ -61,20 +61,6 @@ test("opens every supplement with the notes and closes with «Entendido»", () =
   expect(markup).toContain("Los importes se reconfirman al momento de reservar.");
   harness.act(() => (byName(opened.props.footer, "Entendido", "button").props.onClick as () => void)());
   expect(dialog()).toBeUndefined();
-});
-
-test("summarizes a related program with links to its departures and a quote", () => {
-  const item = { code: 20001, title: "Turquía mágica", country: "Turquía", duration: "10 días", route: "Estambul - Capadocia", fromPrice: 1890,
-    image: { url: "https://media.example.com/t.jpg", alt: "Capadocia" }, href: "/programas/20001#salidas" };
-  const { opened, markup } = open(RelatedDetailsButton, { item, whatsapp }, "Ver detalles de Turquía mágica");
-  expect(opened.props).toMatchObject({ title: "Turquía mágica", eyebrow: "MTPE-20001", subtitle: "Turquía · 10 días", size: "compact" });
-  expect(markup).toMatch(/Estambul - Capadocia[^]*Desde[^]*USD 1,890[^]*por persona en habitación doble/);
-  expect(markup).toMatch(/href="\/programas\/20001#salidas"[^>]*>Ver programa y salidas/);
-  expect(quoteText(markup)).toBe("Hola, quiero cotizar Turquía mágica (MTPE-20001).");
-
-  const bare = open(RelatedDetailsButton, { item: { ...item, country: null, route: null, fromPrice: null, image: null }, whatsapp: null }, /Ver detalles/);
-  expect(bare.opened.props.subtitle).toBe("10 días");
-  expect(bare.markup).not.toMatch(/Desde|Cotizar|<img/);
 });
 
 test("offers WhatsApp, phone and email to contact an advisor", () => {

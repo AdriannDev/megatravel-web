@@ -13,6 +13,7 @@ type VisualResourceProps = {
   title?: string;
   embedUrl?: string | null;
   embedsAllowed?: boolean;
+  fitSection?: boolean;
   visualImage?: ProgramCardImage | null;
   posterUrl?: string | null;
   galleryUrl?: string | null;
@@ -24,7 +25,7 @@ type VisualResourceProps = {
 const focus = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-web-focus";
 
 export function VisualResource({
-  title = "", embedUrl, embedsAllowed = true, visualImage, posterUrl, galleryUrl, cardUrl, preload,
+  title = "", embedUrl, embedsAllowed = true, fitSection = false, visualImage, posterUrl, galleryUrl, cardUrl, preload,
   sizes = "(min-width: 1280px) 1248px, calc(100vw - 2rem)",
 }: VisualResourceProps) {
   const source = safeHttpsUrl(embedUrl);
@@ -79,13 +80,17 @@ export function VisualResource({
   const cover = [imageUrl, ...thumbnails, safeHttpsUrl(posterUrl), safeHttpsUrl(galleryUrl), safeHttpsUrl(cardUrl)]
     .find((url) => url && !failed.includes(url));
   const publication = provider === "Instagram" || provider === "Facebook";
+  const grow = social && fitSection;
+  const coverSizes = grow
+    ? publication ? "(max-width: 760px) 304px, min(43vw, 407px)" : "(max-width: 760px) 288px, min(43vw, 439px)"
+    : social ? "304px" : sizes;
   const action = provider === "Instagram" && preview.includes("/p/") ? "Ver publicación" : "Ver video";
   const error = session?.status === "error";
   const message = !embedsAllowed ? "Para reproducir este contenido, acepta las cookies de terceros"
     : error ? "No se pudo cargar el recurso" : null;
   const media = (
     <div className="relative size-full min-h-0 overflow-hidden bg-home-navy">
-      {cover && <Image key={cover} src={cover} alt="" fill sizes={social ? "304px" : sizes}
+      {cover && <Image key={cover} src={cover} alt="" fill sizes={coverSizes}
         loading="lazy" fetchPriority="low" className="object-cover" onError={() => setFailed([...failed, cover])} />}
       <button ref={toggle} type="button" aria-label={`${action} de ${provider}`} aria-describedby={notice}
         disabled={!embedsAllowed} onClick={() => setSession({ source, status: "loading" })}
@@ -98,9 +103,10 @@ export function VisualResource({
       </button>
     </div>
   );
-  return (
+  const post = (
     <div className={`relative mx-auto grid w-full min-w-0 place-items-center overflow-hidden ${playing ? "bg-black" : ""} font-sans text-web-ink print:hidden
-      ${publication ? "max-w-[304px]" : social ? "max-w-72 rounded-2xl" : "rounded-2xl"}`}
+      ${publication ? "max-w-[304px]" : social ? "max-w-72 rounded-2xl" : "rounded-2xl"}
+      ${grow ? publication ? "min-[761px]:max-w-[calc(clamp(584px,90cqh,780px)*304/584)]" : "min-[761px]:max-w-[calc(clamp(512px,90cqh,780px)*9/16)]" : ""}`}
       style={{ aspectRatio: publication ? "304 / 584" : social ? "9 / 16" : aspectRatio }}>
       {playing ? <iframe ref={player} src={preview} title={provider} sandbox={sandbox} allow={allow}
         referrerPolicy={referrerPolicy} allowFullScreen loading="lazy"
@@ -112,4 +118,10 @@ export function VisualResource({
       </p>
     </div>
   );
+  if (!grow) return post;
+  // Let the lists set the row height without the growing post feeding back into it.
+  return <div className={`grid min-w-0 self-stretch items-center print:hidden min-[761px]:[container-type:size]
+    ${publication ? "min-[761px]:[contain-intrinsic-height:584px]" : "min-[761px]:[contain-intrinsic-height:512px]"}`}>
+    {post}
+  </div>;
 }
