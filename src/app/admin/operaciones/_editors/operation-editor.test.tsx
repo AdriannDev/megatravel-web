@@ -31,7 +31,7 @@ afterEach(() => {
 });
 
 const mount = (canEditState: boolean, initialRow = row) =>
-  mountHooks(OperationEditor, { row: initialRow, deadlines, canEditState, onClose }, undefined, ["Field", "LeadTime"]);
+  mountHooks(OperationEditor, { row: initialRow, deadlines, canEditState, onClose }, undefined, ["Field", "LeadTime", "AirlineName"]);
 const field = (tree: Element, name: string) => {
   const [found] = findAll(tree, (element) => element.props.name === name);
   if (!found) throw new Error(`No field ${name}`);
@@ -184,6 +184,14 @@ test("the published fare relabels the quota and swaps the default 0 for 9", () =
   change(harness, "type", "tarifa_publicada");
   expect(field(harness.tree, "initialQuota").props.value).toBe("9");
   expect(textOf(harness.tree.props.children)).toContain("Cupo referencial inicial");
+});
+
+test("Datos del CMS shows the catalog logo beside the airline and keeps the unassigned fallback", () => {
+  const airline = { iata: "IB", name: "Iberia", logoUrl: "https://media.example.org/ib.png" };
+  const html = renderToStaticMarkup(<OperationEditor row={{ ...row, airline }} deadlines={deadlines} canEditState onClose={onClose} />);
+  expect(html).toMatch(/Aerolínea<\/dt><dd[^>]*>.*?<img [^>]*ib\.png[^>]*>.*?Iberia/);
+  const unassigned = renderToStaticMarkup(<OperationEditor row={{ ...row, airline: null }} deadlines={deadlines} canEditState onClose={onClose} />);
+  expect(unassigned).toMatch(/Aerolínea<\/dt><dd[^>]*>Por confirmar<\/dd>/);
 });
 
 test("renders as an accessible dialog markup with labelled fields", () => {
