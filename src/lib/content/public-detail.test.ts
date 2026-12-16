@@ -244,7 +244,7 @@ describe("getPublishedProgramDetail against PostgreSQL (R16, R18, R20, R22)", ()
   test("R13: related cards carry their real card image from the snapshot, or null for the brand fallback", async () => {
     const cards = (await getPublishedProgramDetail(10038))?.relatedPrograms;
     expect(cards?.map((card) => [card.program.code, card.image])).toEqual([[10040, null], [10041, img("card")], [10039, null], [10042, null], [10043, null]]);
-    expect(cards?.[0]).toMatchObject({ display: { countries: [], airlines: [] } });
+    expect(cards?.[0]).not.toHaveProperty("display");
   });
 
   test("R14: a published program loads its media by slot and order, without internal ids", async () => {

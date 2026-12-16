@@ -4,8 +4,7 @@ import React from "react";
 import type { ProgramJson } from "../../lib/content/export";
 import { formatShortDate, formatUsd, safeHttpsUrl, whatsappQuoteUrl } from "../../lib/content/format";
 import { formatMtpe } from "../../lib/content/mtpe";
-import { AirlineName, CountryName } from "./country-airline";
-import type { CatalogProgramDisplay, CatalogView } from "../../lib/content/public-catalog-params";
+import type { CatalogView } from "../../lib/content/public-catalog-params";
 import { CatalogIcon } from "./catalog-icons";
 
 export type ProgramCardImage = {
@@ -17,7 +16,6 @@ export type ProgramCardImage = {
 
 export type ProgramCardProps = {
   program: ProgramJson;
-  display?: CatalogProgramDisplay;
   departuresHref: string;
   detailHref: string;
   image?: ProgramCardImage | null;
@@ -34,7 +32,7 @@ const action = "inline-flex min-h-11 min-w-11 items-center justify-center rounde
 const link = `${action} hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-web-focus`;
 const badge = "max-w-full rounded-lg border border-web-border bg-web-surface px-2 py-1 font-semibold";
 
-export function ProgramCard({ program, display, departuresHref, detailHref, image, preload, variant = "default", view = "tarjetas", demo, whatsapp }: ProgramCardProps) {
+export function ProgramCard({ program, departuresHref, detailHref, image, preload, variant = "default", view = "tarjetas", demo, whatsapp }: ProgramCardProps) {
   const { departures, fromPrice } = program;
   const nextDate = fromPrice === null ? undefined : departures[0]?.date;
   const lowestDeparture = departures.find(({ priceDouble }) => priceDouble === fromPrice);
@@ -76,12 +74,8 @@ export function ProgramCard({ program, display, departuresHref, detailHref, imag
           </div>
           <h3 className="text-xl font-semibold">{program.title}</h3>
           {program.countries.length > 0 && (
-            <p className="text-web-muted"><span className="font-semibold">Países</span> {display?.countries.length
-              ? display.countries.map((country) => <CountryName key={country.name} {...country} />) : program.countries.join(" · ")}</p>
+            <p className="text-web-muted"><span className="font-semibold">Países</span> {program.countries.join(" · ")}</p>
           )}
-          {!!display?.airlines.length && <p className="flex flex-wrap gap-2 text-web-muted">
-            {display.airlines.map((airline) => <AirlineName key={airline.name} {...airline} />)}
-          </p>}
           {program.cities.length > 0 && (
             <p className="text-web-muted"><span className="font-semibold">Ciudades</span> {program.cities.join(" · ")}</p>
           )}

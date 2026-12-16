@@ -74,7 +74,6 @@ export type CatalogFacetOptions = {
 
 export type CountryDisplay = { name: string; iso2: string | null };
 export type AirlineDisplay = { name: string; iata: string | null; logoUrl: string | null; logoBg: string | null };
-export type CatalogProgramDisplay = { countries: CountryDisplay[]; airlines: AirlineDisplay[] };
 
 export type CatalogPageResult = {
   /** Current page, at most CATALOG_PAGE_SIZE programs. */

@@ -70,30 +70,14 @@ function render(overrides: Partial<ProgramJson> = {}, props: Partial<Omit<Progra
 
 describe("ProgramCard", () => {
   test.each([{}, { variant: "home" }, { variant: "home", view: "lista" }] as const)(
-    "limits decorative flags and airline logos to related programs in %j", (props) => {
-      const display = {
-        countries: [{ name: "Perú", iso2: "Pe" }, { name: "Sin bandera", iso2: "ZZ" }],
-        airlines: [
-          { name: "Aire Sur", logoUrl: "https://media.example/sur.webp", logoBg: "#123456", iata: null },
-          { name: "Sin logo", logoUrl: null, logoBg: null, iata: null },
-        ],
-      };
-      const html = render({ countries: ["Perú", "Sin bandera"], airlines: ["Aire Sur", "Sin logo"] }, { ...props, display });
-      const images = html.match(/<img\b[^>]*>/g) ?? [];
+    "shows plain country names only on the default card in %j", (props) => {
+      const html = render({ countries: ["Perú", "Chile"], airlines: ["Aire Sur"] }, props);
+      expect(html).not.toMatch(/<img|Aerolínea|Aire Sur/);
       if ("variant" in props) {
-        expect(images).toHaveLength(0);
-        expect(html).not.toMatch(/País|Perú|Sin bandera|Aerolínea|Aire Sur|Sin logo/);
-        return;
+        expect(html).not.toMatch(/País|Perú|Chile/);
+      } else {
+        expect(html).toContain("Perú · Chile");
       }
-      expect(images).toHaveLength(2);
-      for (const img of images) {
-        expect(img).toMatch(/alt=""[^>]*loading="lazy"/);
-        expect(img).toMatch(/width="\d+" height="\d+"/);
-        expect(img).toMatch(/fetchPriority="low"/i);
-      }
-      expect(html).toMatch(/\/flags\/pe\.svg.*Perú.*Sin bandera.*background-color:#123456.*sur\.webp.*Aire Sur.*Sin logo/);
-      expect(html).toMatch(/<span class="[^"]*">Sin bandera<\/span>/);
-      expect(html).toMatch(/<span class="[^"]*">Sin logo<\/span>/);
     },
   );
 
