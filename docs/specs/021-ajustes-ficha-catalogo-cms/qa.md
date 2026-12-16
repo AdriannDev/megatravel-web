@@ -90,6 +90,19 @@ La limpieza verificó cero filas de los registros sintéticos de esta pasada y e
 
 El responsable acepta el resultado de `/` en la Ola A (+32 ms en la mediana, dentro del ruido del control) y autoriza el PR a `develop`. El criterio literal de R11 no se cumplió en esta medición y no se cambia para las siguientes. Con esta aceptación no quedan P0 ni P1 abiertos en la Ola A.
 
+## Ola B
+
+16 de diciembre de 2026 · Implementación `81c1f34` · Base `b1f698c` · **CAMBIOS REQUERIDOS · P1 de coexistencia.**
+
+| Comprobación | Evidencia |
+| --- | --- |
+| Migración `0015` | Código 0 en 1,564 s. Conservó los estados, fechas y videos de 59 programas, las 298 salidas y las 2683 filas de historial de cupos. Solo `MTPE-21001` subió de versión y generó un evento de migración. La repetición terminó con código 0 y sin cambios. |
+| Coexistencia | El CMS anterior guardó el título, el destino y la etiqueta de vuelo. La ficha nueva mostró el título editado, devolvió el destino vacío y conservó la etiqueta de vuelo anterior. |
+| Rollback | Código 0. La versión anterior volvió a mostrar las tres ediciones. Se conservaron las salidas, el historial de cupos y los eventos previos, y se agregó un evento de restauración. |
+| Validaciones | Instalación, suite completa, estilo, tipos, duplicados, código sin uso y compilación con código 0. Pasaron 147 archivos y 2492 pruebas, con una prueba opcional omitida. Cero duplicados y 30 de 30 páginas generadas. |
+
+El navegador integrado no estuvo disponible. Se verificaron las rutas y el guardado del CMS mediante HTTP local. La limpieza comprobó cero filas de negocio sintéticas y guardó la evidencia de los tres eventos de auditoría.
+
 ## Ficha · Ola C · 15 de diciembre de 2026
 
 `AdriannDev/021-qa-c` · Primera pasada en `56f19e6d2b406927c86f417bcd5fcaa7e2c55e15`, con `c9132d4` integrado · Cierre público en `e157403` · CMS y LCP en `863bc07` · Base de comparación `242cde6953baa323f4f06fe9359ceb4a36314f07`.
