@@ -92,16 +92,22 @@ El responsable acepta el resultado de `/` en la Ola A (+32 ms en la mediana, den
 
 ## Ola B
 
-16 de diciembre de 2026 · Implementación `81c1f34` · Base `b1f698c` · **CAMBIOS REQUERIDOS · P1 de coexistencia.**
+16 de diciembre de 2026 · Implementación `81c1f34` · Base `b1f698c`.
+
+**CAMBIOS REQUERIDOS · Dos P1 en la web pública.** Verificación pública en `e7eb97d`.
 
 | Comprobación | Evidencia |
 | --- | --- |
 | Migración `0015` | Código 0 en 1,564 s. Conservó los estados, fechas y videos de 59 programas, las 298 salidas y las 2683 filas de historial de cupos. Solo `MTPE-21001` subió de versión y generó un evento de migración. La repetición terminó con código 0 y sin cambios. |
-| Coexistencia | El CMS anterior guardó el título, el destino y la etiqueta de vuelo. La ficha nueva mostró el título editado, devolvió el destino vacío y conservó la etiqueta de vuelo anterior. |
+| Coexistencia | El CMS anterior guardó el título, el destino y la etiqueta de vuelo. La ficha nueva mostró el título editado, devolvió el destino vacío y conservó la etiqueta de vuelo anterior. Las ediciones de destino y vuelo hechas en el CMS anterior durante el despliegue no se trasladan al modelo nuevo. Es un límite conocido de la expansión cubierto por el [paso 1 del runbook](../../ops/runbook.md#spec-021--expansión-y-contracción-del-catálogo), que exige pausar las escrituras antes del pre-deploy y hasta validar la versión nueva. |
 | Rollback | Código 0. La versión anterior volvió a mostrar las tres ediciones. Se conservaron las salidas, el historial de cupos y los eventos previos, y se agregó un evento de restauración. |
 | Validaciones | Instalación, suite completa, estilo, tipos, duplicados, código sin uso y compilación con código 0. Pasaron 147 archivos y 2492 pruebas, con una prueba opcional omitida. Cero duplicados y 30 de 30 páginas generadas. |
+| Países y aerolíneas · P1 | Al abrir el catálogo a 1280 × 800 px, se esperaba diferir las banderas hasta el primer desplazamiento a las tarjetas. El navegador solicitó `/flags/tf.svg` con el desplazamiento en cero y la bandera a 1964 px del borde superior. A 360 px se cumplió ese criterio. En ambos anchos se verificaron las variantes sin imagen, imagen fallida y nombres largos, así como la carga local de las banderas. [Bandera](../../../src/components/programs/country-airline.tsx#L23) y [tarjeta](../../../src/components/programs/program-card.tsx#L220). |
+| Rango de salidas | 28 de 28 comprobaciones pasaron a 360 y 1280 px. Se cubrieron los límites, entradas inválidas, combinación de filtros en una misma salida, paginación, limpieza, estado vacío, teclado y envío por GET sin JavaScript. |
+| Datos públicos · P1 | Al abrir a 1280 px un programa con destino libre, se esperaba ver el texto guardado. Apareció en la tarjeta y en la búsqueda y faltó en la ficha, que respondió 200. Se verificaron el retiro de la categoría de programa, la URL legada y los valores de vuelo. Las tres diferencias del JSON frente a la base correspondieron a R6, R9 y R10. [Ficha](../../../src/components/programs/program-detail.tsx#L89) y [tarjeta](../../../src/components/programs/program-card.tsx#L217). |
+| LCP móvil | Pendiente. Quedan 45 mediciones de portada y 10 de ficha. |
 
-El navegador integrado no estuvo disponible. Se verificaron las rutas y el guardado del CMS mediante HTTP local. La limpieza comprobó cero filas de negocio sintéticas y guardó la evidencia de los tres eventos de auditoría.
+El ensayo de migración verificó las rutas y el guardado del CMS mediante solicitudes locales. La limpieza de los ensayos dejó cero filas de negocio sintéticas. Se conservó la evidencia de los tres eventos de auditoría del ensayo de migración.
 
 ## Ficha · Ola C · 15 de diciembre de 2026
 
