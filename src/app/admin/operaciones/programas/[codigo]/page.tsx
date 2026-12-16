@@ -1,6 +1,7 @@
 import { ArrowLeft, Pencil, Plus, UsersRound } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
+import { AirlineName } from "../../../../../components/programs/country-airline";
 import { verifySession } from "../../../../../lib/auth/dal";
 import { formatShortDate } from "../../../../../lib/content/format";
 import { formatMtpe, parseMtpe } from "../../../../../lib/content/mtpe";
@@ -63,7 +64,7 @@ async function ProgramView({ params }: { params: Params }) {
           {departures.map((row) => (
             <tr key={row.departureId} className="mt-excel-data-row bg-white">
               <td className={`${cell} whitespace-nowrap`}><Link href={departurePath(row.departureId, "datos")} className={rowLink}>{formatShortDate(row.date)}</Link></td>
-              <td className={cell}>{row.airline?.name ?? "—"}</td>
+              <td className={cell}>{row.airline ? <AirlineName {...row.airline} /> : "—"}</td>
               <td className={cell}>{TYPE_LABELS[row.type]}</td>
               <td className={`${cell} tabular-nums`}>{row.available}</td>
               <td className={cell}>

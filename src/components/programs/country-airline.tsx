@@ -37,13 +37,15 @@ export function CountryName({ name, iso2 }: CountryDisplay) {
   </span>;
 }
 
-export function AirlineName({ name, logoUrl, logoBg }: Pick<AirlineDisplay, "name"> & Partial<Pick<AirlineDisplay, "logoUrl" | "logoBg">>) {
+export function AirlineName({ name, logoUrl, logoBg, compact }: Pick<AirlineDisplay, "name"> &
+  Partial<Pick<AirlineDisplay, "logoUrl" | "logoBg">> & { compact?: boolean }) {
   const src = safeHttpsUrl(logoUrl);
-  if (!src) return <span className={label}>{name}</span>;
-  return <span className={label}>
-    <span aria-hidden="true" className="h-5 w-9 shrink-0">
-      <Image key={src} alt="" {...decorative} src={src} width={36} height={20} className="h-full w-full rounded-[3px] object-contain"
-        style={logoBg && /^#[0-9a-f]{6}$/i.test(logoBg) ? { backgroundColor: logoBg } : undefined} />
+  if (!src && !compact) return <span className={label}>{name}</span>;
+  return <span className={compact ? "flex items-center gap-1 wrap-anywhere" : label}>
+    <span aria-hidden="true" className={compact ? "size-4 shrink-0" : "h-5 w-9 shrink-0"}>
+      {src && <Image key={src} alt="" {...decorative} src={src} width={compact ? 16 : 36} height={compact ? 16 : 20}
+        className="h-full w-full rounded-[3px] object-contain"
+        style={logoBg && /^#[0-9a-f]{6}$/i.test(logoBg) ? { backgroundColor: logoBg } : undefined} />}
     </span>
     <span>{name}</span>
   </span>;

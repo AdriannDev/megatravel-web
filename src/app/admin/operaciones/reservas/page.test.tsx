@@ -15,7 +15,10 @@ vi.mock("next/navigation", () => ({
 vi.mock("../../../../lib/auth/dal", () => ({ verifySession: vi.fn() }));
 vi.mock("../../../../lib/operations/rows", () => ({ listOperationRows: vi.fn() }));
 
-const sold = operationRow({ departureId: "dep-1", date: "2027-04-01", sold: 14, notesCount: 2, attachmentsCount: 1 });
+const sold = operationRow({
+  departureId: "dep-1", date: "2027-04-01", sold: 14, notesCount: 2, attachmentsCount: 1,
+  airline: { iata: "TK", name: "Turkish Airlines", logoUrl: "https://media.example.org/tk.png", logoBg: "#112233" },
+});
 const earlier = operationRow({ departureId: "dep-2", programName: "Circuito Perú", mtpe: "MTPE-55", date: "2027-02-01", sold: 3, airline: null });
 const empty = operationRow({ departureId: "dep-3", sold: 0 });
 
@@ -36,8 +39,15 @@ test("bookingRows keeps departures with sold seats, by date, without passenger d
   const rows = bookingRows([sold, earlier, empty]);
   expect(rows.map(({ departureId }) => departureId)).toEqual(["dep-2", "dep-1"]);
   expect(Object.keys(rows[0]).sort()).toEqual(["airline", "attachmentsCount", "date", "departureId", "mtpe", "notesCount", "programName", "sold"]);
-  expect(rows[0].airline).toBe("");
-  expect(rows[1].airline).toBe("Turkish Airlines");
+  expect(rows[0].airline).toBeNull();
+  expect(rows[1].airline).toEqual({ name: "Turkish Airlines", logoUrl: "https://media.example.org/tk.png", logoBg: "#112233" });
+});
+
+test("Buscar salida shows the catalog logo beside the name and a dash for an unassigned airline", async () => {
+  const markup = await render("reservas");
+  expect(markup).toMatch(/<img [^>]*tk\.png[^>]*>.*?Turkish Airlines/);
+  expect(markup).toContain("background-color:#112233");
+  expect(markup).toMatch(/<td[^>]*>—<\/td>/);
 });
 
 test.each(["producto", "reservas", "ventas", "administrador"] as const)("%s sees «Buscar salida» with the prototype columns", async (role) => {

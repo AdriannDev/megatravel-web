@@ -13,7 +13,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("../../../../lib/auth/dal", () => ({ verifySession: vi.fn() }));
 vi.mock("../../../../lib/operations/rows", () => ({ listOperationRows: vi.fn() }));
 
-const turkey = operationRow();
+const turkey = operationRow({ airline: { iata: "TK", name: "Turkish Airlines", logoUrl: "https://media.example.org/tk.png" } });
 const turkeyLater = operationRow({ departureId: "dep-2", date: "2027-05-02", alertLevel: "amber", airline: null, status: "vendido", available: 0 });
 const turkeyGray = operationRow({ departureId: "dep-3", date: "2027-08-20", alertLevel: "gray" });
 const peru = operationRow({
@@ -89,6 +89,8 @@ test("the program detail lists its departures with the prototype columns and CMS
   expect(markup).toMatch(/href="\/admin\/operaciones\/salidas\/dep-1\/datos"[^>]*>10 mar\. 2027<\/a>/);
   expect(markup).toMatch(/href="\/admin\/operaciones\/salidas\/dep-1\/pasajeros"[^>]*>.*Ver lista/);
   expect(markup).toMatch(/Turkish Airlines.*Bloqueo.*>16<.*Abierto.*Roja/);
+  expect(markup).toMatch(/<img [^>]*tk\.png[^>]*>.*?Turkish Airlines/);
+  expect(markup).toMatch(/<td[^>]*>—<\/td>/);
   expect(markup).toMatch(/Vendido/);
   expect(markup).toMatch(/href="\/admin\/operaciones\/programas"[^>]*>.*Programas/);
   expect(markup).toMatch(/href="\/admin\/programas\/prog-1"[^>]*>.*Editar en CMS/);
