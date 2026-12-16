@@ -42,13 +42,10 @@ const requiredFields = [["title", "Nombre del programa"], ["days", "Días", 1], 
 const optionalFields = [
   ["newBadgeLabel", "Texto del distintivo"], ["newBadgeEndsOn", "Vigente hasta"],
 ] as const;
-const descriptionLabel = "Enlace al descriptivo";
-const reelFields = [["reelUrl", "Enlace del reel"], ["reelCaption", "Texto del reel"]] as const;
-const linkFields = [["bookingUrl", "Enlace de reserva"], ["descriptionUrl", descriptionLabel], reelFields[0]] as const;
+const linkFields = [["bookingUrl", "Enlace de reserva"]] as const;
 const flightFields = [["flightLabel", "Etiqueta de vuelo"], ["airRoute", "Ruta aérea"]] as const;
-const fields = [...requiredFields, ...flightFields, ...linkFields.slice(0, 2), ...reelFields, ["relatedSubtitle", "Subtítulo de relacionados"]] as const;
+const fields = [...requiredFields, ...flightFields, ...linkFields, ["relatedSubtitle", "Subtítulo de relacionados"]] as const;
 const badgeEnabledLabel = "Activar distintivo Nuevo";
-const descriptionHelp = "Se usa también para el enlace «Ver descriptivo» en la portada pública.";
 const flags = [["newBadgeEnabled", badgeEnabledLabel]] as const;
 const badgeLabelLimit = 30;
 const badgeDateMin = "2000-01-01";
@@ -56,13 +53,11 @@ const badgeDateMax = "2100-12-31";
 const selects = [["destinationId", "Destino", "destination"], ["categoryId", "Categoría", "category"], ["cruiseLineId", "Naviera", "cruiseLine"]] as const;
 export const collections = [["countries", "Países"], ["airlines", "Aerolíneas"]] as const;
 export const orderedCollections = [["zones", "Zonas"], ["cardPromotions", "Promociones destacadas en la tarjeta"]] as const;
-/** Fields of the general form shown in section 3 (`media-resources`), associated with the form by `form="editor-general"`. */
-export const mediaFields = reelFields.map(([key]) => key);
 /** Fields of the general form shown in section 9 (`related-conditions`), also associated by `form="editor-general"`. */
 const relatedFields = ["relatedSubtitle"] as const;
 type Loaded = NonNullable<Awaited<ReturnType<typeof getProgramForEditor>>>;
 export type GeneralData = Pick<Loaded["program"], (typeof fields)[number][0] | (typeof selects)[number][0] |
-  "id" | "mtpeCode" | "state" | "version" | "origin" | "cities" | "legalNotice" | "useGlobalConditions" | (typeof flags)[number][0] |
+  "descriptionUrl" | "reelUrl" | "reelCaption" | "id" | "mtpeCode" | "state" | "version" | "origin" | "cities" | "legalNotice" | "useGlobalConditions" | (typeof flags)[number][0] |
   (typeof optionalFields)[number][0]> &
   Pick<Loaded, (typeof selects)[number][2] | (typeof collections)[number][0] | (typeof orderedCollections)[number][0]>;
 type Country = Selection & { iso2?: string | null; cities?: string[] };
@@ -105,25 +100,22 @@ export function validateGeneral(data: FormData, badInputs: string[]) {
 type Key = (typeof fields | typeof optionalFields)[number][0];
 const keyed = new Map<string, readonly [Key, string, number?]>([...fields, ...optionalFields].map((entry) => [entry[0], entry]));
 
-/** One text, number or date field of the general form; `form` associates fields rendered outside the form (section 3). */
-export function TextField({ name, data, errors = {}, form, changed, className = "", wide = false }: {
-  name: Key; data: GeneralData; errors?: GeneralErrors; form?: string; changed?: () => void; className?: string; wide?: boolean;
+/** One text, number or date field of the general form; `form` associates fields rendered outside the form (section 9). */
+export function TextField({ name, data, errors = {}, form, changed, className = "" }: {
+  name: Key; data: GeneralData; errors?: GeneralErrors; form?: string; changed?: () => void; className?: string;
 }) {
   const [key, text, min] = keyed.get(name)!;
   const date = key === "newBadgeEndsOn";
-  const describedBy = [errors[key] && `error-${key}`, key === "descriptionUrl" && "help-descriptionUrl"].filter(Boolean).join(" ");
-  const Input = wide ? "textarea" : "input";
   return <div className={`grid content-start gap-1.5 ${className}`}>
     <label className={label}>{text}
-      <Input className={fieldClass} name={key} form={form} onChange={changed} defaultValue={data[key] ?? ""}
-        required={requiredFields.some(([field]) => field === key)} rows={wide ? 2 : undefined}
-        type={wide ? undefined : date ? "date" : min === undefined ? "text" : "number"} min={date ? badgeDateMin : min}
+      <input className={fieldClass} name={key} form={form} onChange={changed} defaultValue={data[key] ?? ""}
+        required={requiredFields.some(([field]) => field === key)}
+        type={date ? "date" : min === undefined ? "text" : "number"} min={date ? badgeDateMin : min}
         max={date ? badgeDateMax : min === undefined ? undefined : maxInteger}
         maxLength={key === "newBadgeLabel" ? badgeLabelLimit : undefined} placeholder={key === "newBadgeLabel" ? "NUEVO" : undefined}
-        aria-invalid={errors[key] ? true : undefined} aria-describedby={describedBy || undefined} />
+        aria-invalid={errors[key] ? true : undefined} aria-describedby={errors[key] ? `error-${key}` : undefined} />
     </label>
     {errors[key] && <span id={`error-${key}`} className="text-xs font-semibold text-rose-700">{errors[key]}</span>}
-    {key === "descriptionUrl" && <p id="help-descriptionUrl" className="text-xs text-mt-muted">{descriptionHelp}</p>}
   </div>;
 }
 
@@ -179,15 +171,14 @@ function Airline({ airline }: { airline: Airline }) {
 
 function ReadOnly({ data }: { data: GeneralData }) {
   return <dl className="grid gap-4 text-sm sm:grid-cols-2">
-    {[...fields.filter(([key]) => ![...mediaFields, ...relatedFields].some((other) => other === key)).map(([key, text]) => [text, data[key]]), ["Destino", data.destination],
+    {[...fields.filter(([key]) => !relatedFields.some((other) => other === key)).map(([key, text]) => [text, data[key]]), ["Destino", data.destination],
       ["Categoría", data.category ?? (data.cruiseLineId ? "Crucero" : "Circuito")], ["Naviera", data.cruiseLine],
       ["Origen", data.origin], ["Ciudades", data.cities.join(" · ")],
       ...flags.map(([key, text]) => [text, data[key] ? "Sí" : "No"]),
       ...optionalFields.map(([key, text]) => [text, key === "newBadgeLabel" && data.newBadgeEnabled ? data[key] || "NUEVO" : data[key]]),
       ...[...orderedCollections, ...collections].map(([key, text]) => [text, data[key].map(({ name }) => name).join(" · ")])].map(([text, value]) =>
       <div key={text} className="wrap-anywhere"><dt className="text-xs font-bold text-mt-secondary">{text}</dt>
-        <dd className="mt-0.5 text-mt-ink">{value === "" ? "Sin datos" : value ?? "Sin datos"}
-          {text === descriptionLabel && <p className="text-xs text-mt-muted">{descriptionHelp}</p>}</dd></div>)}
+        <dd className="mt-0.5 text-mt-ink">{value === "" ? "Sin datos" : value ?? "Sin datos"}</dd></div>)}
   </dl>;
 }
 
@@ -253,7 +244,7 @@ export default function General({ data, catalogs = {}, changed, changedCollectio
       </div> : <p className="text-xs text-mt-secondary">{orderedCollections[1][1]}: {data.cardPromotions.map(({ name }) => name).join(" · ") || "Sin datos"}</p>}
     </section>
     <div className="grid gap-4 sm:grid-cols-2">
-      {text("bookingUrl")}{text("descriptionUrl")}
+      {text("bookingUrl")}
       {flags.map(([key, text]) => <label key={key} className="flex min-h-11 cursor-pointer items-center gap-2 text-xs font-bold text-mt-secondary">
         <input name={key} type="hidden" value="off" />
         <input name={key} type="checkbox" defaultChecked={data[key]} className="size-4 accent-mt-blue" />{text}

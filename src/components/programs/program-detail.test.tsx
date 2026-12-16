@@ -1,8 +1,13 @@
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import type { ProgramJson } from "../../lib/content/export";
+import { findAll, mountHooks } from "./detail/hook-harness";
 import { ProgramDetail, type ProgramDetailProps } from "./program-detail";
+import { DetailSections } from "./program-detail-sections";
+
+vi.mock("react", { spy: true });
+afterEach(() => vi.resetAllMocks());
 
 const minimal: ProgramJson = {
   code: 10038, title: "Islas del Egeo", days: 8, nights: 7,
@@ -123,21 +128,21 @@ test("shows the quota number only for departures with a visible quota", () => {
   expect(html).not.toMatch(/Agotado|Disponibilidad:/);
 });
 
-test("renders includes, excludes, requirements, the original description link and the dedicated image", () => {
+test("renders includes, excludes, requirements, the dedicated image", () => {
   const html = between(render(), 'id="incluye"', 'id="itinerario"');
   expect(html).toMatch(/El viaje incluye.*Desayuno.*El viaje no incluye.*Propinas.*Requisitos del viaje.*Pasaporte/);
-  expect(html).toMatch(/href="https:\/\/docs\.example\/descriptivo\.pdf"[^>]*>Ver descriptivo original/);
+  expect(html).not.toMatch(/descriptivo\.pdf|Ver descriptivo original/);
   expect(html).toMatch(/<img[^>]*alt="Mapa del viaje"/);
 });
 
-test("keeps the gallery reel separate and prioritizes the block 4 player over a saved photo", () => {
+test("hides legacy fields and prioritizes the block 4 player over a saved photo", () => {
   const reel = { url: "https://instagram.com/reel/xyz", caption: "Recorrido en barco" };
   const html = render({ program: { ...complete.program, reel, embedUrl: "https://youtu.be/abc" } });
   const section = between(html, 'id="incluye"', 'id="itinerario"');
-  expect(html.slice(0, html.indexOf('id="salidas"'))).toMatch(/Ampliar galería.*instagram.com\/reel\/xyz.*Recorrido en barco/);
+  expect(html).not.toMatch(/Ampliar galería|instagram.com\/reel\/xyz|Recorrido en barco/);
   expect(section).toContain("Ver video de YouTube");
   expect(section).not.toMatch(/iframe|Mapa del viaje|Recorrido en barco/);
-  expect(markup(<ProgramDetail program={{ ...minimal, reel }} />)).not.toContain('id="incluye"');
+  expect(markup(<ProgramDetail program={{ ...minimal, reel, descriptionUrl: "https://docs.example/old.pdf" }} />)).not.toContain('id="incluye"');
 });
 
 test.each([
@@ -152,14 +157,35 @@ test.each([
     visualImage: visual ? image(visual) : null, heroImage: hero ? image(hero) : null,
     gallery: first ? [image(first), image("second.jpg")] : [], cardImage: card ? image(card) : null,
   };
-  const html = render({ program: { ...complete.program, embedUrl: "https://youtu.be/abc" }, media });
+  const html = render({ program: { ...complete.program, embedUrl: "https://instagram.com/reel/abc" }, media });
   const section = between(html, 'id="incluye"', 'id="itinerario"');
-  expect(section).toContain("Ver video de YouTube");
+  expect(section).toContain("Ver video de Instagram");
+  expect(section).toContain(complete.program.title);
   if (expected) {
     expect(section.match(/<img /g)).toHaveLength(1);
     expect(section).toContain(encodeURIComponent(image(expected).url));
     expect(section).toContain('alt=""');
   } else expect(section).not.toContain("<img");
+});
+
+test.each([
+  { first: "first.jpg", order: ["hero.jpg", "first.jpg", "card.jpg"] },
+  { first: "hero.jpg", order: ["hero.jpg", "card.jpg"] },
+])("tries each distinct cover once with $first first in the gallery", ({ first, order }) => {
+  const image = (name: string) => ({ url: "https://media.example/" + name, alt: name });
+  const ui = mountHooks(DetailSections, {
+    program: { ...minimal, embedUrl: "https://instagram.com/reel/abc" },
+    media: { heroImage: image("hero.jpg"), gallery: [image(first), image("second.jpg")], cardImage: image("card.jpg") },
+    tours: [], passengerPhotos: [], relatedPrograms: [], conditions: null,
+  }, undefined, ["Inclusions", "VisualResource"]);
+  const cover = () => findAll(ui.tree, (el) => typeof el.props.src === "string")[0];
+  for (const name of order) {
+    expect(cover().props.src).toBe(image(name).url);
+    ui.act(cover().props.onError as () => void);
+  }
+  expect(cover()).toBeUndefined();
+  expect(findAll(ui.tree, (el) => String(el.props.className).includes("bg-home-navy"))).toHaveLength(1);
+  ui.unmount();
 });
 
 test("plays native MP4 and keeps safe unsupported URLs navigable without mounting them", () => {

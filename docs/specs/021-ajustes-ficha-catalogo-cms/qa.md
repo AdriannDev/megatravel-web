@@ -89,3 +89,71 @@ La limpieza verificó cero filas de los registros sintéticos de esta pasada y e
 ## Decisión sobre R11 · 15 de diciembre de 2026
 
 El responsable acepta el resultado de `/` en la Ola A (+32 ms en la mediana, dentro del ruido del control) y autoriza el PR a `develop`. El criterio literal de R11 no se cumplió en esta medición y no se cambia para las siguientes. Con esta aceptación no quedan P0 ni P1 abiertos en la Ola A.
+
+## Ficha · Ola C · 15 de diciembre de 2026
+
+`AdriannDev/021-qa-c` · Primera pasada en `56f19e6d2b406927c86f417bcd5fcaa7e2c55e15`, con `c9132d4` integrado · Cierre público en `e157403` · CMS y LCP en `863bc07` · Base de comparación `242cde6953baa323f4f06fe9359ceb4a36314f07`.
+
+**APROBADO CON NOTAS · P1 de portada cerrado. Un P2 de texto de ayuda en el CMS.**
+
+| Hallazgo | Criterio | Esperado | Resultado en Chromium |
+| --- | --- | --- | --- |
+| P1 · La ficha omitía la primera foto de galería cuando fallaba la imagen principal | R2 | Si la principal devuelve 404, mostrar la primera foto de galería disponible. Si faltan las fotos, usar el flyer y, agotadas las portadas, el azul marino. | A 360, 768, 1280 y 1440 px cargó y decodificó la foto de galería tras el 404. También se comprobaron flyer y azul marino con dos programas sintéticos adicionales. Pasaron las 12 combinaciones. [Opciones recibidas por la tarjeta](../../../src/components/programs/program-detail-sections.tsx#L178) y [cascada de carga](../../../src/components/programs/visual-resource.tsx#L78). |
+
+### Cobertura en navegador
+
+| Criterio | Resultado observado en producción local |
+| --- | --- |
+| R1 · Galería | A 360 y 1280 px decodificaron la foto principal y tres fotos de galería distintas, en orden. Se verificaron chevrones blancos con sombra y sin fondo sobre fotos clara y oscura, áreas de 44 × 44 px, límites, miniatura activa, clic, teclado, foco visible, anuncio y ausencia de diálogo. Se guardaron capturas a 768 y 1440 px. Las dos miniaturas del ensayo previo correspondían a sus dos fotos. Su tercera entrada era un video, que [excluye la consulta de fotos](../../../src/lib/media/program-media.ts#L129). Las variantes de uno y cero medios pasaron a 360 y 1280 px en la pasada previa. |
+| P5 · Campos retirados | En `e157403`, tras la carga completa a 360 y 1280 px, la ficha con galería, reel, texto del reel y descriptivo heredados guardados omitió «Ampliar galería», el enlace y el texto del reel y «Ver descriptivo original». Con solo el descriptivo heredado como contenido de Inclusiones, quedaron cero secciones y cero enlaces `#incluye`. [Galería](../../../src/components/programs/detail/gallery.tsx#L13) e [Inclusiones](../../../src/components/programs/program-detail-sections.tsx#L157). |
+| P6 · Experiencias y diálogos | Experiencias pasó movimiento, pausa, flecha de teclado y clic sin diálogo a 360 px. Itinerario abrió, cerró con Escape y devolvió el foco en los cuatro anchos. En `e157403`, a 360 y 1280 px, el diálogo mostró los tres suplementos y Escape devolvió el foco. La lista se expandió de una a tres salidas y volvió a una. El resumen enfocó cada fecha, el enlace de precios llegó a `#salidas` y la reserva de fila llegó al destino simulado. El calendario abrió cero diálogos. [Suplementos](../../../src/components/programs/detail/detail-dialogs.tsx#L102) y [calendario](../../../src/components/programs/departures-calendar.tsx#L280). |
+| R2 · Tarjetas | TikTok, Instagram, YouTube normal y Shorts, Facebook y Vimeo pasaron las 24 combinaciones de variante y ancho con respuestas de proveedor controladas. Se comprobó cero solicitudes a proveedores antes de activar, destinos `_blank` con `noopener`, nombres accesibles, foco en el iframe y ausencia de texto bajo la tarjeta en reposo y con el iframe montado. La verificación posterior registró 24 de 24 activaciones sin desplazamiento ni cambio de tamaño. El desplazamiento del ensayo anterior ocurrió al intentar pulsar controles dentro del iframe. |
+| R2 · Error, imagen y MP4 | Instagram recuperó la portada y el foco a los 15,346 s con el mensaje de error y el enlace externo visibles. La imagen decodificó. En `e157403` se asoció el medio y se guardó la URL del MP4 como en el CMS. A 1280 px se comprobaron controles nativos, pausa a 0 s y avance a 0,227 s tras llamar a `video.play()` con la respuesta simulada. [Guardado](../../../src/lib/media/program-media.ts#L108) y [reproductor](../../../src/components/programs/visual-resource.tsx#L64). |
+
+### Comparación pública con `242cde6`
+
+| Comprobación | Resultado con el mismo programa sintético en ambos builds |
+| --- | --- |
+| [JSON público](../../../src/app/api/programas/%5Bcodigo%5D/route.ts#L8) | HTTP 200 y `application/json` en ambos. Los 36 campos de `data` y el cuerpo completo dan cero diferencias. |
+| [Descargables automáticos](../../../src/app/programas/%5Bcodigo%5D/descargables/%5Btipo%5D/route.ts#L51) | Word devolvió HTTP 200, `application/vnd.openxmlformats-officedocument.wordprocessingml.document` y `MTPE-84699667-descriptivo.docx`. PDF devolvió HTTP 200, `application/pdf` y `MTPE-84699667-descriptivo.pdf`. Las firmas de ambos formatos se verificaron. |
+| [Reserva](../../../src/components/programs/program-detail.tsx#L126) y [anclas](../../../src/components/programs/detail/program-nav.tsx#L31) | A 1280 px, «Reservar ahora» conservó el destino, `target="_blank"` y `rel="noopener noreferrer"`. A 360 px, la barra quedó fija al pie y «Reservar» llegó al destino simulado. Funcionaron `#salidas`, `#incluye`, `#tarifas` y `#condiciones`. |
+| [Impresión](../../../src/components/programs/action-bar.tsx#L94) | «Imprimir» invocó la impresión. Con el medio `print`, se mantuvieron título e inclusiones y se ocultaron la tarjeta de Instagram, la reserva y las acciones. Dos capturas. |
+| [Banner y popup en inicio](../../../src/app/page.tsx#L129) | La lista de archivos cambiados y el grafo de imports dieron cero coincidencias en los 27 archivos del flujo promocional. La configuración de imágenes conserva los patrones de R2 y añade `i.ytimg.com/vi/**`. [Configuración](../../../next.config.ts#L31). |
+
+### Validaciones de la ficha
+
+| Comprobación | Código de salida | Resultado |
+| --- | ---: | --- |
+| `npm ci` | 0 | Instalación con Node 24.22.1 tras integrar la corrección. |
+| `npm run build` | 0 | 30 de 30 páginas generadas en el código probado. `ficha-build.log`. |
+| Navegador en producción local | 1 | 45 comprobaciones aprobadas de 60. Las 15 restantes se detuvieron en aserciones o esperas, según la tabla. `ficha-browser.log`. |
+| Galería en producción local | 0 | Dos anchos con comprobación completa y dos con solo captura. Seis capturas, cero filas sintéticas y puerto cerrado. `cierre-1-galeria.log`. |
+| Suplementos y salidas en producción local | 0 | Dos anchos, dos capturas, cero filas sintéticas y puerto cerrado. `cierre-2-dialogos.log`. |
+| Campos retirados en producción local | 0 | Dos programas en dos anchos, cero filas sintéticas y puerto cerrado. `cierre-3-retirados.log`. |
+| MP4 en producción local | 0 | Controles, pausa y reproducción comprobados. Una captura, cero filas sintéticas y puerto cerrado. `cierre-4-mp4.log`. |
+| Comparación pública en producción local | 0 | Los dos builds se sirvieron en serie. Cero diferencias en el JSON, cero filas sintéticas y puerto cerrado. `cierre-5-publico.log`. |
+| Suite completa, lint, tipos, jscpd y Knip de la primera pasada | 0 | En `a646cb0`, 144 archivos aprobados, 2438 pruebas aprobadas y una omitida. Cero advertencias de ESLint y cero duplicados. |
+
+El informe externo conserva las salidas y las capturas `ficha-portada-*.png`, `ficha-tarjeta-*.png`, `ficha-experiencias.png`, `ficha-dialogo-itinerario.png` y `ficha-error-15s.png`. La limpieza dejó cero filas sintéticas, conservó los ajustes y cerró los dos puertos de prueba.
+
+La reproducción con proveedores en HTTPS se registra en un ensayo anterior.
+
+### Cierre de CMS y LCP en producción local
+
+| Bloque | Comprobación | Resultado |
+| --- | --- | --- |
+| 6 · Bloque 4 | Guardar y recargar un enlace de Vimeo al elegir, cambiar y retirar su portada. Repetir con Imagen, Video subido y Ocultar. Comparar la vista previa con la ficha. | **Aprobado.** Los seis guardados persistieron a 1280 px, con una captura adicional a 1440 px. El MP4 de la biblioteca mostró controles y Ocultar quitó el recurso. Enlace mostró la misma tarjeta 16:9 con portada, botón y aviso en ambas vistas, con cero iframes antes de activar. [Editor](../../../src/app/admin/programas/%5Bid%5D/_editor/block-4.tsx#L100) y [tarjeta compartida](../../../src/components/programs/visual-resource.tsx#L26). |
+| 7 · Conflicto y permisos | Guardar cambios distintos desde dos pestañas con la misma versión. Abrir como Ventas y comprobar que el servidor rechaza el guardado. | **Aprobado.** El segundo guardado mostró «Los datos cambiaron. Revisa la versión actual antes de guardar». Se conservó el primero. Ventas vio cero controles de edición y la acción devolvió `forbidden` sin modificar los datos. [Editor](../../../src/app/admin/programas/%5Bid%5D/_editor/editor.tsx#L32) y [acción](../../../src/app/admin/programas/actions.ts#L96). |
+| 8 · Campos históricos | Abrir Galería y General con valores históricos, cambiar el título y clonar. Los campos retirados deben quedar ocultos y conservarse al guardar y copiar. | **Aprobado con un P2.** Cero controles y enlaces del reel y del descriptivo. El original y el clon en borrador conservaron `reel_url`, `reel_caption` y `description_url`. [General](../../../src/app/admin/programas/%5Bid%5D/_editor/general.tsx#L186) y [clonado](../../../src/lib/content/clone.ts#L45). |
+| 9 · LCP móvil | Alternar cinco navegaciones nuevas por build con el mismo programa y foto. La mediana de la rama debe ser igual o menor que la de la base. | **Aprobado.** La mediana bajó 180 ms. En las diez corridas el elemento LCP fue la foto principal de la galería, `IMG` con alt «Foto foto». [Galería](../../../src/components/programs/detail/gallery.tsx#L13). |
+
+| Build | LCP por corrida (ms) | Mediana (ms) |
+| --- | --- | ---: |
+| Base `242cde6` | 3372, 3420, 3392, 2948, 2928 | 3372 |
+| Rama `863bc07` | 2940, 3192, 3252, 2956, 3536 | 3192 |
+
+Chromium con perfil Pixel 5, CPU ×4 y red 4G simulada (150 ms, 204 800 B/s de descarga y 93 750 B/s de subida). Servidores precalentados y contexto nuevo sin caché por corrida. Se sirvió el mismo JPEG local para las solicitudes de imagen de ambos builds.
+
+**P2 · Texto de ayuda de Galería.** Al abrir «Galería, video y archivos», la ayuda debería enumerar las funciones disponibles. Aún muestra «Imagen principal, galería, reel y recursos descargables de la ficha.». [Texto de ayuda](../../../src/app/admin/programas/%5Bid%5D/_editor/sections.tsx#L20).
+
+Los cuatro guiones terminaron con código 0. Las salidas y capturas están en el informe externo. La limpieza verificó cero filas de prueba en las nueve tablas comprobadas, cero usuarios y sesiones sintéticos y todos los puertos de prueba libres. Se conservaron los eventos de auditoría.

@@ -2,6 +2,7 @@ import { emptyProgress, general } from "./editor-fixtures";
 import { Children, isValidElement, useEffect, useRef, useState, useTransition, type ComponentPropsWithRef, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { findAll, mountHooks } from "../../../../../components/programs/detail/hook-harness";
 import { saveBlockAction, saveVisualResourceAction, setProgramState, updateProgram } from "../../actions";
 import Block4, { visualResource } from "./block-4";
 import Block5, * as itineraryComponents from "./block-5";
@@ -86,10 +87,33 @@ test("previews links only after consent and identifies shortened URLs in the edi
   expect(render("https://vm.tiktok.com/abc")).toMatch(/aria-invalid="true".*enlace completo/);
 });
 
+test("previews the first gallery photo after the main cover fails and then tries the card", () => {
+  const slot = (name: string) => ({ mediaAssetId: name, url: "https://media.example/" + name, alt: "", title: name, caption: "" });
+  const ui = mountHooks(Block4, {
+    data: { items: [], defaultConditions: [], useGlobalConditions: false, embedUrl: "https://instagram.com/reel/abc" },
+    media: { hero: [slot("hero.jpg")], gallery: [slot("first.jpg")], card: [slot("card.jpg")], passenger: [] },
+  }, undefined, ["ResourceEditor", "VisualResource"]);
+  for (const name of ["hero.jpg", "first.jpg", "card.jpg"]) {
+    const cover = findAll(ui.tree, (el) => typeof el.props.src === "string")[0];
+    expect(cover.props.src).toBe(slot(name).url);
+    ui.act(cover.props.onError as () => void);
+  }
+  ui.unmount();
+});
+
 test("previews the saved photo behind a link without fetching the player", () => {
   const data = { items: [], defaultConditions: [], useGlobalConditions: false, embedUrl: "https://youtu.be/xyz" };
   const visual = { kind: "image" as const, url: "https://media.example/visual.jpg", mediaAssetId: "asset", alt: "", title: "Foto", caption: "" };
-  const html = renderToStaticMarkup(<Block4 data={data} visual={visual} />);
+  const editing = { blocked: false, failed: undefined, isDirty: () => false, stage: vi.fn(), save: vi.fn(), draft: vi.fn() };
+  const html = renderToStaticMarkup(<Block4 title="Viaje a Lima" data={data} visual={visual} editing={editing} />);
+  expect(html).toContain("Portada (opcional)");
+  expect(html).toContain("Cambiar portada");
+  expect(html).toContain("Quitar portada");
+  expect(html).toContain("Viaje a Lima");
+  editing.draft.mockReturnValue({ visual: { mode: "link", url: data.embedUrl, mediaAssetId: null } });
+  const removed = renderToStaticMarkup(<Block4 data={data} visual={visual} editing={editing} />);
+  expect(removed).not.toContain(encodeURIComponent(visual.url));
+  expect(removed).toContain("maxresdefault.jpg");
   expect(html).toContain(encodeURIComponent(visual.url));
   expect(html).toContain("Se conectará con YouTube");
   expect(html).not.toContain("<iframe");

@@ -1,16 +1,21 @@
 "use client";
 
+import { Play } from "lucide-react";
 import Image from "next/image";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { resolveEmbedUrl, visualResource } from "../../lib/content/embed";
 import { safeHttpsUrl } from "../../lib/content/format";
 import type { ProgramCardImage } from "./program-card";
 
+import { SocialPost } from "./social-post";
+
 type VisualResourceProps = {
+  title?: string;
   embedUrl?: string | null;
   embedsAllowed?: boolean;
   visualImage?: ProgramCardImage | null;
   posterUrl?: string | null;
+  galleryUrl?: string | null;
   cardUrl?: string | null;
   preload?: boolean;
   sizes?: string;
@@ -19,14 +24,15 @@ type VisualResourceProps = {
 const focus = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-web-focus";
 
 export function VisualResource({
-  embedUrl, embedsAllowed = true, visualImage, posterUrl, cardUrl, preload,
+  title = "", embedUrl, embedsAllowed = true, visualImage, posterUrl, galleryUrl, cardUrl, preload,
   sizes = "(min-width: 1280px) 1248px, calc(100vw - 2rem)",
 }: VisualResourceProps) {
   const source = safeHttpsUrl(embedUrl);
   const resource = resolveEmbedUrl(embedUrl ?? "");
   const [session, setSession] = useState<{ source: string; status: "loading" | "ready" | "error" } | null>(null);
-  const [failedImage, setFailedImage] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string[]>([]);
   const player = useRef<HTMLIFrameElement>(null);
+  const notice = useId();
   const toggle = useRef<HTMLButtonElement>(null);
   const imageUrl = safeHttpsUrl(visualImage?.url);
   // Consent (007) gates the session, including an already mounted player.
@@ -41,10 +47,14 @@ export function VisualResource({
     return () => clearTimeout(timeout);
   }, [loading, source]);
 
-  const image = visualImage && imageUrl && imageUrl !== failedImage && (
+  useEffect(() => {
+    if (session?.status === "error") toggle.current?.focus({ preventScroll: true });
+  }, [session]);
+
+  const image = visualImage && imageUrl && !failed.includes(imageUrl) && (
     <Image src={imageUrl} alt={visualImage.alt} width={visualImage.width ?? 640} height={visualImage.height ?? 360}
-      sizes={sizes} preload={preload} className="h-auto w-full rounded-lg bg-web-surface print:hidden"
-      onError={() => setFailedImage(imageUrl)} />
+      sizes={sizes} preload={preload} fetchPriority={preload ? undefined : "low"} className="h-auto w-full rounded-lg bg-web-surface print:hidden"
+      onError={() => setFailed([...failed, imageUrl])} />
   );
   if (!source) return image || null;
   const linkStyle = `inline-flex min-h-11 items-center text-sm font-semibold text-web-brand underline ${focus}`;
@@ -60,42 +70,46 @@ export function VisualResource({
   }
 
   const { provider, preview, sandbox, allow, aspectRatio, referrerPolicy } = resource;
-  const photo = imageUrl ?? safeHttpsUrl(posterUrl);
-  const cover = photo ?? safeHttpsUrl(cardUrl);
-  const post = (provider === "Instagram" && preview.includes("/p/")) ||
-    (provider === "Facebook" && preview.includes("/plugins/post.php"));
-  const action = post ? "Ver publicación" : "Ver video";
+  const social = provider !== "Vimeo";
+  const vertical = aspectRatio === "9 / 16";
+  const thumbnails = provider === "YouTube"
+    ? (vertical ? ["oardefault", "maxresdefault", "hqdefault"] : ["maxresdefault", "hqdefault"])
+      .map((size) => `https://i.ytimg.com/vi/${preview.split("/").at(-1)}/${size}.jpg`)
+    : [];
+  const cover = [imageUrl, ...thumbnails, safeHttpsUrl(posterUrl), safeHttpsUrl(galleryUrl), safeHttpsUrl(cardUrl)]
+    .find((url) => url && !failed.includes(url));
+  const publication = provider === "Instagram" || provider === "Facebook";
+  const action = provider === "Instagram" && preview.includes("/p/") ? "Ver publicación" : "Ver video";
+  const error = session?.status === "error";
+  const message = !embedsAllowed ? "Para reproducir este contenido, acepta las cookies de terceros"
+    : error ? "No se pudo cargar el recurso" : null;
+  const media = (
+    <div className="relative size-full min-h-0 overflow-hidden bg-home-navy">
+      {cover && <Image key={cover} src={cover} alt="" fill sizes={social ? "304px" : sizes}
+        loading="lazy" fetchPriority="low" className="object-cover" onError={() => setFailed([...failed, cover])} />}
+      <button ref={toggle} type="button" aria-label={`${action} de ${provider}`} aria-describedby={notice}
+        disabled={!embedsAllowed} onClick={() => setSession({ source, status: "loading" })}
+        className="absolute inset-0 grid place-items-center text-white enabled:cursor-pointer focus-visible:z-[1] focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-white">
+        {embedsAllowed && <span className={publication ? "drop-shadow-[0_1px_4px_rgb(0_0_0/0.65)]" :
+          "grid size-16 place-items-center rounded-full border border-white/70 bg-black/55"}>
+          <Play fill="currentColor" className={publication ? "size-10" : "ml-1 size-7"} aria-hidden="true" />
+        </span>}
+        {message && <span className="absolute inset-x-3 top-1/4 z-[1] rounded bg-black/85 px-2 py-2 text-sm">{message}</span>}
+      </button>
+    </div>
+  );
   return (
-    <div className={`mx-auto w-full min-w-0 overflow-hidden rounded-lg border border-web-border bg-web-surface font-sans text-web-ink print:hidden ${aspectRatio === "9 / 16" ? "max-w-[360px]" : ""}`}>
-      <div className="flex flex-wrap items-center justify-between gap-x-2 px-3">
-        <p className={playing ? "invisible" : "font-semibold"}>{provider}</p>
-        <a href={source} target="_blank" rel="noopener noreferrer" className={linkStyle}>Abrir en {provider}{newTab}</a>
-      </div>
-      <div className="relative grid place-items-center bg-home-navy text-center text-sm text-white" style={{ aspectRatio }}>
-        {!playing && cover && cover !== failedImage && <>
-          <Image src={cover} alt="" fill sizes={sizes} loading="lazy" fetchPriority="low" className="object-cover"
-            onError={() => setFailedImage(cover)} />
-          <div className={`absolute inset-0 ${photo ? "bg-black/60" : "bg-black/80"}`} />
-        </>}
-        {playing && <iframe ref={player} src={preview} title={provider} sandbox={sandbox} allow={allow}
-          referrerPolicy={referrerPolicy} allowFullScreen className="absolute inset-0 size-full" loading="lazy"
-          onLoad={() => setSession({ source, status: "ready" })} onError={() => setSession({ source, status: "error" })} />}
-        <div className={playing ? "absolute -top-11 left-0" : "relative grid justify-items-center gap-2 px-2"}>
-          <p role="status" className={loading ? "absolute left-2 top-12 w-max rounded-md bg-home-navy p-2" : playing ? "px-2" : "order-last px-2 text-sm"}>
-            {loading ? "Cargando recurso…" : session?.status === "error" ? "No se pudo cargar el recurso" :
-              !embedsAllowed ? "Para reproducir este contenido, acepta las cookies de terceros" :
-                !playing && `Se conectará con ${provider}`}
-          </p>
-          {embedsAllowed && <button ref={toggle} type="button" aria-label={playing ? undefined : `${action} de ${provider}`} onClick={() => {
-            setSession(playing ? null : { source, status: "loading" });
-            if (playing) toggle.current?.focus();
-          }} className={!playing
-            ? "inline-flex min-h-11 items-center gap-2 rounded-full bg-white px-5 py-2 font-semibold text-home-navy hover:bg-home-outline-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-            : `min-h-11 min-w-11 rounded-lg bg-web-brand px-3 py-2 font-semibold text-web-on-brand ${focus}`}>
-            {playing ? "Cerrar" : <>{!post && <span aria-hidden="true">▶&#xfe0e;</span>}{action}</>}
-          </button>}
-        </div>
-      </div>
+    <div className={`relative mx-auto grid w-full min-w-0 place-items-center overflow-hidden ${playing ? "bg-black" : ""} font-sans text-web-ink print:hidden
+      ${publication ? "max-w-[304px]" : social ? "max-w-72 rounded-2xl" : "rounded-2xl"}`}
+      style={{ aspectRatio: publication ? "304 / 584" : social ? "9 / 16" : aspectRatio }}>
+      {playing ? <iframe ref={player} src={preview} title={provider} sandbox={sandbox} allow={allow}
+        referrerPolicy={referrerPolicy} allowFullScreen loading="lazy"
+        className={social && !vertical ? "absolute aspect-video w-full" : "absolute size-full"}
+        onLoad={() => setSession({ source, status: "ready" })} onError={() => setSession({ source, status: "error" })} />
+        : <SocialPost provider={provider} source={source} title={title}>{media}</SocialPost>}
+      <p id={notice} role="status" className="sr-only">
+        {loading ? "Cargando recurso…" : !playing && [message, `Se conectará con ${provider}`].filter(Boolean).join(". ")}
+      </p>
     </div>
   );
 }
