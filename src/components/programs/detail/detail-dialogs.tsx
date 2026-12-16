@@ -9,35 +9,19 @@
  * - `ItineraryDialogButton` { title; code; days; nights; itinerary; whatsapp?; className? }: «Ver itinerario completo».
  * - `SupplementsDialogButton` { title; code; supplements; notes; className? }: «Ver suplementos completos», placed under
  *   the 2-row supplements table of the Tarifas section (`program.supplements.slice(0, 2)`) when there are more than 2.
- * - `RelatedDetailsButton` { item: RelatedSummary; whatsapp?; className? }: «Ver detalles» of each related card.
- *   RelatedSummary = { code; title; country (string | null); duration («10 días»); route (string | null);
- *   fromPrice (number | null); image (ProgramCardImage | null); href (`/programas/{code}#salidas`) }.
  * - `ContactDialogButton` { title; code; contact: AgencyContact; className? }: «Contactar asesor» in the header;
  *   renders nothing when the agency has no WhatsApp, phone or email.
  */
-import { ArrowRight, BedDouble, ListOrdered, Mail, MessageCircle, Phone } from "lucide-react";
-import Image from "next/image";
+import { BedDouble, ListOrdered, Mail, MessageCircle, Phone } from "lucide-react";
 import { useState } from "react";
 import type { ProgramJson } from "../../../lib/content/export";
 import { formatUsd } from "../../../lib/content/format";
 import { formatMtpe } from "../../../lib/content/mtpe";
-import type { ProgramCardImage } from "../program-card";
 import { buttonBlue, buttonOrange, buttonOutline, focusRing, programQuoteUrl } from ".";
 import { DetailDialog } from "./dialog";
 
 type Program = { title: string; code: number };
 type Contact = { whatsapp?: string | null; email?: string | null; phone?: string | null };
-
-export type RelatedSummary = {
-  code: number;
-  title: string;
-  country: string | null;
-  duration: string;
-  route: string | null;
-  fromPrice: number | null;
-  image: ProgramCardImage | null;
-  href: string;
-};
 
 function useDialog() {
   const [open, setOpen] = useState(false);
@@ -140,33 +124,6 @@ export function SupplementsDialogButton({ title, code, supplements, notes, class
             </div>
           )}
           <p className="mt-6 text-xs text-home-catalog-muted">Los importes se reconfirman al momento de reservar.</p>
-        </DetailDialog>
-      )}
-    </>
-  );
-}
-
-export function RelatedDetailsButton({ item, whatsapp, className = `${buttonOrange} w-full` }: { item: RelatedSummary; whatsapp?: string | null; className?: string }) {
-  const dialog = useDialog();
-  return (
-    <>
-      <button type="button" className={className} aria-label={`Ver detalles de ${item.title}`} onClick={dialog.show}>
-        Ver detalles<ArrowRight aria-hidden="true" size={16} />
-      </button>
-      {dialog.open && (
-        <DetailDialog size="compact" title={item.title} eyebrow={formatMtpe(item.code)} subtitle={[item.country, item.duration].filter(Boolean).join(" · ")}
-          onClose={dialog.close}>
-          <div className="grid gap-4 text-sm leading-relaxed text-mt-secondary">
-            {item.image && (
-              <div className="relative aspect-video overflow-hidden rounded-home-card bg-home-outline-hover">
-                <Image src={item.image.url} alt="" fill sizes="(max-width: 583px) 100vw, 480px" className="object-cover" />
-              </div>
-            )}
-            {item.route && <p>{item.route}</p>}
-            {item.fromPrice !== null && <p>Desde <strong className="text-home-ink tabular-nums">{formatUsd(item.fromPrice)}</strong> por persona en habitación doble.</p>}
-            <a href={item.href} className={buttonOutline}>Ver programa y salidas</a>
-            <QuoteLink href={programQuoteUrl(whatsapp, item.title, item.code)} label="Cotizar programa" />
-          </div>
         </DetailDialog>
       )}
     </>

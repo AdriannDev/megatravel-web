@@ -1,4 +1,4 @@
-import { Check, ClipboardCheck, Download, ExternalLink, FileText, ImageOff, Info, MapPin, X } from "lucide-react";
+import { ArrowRight, Check, ClipboardCheck, Download, ExternalLink, FileText, ImageOff, Info, MapPin, X } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import React, { type ReactNode } from "react";
@@ -6,9 +6,9 @@ import { visualResource } from "../../lib/content/embed";
 import type { ProgramJson } from "../../lib/content/export";
 import { formatUsd, safeHttpsUrl } from "../../lib/content/format";
 import { formatMtpe } from "../../lib/content/mtpe";
-import { buttonOutline, container, eyebrow, focusRing, photoTag } from "./detail";
+import { buttonOrange, buttonOutline, container, eyebrow, focusRing, photoTag } from "./detail";
 import { Carousel } from "./detail/carousel";
-import { ItineraryDialogButton, ItineraryTimeline, RelatedDetailsButton, SupplementsDialogButton } from "./detail/detail-dialogs";
+import { ItineraryDialogButton, ItineraryTimeline, SupplementsDialogButton } from "./detail/detail-dialogs";
 import { Experiences } from "./detail/experiences";
 import { VisualResource } from "./visual-resource";
 import type { ProgramCardProps } from "./program-card";
@@ -27,7 +27,7 @@ const RELATED_LIMIT = 8;
 const nonEmpty = (items: readonly string[]) => items.filter((text) => text.trim());
 const relativeOrHttps = (href: string) => /^\/(?![/\\])[^\s\\]*$/.test(href) || safeHttpsUrl(href);
 const relatedOf = (programs: ProgramCardProps[]) => programs
-  .filter(({ departuresHref, detailHref }) => relativeOrHttps(departuresHref) && relativeOrHttps(detailHref)).slice(0, RELATED_LIMIT);
+  .filter(({ detailHref }) => relativeOrHttps(detailHref)).slice(0, RELATED_LIMIT);
 /** Safe HTTPS URL of a still photo; null for unsafe links, embeds and videos (they never go in a photo slot). */
 export function photoUrl(url: string | null | undefined) {
   const safe = safeHttpsUrl(url);
@@ -134,7 +134,7 @@ export function DetailSections({ program, media, tours, passengerPhotos, related
       <HotelsAndRates program={program} />
       <OptionalTours tours={tours} />
       <Experiences photos={passengerPhotos.map(({ url, alt, width, height, caption }) => ({ url, alt, width, height, caption }))} />
-      <RelatedPrograms programs={relatedOf(relatedPrograms)} subtitle={program.relatedSubtitle} whatsapp={whatsapp} />
+      <RelatedPrograms programs={relatedOf(relatedPrograms)} subtitle={program.relatedSubtitle} />
       {conditions && <Conditions {...conditions} />}
     </div>
   );
@@ -323,13 +323,14 @@ function OptionalTours({ tours }: { tours: DetailTour[] }) {
   );
 }
 
-function RelatedPrograms({ programs, subtitle, whatsapp }: { programs: ProgramCardProps[]; subtitle: string | null; whatsapp?: string | null }) {
+function RelatedPrograms({ programs, subtitle }: { programs: ProgramCardProps[]; subtitle: string | null }) {
   if (!programs.length) return null;
   return (
     <Section id="relacionados">
       <Carousel label="Lista de programas relacionados" arrowsLabel="Programas" dotsLabel="Página de programas" hint="Desliza para descubrir más programas"
         heading={<SectionHeading id="relacionados" kicker="Sigue explorando" title="Programas relacionados" description={subtitle?.trim()} />}>
-        {programs.map(({ program, image, detailHref, departuresHref }) => {
+        {programs.map(({ program, image, detailHref }) => {
+          const external = safeHttpsUrl(detailHref) ? { target: "_blank", rel: "noopener noreferrer" } : undefined;
           const photo = photoUrl(image?.url);
           const country = program.destination || program.zones.join(" · ") || null;
           const route = program.cities.join(" · ") || null;
@@ -346,9 +347,9 @@ function RelatedPrograms({ programs, subtitle, whatsapp }: { programs: ProgramCa
                   <span title={country ?? undefined} className={`${eyebrow} truncate tracking-[1.1px]`}>{country}</span><span>{formatMtpe(program.code)}</span>
                 </p>
                 <h3 title={program.title} className={`${clamp2} mt-2.5 min-h-[2lh] text-[19px] font-bold leading-[1.28] tracking-[-.45px] text-home-ink`}>
-                  <Link href={detailHref} {...(safeHttpsUrl(detailHref) && { target: "_blank", rel: "noopener noreferrer" })}
+                  <Link href={detailHref} {...external}
                     className={`rounded-home-sm hover:text-home-blue ${focusRing}`}>{program.title}
-                    {safeHttpsUrl(detailHref) && <span className="sr-only"> (se abre en una pestaña nueva)</span>}
+                    {external && <span className="sr-only"> (se abre en una pestaña nueva)</span>}
                   </Link>
                 </h3>
                 <p title={route ?? undefined} className={`${clamp2} mb-3.5 mt-1.5 min-h-[2lh] text-[11px] leading-normal text-home-catalog-muted`}>{route}</p>
@@ -358,8 +359,9 @@ function RelatedPrograms({ programs, subtitle, whatsapp }: { programs: ProgramCa
                   <span>{program.fromPrice === null ? " " : "Por persona en habitación doble"}</span>
                 </p>
                 <div className="mt-3.5 print:hidden">
-                  <RelatedDetailsButton whatsapp={whatsapp} item={{ code: program.code, title: program.title, country, duration, route,
-                    fromPrice: program.fromPrice, image: photo && image ? { ...image, url: photo } : null, href: departuresHref }} />
+                  <Link href={detailHref} {...external} aria-label={`Ver detalles de ${program.title}`} className={`${buttonOrange} w-full`}>
+                    Ver detalles<ArrowRight aria-hidden="true" size={16} />
+                  </Link>
                 </div>
               </div>
             </article>

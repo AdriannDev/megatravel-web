@@ -241,14 +241,24 @@ test("renders optional tours with the catalog image and city, or a styled placeh
   expect(placeholder).toContain("Imagen no disponible");
 });
 
-test("shows at most 8 related programs, each with a page link and the details dialog", () => {
+test("links both the title and details of up to eight related programs to their pages", () => {
   const html = between(render(), 'id="relacionados"', 'id="condiciones"');
   expect(html).toContain("Más rutas por el Mediterráneo");
   expect(html.match(/<article/g)).toHaveLength(8);
   expect(html).toContain('href="/programas/20007"');
   expect(html).not.toContain("20008");
-  expect(html.match(/aria-label="Ver detalles de Relacionado/g)).toHaveLength(8);
+  expect(html.match(/<a [^>]*aria-label="Ver detalles de Relacionado \d+"[^>]*>Ver detalles/g)).toHaveLength(8);
+  expect(html.match(/href="\/programas\/20007"/g)).toHaveLength(2);
+  expect(html).not.toContain('target="_blank"');
   expect(html).toMatch(/Atenas · Rodas/);
+});
+
+test("uses the same safe external destination for both links regardless of the departures URL", () => {
+  const external = { ...card(20000), detailHref: "https://example.com/viaje", departuresHref: "" };
+  const html = between(render({ relatedPrograms: [external, { ...card(20001), detailHref: "javascript:void(0)" }] }), 'id="relacionados"', 'id="condiciones"');
+  expect(html.match(/href="https:\/\/example.com\/viaje"/g)).toHaveLength(2);
+  expect(html.match(/target="_blank" rel="noopener noreferrer"/g)).toHaveLength(2);
+  expect(html).not.toContain("Relacionado 20001");
 });
 
 test("renders the conditions, the general terms button and the legal notice", () => {
