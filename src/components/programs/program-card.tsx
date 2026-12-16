@@ -201,7 +201,9 @@ function HomeProgramCard({ program, departuresHref, detailHref, image, preload, 
   );
 
   const info = (
-    <div className={`flex min-w-0 flex-1 flex-col ${list ? "max-[530px]:p-2.5" : ""}`}>
+    <div className={`flex min-w-0 flex-1 flex-col ${list
+      ? "max-[530px]:p-2.5"
+      : `justify-between px-3.5 max-[1140px]:px-2.5 max-[1140px]:pt-2.5 max-[530px]:px-[13px] max-[530px]:pt-[13px] ${lastSeats ? "pt-3.5" : "pt-[18px]"}`}`}>
       <div className={`flex items-start gap-[7px] text-[9px] font-[750] tracking-[1.25px] uppercase max-[480px]:text-[10px] max-[480px]:tracking-[1px] ${tone("text-home-muted")} ${
         list ? "flex-wrap items-center justify-start" : "justify-between"}`}>
         <span className="min-w-0">{program.zones.join(" · ") || program.destination}</span>
@@ -210,7 +212,7 @@ function HomeProgramCard({ program, departuresHref, detailHref, image, preload, 
         {list && badge && <span className="rounded-[4px] bg-home-badge-bg px-1.5 py-0.5 text-[10px] tracking-normal text-home-badge-ink">{badge}</span>}
       </div>
       <h3 className={`mt-1.5 mb-[7px] text-[17px] leading-[1.35] font-[750] tracking-[-0.4px] wrap-anywhere max-[480px]:text-[18px] max-[480px]:tracking-[-0.45px] ${tone("text-home-ink")}`}>{program.title}</h3>
-      <dl className={`mt-auto mb-[9px] flex flex-wrap gap-x-3 gap-y-[3px] text-[11px] max-[480px]:text-[12px] ${list ? "justify-start" : "justify-between"} ${tone("text-home-muted")}`}>
+      <dl className={`mb-[9px] flex flex-wrap gap-x-3 gap-y-[3px] text-[11px] max-[480px]:text-[12px] ${list ? "mt-auto justify-start" : "justify-between"} ${tone("text-home-muted")}`}>
         <div className="inline-flex min-w-0 items-center gap-1">
           <dt className="inline-flex"><CatalogIcon name="plane" size={13} /><span className="sr-only">Origen</span></dt><dd>{program.origin || "Por confirmar"}</dd>
         </div>
@@ -241,7 +243,8 @@ function HomeProgramCard({ program, departuresHref, detailHref, image, preload, 
     flash ? "text-white focus-visible:outline-white" : "text-home-blue focus-visible:outline-home-blue"} ${focus}`;
   const booking = (
     <div className={`flex min-w-0 flex-col ${list
-      ? `border-l pl-3.5 max-[530px]:col-span-full max-[530px]:border-t max-[530px]:border-l-0 max-[530px]:p-2.5 ${flash ? "border-white/35" : "border-home-border"}` : ""}`}>
+      ? `border-l pl-3.5 max-[530px]:col-span-full max-[530px]:border-t max-[530px]:border-l-0 max-[530px]:p-2.5 ${flash ? "border-white/35" : "border-home-border"}`
+      : "px-3.5 pb-3.5 max-[1140px]:px-2.5 max-[1140px]:pb-2.5 max-[530px]:px-[13px] max-[530px]:pb-[13px]"}`}>
       {fromPrice === null || !nextDate ? <p className={`my-2.5 text-sm ${tone("text-home-muted")}`}>Precio no disponible</p> : (
         <div className={`flex flex-wrap items-end justify-between gap-x-[7px] text-[10px] max-[480px]:text-[11px] ${list ? "mb-2.5" : "my-2.5"} ${tone("text-home-muted")}`}>
           <p className="min-w-0">
@@ -255,7 +258,7 @@ function HomeProgramCard({ program, departuresHref, detailHref, image, preload, 
             ? "mt-0.5 min-w-0 basis-full truncate" : "ml-auto max-w-[105px] text-right"}>{condition}</span>
         </div>
       )}
-      <div className={`grid gap-[7px] ${list ? "grid-cols-1 max-[530px]:grid-cols-2" : "grid-cols-2"}`}>
+      <div className={`grid gap-[7px] ${list ? "grid-cols-1 max-[530px]:grid-cols-2" : "mt-auto grid-cols-2"}`}>
         {bookingExternal ? (
           <a className={reserveClass} href={bookingExternal} {...external}>Reservar{newTab}</a>
         ) : (
@@ -292,13 +295,13 @@ function HomeProgramCard({ program, departuresHref, detailHref, image, preload, 
   }
 
   return (
-    <article className={`${article} flex flex-col`}>
-      {media}
-      {lastSeats && <div className="mt-3"><LastSeats flash={flash} /></div>}
-      <div className={`flex min-w-0 flex-1 flex-col p-3.5 max-[1140px]:p-2.5 max-[530px]:p-[13px] ${lastSeats ? "pt-3.5" : "pt-[18px]"}`}>
+    <article className={`${article} row-span-2 grid grid-rows-subgrid gap-y-0`}>
+      <div className="flex min-w-0 flex-col">
+        {media}
+        {lastSeats && <div className="mt-3"><LastSeats flash={flash} /></div>}
         {info}
-        {booking}
       </div>
+      {booking}
     </article>
   );
 }

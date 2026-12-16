@@ -314,6 +314,12 @@ describe("ProgramCard home", () => {
     expect(html).not.toMatch(/987|Últimas plazas/);
   });
 
+  test("shares spare grid space across the details above the price", () => {
+    const html = render({}, home);
+    expect(html).toMatch(/<div class="[^"]*flex-col justify-between[^"]*"><div[^>]*>.*Medio Oriente.*<h3.*<dl.*Próxima salida.*Consulta disponibilidad/);
+    expect(html).not.toMatch(/<dl class="[^"]*mt-auto/);
+  });
+
   test("keeps the flash_sale featured style with the prototype buttons", () => {
     const html = render({ descriptionUrl, departures: [
       { ...departure, priceDouble: 1599, promotion: { label: "Escapada", color: "#ffffff", style: "flash_sale" } },
