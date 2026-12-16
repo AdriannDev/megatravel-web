@@ -33,6 +33,10 @@ const CATALOG_LISTS = [
 ] as const;
 export type CatalogListKey = (typeof CATALOG_LISTS)[number];
 
+export function hasCatalogFilters(query: CatalogQuery): boolean {
+  return Boolean(query.q || query.crucero || query.desde || query.hasta || CATALOG_LISTS.some((key) => query[key].length));
+}
+
 export type CatalogQuery = {
   q: string;
   zona: string[];
