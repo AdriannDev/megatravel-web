@@ -26,7 +26,7 @@ export function Experiences({ photos }: { photos: GalleryPhoto[] }) {
 
     const advance = (time: number) => {
       frame = requestAnimationFrame(advance);
-      if (document.hidden || hovered.current || touched.current || element.contains(document.activeElement)) {
+      if (document.hidden || hovered.current || touched.current || element.matches(":focus-visible")) {
         previous = undefined;
         return;
       }

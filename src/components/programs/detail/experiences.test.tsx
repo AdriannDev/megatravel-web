@@ -41,7 +41,9 @@ function setup(reducedMotion = false) {
     children: Array.from({ length: 24 }, (_, index) => ({ offsetLeft: 32 + 100 * index })),
     get scrollLeft() { return position; },
     set scrollLeft(value: number) { position = Math.round(value); },
-    contains: (node: unknown) => node === "inside",
+    contains: (node: unknown) => node === track,
+    focusVisible: false,
+    matches: (selector: string) => selector === ":focus-visible" && track.focusVisible,
   };
   const harness = mountHooks(Experiences, props, (tree) => {
     const [element] = findAll(tree, (node) => node.props.tabIndex === 0);
@@ -100,7 +102,24 @@ test("accumulates fractional steps, respects manual scrolling and wraps by one g
   expect(frames.size).toBe(0);
 });
 
-test("stops on pointer, touch, focus and hidden tabs and resumes without catching up", () => {
+test.each([
+  ["onTouchStart", "onTouchEnd"],
+  ["onPointerEnter", "onPointerLeave"],
+])("resumes after %s and %s even if the row retains focus", (start, end) => {
+  const { track, doc, frame, fire, intersect } = setup();
+  intersect(true);
+  frame(0);
+  fire(start);
+  frame(100);
+  expect(track.scrollLeft).toBe(0);
+  doc.activeElement = track;
+  fire(end);
+  frame(200);
+  frame(300);
+  expect(track.scrollLeft).toBe(2);
+});
+
+test("stops on pointer, touch, keyboard focus and hidden tabs and resumes without catching up", () => {
   const { track, doc, frame, fire, intersect } = setup();
   intersect(true);
   frame(0);
@@ -110,8 +129,11 @@ test("stops on pointer, touch, focus and hidden tabs and resumes without catchin
   fire("onPointerLeave");
   frame(200);
   fire("onTouchEnd");
-  doc.activeElement = "inside";
+  doc.activeElement = track;
+  track.focusVisible = true;
   frame(300);
+  frame(350);
+  track.focusVisible = false;
   doc.activeElement = null;
   doc.hidden = true;
   frame(400);
