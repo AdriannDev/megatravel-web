@@ -178,6 +178,7 @@ test.each([true, false])("shows the passenger experiences empty state with canEd
   const block = markup.match(/data-section="passengers"[^>]*>[^]*?<\/section>/)?.[0];
 
   expect(block).toContain("Experiencias de pasajeros");
+  expect(block).toContain("Recuerdos que disfrutarán tus pasajeros");
   expect(block).toContain("Aún no hay fotos de pasajeros asignadas.");
   expect(/<(button|input|select|textarea)\b/.test(block ?? "")).toBe(canEdit);
 });

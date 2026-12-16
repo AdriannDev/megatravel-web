@@ -3,6 +3,7 @@ import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { getDb } from "../../db/client";
 import { registerTestSchema } from "../../db/test-schema";
 import * as s from "../../db/schema";
+import { saveBlock } from "../content/blocks";
 import { getProgramCardImages, getProgramMedia, getProgramMediaForEditor, saveProgramMedia, saveProgramMediaSlot, saveVisualResource } from "./program-media";
 
 registerTestSchema();
@@ -190,4 +191,39 @@ test("010 B3: rejects video and long captions, and uses the title for a new pass
   expect(await saveProgramMediaSlot(program, 1, "passenger", [{ mediaAssetId: asset.pax, caption: "a".repeat(161) }], ACTOR)).toEqual({ error: "validation" });
   expect(await saveProgramMediaSlot(program, 1, "passenger", [{ mediaAssetId: asset.pax }], ACTOR)).toEqual({ version: 2 });
   expect((await getProgramMediaForEditor(program)).passenger).toMatchObject([{ caption: "develop/experiencias_pasajeros/pax", title: "develop/experiencias_pasajeros/pax" }]);
+});
+
+test("R15: saves, reorders and removes itinerary photos independently of days and other slots", async () => {
+  const firstDays = [{ day: 1, title: "Llegada", body: "Traslado" }];
+  const nextDays = [{ day: 1, title: "Llegada", body: "Paseo" }];
+  const getDays = () => db().select({ day: s.itineraryDays.day, title: s.itineraryDays.title, body: s.itineraryDays.body })
+    .from(s.itineraryDays).where(eq(s.itineraryDays.programId, program));
+  expect(await saveProgramMedia(program, 1, ITEMS(), ACTOR)).toEqual({ version: 2 });
+  expect(await saveBlock(program, 2, "itinerary", firstDays, ACTOR)).toEqual({ version: 3 });
+  const before = await getProgramMedia(program);
+  expect(before.media.itineraryPhotos).toEqual([{ ...img("it1"), caption: "Día 1" }]);
+
+  const save = (v: number, items: unknown) => saveProgramMediaSlot(program, v, "itinerary", items, ACTOR);
+  const first = { mediaAssetId: asset.it1, caption: "Llegada" };
+  const second = { mediaAssetId: asset.g2, caption: "a".repeat(160) };
+  expect(await save(3, [first, second])).toEqual({ version: 4 });
+  expect(await save(4, [second, first])).toEqual({ version: 5 });
+  expect(await save(4, [])).toEqual({ error: "conflict" });
+  for (const invalid of [[first, { ...first, mediaAssetId: first.mediaAssetId.toUpperCase() }],
+    [{ ...first, caption: "a".repeat(161) }], [{ mediaAssetId: asset.video }]]) {
+    expect(await save(5, invalid)).toEqual({ error: "validation" });
+  }
+  expect((await getProgramMediaForEditor(program)).itinerary).toMatchObject([
+    { ...second, position: 0 }, { ...first, position: 1 },
+  ]);
+  const reordered = { ...before, media: { ...before.media, itineraryPhotos: [
+    { ...img("g2"), caption: second.caption }, { ...img("it1"), caption: first.caption },
+  ] } };
+  expect(await getProgramMedia(program)).toEqual(reordered);
+  expect(await getDays()).toEqual(firstDays);
+  expect(await saveBlock(program, 5, "itinerary", nextDays, ACTOR)).toEqual({ version: 6 });
+  expect(await getProgramMedia(program)).toEqual(reordered);
+  expect(await save(6, [second])).toEqual({ version: 7 });
+  expect(await getDays()).toEqual(nextDays);
+  expect(await getProgramMedia(program)).toEqual({ ...before, media: { ...before.media, itineraryPhotos: reordered.media.itineraryPhotos.slice(0, 1) } });
 });
