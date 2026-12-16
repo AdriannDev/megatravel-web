@@ -146,7 +146,7 @@ export function PromoCountdown({ end, compact = false }: { end: number; compact?
     <div>
       {!compact && <p>Esta promoción termina en</p>}
       <dl className="flex flex-wrap gap-1">
-        {units.map((value, index) => <div key={labels[index]} className="rounded-[var(--radius-home-sm)] bg-home-blue-soft px-2 py-1 text-center text-xs text-home-navy">
+        {units.map((value, index) => <div key={labels[index]} className={`rounded-[var(--radius-home-sm)] py-1 text-center text-xs text-home-navy ${compact ? "bg-home-surface px-1" : "bg-home-blue-soft px-2"}`}>
           <dt>{labels[index]}</dt><dd className="font-bold tabular-nums">{String(value).padStart(2, "0")}</dd>
         </div>)}
       </dl>

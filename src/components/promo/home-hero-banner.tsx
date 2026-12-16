@@ -12,17 +12,18 @@ export function PromoCard({ banner, sizes, preload, embedsAllowed, children, ove
   const href = promoHref(linkUrl);
   const label = banner.buttonLabel || (overlay ? "Ver programa" : "Ver promoción");
   const overArtwork = overlay && media.kind === "image";
+  const caption = overArtwork ? "w-fit rounded-home-sm bg-home-surface px-2 py-1" : "";
   return (
-    <article className="grid min-w-0 overflow-hidden rounded-[var(--radius-home-lg)] bg-home-surface text-home-ink shadow-[var(--shadow-home-banner)] wrap-anywhere">
+    <article className="grid min-w-0 grid-cols-1 overflow-hidden rounded-[var(--radius-home-lg)] bg-home-surface text-home-ink shadow-[var(--shadow-home-banner)] wrap-anywhere">
       {media.kind === "video" ? <PromoVideo media={media} title={title ?? alt} embedsAllowed={embedsAllowed} /> : (
-        <div className={`relative ${aspect} ${overArtwork ? "col-start-1 row-start-1" : ""}`}>
+        <div className={`relative ${aspect} ${overArtwork ? "col-start-1 row-start-1 w-full self-stretch" : ""}`}>
           <PromoArtwork media={media} mobileMedia={banner.mobileMedia} sizes={sizes} preload={preload} onError={onError} />
         </div>
       )}
-      <div className={`grid content-end gap-2 p-4 ${overArtwork ? "z-10 col-start-1 row-start-1 bg-gradient-to-t from-home-backdrop via-home-backdrop/90 to-home-backdrop/40 text-white" : ""}`}>
-        {banner.eyebrow && <p className="text-sm font-semibold">{banner.eyebrow}</p>}
-        {title && <h2 className="text-xl font-bold">{title}</h2>}
-        {subtitle && <p>{subtitle}</p>}
+      <div className={`grid content-end gap-2 p-4 ${overArtwork ? "z-10 col-start-1 row-start-1" : ""}`}>
+        {banner.eyebrow && <p className={`text-sm font-semibold ${caption}`}>{banner.eyebrow}</p>}
+        {title && <h2 className={`text-xl font-bold ${caption}`}>{title}</h2>}
+        {subtitle && <p className={caption}>{subtitle}</p>}
         {children}
         {href && (
           <a href={href} aria-label={`${label}: ${title ?? alt}`}
@@ -47,7 +48,7 @@ export function ArtworkBanner({ banner, sizes, aspect }: { banner: PromoBanner &
     <PromoArtwork media={banner.media} mobileMedia={banner.mobileMedia} sizes={sizes} />
   </div>;
   return (
-    <article className="relative min-w-0 overflow-hidden rounded-home-lg bg-home-ink shadow-(--shadow-home-grid-banner)">
+    <article className="relative min-w-0 self-start overflow-hidden rounded-home-lg bg-home-surface shadow-(--shadow-home-grid-banner)">
       <h2 className="sr-only">{title}</h2>
       {href ? <a href={href} {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
         aria-label={external ? `${title} (se abre en una pestaña nueva)` : title}

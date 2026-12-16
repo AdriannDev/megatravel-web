@@ -123,6 +123,8 @@ test("shows at most two ordered pieces and only includes a deadline before the g
   expect(html).not.toContain("Oculta");
   expect(html.match(/<time /g)).toHaveLength(1);
   expect(html).toContain("America/Lima");
+  expect(html).not.toMatch(/bg-gradient|home-backdrop/);
+  expect(html).toMatch(/<p class="[^"]*bg-home-surface[^"]*">Salidas confirmadas/);
 });
 
 test("Task 2 P2: keeps the end-of-catalog pair at 1.4fr / 1fr down to 530 px, as the prototype", () => {
