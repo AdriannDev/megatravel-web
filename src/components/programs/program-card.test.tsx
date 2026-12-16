@@ -70,7 +70,7 @@ function render(overrides: Partial<ProgramJson> = {}, props: Partial<Omit<Progra
 
 describe("ProgramCard", () => {
   test.each([{}, { variant: "home" }, { variant: "home", view: "lista" }] as const)(
-    "keeps names next to low-priority decorative flags and logos in %j", (props) => {
+    "limits decorative flags and airline logos to related programs in %j", (props) => {
       const display = {
         countries: [{ name: "Perú", iso2: "Pe" }, { name: "Sin bandera", iso2: "ZZ" }],
         airlines: [
@@ -80,6 +80,11 @@ describe("ProgramCard", () => {
       };
       const html = render({ countries: ["Perú", "Sin bandera"], airlines: ["Aire Sur", "Sin logo"] }, { ...props, display });
       const images = html.match(/<img\b[^>]*>/g) ?? [];
+      if ("variant" in props) {
+        expect(images).toHaveLength(0);
+        expect(html).not.toMatch(/País|Perú|Sin bandera|Aerolínea|Aire Sur|Sin logo/);
+        return;
+      }
       expect(images).toHaveLength(2);
       for (const img of images) {
         expect(img).toMatch(/alt=""[^>]*loading="lazy"/);

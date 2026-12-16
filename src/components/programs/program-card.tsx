@@ -44,7 +44,7 @@ export function ProgramCard({ program, display, departuresHref, detailHref, imag
   const imageUrl = image && (/^\/(?![/\\])[^\s\\]*$/.test(image.url) ? image.url : safeHttpsUrl(image.url));
 
   if (variant === "home") {
-    return <HomeProgramCard {...{ program, display, departuresHref, detailHref, preload, view, lowestDeparture, bookingUrl, lastSeats, demo, whatsapp }}
+    return <HomeProgramCard {...{ program, departuresHref, detailHref, preload, view, lowestDeparture, bookingUrl, lastSeats, demo, whatsapp }}
       image={image && imageUrl ? { ...image, url: imageUrl } : null} />;
   }
 
@@ -159,8 +159,8 @@ function LastSeats({ flash }: { flash: boolean }) {
   );
 }
 
-function HomeProgramCard({ program, display, departuresHref, detailHref, image, preload, view, lowestDeparture, bookingUrl, lastSeats, demo, whatsapp }:
-  Pick<ProgramCardProps, "program" | "display" | "departuresHref" | "detailHref" | "image" | "preload" | "view" | "demo" | "whatsapp"> & {
+function HomeProgramCard({ program, departuresHref, detailHref, image, preload, view, lowestDeparture, bookingUrl, lastSeats, demo, whatsapp }:
+  Pick<ProgramCardProps, "program" | "departuresHref" | "detailHref" | "image" | "preload" | "view" | "demo" | "whatsapp"> & {
     lowestDeparture?: Departure;
     bookingUrl: string | null;
     lastSeats: boolean;
@@ -217,8 +217,6 @@ function HomeProgramCard({ program, display, departuresHref, detailHref, image, 
         {program.destination && <div className="inline-flex min-w-0 items-center gap-1">
           <dt className="inline-flex"><CatalogIcon name="pin" size={13} /><span className="sr-only">Destino</span></dt><dd>{program.destination}</dd>
         </div>}
-        {display?.countries.map((country) => <div key={country.name}><dt className="sr-only">País</dt><dd><CountryName {...country} /></dd></div>)}
-        {display?.airlines.map((airline) => <div key={airline.name}><dt className="sr-only">Aerolínea</dt><dd><AirlineName {...airline} /></dd></div>)}
       </dl>
       {nextDate && (
         <p className={`flex flex-wrap items-center gap-x-1.5 gap-y-1 rounded-[5px] p-2 text-[13px] ${list ? "self-start" : ""} ${flash ? "bg-black/15 text-white" : "bg-home-date-bg text-home-navy"}`}>
