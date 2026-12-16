@@ -39,6 +39,20 @@ test("renders every slide in a focusable, labelled track with the heading and di
   expect(markup).not.toContain("Página de opcionales 1");
 });
 
+test.each([
+  ["cards", "anteriores", "bg-home-surface", "text-home-navy", "hover:enabled:bg-home-outline-hover"],
+  ["cards", "siguientes", "bg-home-blue", "text-white", "hover:enabled:bg-home-blue-hover"],
+  ["single", "anteriores", "bg-white/95", "text-home-navy", "hover:enabled:bg-home-outline-hover"],
+  ["single", "siguientes", "bg-white/95", "text-home-navy", "hover:enabled:bg-home-outline-hover"],
+] as const)("keeps a single palette on %s arrows (%s), even when disabled", (variant, direction, bg, color, hover) => {
+  stubMatchMedia();
+  const { tree } = mountHooks(Carousel, { ...props, variant });
+  const classes = String(byName(tree, "Opcionales " + direction).props.className).split(/\s+/);
+  expect(classes.filter((name) => /^(bg-|text-|hover:)/.test(name)).sort()).toEqual([bg, color, hover].sort());
+  expect(classes).not.toContain("disabled:hidden");
+  expect(classes).toContain("focus-visible:outline-2");
+});
+
 test("measures pages, disables the arrow at each edge and marks the current dot", () => {
   const { harness, scroll } = setup();
   expect(byName(harness.tree, "Opcionales anteriores").props.disabled).toBe(true);
