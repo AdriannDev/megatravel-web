@@ -32,11 +32,22 @@ export function PromoVideo({ media, title, embedsAllowed }: {
   );
 }
 
-export function PromoArtwork({ media, mobileMedia, sizes, preload, onError, contain }: {
-  media: Media; mobileMedia?: Media | null; sizes: string; preload?: boolean; onError?: () => void; contain?: boolean;
+export function PromoArtwork({ media, mobileMedia, sizes, preload, query, onError, contain }: {
+  media: Media; mobileMedia?: Media | null; sizes: string; preload?: boolean; query?: string; onError?: () => void; contain?: boolean;
 }) {
   const mobileQuery = "(max-width: 760px)";
   const desktop = { src: media.url, alt: media.alt, sizes, fill: true, className: contain ? "object-contain" : "object-cover" };
+  if (query) {
+    const art = getImageProps(desktop).props;
+    return <>
+      {preload && <link rel="preload" as="image" media={query} imageSrcSet={art.srcSet} imageSizes={art.sizes} />}
+      <picture>
+        <source media={query} srcSet={art.srcSet} sizes={art.sizes} />
+        <Image fill alt={media.alt} className={desktop.className} onError={onError} loading={preload ? "eager" : "lazy"}
+          src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" />
+      </picture>
+    </>;
+  }
   if (mobileMedia?.kind !== "image") return <Image {...desktop} alt={media.alt} preload={preload} onError={onError} />;
   const mobile = getImageProps({ ...desktop, src: mobileMedia.url }).props;
   return <>
@@ -63,7 +74,7 @@ export function PromoCarousel({ slides, titles, interval, controls = true, overl
   const carousel = useRef<HTMLDivElement>(null);
   const current = index % slides.length;
   useEffect(() => {
-    if (paused || slides.length < 2) return;
+    if (!interval || paused || slides.length < 2) return;
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     let timer: ReturnType<typeof setInterval>;
     function syncRotation() {

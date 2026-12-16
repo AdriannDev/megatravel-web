@@ -164,6 +164,15 @@ test.each(["empty", "video"])("only preloads the first card with a %s hero", asy
   expect((await render()).match(/<link rel="preload"[^>]*>/g)).toEqual([expect.stringContaining("card.webp")]);
 });
 
+test("preloads the first mobile hero image when the desktop hero starts with video", async () => {
+  useSnapshot([{ ...snapshot[0], cardImage }]);
+  const video = { ...heroBanner, id: "video", media: { ...heroBanner.media, kind: "video" as const, url: "/hero.webm" } };
+  const mobileMedia = { ...heroBanner.media, url: "/phone.webp" };
+  vi.mocked(getPublicActiveBanners).mockResolvedValue({ ...activeBanners, hero: [video, { ...heroBanner, mobileMedia }] });
+  const links = (await render()).match(/<link rel="preload"[^>]*>/g);
+  expect(links).toContainEqual(expect.stringMatching(/media="\(max-width: 760px\)".*phone.webp/));
+});
+
 test.each(["banners", "blog", "both"])("keeps catalog results when reading %s fails", async (failure) => {
   vi.mocked(getPublicActiveBanners).mockResolvedValue(activeBanners);
   vi.mocked(getPublicMegaBlogPosts).mockResolvedValue(posts);
