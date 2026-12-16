@@ -94,7 +94,7 @@ El responsable acepta el resultado de `/` en la Ola A (+32 ms en la mediana, den
 
 16 de diciembre de 2026 · Implementación `81c1f34` · Base `b1f698c`.
 
-**Pendiente de CMS.** Verificación pública en `e7eb97d`. R11 cumplió en portada y quedó un P1 en ficha.
+**APROBADO CON NOTAS en las verificaciones ejecutadas, con cierre parcial.** Verificación pública en `e7eb97d`. R11 se registra por separado. Quedan pendientes las guardas de servidor de Catálogos y los bloques de Importación y Operaciones.
 
 | Comprobación | Evidencia |
 | --- | --- |
@@ -105,6 +105,10 @@ El responsable acepta el resultado de `/` en la Ola A (+32 ms en la mediana, den
 | Países y aerolíneas · Nota | A 1280 × 800 px el navegador anticipó la carga diferida de `/flags/tf.svg` con prioridad baja, desplazamiento en cero y la bandera a 1964 px del borde superior. A 360 px la solicitud empezó tras el desplazamiento. En ambos anchos se verificaron las variantes sin imagen, imagen fallida y nombres largos, así como la carga local. R4 exige servir las banderas localmente y preservar la prioridad de las imágenes críticas. En móvil, una de las 15 corridas de portada de la rama solicitó una bandera y un logo sin desplazamiento. La prioridad inicial registrada para la imagen LCP coincidió entre versiones. [Bandera](../../../src/components/programs/country-airline.tsx#L23) y [tarjeta](../../../src/components/programs/program-card.tsx#L220). |
 | Rango de salidas | 28 de 28 comprobaciones pasaron a 360 y 1280 px. Se cubrieron los límites, entradas inválidas, combinación de filtros en una misma salida, paginación, limpieza, estado vacío, teclado y envío por GET sin JavaScript. |
 | Datos públicos · Nota | Al abrir a 1280 px un programa con destino libre, el texto apareció en la tarjeta y en la búsqueda. La ficha respondió 200 y omitió el destino, igual que la base `b1f698c`. R9 lo exige en el CMS, la búsqueda, las importaciones y el JSON público. Se verificaron el retiro de la categoría de programa, la URL legada y los valores de vuelo. Las tres diferencias del JSON frente a la base correspondieron a R6, R9 y R10. [Ficha](../../../src/components/programs/program-detail.tsx#L89) y [tarjeta](../../../src/components/programs/program-card.tsx#L217). |
+| CMS · Alta rápida y General | Conforme. Alta y edición sin categoría. Se comprobó la vista previa del título, el guardado de ambas etiquetas de vuelo, el vaciado de destino y etiqueta, el conflicto de versión y la conservación de los valores al clonar. |
+| CMS · Catálogos | Conforme en interfaz. Países aceptó ISO2 válido, vacío y sin archivo, rechazó el inválido y bloqueó la baja cuando el país seguía en uso. Aerolíneas permitió subir, cambiar y retirar el logo, y completar dos altas seguidas con teclado. Marketing y Ventas vieron las pantallas esperadas de solo lectura. Las guardas de servidor quedan pendientes de ejecución en esta pasada. |
+| CMS · Importación | Pendiente. Plantillas, CSV de programas y salidas, y mapeo de vuelo desde Word. |
+| Operaciones | Pendiente. Destino en Inicio, búsqueda y exportación, banderas y logos, y paridad de cupos, tarifas y reservas. |
 | LCP móvil · Portada | R11 cumplió. 15 corridas por brazo, con seis tarjetas sintéticas seleccionadas por búsqueda. Medianas de 2620 ms en la base, 2484 ms en la rama y 2520 ms en el control de la base. La rama bajó 136 ms. El LCP fue la imagen del banner en 38 de 45 corridas y el encabezado en las otras siete. |
 | LCP móvil · Ficha · P1 | Al abrir la misma ficha sintética cinco veces por versión, R11 exige una mediana igual o inferior a la base. La rama obtuvo 2780 ms frente a 2692 ms de la base (+88 ms). El LCP fue la foto principal en las diez corridas. El aumento quedó dentro del rango de variación del control de portada (−300 a +776 ms). En la ficha, 90 de 252 permutaciones produjeron un aumento de al menos 88 ms (35,7 %). [R11](spec.md#L34) y [galería](../../../src/components/programs/detail/gallery.tsx#L108). |
 
