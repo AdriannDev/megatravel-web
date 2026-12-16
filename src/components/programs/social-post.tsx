@@ -40,17 +40,19 @@ export function SocialPost({ provider, source, title, children }: {
   if (instagram || provider === "Facebook") {
     const label = instagram ? "Ver más en Instagram" : "Ver en Facebook";
     return <div className={`absolute inset-0 grid grid-rows-[auto_1fr_auto] overflow-hidden border border-black/15 bg-white text-left text-sm text-black
-      ${instagram ? "rounded-sm font-[Arial,sans-serif]" : "rounded-xl font-['Segoe_UI',sans-serif]"}`}>
+      ${instagram ? "rounded-2xl font-[Arial,sans-serif]" : "rounded-xl font-['Segoe_UI',sans-serif]"}`}>
       <div className="px-3">
-        <div className={`flex items-center gap-2 ${instagram ? "h-12" : "h-14 [&>span]:size-9"}`}>
-          {avatar}
+        <div className={`flex h-14 items-center ${instagram ? "gap-2.5" : "gap-2 [&>span]:size-9"}`}>
+          {instagram ? <span className="shrink-0 rounded-full bg-linear-to-tr from-[#ffbf32] via-[#f52063] to-[#833ab4] p-0.5">
+            <span className="block rounded-full bg-white p-0.5">{avatar}</span>
+          </span> : avatar}
           <div className="min-w-0 grow">
             <div className="truncate font-bold">{account}</div>
-            {instagram ? <div className="text-xs">Audio original</div> : <Globe aria-hidden="true" size={13} className="mt-0.5 text-black/65" />}
+            {instagram ? <div className="truncate text-xs text-black/65">Audio original</div> : <Globe aria-hidden="true" size={13} className="mt-0.5 text-black/65" />}
           </div>
           {instagram ? <a {...external} href={profile} aria-label={`Ver perfil${tab}`}
             className={`flex min-h-11 items-center focus-visible:-outline-offset-2 ${focus}`}>
-            <span className="rounded-sm bg-[#4055db] px-3 py-1 text-xs font-bold text-white hover:brightness-90">Ver perfil</span>
+            <span className="rounded-lg bg-[#4055db] px-3 py-1.5 text-[13px] font-bold whitespace-nowrap text-white hover:brightness-90">Ver perfil</span>
           </a> : <Ellipsis aria-hidden="true" className="text-black/65" />}
         </div>
         {!instagram && title && <p className="mb-3 line-clamp-2 wrap-anywhere">{title}</p>}
@@ -60,13 +62,9 @@ export function SocialPost({ provider, source, title, children }: {
         <a {...external} aria-label={label + tab}
           className={`flex min-h-11 items-center border-b border-black/15 text-[13px] font-semibold hover:underline focus-visible:-outline-offset-2 ${focus}
           ${instagram ? "text-[#4055db]" : "text-[#0861ce]"}`}>{label}</a>
-        {instagram ? <>
-          <div aria-hidden="true" className="pointer-events-none flex h-9 items-center gap-3 [&>svg]:size-5 [&>svg]:stroke-[1.6]">
-            <Heart /><MessageCircle className="-scale-x-100" /><Send /><Bookmark className="ml-auto" />
-          </div>
-          {title && <p className="mb-2 line-clamp-2 text-[13px] leading-4 font-semibold wrap-anywhere">{title}</p>}
-          <div aria-hidden="true" className="pointer-events-none -mx-3 flex h-9 items-center justify-between border-t border-black/15 px-3 text-xs text-black/65 [&>svg]:size-5 [&>svg]:text-black">Añade un comentario…<SocialIcon name="instagram" /></div>
-        </> : <div aria-hidden="true" className="pointer-events-none flex h-11 items-center justify-between text-xs font-semibold text-black/65 [&>span]:flex [&>span]:items-center [&>span]:gap-1 [&_svg]:size-4">
+        {instagram ? <div aria-hidden="true" className="pointer-events-none flex h-12 items-center gap-4 [&>svg]:size-6 [&>svg]:stroke-[1.8]">
+          <Heart /><MessageCircle className="-scale-x-100" /><Send /><Bookmark className="ml-auto" />
+        </div> : <div aria-hidden="true" className="pointer-events-none flex h-11 items-center justify-between text-xs font-semibold text-black/65 [&>span]:flex [&>span]:items-center [&>span]:gap-1 [&_svg]:size-4">
           <span><ThumbsUp />Me gusta</span><span><MessageCircle />Comentar</span><span><Forward />Compartir</span>
         </div>}
       </div>

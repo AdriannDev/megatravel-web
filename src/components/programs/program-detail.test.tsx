@@ -145,6 +145,7 @@ test("hides legacy fields and prioritizes the block 4 player over a saved photo"
   const section = between(html, 'id="incluye"', 'id="itinerario"');
   expect(html).not.toMatch(/Ampliar galería|instagram.com\/reel\/xyz|Recorrido en barco/);
   expect(section).toContain("Ver video de YouTube");
+  expect(section).toContain('sizes="(max-width: 760px) 288px, min(43vw, 439px)"');
   expect(section).not.toMatch(/iframe|Mapa del viaje|Recorrido en barco/);
   expect(markup(<ProgramDetail program={{ ...minimal, reel, descriptionUrl: "https://docs.example/old.pdf" }} />)).not.toContain('id="incluye"');
 });
@@ -164,10 +165,11 @@ test.each([
   const html = render({ program: { ...complete.program, embedUrl: "https://instagram.com/reel/abc" }, media });
   const section = between(html, 'id="incluye"', 'id="itinerario"');
   expect(section).toContain("Ver video de Instagram");
-  expect(section).toContain(complete.program.title);
+  expect(section).not.toContain(complete.program.title);
   if (expected) {
     expect(section.match(/<img /g)).toHaveLength(1);
     expect(section).toContain(encodeURIComponent(image(expected).url));
+    expect(section).toContain('sizes="(max-width: 760px) 304px, min(43vw, 407px)"');
     expect(section).toContain('alt=""');
   } else expect(section).not.toContain("<img");
 });

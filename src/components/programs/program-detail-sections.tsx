@@ -173,7 +173,7 @@ function Inclusions({ program, media }: { program: ProgramJson; media?: ProgramD
           <ServiceList title="Requisitos del viaje" items={requirements} tone="text-mt-secondary" divided
             icon={<span className={`${serviceIcon} bg-home-outline-hover text-home-navy`}><ClipboardCheck aria-hidden="true" size={13} strokeWidth={2.25} /></span>} />
         </div>
-        {visual && <VisualResource title={program.title} embedUrl={program.embedUrl}
+        {visual && <VisualResource fitSection title={program.title} embedUrl={program.embedUrl}
           visualImage={photoUrl(media?.visualImage?.url) ? media?.visualImage : null}
           posterUrl={photoUrl(media?.heroImage?.url)}
           galleryUrl={media?.gallery?.map(({ url }) => photoUrl(url)).find(Boolean)}
