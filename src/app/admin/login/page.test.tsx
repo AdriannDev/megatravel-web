@@ -39,10 +39,11 @@ test("renders the public noindex login with labeled fields and the login action"
   expect(metadata.robots.index).toBe(false);
   expect(html).toContain('aria-labelledby="login-title"');
   expect(html).toMatch(/<img(?=[^>]*src="\/megatravel-logo.png")[^>]*alt="Megatravel"/);
-  expect(html).toMatch(/<img[^>]*class="[^"]*\bmx-auto\b[^"]*\bh-14\b/);
-  expect(html).toMatch(/<div class="text-center"><h1[^>]*id="login-title"/);
-  expect(html).toMatch(/<h1[^>]*id="login-title"[^>]*>Iniciar sesión<\/h1>/);
-  expect(html).toContain("Entra con tu email y tu contraseña.");
+  expect(html).toMatch(/<img[^>]*class="[^"]*\bmx-auto w-full max-w-\[240px\] h-auto\b/);
+  expect(html).toMatch(/<h1[^>]*id="login-title"[^>]*class="[^"]*\btext-center\b/);
+  expect(html).toMatch(/<h1[^>]*id="login-title"[^>]*>Bienvenido<\/h1>/);
+  expect(html).not.toContain("Iniciar sesión");
+  expect(html).not.toContain("Entra con tu email y tu contraseña.");
   expect(html).toMatch(/<label[^>]*for="email"[^>]*>Email<\/label>/);
   expect(html).toMatch(/<input[^>]+id="email"[^>]+autocomplete="username"[^>]+required/i);
   expect(html).toMatch(/<label[^>]*for="password"[^>]*>Contraseña<\/label>/);
@@ -50,6 +51,8 @@ test("renders the public noindex login with labeled fields and the login action"
   expect(html).not.toContain('role="alert"');
   expect(html).not.toContain('aria-describedby="login-error"');
   expect(html).toMatch(/<button[^>]*>Ingresar<\/button>/);
+  expect(html).toMatch(/<button[^>]*class="[^"]*\bmin-h-12\b[^"]*\btext-base\b/);
+  expect(html).not.toMatch(/<button[^>]*class="[^"]*\b(text-xs|min-h-11)\b/);
   expect(useLoginActionState).toHaveBeenCalledWith(login, undefined);
 });
 
@@ -75,7 +78,7 @@ test("renders the login when the session cookie is invalid", async () => {
   getCookie.mockReturnValue({ value: "invalid-token" });
   vi.mocked(validateSessionToken).mockResolvedValue(null);
 
-  expect(renderToStaticMarkup(await LoginPage())).toMatch(/<h1[^>]*>Iniciar sesión<\/h1>/);
+  expect(renderToStaticMarkup(await LoginPage())).toMatch(/<h1[^>]*>Bienvenido<\/h1>/);
   expect(validateSessionToken).toHaveBeenCalledWith("invalid-token");
 });
 

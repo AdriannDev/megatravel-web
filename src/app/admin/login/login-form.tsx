@@ -4,6 +4,8 @@ import { useActionState } from "react";
 import { buttonPrimary, field } from "../_ui/styles";
 import { login } from "./actions";
 
+const loginButton = buttonPrimary.replace("text-xs", "text-base").replace("min-h-11", "min-h-12");
+
 const errorMessages = {
   VALIDATION_ERROR: "Escribe un email y una contraseña válidos.",
   INVALID_CREDENTIALS: "El email o la contraseña no son correctos.",
@@ -44,7 +46,7 @@ export default function LoginForm() {
         />
       </div>
       {state && <p id={errorId} role="alert" className="text-sm text-rose-700">{errorMessages[state.error]}</p>}
-      <button type="submit" className={`${buttonPrimary} w-full`} disabled={pending}>
+      <button type="submit" className={`${loginButton} w-full`} disabled={pending}>
         {pending ? "Ingresando…" : "Ingresar"}
       </button>
     </form>
