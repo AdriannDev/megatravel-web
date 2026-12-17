@@ -99,11 +99,26 @@ test("R3: keeps the usual airline catalog issue for an unknown airline", () => {
   expect(block.data).not.toHaveProperty("airlineIds");
 });
 
-test("R3: internal flights alone do not propose an included ticket", () => {
-  const { data } = readWord(internalFormat({ tickets: [] })).blocks.general;
+test.each([
+  "Boleto aéreo interno Puerto Nube – Villa Lirio vía Aerolínea Brisa.",
+  "Vuelo interno Puerto Nube – Villa Lirio vía Aerolínea Brisa.",
+  "Boleto aéreo Puerto Nube – Villa Lirio (doméstico), vía Aerolínea Brisa.",
+])("R3: ignores a domestic ticket when it is the only ticket (%s)", (ticket) => {
+  const { data } = readWord(internalFormat({ tickets: [ticket] }), { catalogs }).blocks.general;
   expect(data).not.toHaveProperty("flightLabel");
   expect(data).not.toHaveProperty("airRoute");
   expect(data).not.toHaveProperty("origin");
+  expect(data).not.toHaveProperty("airlines");
+});
+
+test("R3: uses only the international ticket even if a domestic leg can extend the route", () => {
+  const { data } = readWord(internalFormat({ tickets: [
+    "Boleto aéreo Puerto Alba – Villa Lirio vía Aerolínea Brisa.",
+    "Boleto aéreo en la ruta Villa Lirio – Colina Alta (vuelo interno), vía Aerolínea Nube.",
+  ] }), { catalogs }).blocks.general;
+  expect(data).toMatchObject({
+    flightLabel: "Vuelo incluido", airRoute: "Puerto Alba - Villa Lirio", origin: "Puerto Alba", airlines: ["Aerolínea Brisa"],
+  });
 });
 
 test("R4: uses the unlabelled duration and reports both values when it differs", () => {

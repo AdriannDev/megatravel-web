@@ -49,7 +49,7 @@ function includedFlight(includes: WordListRow<"incluye">[], checkTime: () => voi
   for (const { body } of includes) {
     checkTime();
     const ticket = /^boleto\s+a[eé]reo\s+(?:en la ruta\s+)?(.+)$/i.exec(body)?.[1];
-    if (!ticket) continue;
+    if (!ticket || /(?:^|\bvuelo\s+|\(\s*)(?:intern[oa]s?|dom[eé]stic[oa]s?)\b/i.test(ticket)) continue;
     const [path] = ticket.split(/[,;]|\s+(?:v[ií]a|en clase)\s+/i, 1);
     const legs = path.split(/\/{2,}/).map((part) =>
       part.split(/\s*[/–—]\s*|\s+-\s+/).map((city) => city.trim().replace(/\.$/, "")));
