@@ -240,6 +240,25 @@ it("can discard pending departures alone without saving or touching manual rows"
   expect(saveWordDeparturesAction).not.toHaveBeenCalled();
 });
 
+it("keeps pending rows through a version conflict and sends them once on retry", async () => {
+  vi.stubGlobal("location", { search: "?seccion=general" });
+  vi.stubGlobal("requestAnimationFrame", vi.fn());
+  const { ui, accept, save } = wordEditor();
+  vi.mocked(prepareWordBlocksAction).mockResolvedValueOnce({ general: {}, groups: {}, departures: rows });
+  await accept({ departures: rows });
+  vi.mocked(saveWordDeparturesAction).mockResolvedValueOnce({ error: "conflict" })
+    .mockResolvedValueOnce({ version: 10, created: 0, skipped: rows.map(({ date }) => ({ date, priceDiffers: true })) });
+  await save();
+  expect(textOf(ui.tree)).toContain("2 salidas pendientes");
+  const resume = byName(ui.tree, "Volver a editar", "button").props.onClick as (event: object) => void;
+  ui.act(() => resume({ currentTarget: { closest: () => null } }));
+  expect(findAll(ui.tree, (node) => node.type === WordDialog)).toHaveLength(0);
+  await save();
+  expect(saveWordDeparturesAction).toHaveBeenCalledTimes(2);
+  expect(textOf(ui.tree)).toContain("2 fechas ya existían y no se cambiaron. 2 tienen un precio distinto.");
+  expect(textOf(ui.tree)).not.toContain("salidas pendientes");
+});
+
 it("retries departures after a failure and never repeats them after publication fails", async () => {
   const { ui, accept, save } = wordEditor();
   vi.mocked(prepareWordBlocksAction).mockResolvedValueOnce({ general: {}, groups: {}, departures: rows, notes: { rateNotes: ["Local"] } });
@@ -262,6 +281,14 @@ it("retries departures after a failure and never repeats them after publication 
   await save("publish");
   expect(setProgramState).toHaveBeenCalledTimes(2);
   expect(saveWordDeparturesAction).toHaveBeenCalledTimes(2);
+});
+
+it("returns the saved version and counts even when publication loses the connection", async () => {
+  const departures = { version: 12, created: 2, skipped: [] };
+  vi.mocked(saveWordDeparturesAction).mockResolvedValueOnce(departures);
+  vi.mocked(setProgramState).mockRejectedValueOnce(new Error());
+  const result = await saveEditor("id", 11, new FormData(), [], true, {}, [], [], false, rows);
+  expect(result).toMatchObject({ version: 12, departures, error: "connection" });
 });
 
 it("retries only pending Word groups and inserts departures last with the resulting version", async () => {
