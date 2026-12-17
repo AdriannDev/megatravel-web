@@ -23,7 +23,7 @@ vi.mock("./actions", () => ({ upsertPromotion: vi.fn() }));
 
 const promotion = {
   id: "promo", name: "Campaña de verano", label: "Verano", style: "flash_sale", color: "#243649", startsOn: "2026-12-01",
-  endsOn: "2026-12-30", version: 3, updatedAt: new Date("2026-12-06"), linkedDepartures: 4,
+  endsOn: "2026-12-30", design: "generica", version: 3, updatedAt: new Date("2026-12-06"), linkedDepartures: 4,
 } as const;
 let settle: () => Promise<void>;
 

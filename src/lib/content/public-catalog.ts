@@ -61,7 +61,8 @@ const DEPARTURE_COLUMNS = {
   retirementLeadDays: departures.retirementLeadDays, priority: departures.priority,
 };
 const PROMOTION_COLUMNS = {
-  label: promotions.label, color: promotions.color, style: promotions.style, startsOn: promotions.startsOn, endsOn: promotions.endsOn,
+  id: promotions.id, label: promotions.label, color: promotions.color, style: promotions.style, design: promotions.design,
+  startsOn: promotions.startsOn, endsOn: promotions.endsOn,
 };
 
 const byProgram = <T extends { programId: string }>(rows: T[]) => {
@@ -185,7 +186,7 @@ function matchesFilters(program: ProgramJson, query: CatalogQuery): boolean {
     && anyOf(query.categoria, (value) => program.tier === value)
     && anyOf(query.promocion, (value) => (value === NEW_PROMOTION ? program.newBadge !== null : departures.some((departure) =>
       departure.promotion !== null && (value === ACTIVE_PROMOTIONS
-        || (!isReservedPromotion(value) && departure.promotion.label === value)))))
+        || (!isReservedPromotion(value) && (departure.promotion.id === value || departure.promotion.label === value))))))
     && anyOf(query.naviera, (value) => program.cruiseLine === value)
     && (!query.crucero || program.cruiseLine !== null);
 }
@@ -220,9 +221,13 @@ function facetsOf(programs: ProgramJson[]): CatalogFacetOptions {
       zoneCounts.set(zone, (zoneCounts.get(zone) ?? 0) + 1);
     }
   }
-  const styles = new Map<string, CatalogFacetOptions["promotions"][number]["style"]>();
+  const promotionsByLabel = new Map<string, CatalogFacetOptions["promotions"][number]>();
   for (const { promotion } of departuresOf) {
-    if (promotion && !isReservedPromotion(promotion.label) && !styles.has(promotion.label)) styles.set(promotion.label, promotion.style);
+    if (!promotion) continue;
+    const { id, label, style, design } = promotion;
+    if (isCatalogValue(label) && !isReservedPromotion(label) && !promotionsByLabel.has(label)) {
+      promotionsByLabel.set(label, { id, value: label, label, style, design });
+    }
   }
   return {
     zones: sorted([...zoneCounts.keys()]).map((name) => ({ name, count: zoneCounts.get(name) ?? 0 })),
@@ -232,8 +237,8 @@ function facetsOf(programs: ProgramJson[]): CatalogFacetOptions {
     tiers: PROGRAM_TIERS.filter((tier) => programs.some((program) => program.tier === tier)),
     promotions: [
       ...(programs.some((program) => program.newBadge !== null)
-        ? [{ value: NEW_PROMOTION, label: "Nuevo producto", style: "nuevo" as const }] : []),
-      ...sorted([...styles.keys()]).map((label) => ({ value: label, label, style: styles.get(label) ?? "estandar" })),
+        ? [{ id: null, value: NEW_PROMOTION, label: "Nuevo producto", style: "nuevo", design: null } as const] : []),
+      ...[...promotionsByLabel.values()].sort((a, b) => a.label.localeCompare(b.label, "es")),
     ],
     cruiseLines: sorted(programs.flatMap((program) => (program.cruiseLine === null ? [] : [program.cruiseLine]))),
   };

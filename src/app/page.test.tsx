@@ -27,10 +27,11 @@ const snapshot = Array.from({ length: 25 }, (_, index) => indexProgram({
   zones: ["Sudamérica"], countries: ["Perú"], destination: null, origin: null, cities: ["Lima"], airlines: [],
   tier: null, flightLabel: null, airRoute: null, reel: null,
   bookingUrl: "https://reservas.example/viaje", descriptionUrl: index ? "https://cafe.example/viaje" : null, embedUrl: null, fromPrice: 800,
-  cruiseLine: "MSC", newBadge: null, cardPromotions: [],
+  cruiseLine: "MSC", newBadge: null, cardPromotions: [], cornerPromotion: null,
   departures: [{
     date: "2027-03-02", returnDate: "2027-03-11", priceDouble: 800, pricePrevious: null,
-    priceCondition: "Por persona en habitación doble", priority: null, retirementDate: "2027-01-31", quota: null, lastSeats: false, promotion: { label: "FLASH SALE", color: "#004488", style: "estandar" },
+    priceCondition: "Por persona en habitación doble", priority: null, retirementDate: "2027-01-31", quota: null, lastSeats: false,
+    promotion: { id: "flash", label: "FLASH SALE", color: "#004488", style: "estandar", design: "generica" },
   }],
   rates: [], supplements: [], itinerary: [], includes: [], excludes: [], requirements: [], conditions: [],
   hotels: [], optionalTours: [], hotelNotes: [], rateNotes: [], supplementNotes: [], legalNotice: null, relatedSubtitle: null,

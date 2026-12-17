@@ -10,7 +10,8 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
 const facets: CatalogFacetOptions = {
   countries: ["Turquía", "Grecia"], zones: [{ name: "Europa", count: 3 }], tiers: ["confort"], airlines: ["Iberia"],
-  promotions: [{ value: "nuevo", label: "Nuevo producto", style: "nuevo" }, { value: "FLASH SALE", label: "FLASH SALE", style: "flash_sale" }],
+  promotions: [{ id: null, value: "nuevo", label: "Nuevo producto", style: "nuevo", design: null },
+    { id: "flash", value: "FLASH SALE", label: "FLASH SALE", style: "flash_sale", design: "generica" }],
   months: ["2027-01"], cruiseLines: ["MSC"],
 };
 const raw = {

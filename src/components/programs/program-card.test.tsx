@@ -44,6 +44,7 @@ const program: ProgramJson = {
   fromPrice: 1499,
   cruiseLine: null,
   newBadge: null,
+  cornerPromotion: null,
   cardPromotions: [],
   departures: [departure],
   rates: [],
@@ -148,8 +149,8 @@ describe("ProgramCard", () => {
   });
 
   test("displays all applicable badges and prefers the promotion at the minimum", () => {
-    const promo = { label: "Venta relámpago", color: "#ffe4b5", style: "estandar" as const };
-    const other = { label: "Otra promoción", color: "#ffffff", style: "estandar" as const };
+    const promo = { id: "venta", label: "Venta relámpago", color: "#ffe4b5", style: "estandar", design: "generica" } as const;
+    const other = { id: "otra", label: "Otra promoción", color: "#ffffff", style: "estandar", design: "generica" } as const;
     const html = render({
       cruiseLine: "MSC",
       departures: [{ ...departure, priceDouble: 1599, lastSeats: true, promotion: other }, { ...departure, promotion: promo }],
@@ -164,7 +165,7 @@ describe("ProgramCard", () => {
       zones: [],
       countries: [],
       cities: [],
-      departures: [departure, { ...departure, promotion: { label: "Semana Santa", color: "#ffcc00", style: "estandar" } }],
+      departures: [departure, { ...departure, promotion: { id: "semana", label: "Semana Santa", color: "#ffcc00", style: "estandar", design: "semana_santa" } }],
     });
 
     expect(html).toMatch(/<ul[^>]*><li[^>]*>Semana Santa<\/li><\/ul>/);
@@ -282,7 +283,10 @@ describe("ProgramCard home", () => {
   });
 
   test("shows the first card promotion as the yellow badge, before the new badge", () => {
-    const cardPromotions = [{ label: "Semana Santa", color: "#4c2673", style: "cinta" as const }, { label: "Otra", color: "#000000", style: "estandar" as const }];
+    const cardPromotions = [
+      { id: "semana", label: "Semana Santa", color: "#4c2673", style: "estandar", design: "semana_santa" } as const,
+      { id: "otra", label: "Otra", color: "#000000", style: "estandar", design: "generica" } as const,
+    ];
     const both = render({ cardPromotions, newBadge: { label: "Nuevo", endsOn: null } }, home);
     const onlyNew = render({ newBadge: { label: " ", endsOn: null } }, home);
 
@@ -307,7 +311,7 @@ describe("ProgramCard home", () => {
 
   test("keeps the flash_sale featured style with the prototype buttons", () => {
     const html = render({ descriptionUrl, departures: [
-      { ...departure, priceDouble: 1599, promotion: { label: "Escapada", color: "#ffffff", style: "flash_sale" } },
+      { ...departure, priceDouble: 1599, promotion: { id: "escapada", label: "Escapada", color: "#ffffff", style: "flash_sale", design: "generica" } },
       { ...departure, pricePrevious: 1699 },
     ] }, home);
 

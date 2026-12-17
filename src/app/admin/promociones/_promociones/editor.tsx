@@ -15,7 +15,9 @@ import { upsertPromotion } from "../actions";
 
 type Promotion = Awaited<ReturnType<typeof listPromotions>>[number];
 
-const styles = { estandar: "Estándar", flash_sale: "Flash Sale", cinta: "Cinta" } satisfies Record<Promotion["style"], string>;
+const styles = {
+  estandar: "Estándar", flash_sale: "Flash Sale", cinta: "Cinta", triple_incentivo: "Triple Incentivo",
+} satisfies Record<Promotion["style"], string>;
 const writeFailure = "No pudimos confirmar el cambio. Revisa los datos actuales antes de reintentar.";
 const errors: Record<string, string> = {
   conflict: "Los datos cambiaron. Se cargó la versión actual.",
