@@ -6,6 +6,7 @@ import { readWord, type WordPreview } from "../../../../../lib/imports/word";
 import { prepareWordBlocksAction, saveWordDeparturesAction, saveWordProgramGroupAction, setProgramState } from "../../actions";
 import Editor, { saveEditor, type BlockEditing } from "./editor";
 import WordDialog, { type WordSelection } from "./word-dialog";
+import { wordNotice } from "./word-preview";
 
 vi.mock("react", { spy: true });
 const router = vi.hoisted(() => ({ refresh: vi.fn() }));
@@ -90,6 +91,15 @@ it("keeps long lists expandable in the dialog without a second scroll area", () 
   expect(textOf(more)).not.toContain("Paseo 3");
 });
 
+it("writes catalog and date notices as complete sentences", () => {
+  expect(wordNotice({ code: "catalog_missing", field: "cities", message: "Sin coincidencia.", detail: "Alba, Brisa, Cielo" }))
+    .toBe("Ciudades: no están en el catálogo: Alba, Brisa y Cielo.");
+  expect(wordNotice({ code: "departure_year", row: 6, field: "date", message: "Otro año.", detail: "2028-01-01" }))
+    .toBe("Fila 6: la salida pasa al año siguiente (1 ene. 2028). Comprueba el año.");
+  expect(wordNotice({ code: "invalid", row: 2, field: "date", message: "Fecha inválida.", detail: "31 abril" }))
+    .toBe("Fila 2, salida: fecha inválida: 31 abril.");
+});
+
 it("compares replacements, template visibility and repeated dates including a different price", () => {
   const local = { useGlobalConditions: true, departures: synthetic.blocks.departures.data.map((row, i) => i ? row : { ...row, priceDouble: 1510 }),
     supplements: [{ label: "Extra local", amount: "65" }], tours: [{ name: "Tour local", body: "Paseo", amount: null }],
@@ -102,6 +112,8 @@ it("compares replacements, template visibility and repeated dates including a di
   expect(text).toMatch(/solo se añaden fechas nuevas/i);
   expect(text).toMatch(/reemplaza.*plantilla global/i);
   expect(text).toContain(synthetic.blocks.departures.issues.find(({ code }) => code === "departure_return")!.detail);
+  expect(text).toMatch(/Fila \d+: el Word indica el regreso el .* y con los días de la cabecera sería el /);
+  expect(text).not.toMatch(/Sitio:|Documento:|\. · |\d{4}-\d{2}-\d{2}/);
 });
 
 it("omits forbidden blocks and never submits them even when selecting all", async () => {

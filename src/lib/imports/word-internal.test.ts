@@ -203,7 +203,7 @@ test("R9 and R10: handles the same day with a different price, invalid dates and
   expect(result.blocks.departures.issues).toEqual(expect.arrayContaining([
     expect.objectContaining({ code: "departure_year", detail: "2028-09-12" }),
     expect.objectContaining({ code: "departure_mismatch", detail: expect.stringContaining("20/09") }),
-    expect.objectContaining({ code: "departure_return", detail: expect.stringMatching(/2027-09-14.*2027-09-15/) }),
+    expect.objectContaining({ code: "departure_return", detail: expect.stringMatching(/el Word indica el regreso el 15 \S+ 2027 y con los días de la cabecera sería el 14 \S+ 2027\./) }),
     expect.objectContaining({ code: "invalid", field: "date", row: 3 }),
     expect.objectContaining({ code: "missing", field: "priceDouble", row: 4 }),
     expect.objectContaining({ code: "invalid", field: "returnDate", row: 5 }),

@@ -17,9 +17,23 @@ const wordFields: Record<string, string> = {
 
 export function wordNotice({ row, field, message, detail, code }: WordIssue) {
   if (code === "duration_mismatch") return `Revisa la duración. ${detail} Se usarán los días de la cabecera.`;
-  const hint = code === "departure_return" ? "Revisa la fecha de regreso calculada con los días de la cabecera." :
-    code === "departure_year" ? "Comprueba el cambio de año en esta salida." : message;
-  return [row && `Fila ${row}`, field && wordFields[field], hint, detail].filter(Boolean).join(" · ");
+  if (code === "departure_return" && detail) return `Fila ${row}: ${detail}`;
+  if (code === "departure_year" && detail) {
+    return `Fila ${row}: la salida pasa al año siguiente (${formatShortDate(detail)}). Comprueba el año.`;
+  }
+  const label = field && wordFields[field];
+  const subject = row ? `Fila ${row}${label ? ", " + label.toLowerCase() : ""}` : label;
+  if (subject && detail && (code === "catalog_missing" || code === "catalog_ambiguous" || code === "missing")) {
+    const names = detail.split(", ");
+    const list = new Intl.ListFormat("es").format(names);
+    if (code === "missing") return `${subject}: completa el dato en el editor para ${list}.`;
+    if (code === "catalog_ambiguous") return `${subject}: hay varias coincidencias en el catálogo para ${list}.`;
+    return `${subject}: ${names.length === 1 ? "no está" : "no están"} en el catálogo: ${list}.`;
+  }
+  const hint = subject ? `${subject}: ${message[0].toLowerCase()}${message.slice(1)}` : message;
+  if (!detail) return hint;
+  const separator = code === "departure_mismatch" ? ". " : ": ";
+  return `${hint.replace(/\.$/, "")}${separator}${detail.replace(/\.$/, "")}.`;
 }
 
 function money(value: string | number | null) {

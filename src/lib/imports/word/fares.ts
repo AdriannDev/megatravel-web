@@ -1,3 +1,4 @@
+import { formatShortDate } from "../../content/format";
 import { addDays } from "../../content/time";
 import { formatTitle } from "../../content/title-case";
 import { labelKey } from "./catalogs";
@@ -201,7 +202,7 @@ export function fareCandidates(
         if (expected !== actual) {
           issues.push({
             ...wordIssue("departure_return", "date", row),
-            detail: "Sitio: " + expected + ". Documento: " + actual + ".",
+            detail: `el Word indica el regreso el ${formatShortDate(actual)} y con los días de la cabecera sería el ${formatShortDate(expected)}.`,
           });
           returnMismatch = true;
         }
