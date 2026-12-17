@@ -7,8 +7,10 @@ import { parseMtpe } from "../../../../lib/content/mtpe";
 import { TitlePreview } from "../../_components/title-preview";
 import { AdminDialog } from "../../_ui/dialog";
 import { buttonPrimary, buttonSecondary, field } from "../../_ui/styles";
+import { useToast } from "../../_ui/toast";
 import { cloneProgramAction, createProgram, createProgramFromWordAction } from "../actions";
 import WordDialog, { wordLabels, type WordSelection } from "../[id]/_editor/word-dialog";
+import { departureSummary } from "../[id]/_editor/word-preview";
 
 const DUPLICATE_CODE = "El código MTPE ya existe. Introduce otro código";
 const connectionError = "No pudimos confirmar el guardado. Revisa los datos actuales antes de reintentar";
@@ -20,7 +22,7 @@ const fields = [
 /** Quiet card action (prototype «Word», «Clonar»), at 44 px. */
 export const cardAction = "inline-flex min-h-11 items-center gap-1 rounded-lg px-2.5 text-xs font-semibold transition-colors cursor-pointer";
 
-export async function submitProgram(data: FormData, openEditor: (href: string) => void, cloneId?: string, word?: WordSelection) {
+export async function submitProgram(data: FormData, openEditor: (href: string, summary?: string) => void, cloneId?: string, word?: WordSelection) {
   const code = String(data.get("mtpeCode") ?? "");
   const mtpeCode = parseMtpe(code);
   if (mtpeCode === null) return { field: "mtpeCode", message: code.trim() ? "Introduce un código MTPE válido" : "Completa este campo" };
@@ -43,7 +45,13 @@ export async function submitProgram(data: FormData, openEditor: (href: string) =
   const result = await (cloneId ? cloneProgramAction(cloneId, mtpeCode)
     : word ? createProgramFromWordAction(input, word) : createProgram(input))
     .catch(() => ({ error: "connection" } as const));
-  if ("id" in result) { openEditor(`/admin/programas/${result.id}`); return null; }
+  if ("id" in result) {
+    const href = `/admin/programas/${result.id}`;
+    const { departures } = result as typeof result & { departures?: Parameters<typeof departureSummary>[0] };
+    if (departures) openEditor(href, departureSummary(departures));
+    else openEditor(href);
+    return null;
+  }
   if (result.error === "DUPLICATE_CODE") return { field: "mtpeCode", message: DUPLICATE_CODE };
   if (result.error === "connection") return { message: connectionError };
   return { message: result.error === "forbidden" ? "Tu rol no permite realizar esta acción" : "Revisa los campos indicados antes de guardar" };
@@ -54,6 +62,7 @@ export default function NewProgram({ cloneId, programTitle, returnHref = "/admin
   cloneId?: string; programTitle?: string; returnHref?: string;
 }) {
   const router = useRouter();
+  const { toast } = useToast();
   const formId = useId();
   const form = useRef<HTMLFormElement>(null);
   const [importing, setImporting] = useState(false);
@@ -106,9 +115,10 @@ export default function NewProgram({ cloneId, programTitle, returnHref = "/admin
             const data = new FormData(event.currentTarget);
             setError(null);
             startTransition(async () => {
-              setError(await submitProgram(data, (href) => {
+              setError(await submitProgram(data, (href, summary) => {
                 close();
                 router.replace(href);
+                if (summary) toast(summary);
               }, cloneId, word));
             });
           }}>
