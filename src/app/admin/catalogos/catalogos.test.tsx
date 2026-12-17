@@ -65,7 +65,7 @@ test.each([
   ["categorias-de-hotel", "Categorías de hotel", ["Superior"]],
 ] as const)("renders %s in the prototype tabs with counts", async (slug, tab, details) => {
   const markup = await html(slug);
-  for (const text of ["Datos Reutilizables del CMS", "Catálogos Maestros", ...details]) expect(markup).toContain(text);
+  for (const text of ["Datos Reutilizables del Panel", "Catálogos Maestros", ...details]) expect(markup).toContain(text);
   expect(markup).toMatch(new RegExp(`aria-current="page"[^>]*>.*?<span>${tab}</span>`));
   expect(markup).toMatch(/<span>Zonas<\/span><span[^>]*><span class="sr-only">\(<\/span>2</);
   expect(markup).toMatch(/^<main class="grid gap-5 p-4 pb-12 sm:p-6">/);

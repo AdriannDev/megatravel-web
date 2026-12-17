@@ -56,8 +56,8 @@ async function ProgramView({ params }: { params: Params }) {
     <main className="grid gap-4 p-4 pb-12 sm:p-6">
       <PageHeader title={program.programName} description={[program.mtpe, program.zone?.name].filter(Boolean).join(" · ")} actions={<>
         <Link href={programPath()} className={buttonSecondary}><ArrowLeft size={15} aria-hidden="true" /> Programas</Link>
-        {can("programs.write", role) && <Link href={cms} className={buttonSecondary}><Pencil size={15} aria-hidden="true" /> Editar en CMS</Link>}
-        {can("departures.write", role) && <Link href={`${cms}?seccion=departures`} className={buttonPrimary}><Plus size={16} aria-hidden="true" /> Nueva salida en CMS</Link>}
+        {can("programs.write", role) && <Link href={cms} className={buttonSecondary}><Pencil size={15} aria-hidden="true" /> Editar en el Panel</Link>}
+        {can("departures.write", role) && <Link href={`${cms}?seccion=departures`} className={buttonPrimary}><Plus size={16} aria-hidden="true" /> Nueva salida en el Panel</Link>}
       </>} />
       <Panel title="Salidas del programa" subtitle={`${departures.length} ${departures.length === 1 ? "fecha registrada" : "fechas registradas"}`}>
         <Sheet label="Tabla de salidas del programa" headers={["Fecha", "Aerolínea", "Tipo", "Disponibles", "Estatus", "Alerta", ...passengers ? ["Pasajeros"] : []]}>

@@ -22,9 +22,9 @@ async function ProgramsView() {
   const rows = await listOperationRows().catch(() => null);
   return (
     <main className="grid gap-4 p-4 pb-12 sm:p-6">
-      <PageHeader title="Programas" description="Consulta el catálogo del CMS y sus fechas de viaje." actions={<>
-        {can("programs.write", role) && <Link href="/admin/programas" className={buttonSecondary}><Plus size={16} aria-hidden="true" /> Nuevo programa en CMS</Link>}
-        {can("departures.write", role) && <Link href="/admin/programas" className={buttonPrimary}><Plus size={16} aria-hidden="true" /> Nueva salida en CMS</Link>}
+      <PageHeader title="Programas" description="Consulta el catálogo del Panel y sus fechas de viaje." actions={<>
+        {can("programs.write", role) && <Link href="/admin/programas" className={buttonSecondary}><Plus size={16} aria-hidden="true" /> Nuevo programa en el Panel</Link>}
+        {can("departures.write", role) && <Link href="/admin/programas" className={buttonPrimary}><Plus size={16} aria-hidden="true" /> Nueva salida en el Panel</Link>}
       </>} />
       {rows ? <ProgramCatalog programs={programSummaries(rows)} /> : <LoadFailed what="el catálogo de programas" href={programPath()} />}
     </main>

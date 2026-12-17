@@ -41,7 +41,7 @@ export const MESSAGES = {
   connection: "No pudimos confirmar el guardado. Revisa los datos actuales",
 };
 const RETIRE_REASONS = ["Sin stock", "Solicitud del área", "Cambio de precio", "Otro"];
-const PUBLISH_REASON = "Publicación desde el CMS";
+const PUBLISH_REASON = "Publicación desde el Panel";
 const NUMBER = /^\d+(?:[.,]\d{1,2})?$/;
 
 /** Shows the result of a write as a toast and refreshes; returns true when it saved. A `conflict` is a warning (R4). */

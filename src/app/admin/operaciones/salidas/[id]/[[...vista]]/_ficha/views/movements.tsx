@@ -7,7 +7,7 @@ import { MovementButton } from "../openers";
 
 // Spec 019 §2 «Movimientos» (operaciones-next/components/departure-detail.tsx `Movements`), newest first.
 const KIND_LABELS = { ampliacion: "Ampliación", devuelto: "Devuelto", no_devuelto: "No devuelto" } as const;
-const ORIGIN_LABELS = { operaciones: "Operaciones", cms: "Desde el CMS" } as const;
+const ORIGIN_LABELS = { operaciones: "Operaciones", cms: "Desde el Panel" } as const;
 
 export function MovementsView({ detail: { row, movements }, role }: FichaViewProps) {
   return (

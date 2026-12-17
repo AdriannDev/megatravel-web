@@ -151,7 +151,7 @@ test("shares the returned version between block and scalar saves before publishi
   expect(saveVisualResourceAction).toHaveBeenCalledWith("programa", 8, { mode: "hidden" });
   expect(saveBlockAction).toHaveBeenNthCalledWith(2, "programa", 9, "rates", rates);
   expect(updateProgram).toHaveBeenNthCalledWith(1, "programa", 10, { hotelNotes: [] });
-  expect(setProgramState).toHaveBeenCalledWith("programa", "publicado", "Publicación desde el CMS");
+  expect(setProgramState).toHaveBeenCalledWith("programa", "publicado", "Publicación desde el Panel");
   expect(updateProgram).toHaveBeenCalledBefore(vi.mocked(setProgramState));
   expect(result).toEqual({ saved: dirty, version: 12 });
 });

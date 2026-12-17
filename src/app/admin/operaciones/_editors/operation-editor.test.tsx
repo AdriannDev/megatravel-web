@@ -50,7 +50,7 @@ const submit = async (harness: ReturnType<typeof mount>) => {
 test("shows the CMS data, the current values, the computed T/L dates and only the open extra deadlines", () => {
   const { tree } = mount(true);
   const text = textOf(tree.props.children);
-  for (const value of ["Datos del CMS", "MTPE-0101", "Europa", "Europa Clásica", "Iberia", "10 feb. 2027", "15 días / 13 noches"]) expect(text).toContain(value);
+  for (const value of ["Datos del Panel", "MTPE-0101", "Europa", "Europa Clásica", "Iberia", "10 feb. 2027", "15 días / 13 noches"]) expect(text).toContain(value);
   expect(tree.props.title).toBe("Editar datos operativos");
   expect(field(tree, "internalPrice").props.value).toBe("2490");
   expect(field(tree, "initialQuota").props.value).toBe("20");

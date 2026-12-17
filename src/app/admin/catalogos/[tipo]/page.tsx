@@ -48,7 +48,7 @@ export default async function CatalogPage({ params }: { params: Promise<{ tipo: 
 
   return (
     <main className="grid gap-5 p-4 pb-12 sm:p-6">
-      <PageHeader eyebrow="Datos Reutilizables del CMS" title="Catálogos Maestros" id="catalog-heading" readOnly={!canWrite}
+      <PageHeader eyebrow="Datos Reutilizables del Panel" title="Catálogos Maestros" id="catalog-heading" readOnly={!canWrite}
         description="Todo lo que agregues aquí aparece inmediatamente disponible en el Editor de Programas (MTPE)." />
       <nav aria-label="Tipos de catálogo" className="flex flex-wrap gap-2 border-b border-mt-border pb-3">
         {tabs.map(({ slug, label, icon: Icon, kinds }) => {

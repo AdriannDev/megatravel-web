@@ -211,7 +211,7 @@ function renderTrail(pathname: string) {
 test("UX-3 the trail of the program editor is CMS › Programas (MTPE) › Editar programa", () => {
   const { trail } = renderTrail("/admin/programas/abc");
 
-  expect(trail).toMatch(/href="\/admin"[^>]*>CMS<\/a>.*href="\/admin\/programas"[^>]*>Programas \(MTPE\)<\/a>.*aria-current="page"[^>]*>.*Editar programa/);
+  expect(trail).toMatch(/href="\/admin"[^>]*>Panel<\/a>.*href="\/admin\/programas"[^>]*>Programas \(MTPE\)<\/a>.*aria-current="page"[^>]*>.*Editar programa/);
 });
 
 test("UX7 the trail links and the collapse toggle keep a 44 px hit area without changing their size", () => {
@@ -236,7 +236,7 @@ test.each([
 });
 
 test("D3 the avatar shows the email initials and opens a menu with Cerrar sesión", () => {
-  const trail = [{ label: "CMS", href: "/admin" }];
+  const trail = [{ label: "Panel", href: "/admin" }];
   const closed = renderToStaticMarkup(<AdminTopbar trail={trail} page="Promociones" user={user} />);
   expect(closed).toMatch(/aria-hidden="true"[^>]*>AP<\/span>/);
   expect(closed).toContain("ana.perez@megatravel.pe");
@@ -335,8 +335,8 @@ test("D2 the Operations menu has the six entries of the prototype and «Volver a
   ]);
   const html = renderToStaticMarkup(<CmsShell retirementCount={Promise.resolve(0)} user={user} allowed={allowedFor(user.role)} />);
   expect(html).toContain('<nav aria-label="Operaciones"');
-  expect(html).not.toContain("Secciones del CMS");
-  expect(html).toMatch(/href="\/admin"[^>]*>.*?Volver al CMS/);
+  expect(html).not.toContain("Secciones del Panel");
+  expect(html).toMatch(/href="\/admin"[^>]*>.*?Volver al Panel/);
   expect(html).toMatch(/<a [^>]*href="\/admin\/operaciones"[^>]*><img[^>]+alt="Megatravel"/);
 });
 
@@ -364,7 +364,7 @@ test.each([
 ])("D10 %s marks %s and the trail reads CMS › Operaciones › %s", (pathname, href, page) => {
   vi.mocked(usePathname).mockReturnValue(pathname);
   expect(operationsTrail(pathname)).toEqual({
-    trail: [{ label: "CMS", href: "/admin" }, { label: "Operaciones", href: "/admin/operaciones" }],
+    trail: [{ label: "Panel", href: "/admin" }, { label: "Operaciones", href: "/admin/operaciones" }],
     page,
   });
   const html = renderToStaticMarkup(<CmsShell retirementCount={Promise.resolve(0)} user={user} allowed={allowedFor(user.role)} />);
@@ -372,13 +372,13 @@ test.each([
   expect(current).toHaveLength(1);
   expect(current[0]).toContain(`href="${href}"`);
   const trail = html.match(/<nav aria-label="Ruta de navegación".*?<\/nav>/)?.[0] ?? "";
-  expect(trail).toMatch(new RegExp(`href="/admin"[^>]*>CMS</a>.*href="/admin/operaciones"[^>]*>Operaciones</a>.*aria-current="page"[^>]*><strong[^>]*>${page}</strong>`));
+  expect(trail).toMatch(new RegExp(`href="/admin"[^>]*>Panel</a>.*href="/admin/operaciones"[^>]*>Operaciones</a>.*aria-current="page"[^>]*><strong[^>]*>${page}</strong>`));
 });
 
 test("D10 a path that only starts with the Operations prefix keeps the CMS frame", () => {
   vi.mocked(usePathname).mockReturnValue("/admin/operacionesx");
   const html = renderToStaticMarkup(<CmsShell retirementCount={Promise.resolve(0)} user={user} allowed={allowedFor(user.role)} />);
-  expect(html).toContain("Secciones del CMS");
+  expect(html).toContain("Secciones del Panel");
 });
 
 test.each([[3, true], [0, false]])("D2 «Alertas de acción» shows %i urgent alerts: %s", async (urgentCount, shown) => {
@@ -420,5 +420,5 @@ test.each([
   ["/admin/mega-blog", "Blog de portada"],
   ["/admin/medios", "Biblioteca multimedia"],
 ])("spec 010 the top bar names %s like the other entries", (pathname, page) => {
-  expect(cmsTrail(pathname)).toEqual({ trail: [{ label: "CMS", href: "/admin" }], page });
+  expect(cmsTrail(pathname)).toEqual({ trail: [{ label: "Panel", href: "/admin" }], page });
 });

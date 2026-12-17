@@ -77,7 +77,7 @@ test("header and cards come from the OperationRow", async () => {
   expect(html).toContain("MTPE-0101 · 10 feb. 2027 · Iberia · LIM-MAD-LIM");
   expect(html).toContain("Abierto");
   expect(html).toContain('href="/admin/programas/prog-1?seccion=departures"');
-  expect(html).toContain("Ver salidas en CMS");
+  expect(html).toContain("Ver salidas en el Panel");
   expect(html).toMatch(/href="\/admin\/operaciones\/consolidado"[^>]*>.*Consolidado<\/a>/);
   expect(html).toMatch(/Cupo inicial.*>20<.*Bloqueo.*Cupo vigente.*>22<.*Incluye movimientos.*PAX vendidos.*>3<.*Reservas activas.*Disponibles.*>19<.*Web · 19 disponibles/);
   expect(departureDetail).toHaveBeenCalledExactlyOnceWith(ID);
