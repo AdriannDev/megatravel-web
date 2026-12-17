@@ -15,7 +15,6 @@ const issueMessages = {
   forbidden: "Tu rol no permite proponer este bloque.",
   departure_dates: "Se detectaron fechas de salida. Usa la plantilla CSV de salidas con el cupo inicial obligatorio.",
   departure_year: "A partir de esta salida se ha avanzado al año siguiente de la tabla.",
-  departure_duplicate: "Esta fila repite la fecha y el precio en doble de la fila anterior.",
   departure_mismatch: "La lista de salidas difiere de la tabla de tarifas. Se usó la tabla.",
   departure_return: "La fecha de retorno del documento difiere de la que se calcula con los días de la cabecera.",
 };

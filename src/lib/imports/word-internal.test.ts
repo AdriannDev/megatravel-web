@@ -1,3 +1,4 @@
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { expect, test } from "vitest";
 import { internalFormat } from "./fixtures/internal-format";
 import { readWord } from "./word";
@@ -7,6 +8,13 @@ import { readWordPackage } from "./word/package";
 import { wordSections } from "./word/sections";
 
 const checkTime = () => {};
+const documentPath = "word/document.xml";
+function updateDocumentXml(bytes: Uint8Array, update: (xml: string) => string) {
+  const files = unzipSync(bytes);
+  files[documentPath] = strToU8(update(strFromU8(files[documentPath])));
+  return zipSync(files);
+}
+
 const catalogs = {
   countries: [
     { id: "island", name: "Isla de Luz", cities: ["Villa Lirio"] },
@@ -208,12 +216,30 @@ test.each([false, true])("R6–R10: combined date range with optional explicit t
   expect(blocks.notes.data.some(({ kind }) => kind === "suplemento")).toBe(false);
   expect(blocks.departures.data).toEqual([
     { date: "2026-12-28", priceDouble: 750 }, { date: "2027-01-09", priceDouble: 750 },
+    { date: "2028-01-09", priceDouble: 750 },
   ]);
   expect(blocks.departures.issues).toEqual([
     expect.objectContaining({ code: "departure_year", detail: "2027-01-09" }),
-    expect.objectContaining({ code: "departure_duplicate", row: 3 }),
+    expect.objectContaining({ code: "departure_year", detail: "2028-01-09", row: 3 }),
   ]);
   expect(issues).toEqual([]);
+});
+
+test("R10: a vertically merged date belongs only to the row that states it", () => {
+  const bytes = internalFormat({
+    rateColumns: ["Salida", "Doble"],
+    rateRows: [["28/12", "USD 99"], ["CONTINUATION", "USD 112"], ["03/01", "USD 99"]],
+    departures: [],
+  });
+  const document = updateDocumentXml(bytes, (xml) => xml.replace(/<w:tc>.*?<\/w:tc>/g, (cell) => {
+    if (cell.includes(">28/12<")) return cell.replace("<w:tc>", '<w:tc><w:tcPr><w:vMerge w:val="restart"/></w:tcPr>');
+    if (cell.includes(">CONTINUATION<")) return "<w:tc><w:tcPr><w:vMerge/></w:tcPr><w:p/></w:tc>";
+    return cell;
+  }));
+  const { departures } = readWord(document, { today: "2026-12-01" }).blocks;
+  expect(departures.data).toEqual([
+    { date: "2026-12-28", priceDouble: 99 }, { date: "2027-01-03", priceDouble: 99 },
+  ]);
 });
 
 test("R9 and R10: handles the same day with a different price, invalid dates and return discrepancies", () => {

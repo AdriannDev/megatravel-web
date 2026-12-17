@@ -124,8 +124,6 @@ export function fareCandidates(
   const issues: WordIssue[] = [];
   const base: RoomAmounts = {};
   let child = roomNames.child;
-  let previousRow: { date: string; cents: number } | undefined;
-  let yearAdvanced = false;
   let returnMismatch = false;
   let sawDate = false;
   let row = 0;
@@ -152,7 +150,6 @@ export function fareCandidates(
       row++;
       if (cells.length === 1) {
         notes.push(...tariffNotes(cells[0]));
-        previousRow = undefined;
         continue;
       }
       const cents = prices(fields, labels, inUsd);
@@ -163,7 +160,6 @@ export function fareCandidates(
           if (value !== undefined) groupSupplement(groups, value, room);
         }
         explicit.push(...supplementRows(groups, formatTitle(fields.departure) + " · "));
-        previousRow = undefined;
         continue;
       }
       const [start, end] = dateValues(fields.departure);
@@ -172,7 +168,6 @@ export function fareCandidates(
       sawDate ||= !!start;
       if (!start || !dateInYear(start, 2000)) {
         issues.push({ ...wordIssue("invalid", "date", row), detail: fields.departure });
-        previousRow = undefined;
         continue;
       }
       tableDates.add(start);
@@ -185,11 +180,6 @@ export function fareCandidates(
       if (ages) child = "Niño (" + ages[1].replace(",", ".") + " - " + ages[2].replace(",", ".") + " años)";
       if (cents.double === undefined) {
         issues.push(wordIssue(fields.double ? "invalid" : "missing", "priceDouble", row));
-        previousRow = undefined;
-        continue;
-      }
-      if (previousRow?.date === start && previousRow.cents === cents.double) {
-        issues.push(wordIssue("departure_duplicate", "date", row));
         continue;
       }
       const previous = departures.at(-1)?.date;
@@ -202,13 +192,10 @@ export function fareCandidates(
       const actual = returning ? dateInYear(returning, returnYear) : undefined;
       if (returnText && !actual) {
         issues.push({ ...wordIssue("invalid", "returnDate", row), detail: returnText });
-        previousRow = undefined;
         continue;
       }
-      previousRow = { date: start, cents: cents.double };
-      if (previous && date.slice(0, 4) !== previous.slice(0, 4) && !yearAdvanced) {
+      if (previous && date.slice(0, 4) !== previous.slice(0, 4)) {
         issues.push({ ...wordIssue("departure_year", "date", row), detail: date });
-        yearAdvanced = true;
       }
       departures.push({ date, priceDouble: cents.double / 100 });
       if (actual && days && days <= 3_652_059 && !returnMismatch) {
