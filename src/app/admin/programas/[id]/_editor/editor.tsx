@@ -56,6 +56,7 @@ export type BlockEditing = {
   commit?: <T extends { version: number }>(run: (version: number) => Promise<T | { error: string }>) => Promise<T | { error: string }>;
 };
 type Content = { includes: IncludesData; itinerary: PastedDay[]; itineraryPhotos?: SlotItem[]; prices: PricesData; tours: ToursData; related: RelatedData;
+  departures?: WordSelection["departures"];
   media?: ProgramMediaSlots & { visual?: VisualItem[] }; downloads?: Awaited<ReturnType<typeof getProgramDownloads>> };
 const positions: Partial<Record<DraftGroup, number>> = {
   lists: 3, embedUrl: 3, itinerary: 4, itineraryPhotos: 4, hotels: 5, rates: 5, supplements: 5, hotelNotes: 5, rateNotes: 5, supplementNotes: 5,
@@ -70,7 +71,8 @@ function wordSnapshot(general: GeneralData, content: Content, catalogs: Catalogs
   const selected = [...collections, ...orderedCollections].map(([key]) => [key, data.getAll(key).map((id) =>
     catalogs[key]?.find((item) => item.id === id) ?? general[key].find((item) => item.id === id)).filter(Boolean)]);
   const fields: GeneralData = { ...general, ...Object.fromEntries(data), ...Object.fromEntries(selected),
-    cities: data.getAll("cities").map(String), newBadgeEnabled: data.getAll("newBadgeEnabled").includes("on") };
+    cities: data.getAll("cities").map(String), newBadgeEnabled: data.getAll("newBadgeEnabled").includes("on"),
+    useGlobalConditions: data.getAll("useGlobalConditions").includes("on") };
   const includes = { ...content.includes };
   if (drafts.lists && "rows" in drafts.lists) includes.items = drafts.lists.rows as IncludesData["items"];
   if (drafts.embedUrl && "visual" in drafts.embedUrl) {
@@ -90,6 +92,20 @@ function wordSnapshot(general: GeneralData, content: Content, catalogs: Catalogs
     if (key === "hotels") prices.hotels = rows.map(([country, city, hotel, hotelCategory]) => ({ country, city, hotel, hotelCategory }));
     else prices[key] = rows.map(([label, amount]) => ({ label, amount }));
   }
+  const tours = { ...content.tours };
+  if (drafts.tours && "rows" in drafts.tours) {
+    const rows = drafts.tours.rows as NonNullable<WordSelection["tours"]>;
+    tours.saved = rows.map(({ name, body, amount }) => ({ name, body, amount: amount == null ? null : String(amount) }));
+  } else if (drafts.tours === null) {
+    tours.saved = Array.from(document.querySelectorAll('[data-editor-group="tours"] li'), (row) => {
+      const [name, amount] = row.querySelectorAll("input");
+      return { name: name.value, amount: amount.value || null, body: row.querySelector("textarea")!.value };
+    });
+  }
+  if (drafts.sharedTours && "rows" in drafts.sharedTours) {
+    const catalog = new Map([...tours.catalog, ...tours.shared].map((tour) => [tour.id, tour]));
+    tours.shared = (drafts.sharedTours.rows as string[]).flatMap((id) => catalog.get(id) ?? []);
+  }
   let itinerary = content.itinerary;
   if (drafts.itinerary && "rows" in drafts.itinerary) itinerary = drafts.itinerary.rows as PastedDay[];
   if (drafts.itinerary === null) itinerary = Array.from(document.querySelectorAll('[data-editor-group="itinerary"] > fieldset'), (row) => ({
@@ -101,17 +117,22 @@ function wordSnapshot(general: GeneralData, content: Content, catalogs: Catalogs
     const rows = drafts.card.rows as Pick<ProgramMediaSlots["card"][number], "mediaAssetId" | "caption">[];
     media = { ...(media ?? NO_MEDIA), card: rows.map((item) => ({ ...item, url: image?.src ?? null, title: item.caption, alt: image?.alt ?? item.caption })) };
   }
-  return { general: fields, content: { ...content, includes, itinerary, prices, media } };
+  return { general: fields, content: { ...content, includes, itinerary, prices, tours, media } };
 }
 
 function wordComparison({ general, content }: ReturnType<typeof wordSnapshot>) {
-  const { mtpeCode, title, days, nights, destination, cities, countries, airlines, airRoute, flightLabel } = general;
-  const list = <K extends "incluye" | "no_incluye">(kind: K) =>
+  const { mtpeCode, title, days, nights, destination, cities, countries, airlines, airRoute, flightLabel, origin, useGlobalConditions } = general;
+  const { prices, tours, departures } = content;
+  const list = <K extends "incluye" | "no_incluye" | "requisito" | "condicion">(kind: K) =>
     content.includes.items.filter((item) => item.kind === kind).map(({ body }) => ({ kind, body }));
   return {
     general: { mtpeCode, title, days, nights, cities, countries: countries.map(({ name }) => name), airlines: airlines.map(({ name }) => name),
-      destination: destination ?? undefined, airRoute: airRoute ?? undefined, flightLabel: flightLabel ?? undefined },
-    includes: list("incluye"), excludes: list("no_incluye"), itinerary: content.itinerary, hotels: content.prices.hotels, rates: content.prices.rates,
+      destination: destination ?? undefined, airRoute: airRoute ?? undefined, flightLabel: flightLabel ?? undefined, origin: origin ?? undefined },
+    includes: list("incluye"), excludes: list("no_incluye"), itinerary: content.itinerary,
+    hotels: prices.hotels, rates: prices.rates, supplements: prices.supplements, departures,
+    tours: [...tours.saved, ...tours.shared], useGlobalConditions, conditions: [...list("requisito"), ...list("condicion")],
+    notes: [...prices.rateNotes.map((body) => ({ kind: "tarifa" as const, body })),
+      ...prices.supplementNotes.map((body) => ({ kind: "suplemento" as const, body }))],
   };
 }
 
