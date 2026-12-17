@@ -533,6 +533,14 @@ export default function Editor({ general, canEdit, canEditMedia = canEdit, canDe
         </div>
       </details>}
     </header>
+    {departureCount > 0 && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-mt-blue-soft p-3 text-sm text-mt-ink">
+      <p role="status"><strong>{departureCount === 1 ? "1 salida pendiente del Word." : `${departureCount} salidas pendientes del Word.`}</strong>{" "}
+        Solo las fechas nuevas se crearán en borrador y sin cupo.</p>
+      <button type="button" className={buttonSecondary} disabled={pending} onClick={() => {
+        setPendingDepartures(undefined);
+        if (!wordGroups.length) setWordFile(undefined);
+      }}>Descartar salidas pendientes</button>
+    </div>}
     <div className="grid min-w-0 items-start gap-6 lg:grid-cols-12">
       <div className="lg:col-span-3"><SectionNav active={active} sections={progress.sections} go={go} /></div>
       <DownloadContext value={{ items: content?.downloads, editing: mediaEditing, conflict: setDownloadConflict,
@@ -557,17 +565,7 @@ export default function Editor({ general, canEdit, canEditMedia = canEdit, canDe
           <fieldset key={staged?.keys[0] ?? 0} disabled={pending} className="grid min-w-0 gap-4"><General data={staged?.general ?? general} catalogs={catalogs} blocked={review}
             errors={fieldErrors} changed={() => mark("general")} changedCollection={mark} card={card} /></fieldset>
         </form> : <General data={general} card={card} />)}
-          {key === "departures" && <>
-            {departureCount > 0 && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-mt-blue-soft p-3 text-sm text-mt-ink">
-              <p role="status">{departureCount === 1 ? "1 salida pendiente del Word. Al guardar se creará en borrador y sin cupo." :
-                `${departureCount} salidas pendientes del Word. Al guardar se crearán en borrador y sin cupo.`}</p>
-              <button type="button" className={buttonSecondary} disabled={pending} onClick={() => {
-                setPendingDepartures(undefined);
-                if (!wordGroups.length) setWordFile(undefined);
-              }}>Descartar salidas pendientes</button>
-            </div>}
-            {children}
-          </>}
+        {key === "departures" && children}
         {key === "media-resources" && <fieldset key={reset} disabled={pending} className="grid min-w-0 gap-4">
           <Media media={content?.media} programId={id} editing={mediaEditing} /></fieldset>}
         {content && position >= 3 && (canEdit || ((key === "itinerary" || key === "passengers" || key === "related-conditions") && canEditMedia) ?
