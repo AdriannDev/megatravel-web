@@ -100,7 +100,9 @@ function tariffNotes(cell: string) {
       notes.push(label + " " + line);
       label = "";
     } else if (line.length <= 80 && line.endsWith(":")) {
-      label = line === line.toUpperCase() ? line[0] + line.slice(1).toLowerCase().replace(/\b(?:dbl|twin|mat)\b/g, (word) => word.toUpperCase()) : line;
+      label = line === line.toUpperCase()
+        ? (line[0] + line.slice(1).toLowerCase()).replace(/\b(?:dbl|twin|mat|tpl)\b/gi, (word) => word.toUpperCase())
+        : line;
     } else notes.push(line);
   }
   return notes;

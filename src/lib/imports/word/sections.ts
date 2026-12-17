@@ -11,7 +11,7 @@ const sectionNames = {
   rates: /^(?:tarifas(?: especiales)?|precios)(?: (?:en )?(?:usd|dolares(?: americanos| estadounidenses)?))?$/,
   departures: /^(?:salidas|fechas de salida|salidas programadas|proximas salidas)$/,
   visits: /^(?:visitas y excursiones|(?:tours|excursiones) opcionales)$/,
-  conditions: /^(?:requisitos indispensables|condiciones de pago para confirmar reserva|politicas de cancelacion)\b/,
+  conditions: /^(?:requisitos indispensables|condiciones de pagos?|politicas de cancelacion)\b/,
 };
 type Section = keyof typeof sectionNames;
 type Sections = Record<Section, WordElement[]>;

@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { internalFormat } from "./fixtures/internal-format";
 import { readWord } from "./word";
+import { conditionCandidate } from "./word/conditions";
 import { wordDocument } from "./word/document";
 import { readWordPackage } from "./word/package";
 import { wordSections } from "./word/sections";
@@ -134,7 +135,8 @@ test("R6–R8: aggregates separate room minima, supplements in cents and tariff 
       ["18 abril", "20 abril", "1,200.30", "1,600.35", "1,100.20"],
       ["28 abril", "30 abril", "1,500.10", "2,000.15", "1,400"],
       ["SUPLEMENTO CATEGORÍA PLATA", "", "USD 95", "USD 175", "USD 95"],
-      ["HABITACIONES DBL TWIN/MAT:\nLa asignación se confirma al reservar."],
+      ["HABITACIONES DBL TWIN/MAT Y TPL:\nLa asignación se confirma al reservar."],
+      ["TPL:\nConsultar disponibilidad."],
       ["Tarifa: Válida hasta la primavera.\nLas cunas se solicitan por adelantado."],
     ],
   }), { today: "2026-12-01" }).blocks;
@@ -149,7 +151,8 @@ test("R6–R8: aggregates separate room minima, supplements in cents and tariff 
     { label: "Suplemento Categoría Plata · Hab. Sencilla", amount: 175 },
   ]);
   expect(notes.data).toEqual([
-    { kind: "tarifa", body: "Habitaciones DBL TWIN/MAT: La asignación se confirma al reservar." },
+    { kind: "tarifa", body: "Habitaciones DBL TWIN/MAT y TPL: La asignación se confirma al reservar." },
+    { kind: "tarifa", body: "TPL: Consultar disponibilidad." },
     { kind: "tarifa", body: "Tarifa: Válida hasta la primavera." },
     { kind: "tarifa", body: "Las cunas se solicitan por adelantado." },
     { kind: "suplemento", body: "Los suplementos se suman a la tarifa base en algunas fechas de salida." },
@@ -267,5 +270,44 @@ test("R13: reads requirements, payment and cancellation up to the legal section"
     { kind: "condicion", body: "Avisar con antelación." },
     { kind: "condicion", body: "Cambios de Fecha: Según disponibilidad." },
     { kind: "condicion", body: "Solicitar el cambio por escrito." },
+  ]);
+});
+
+test("R13: recognizes a plural payment heading as the start of conditions", () => {
+  const { sections } = wordSections([
+    { text: "Condiciones de pagos en la oficina", heading: false },
+    { text: "Solicitar un recibo.", heading: false },
+  ], checkTime);
+  expect(conditionCandidate(sections.conditions, checkTime).data).toEqual([
+    { kind: "condicion", body: "Solicitar un recibo." },
+  ]);
+});
+
+test("R13: joins short labels to their text and preserves labels before headings or at the end", () => {
+  const listIntro = "El cambio anticipado de horario se tramita con las siguientes condiciones:";
+  const { data } = conditionCandidate([
+    { text: "Identificación:", heading: false },
+    { text: "Presentar el carné vigente.", heading: false },
+    { text: "Autorizaciones:", heading: false },
+    { text: "Condiciones de pagos en la oficina", heading: false },
+    { text: "Abonos:", heading: false },
+    { text: "Se recibe el saldo en ventanilla.", heading: false },
+    { text: "Reglas:", heading: false },
+    { text: listIntro, heading: false },
+    { text: "Presentar la solicitud por escrito.", heading: false },
+    { text: "Cambios:", heading: false },
+    { text: "Atención en sucursal", heading: true },
+    { text: "Observaciones:", heading: false },
+  ], checkTime);
+  expect(data).toEqual([
+    { kind: "requisito", body: "Identificación: Presentar el carné vigente." },
+    { kind: "requisito", body: "Autorizaciones:" },
+    { kind: "condicion", body: "Abonos: Se recibe el saldo en ventanilla." },
+    { kind: "condicion", body: "Reglas:" },
+    { kind: "condicion", body: listIntro },
+    { kind: "condicion", body: "Presentar la solicitud por escrito." },
+    { kind: "condicion", body: "Cambios:" },
+    { kind: "condicion", body: "Atención en sucursal" },
+    { kind: "condicion", body: "Observaciones:" },
   ]);
 });
