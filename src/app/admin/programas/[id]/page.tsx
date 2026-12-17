@@ -63,7 +63,9 @@ async function ProgramEditor({ params, searchParams }: Props) {
   const general = { id: program.id, title, mtpeCode, state, version, days, nights, cities, destination, origin, cruiseLineId,
     airRoute, flightLabel: flightLabelTyped, bookingUrl, descriptionUrl, reelUrl, reelCaption, newBadgeEnabled, newBadgeLabel, newBadgeEndsOn,
     useGlobalConditions, legalNotice, relatedSubtitle, zones, cruiseLine, countries, airlines, cardPromotions };
+  const programRows = rows.filter((row) => row.program.id === program.id);
   const content = {
+    departures: can("departures.write", role) ? programRows.map(({ date, priceDouble }) => ({ date, priceDouble })) : undefined,
     includes: { items: data.listItems.map(({ kind, body }) => ({ kind, body })), embedUrl: program.embedUrl,
       defaultConditions, useGlobalConditions },
     itinerary: data.itinerary.map(({ day, title, body }) => ({ day, title, body })),
@@ -97,7 +99,7 @@ async function ProgramEditor({ params, searchParams }: Props) {
     publish: can("departures.state", role), remove: canDelete };
   return <Editor key={program.id} general={general} canEdit={canEdit} canEditMedia={can("program_media.write", role)} canDelete={canDelete}
     section={typeof seccion === "string" ? seccion : undefined} progress={progress} catalogs={catalogs} content={content}>
-    <Departures rows={rows.filter((row) => row.program.id === program.id)} program={program}
+    <Departures rows={programRows} program={program}
       can={departureCan} promotions={promotions.map(({ id, label }) => [id, label])} />
   </Editor>;
 }

@@ -1,11 +1,21 @@
 import { asc, eq } from "drizzle-orm";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { DetailSections } from "../../../components/programs/program-detail-sections";
 import { getDb } from "../../../db/client";
 import * as t from "../../../db/schema";
 import { registerTestSchema } from "../../../db/test-schema";
+import { listPrograms } from "../../../lib/content/editor";
+import { getPublishedProgramJson } from "../../../lib/content/export";
 import { PERMISSIONS } from "../../../lib/content/permissions";
+import { indexProgram } from "../../../lib/content/public-catalog";
+import { projectProgramDocument } from "../../../lib/documents/program";
 import type { WordPreview } from "../../../lib/imports/word";
-import { createProgramFromWordAction, prepareWordBlocksAction, saveVisualResourceAction, saveWordProgramGroupAction, updateProgram } from "./actions";
+import {
+  createProgramFromWordAction, prepareWordBlocksAction, saveBlockAction, saveVisualResourceAction,
+  saveWordDeparturesAction, saveWordProgramGroupAction, setProgramState, updateProgram,
+} from "./actions";
 
 registerTestSchema();
 
@@ -108,7 +118,7 @@ test.each([
   ["sin selección", {}],
   ["lista vacía", { includes: [] }],
   ["contenido en blanco", { includes: [{ kind: "incluye", body: " " }] }],
-  ["bloque desconocido", { supplements: rates }],
+  ["bloque desconocido", { unknownBlock: rates }],
   ["tipo de lista ajeno", { includes: [{ kind: "condicion", body: "Intrusión" }] }],
   ["clave de campo ajena", { general: { title: "Válido", useGlobalConditions: false } }],
   ["referencia de catálogo inválida", { general: { countryIds: ["invalid"] } }],
@@ -193,4 +203,115 @@ test("el grupo de listas guarda la selección y los cambios ajenos sin tocar la 
   expect(await listsFor(id)).toEqual(expect.arrayContaining([...currentLists, ...included]));
   expect(await byCode(fields.mtpeCode)).toMatchObject([{ useGlobalConditions: false, state: "borrador" }]);
   expect(await auditFor(id)).toEqual([{ action: "cambio", actor: productId }]);
+});
+
+const supplements = [{ label: "Suplemento de prueba", amount: 43.25 }];
+const notes = [{ kind: "tarifa", body: "Nota revisada" }];
+const tours = [{ name: "Circuito de prueba", body: "A pie", amount: 29 }, { name: "Circuito de prueba", body: "En bici", amount: 53 }];
+const departures = [{ date: "2031-06-17", priceDouble: 701.25 }, { date: "2031-07-12", priceDouble: 820 }];
+const conditions = [{ kind: "requisito", body: "Presentar identificación" }, { kind: "condicion", body: "Pago en dos cuotas" }];
+const hotels = [{ country: "", city: "Villa Prisma", hotel: "Posada del Arco", hotelCategory: "3 estrellas" }];
+
+test("023: guarda los bloques nuevos y conserva la plantilla de la nota sin seleccionar", async () => {
+  await db().update(t.settings).set({ defaultSupplementNotes: ["Nota de suplementos de plantilla"] });
+  const result = await createProgramFromWordAction(newFields(), {
+    general: { origin: "Villa Prisma" }, includes: included, itinerary, rates, hotels, supplements, notes, tours, departures, conditions,
+  });
+  expect(result).toMatchObject({ departures: { created: 2, skipped: [] } });
+  if ("error" in result) throw new Error(result.error);
+  const { id, mtpeCode } = result;
+  expect(await byCode(mtpeCode)).toMatchObject([{ origin: "Villa Prisma", rateNotes: ["Nota revisada"],
+    supplementNotes: ["Nota de suplementos de plantilla"], useGlobalConditions: true }]);
+  expect(await listsFor(id)).toEqual(expect.arrayContaining([...included, ...conditions]));
+  expect(await listsFor(id)).toHaveLength(3);
+  expect(await db().select().from(t.supplements).where(eq(t.supplements.programId, id))).toMatchObject([{ label: supplements[0].label, amount: "43.25" }]);
+  expect(await db().select().from(t.optionalTours).where(eq(t.optionalTours.programId, id)).orderBy(t.optionalTours.position))
+    .toMatchObject([{ ...tours[0], amount: "29.00" }, { ...tours[1], amount: "53.00" }]);
+  expect(await db().$count(t.tourCatalog, eq(t.tourCatalog.name, tours[0].name))).toBe(0);
+  const rows = await db().select().from(t.departures).where(eq(t.departures.programId, id)).orderBy(t.departures.date);
+  expect(rows).toMatchObject(departures.map(({ date, priceDouble }) => ({ date, priceDouble: priceDouble.toFixed(2),
+    state: "borrador", quota: 0, quotaVisible: true, retirementLeadDays: 30, priority: null, lastSeats: false })));
+  expect(await db().select().from(t.departureOperations).where(eq(t.departureOperations.departureId, rows[0].id)))
+    .toMatchObject([{ initialQuota: 0, type: "bloqueo", opState: "abierta", createdBy: productId }]);
+  expect(await db().select().from(t.quotaHistory).where(eq(t.quotaHistory.departureId, rows[0].id)))
+    .toMatchObject([{ oldQuota: null, newQuota: 0, source: "manual", actor: productId }]);
+  expect(await auditFor(rows[0].id)).toEqual([{ action: "alta", actor: productId }]);
+
+  expect((await listPrograms()).find((program) => program.id === id)?.completeness.sections.tables).toBe("partial");
+  expect(await saveBlockAction(id, 1, "hotels", hotels)).toEqual({ version: 2 });
+  expect(await setProgramState(id, "publicado", "Prueba de publicación")).toEqual({ version: 3 });
+  const published = await getPublishedProgramJson(mtpeCode);
+  expect(published).toMatchObject({ hotels: [{ country: "", city: "Villa Prisma", hotel: "Posada del Arco", category: "3 estrellas" }],
+    departures: [], requirements: [conditions[0].body], conditions: ["Condición predeterminada"] });
+  if (!published) throw new Error("Falta la ficha publicada");
+  const html = renderToStaticMarkup(createElement(DetailSections, {
+    program: published, tours: [], passengerPhotos: [], relatedPrograms: [], conditions: null,
+  }));
+  expect(html).toContain("Posada del Arco");
+  expect(html).not.toMatch(/scope="col"[^>]*>País<|· <\/span>/);
+  expect(indexProgram(published).text).toContain("posada del arco");
+  const document = projectProgramDocument(published, "word");
+  expect(document.blocks).toContainEqual({ role: "list", items: ["Posada del Arco · 3 estrellas · Villa Prisma"] });
+  expect(projectProgramDocument(published, "pdf")).toEqual(document);
+});
+
+test("023: guarda un grupo editado por vez y solo sustituye los tipos seleccionados", async () => {
+  const fields = newFields();
+  const [{ id }] = await db().insert(t.programs).values({ ...fields, state: "publicado", useGlobalConditions: false,
+    rateNotes: ["Nota anterior"], supplementNotes: ["Suplementos propios"] }).returning({ id: t.programs.id });
+  const current = [{ kind: "requisito", body: "Anterior" }, { kind: "condicion", body: "Local" }, { kind: "no_incluye", body: "Conservar" }];
+  const prepared = await prepareWordBlocksAction({ includes: included, conditions: conditions.slice(0, 1), notes, tours, supplements }, current);
+  expect(prepared).toMatchObject({ groups: { lists: [...included, conditions[0], ...current.slice(1)], tours, supplements },
+    notes: { rateNotes: ["Nota revisada"] } });
+  if ("error" in prepared) throw new Error(prepared.error);
+  expect(await saveWordProgramGroupAction(id, 1, "lists", prepared.groups.lists)).toEqual({ error: "confirmation_required" });
+  expect(await saveWordProgramGroupAction(id, 1, "lists", prepared.groups.lists, true)).toEqual({ version: 2 });
+  expect(await saveWordProgramGroupAction(id, 2, "rateNotes", ["Nota revisada"], true)).toEqual({ version: 3 });
+  expect(await saveWordProgramGroupAction(id, 3, "supplements", supplements, true)).toEqual({ version: 4 });
+  expect(await saveWordProgramGroupAction(id, 4, "tours", tours, true)).toEqual({ version: 5 });
+  expect(await saveWordProgramGroupAction(id, 5, "tours", [{ ...tours[0], addToCatalog: true }], true)).toEqual({ error: "validation" });
+  expect(await byCode(fields.mtpeCode)).toMatchObject([{ rateNotes: ["Nota revisada"], supplementNotes: ["Suplementos propios"], useGlobalConditions: false }]);
+  expect(await getPublishedProgramJson(fields.mtpeCode)).toMatchObject({ requirements: [conditions[0].body], conditions: ["Local"] });
+  expect(await prepareWordBlocksAction({ includes: included, excludes: [{ kind: "no_incluye", body: "Traslado" }], conditions }, current))
+    .toMatchObject({ groups: { lists: [...included, { kind: "no_incluye", body: "Traslado" }, ...conditions] } });
+});
+
+test("023: omite fechas existentes en cualquier estado y vuelve a comprobar la versión", async () => {
+  const [{ id }] = await db().insert(t.programs).values({ ...newFields(), state: "publicado" }).returning({ id: t.programs.id });
+  const [existing] = await db().insert(t.departures).values({ programId: id, date: departures[0].date,
+    state: "retirado", quotaVisible: false, quota: 3, priceDouble: "652.00" }).returning();
+  const prepared = await prepareWordBlocksAction({ departures });
+  expect(prepared).toMatchObject({ departures });
+  expect(await saveWordDeparturesAction(id, 2, departures)).toEqual({ error: "conflict" });
+  expect(await saveWordDeparturesAction(id, 1, departures)).toEqual({ version: 2, created: 1,
+    skipped: [{ date: departures[0].date, priceDiffers: true }] });
+  expect(await saveWordDeparturesAction(id, 2, departures)).toEqual({ version: 2, created: 0,
+    skipped: [{ date: departures[0].date, priceDiffers: true }, { date: departures[1].date, priceDiffers: false }] });
+  expect(await db().select().from(t.departures).where(eq(t.departures.id, existing.id))).toEqual([existing]);
+  expect(await auditFor(existing.id)).toEqual([]);
+
+  const next = [{ date: "2031-08-20", priceDouble: 900 }];
+  const competing = await Promise.all([saveWordDeparturesAction(id, 2, next), saveWordDeparturesAction(id, 2, next)]);
+  expect(competing).toEqual(expect.arrayContaining([{ version: 3, created: 1, skipped: [] }, { error: "conflict" }]));
+});
+
+test("023: vuelve a comprobar los permisos con selecciones y guardados directos", async () => {
+  const denyRates = vi.spyOn(PERMISSIONS["rates.write"], "includes").mockReturnValue(false);
+  const denyDepartures = vi.spyOn(PERMISSIONS["departures.write"], "includes").mockReturnValue(false);
+  try {
+    for (const selection of [{ supplements }, { notes }, { hotels }, { departures }]) {
+      expect(await prepareWordBlocksAction(selection)).toEqual({ error: "forbidden" });
+      expect(await createProgramFromWordAction(newFields(), selection)).toEqual({ error: "forbidden" });
+    }
+    expect(await saveWordProgramGroupAction(MISSING_ID, 1, "supplements", supplements)).toEqual({ error: "forbidden" });
+    expect(await saveWordProgramGroupAction(MISSING_ID, 1, "supplementNotes", ["Nota"])).toEqual({ error: "forbidden" });
+    expect(await saveWordProgramGroupAction(MISSING_ID, 1, "general", { rateNotes: ["Nota"] })).toEqual({ error: "forbidden" });
+    expect(await saveWordDeparturesAction(MISSING_ID, 1, departures)).toEqual({ error: "forbidden" });
+  } finally {
+    denyRates.mockRestore();
+    denyDepartures.mockRestore();
+  }
+  expect(await prepareWordBlocksAction({ departures: [{ ...departures[0], quota: 20 }] })).toEqual({ error: "validation" });
+  expect(await prepareWordBlocksAction({ tours: [{ ...tours[0], city: "Villa Prisma" }] })).toEqual({ error: "validation" });
+  expect(await createProgramFromWordAction(newFields(), { notes: [{ ...notes[0], hidden: true }] })).toEqual({ error: "validation" });
 });

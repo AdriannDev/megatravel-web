@@ -6,6 +6,7 @@ import { countries, sessions, users } from "../../../../../db/schema";
 import { registerTestSchema } from "../../../../../db/test-schema";
 import { hashPassword } from "../../../../../lib/auth/password";
 import { createSession, hashToken, type Role } from "../../../../../lib/auth/session";
+import { PERMISSIONS } from "../../../../../lib/content/permissions";
 import { POST } from "./route";
 
 const cookie = vi.hoisted(() => ({ value: "" }));
@@ -82,6 +83,20 @@ test.each(["administrador", "producto"] as const)("autoriza %s tras el proxy y p
     general: { data: { mtpeCode: 990011, countryIds: [countryId] } },
     rates: { data: [{ amount: 1250.5 }, { amount: 1480.25 }] },
   } } });
+});
+
+test("023 R15: separa los permisos de salidas y de tarifas en la respuesta", async () => {
+  const allowed = vi.spyOn(PERMISSIONS["departures.write"], "includes").mockReturnValue(false);
+  try {
+    const res = await POST(upload());
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ data: { blocks: {
+      departures: { data: [], issues: [{ code: "forbidden" }] },
+      rates: { data: [{ amount: 1250.5 }, { amount: 1480.25 }] },
+    } } });
+  } finally {
+    allowed.mockRestore();
+  }
 });
 
 test.each([

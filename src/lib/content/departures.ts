@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import { recordCmsAudit, recordCmsAudits } from "../admin/audit";
 import { departureOperations, departures, programs, quotaHistory, stateChanges } from "../../db/schema";
@@ -82,17 +82,74 @@ export async function createDeparture(programId: string, input: NewDeparture, ac
   const run = async (tx: OperationsTx) => {
     const [program] = await tx.select({ id: programs.id }).from(programs).where(eq(programs.id, programId)).for("share");
     if (!program) return VALIDATION;
-    const [created] = await tx
-      .insert(departures)
-      .values({ ...input, programId, createdBy: actor, updatedBy: actor })
-      .returning({ id: departures.id, version: departures.version, quota: departures.quota });
-    await initializeDepartureOperations(tx, [created], actor);
-    await tx.insert(quotaHistory).values({
-      departureId: created.id, oldQuota: null, newQuota: created.quota, source: "manual", actor, createdBy: actor, updatedBy: actor,
-    });
+    const [created] = await insertDraftDepartures(tx, programId, [input], actor);
     return { id: created.id, version: created.version };
   };
   return transaction ? run(transaction) : getDb().transaction(run);
+}
+
+async function insertDraftDepartures(tx: OperationsTx, programId: string, rows: NewDeparture[], actor: string) {
+  const created = await tx.insert(departures)
+    .values(rows.map((row) => ({ ...row, programId, createdBy: actor, updatedBy: actor })))
+    .returning({ id: departures.id, version: departures.version, quota: departures.quota });
+  await initializeDepartureOperations(tx, created, actor);
+  await tx.insert(quotaHistory).values(created.map(({ id, quota }) => ({
+    departureId: id, oldQuota: null, newQuota: quota, source: "manual" as const, actor, createdBy: actor, updatedBy: actor,
+  })));
+  return created;
+}
+
+export function parseWordDepartures(raw: unknown): NewDeparture[] | null {
+  if (!Array.isArray(raw) || !raw.length) return null;
+  const departures: NewDeparture[] = [];
+  for (const row of raw) {
+    if (typeof row !== "object" || row === null || Array.isArray(row) ||
+      Object.keys(row).some((key) => key !== "date" && key !== "priceDouble")) return null;
+    const input = parseDepartureInput({ ...row, quota: 0, quotaVisible: true }, "create");
+    if (!input) return null;
+    departures.push(input);
+  }
+  return departures;
+}
+
+/** The caller holds the program lock or has just inserted the program in this transaction. */
+export async function importWordDepartures(tx: OperationsTx, programId: string, rows: NewDeparture[], actor: string) {
+  const dates = [...new Set(rows.map(({ date }) => date))];
+  const existing = await tx.select({ date: departures.date, priceDouble: departures.priceDouble }).from(departures)
+    .where(and(eq(departures.programId, programId), inArray(departures.date, dates)));
+  const prices = new Map<string, Set<string>>();
+  for (const { date, priceDouble } of existing) {
+    const values = prices.get(date) ?? new Set<string>();
+    values.add(priceDouble);
+    prices.set(date, values);
+  }
+  const skipped: { date: string; priceDiffers: boolean }[] = [];
+  const pending: NewDeparture[] = [];
+  for (const row of rows) {
+    const { date, priceDouble } = row;
+    const values = prices.get(date);
+    if (values) {
+      skipped.push({ date, priceDiffers: values.size > 1 || !values.has(priceDouble) });
+    } else {
+      prices.set(date, new Set([priceDouble]));
+      pending.push(row);
+    }
+  }
+  if (pending.length) await insertDraftDepartures(tx, programId, pending, actor);
+  return { created: pending.length, skipped };
+}
+
+export function saveWordDepartures(programId: string, version: number, rows: NewDeparture[], actor: string) {
+  return getDb().transaction(async (tx) => {
+    const [program] = await tx.select({ version: programs.version }).from(programs)
+      .where(eq(programs.id, programId)).for("update");
+    if (!program || program.version !== version) return CONFLICT;
+    const result = await importWordDepartures(tx, programId, rows, actor);
+    if (!result.created) return { ...result, version };
+    const nextVersion = version + 1;
+    await tx.update(programs).set({ version: nextVersion, updatedBy: actor }).where(eq(programs.id, programId));
+    return { ...result, version: nextVersion };
+  });
 }
 
 /** ADR-005: writes only if `version` is still current; otherwise nothing changes and the result is a conflict. */

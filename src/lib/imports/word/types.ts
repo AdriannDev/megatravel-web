@@ -9,10 +9,15 @@ const issueMessages = {
   catalog_missing: "No se encontró una coincidencia en el catálogo.",
   catalog_ambiguous: "Hay varias coincidencias en el catálogo. Elige la correcta en el editor.",
   flight_label_review: "Revisa el texto de vuelo y elige la etiqueta en el editor.",
+  duration_mismatch: "Los días de la cabecera difieren de los días del itinerario.",
   currency: "Comprueba que el importe esté expresado en USD.",
+  tour_price_review: "Revisa el precio de la excursión en el editor.",
   not_detected: "No se encontró contenido aplicable para este bloque.",
   forbidden: "Tu rol no permite proponer este bloque.",
   departure_dates: "Se detectaron fechas de salida. Usa la plantilla CSV de salidas con el cupo inicial obligatorio.",
+  departure_year: "A partir de esta salida se ha avanzado al año siguiente de la tabla.",
+  departure_mismatch: "La lista de salidas difiere de la tabla de tarifas. Se usó la tabla.",
+  departure_return: "La fecha de retorno del documento difiere de la que se calcula con los días de la cabecera.",
 };
 
 export type WordIssue = {
@@ -20,6 +25,7 @@ export type WordIssue = {
   field?: string;
   row?: number;
   message: string;
+  detail?: string;
 };
 
 export function wordIssue(code: WordIssue["code"], field?: string, row?: number): WordIssue {
@@ -39,6 +45,7 @@ export type WordGeneral = {
   airlines?: string[];
   flightLabel?: NonNullable<ProgramJson["flightLabel"]>;
   airRoute?: string;
+  origin?: string;
   countryIds?: string[];
   airlineIds?: string[];
 };
@@ -62,6 +69,11 @@ type WordBlocks = {
   itinerary: WordBlock<WordItineraryDay[]>;
   hotels: WordBlock<WordHotel[]>;
   rates: WordBlock<WordRate[]>;
+  supplements: WordBlock<WordRate[]>;
+  notes: WordBlock<{ kind: "tarifa" | "suplemento"; body: string }[]>;
+  departures: WordBlock<{ date: string; priceDouble: number }[]>;
+  tours: WordBlock<{ name: string; body: string; amount: number | null }[]>;
+  conditions: WordBlock<{ kind: "requisito" | "condicion"; body: string }[]>;
 };
 
 export type WordBlockId = keyof WordBlocks;

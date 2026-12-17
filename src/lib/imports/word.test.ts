@@ -17,7 +17,7 @@ const catalogs: WordCatalogs = {
   hotelCategories: [{ id: "category", name: "Superior" }],
 };
 
-test("extrae los seis bloques del Word sintético con datos aptos para revisar", () => {
+test("extrae los bloques del Word sintético con datos aptos para revisar", () => {
   const result = readWord(fixture, { catalogs });
   expect(result.issues.map((issue) => issue.code)).toEqual(["departure_dates"]);
   expect(result.blocks).toEqual({
@@ -49,6 +49,9 @@ test("extrae los seis bloques del Word sintético con datos aptos para revisar",
         { label: "Habitación doble", amount: 1250.5 }, { label: "Habitación sencilla", amount: 1480.25 },
       ],
     },
+    ...Object.fromEntries(["supplements", "notes", "departures", "tours", "conditions"].map((id) => [
+      id, { confidence: "No detectado", issues: [expect.objectContaining({ code: "not_detected" })], data: [] },
+    ])),
   });
 });
 
@@ -105,14 +108,16 @@ test("conserva los rótulos y no asigna referencias de catálogo ambiguas", () =
   });
   expect(result.blocks.general.data).not.toHaveProperty("countryIds");
   expect(result.blocks.hotels.data[0]).not.toHaveProperty("hotelCategoryId");
-  expect(result.blocks.hotels.issues).toContainEqual(expect.objectContaining({ field: "hotelCategory", row: 1 }));
+  expect(result.blocks.hotels.issues).toContainEqual(expect.objectContaining({ field: "hotelCategory", detail: "Superior" }));
 });
 
-test("omite los hoteles y las tarifas cuando el rol no permite editarlos", () => {
+test("omite las propuestas restringidas cuando el rol no permite editarlas", () => {
   const result = readWord(fixture, { allowRates: false, catalogs });
   expect(result.blocks.general.data).toHaveProperty("mtpeCode", 990011);
-  for (const id of ["hotels", "rates"] as const) {
-    expect(result.blocks[id]).toMatchObject({ confidence: "No detectado", issues: [{ code: "forbidden" }], data: [] });
+  for (const id of ["hotels", "rates", "supplements", "notes", "departures"]) {
+    expect(result.blocks).toHaveProperty(id, {
+      confidence: "No detectado", issues: [expect.objectContaining({ code: "forbidden" })], data: [],
+    });
   }
 });
 

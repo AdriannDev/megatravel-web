@@ -19,10 +19,18 @@ function index<T extends Named>(values: T[], checkTime: () => void, alias?: (val
   return results;
 }
 
-function resolveName<T extends Named>(table: Map<string, T[]>, name: string, issues: WordIssue[], field: string, row?: number) {
+function resolveName<T extends Named>(
+  table: Map<string, T[]>, name: string, issues: WordIssue[], field: string, row?: number,
+) {
   const matches = table.get(labelKey(name));
   if (matches?.length === 1) return matches[0];
-  issues.push(wordIssue(matches?.length ? "catalog_ambiguous" : "catalog_missing", field, row));
+  const code = matches?.length ? "catalog_ambiguous" : "catalog_missing";
+  if (row !== undefined) issues.push(wordIssue(code, field, row));
+  else {
+    const existing = issues.find((issue) => issue.code === code && issue.field === field);
+    if (!existing) issues.push({ ...wordIssue(code, field), detail: name });
+    else existing.detail = [...new Set([...(existing.detail?.split(", ") ?? []), name])].join(", ");
+  }
   return undefined;
 }
 
@@ -49,6 +57,7 @@ export function wordCatalogReferences(catalogs: WordCatalogs, checkTime: () => v
   const airlines = index(catalogs.airlines, checkTime, (airline) => airline.iata);
   const categories = index(catalogs.hotelCategories, checkTime);
   const allCities = cityIndex(catalogs.countries, checkTime);
+  const countryById = new Map(catalogs.countries.map((country) => [country.id, country]));
   const citiesByCountry = new Map<string, Map<string, Named[]>>();
   return {
     general(data: WordGeneral, issues: WordIssue[], sourceCities = data.cities) {
@@ -71,15 +80,22 @@ export function wordCatalogReferences(catalogs: WordCatalogs, checkTime: () => v
       }
     },
     hotel(data: WordHotel, issues: WordIssue[], row: number) {
-      const country = resolveName(countries, data.country, issues, "country", row);
+      const city = /^([^(]+?)(\s*\(.*\))?$/.exec(data.city);
+      const name = city?.[1] ?? data.city;
+      const suffix = city?.[2] ?? "";
+      const likelyCountries = allCities.get(labelKey(name));
+      const country = data.country
+        ? resolveName(countries, data.country, issues, "country", row)
+        : likelyCountries?.length === 1 ? countryById.get(likelyCountries[0].id) : undefined;
       if (country) {
         data.countryId = country.id;
         data.country = country.name;
         const cities = citiesByCountry.get(country.id) ?? cityIndex([country], checkTime);
         citiesByCountry.set(country.id, cities);
-        data.city = resolveName(cities, data.city, issues, "city", row)?.name ?? data.city;
+        const match = resolveName(cities, name, issues, "city", row);
+        if (match) data.city = match.name + suffix;
       }
-      const category = resolveName(categories, data.hotelCategory, issues, "hotelCategory", row);
+      const category = resolveName(categories, data.hotelCategory, issues, "hotelCategory");
       if (category) {
         data.hotelCategoryId = category.id;
         data.hotelCategory = category.name;

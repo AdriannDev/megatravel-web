@@ -5,6 +5,7 @@ import * as t from "../../db/schema";
 import { recordCmsAudit, recordCmsAudits } from "../admin/audit";
 import type { WordBlockId } from "../imports/word";
 import { parseMtpeCode } from "./clone";
+import { importWordDepartures, parseWordDepartures } from "./departures";
 import { assertCan, type Action } from "./permissions";
 import { type ContentError, type ProgramInput, VALIDATION, createProgram, isId, parseProgramInput } from "./programs";
 
@@ -67,7 +68,7 @@ const bridge = (table: Table & { targetId: AnyPgColumn }, refs: Spec["refs"]): S
 const BLOCKS = {
   rates: spec("rates.write", t.programRates, { label: filled, amount }),
   supplements: spec("rates.write", t.supplements, { label: filled, amount }),
-  hotels: spec("rates.write", t.programHotels, { country: filled, city: filled, hotel: filled, hotelCategory: filled }),
+  hotels: spec("rates.write", t.programHotels, { country: anyText, city: filled, hotel: filled, hotelCategory: filled }),
   itinerary: spec("programs.write", t.itineraryDays, { day, title: filled, body: anyText }, (row: Row) => row),
   lists: spec("programs.write", t.programListItems, { kind, body: filled }),
   // R17: `addToCatalog: true` marks a tour created in the editor; it is also inserted in tour_catalog.
@@ -100,10 +101,12 @@ export function parseBlockRows(block: Block, raw: unknown): unknown[] | null {
   return new Set(keys).size === keys.length ? rows : null;
 }
 
-const WORD_BLOCKS = ["general", "includes", "excludes", "itinerary", "hotels", "rates"] as const satisfies readonly WordBlockId[];
-const WORD_GROUPS = ["itinerary", "hotels", "rates", "lists", "countries", "airlines"] as const satisfies readonly Block[];
+const WORD_BLOCKS = ["general", "includes", "excludes", "itinerary", "hotels", "rates", "supplements", "notes", "departures", "tours", "conditions"] as const satisfies readonly WordBlockId[];
+const WORD_GROUPS = ["itinerary", "hotels", "rates", "supplements", "tours", "lists", "countries", "airlines"] as const satisfies readonly Block[];
+const WORD_NOTE_FIELDS = { tarifa: "rateNotes", suplemento: "supplementNotes" } as const;
 type WordGroup = (typeof WORD_GROUPS)[number];
 type WordGroups = Partial<Record<WordGroup, unknown[]>>;
+type WordNotes = Pick<ProgramInput, (typeof WORD_NOTE_FIELDS)[keyof typeof WORD_NOTE_FIELDS]>;
 type WordGeneralChanges = {
   general: Omit<ProgramInput, "flightLabelTyped"> & { flightLabel?: ProgramInput["flightLabelTyped"] };
   mtpeCode?: number;
@@ -113,11 +116,15 @@ export function isWordGroup(value: unknown): value is WordGroup {
   return WORD_GROUPS.some((group) => group === value);
 }
 
-export function wordRatesPermission(value: unknown): Action | undefined {
-  if (isRow(value) && (Object.hasOwn(value, "hotels") || Object.hasOwn(value, "rates"))) return "rates.write";
+export function wordPermissions(value: unknown): Action[] {
+  if (!isRow(value)) return [];
+  const permissions: Action[] = [];
+  if (["hotels", "rates", "supplements", "notes"].some((block) => Object.hasOwn(value, block))) permissions.push("rates.write");
+  if (Object.hasOwn(value, "departures")) permissions.push("departures.write");
+  return permissions;
 }
 
-const WORD_GENERAL_FIELDS = ["title", "days", "nights", "destination", "cities", "flightLabel", "airRoute"];
+const WORD_GENERAL_FIELDS = ["title", "days", "nights", "destination", "cities", "flightLabel", "airRoute", "origin"];
 const WORD_GENERAL_INFO = ["recorrido", "countries", "airlines"];
 const WORD_REFERENCES = { countries: "countryIds", airlines: "airlineIds" } as const;
 
@@ -149,6 +156,8 @@ function wordGeneral(raw: unknown, groups: WordGroups): WordGeneralChanges | nul
 }
 
 export function parseWordGroupRows(group: WordGroup, raw: unknown) {
+  if (group === "tours" && Array.isArray(raw) && raw.some((row) =>
+    isRow(row) && Object.keys(row).some((key) => !["name", "body", "amount"].includes(key)))) return null;
   const rows = parseBlockRows(group, raw);
   if (!rows?.length) return null;
   if (group === "itinerary" && new Set(rows.map((row) => (row as Row).day)).size !== rows.length) return null;
@@ -165,16 +174,30 @@ function withoutHotelReferences(row: unknown) {
 function wordLists(selection: Row, currentLists: unknown) {
   const imported: Row[] = [];
   const replaced = new Set<unknown>();
-  for (const [block, listKind] of [["includes", "incluye"], ["excludes", "no_incluye"]] as const) {
+  for (const [block, allowed] of [
+    ["includes", ["incluye"]], ["excludes", ["no_incluye"]], ["conditions", ["requisito", "condicion"]],
+  ] as const) {
     if (!Object.hasOwn(selection, block)) continue;
     const rows = parseWordGroupRows("lists", selection[block]) as Row[] | null;
-    if (!rows || rows.some((row) => row.kind !== listKind)) return null;
-    replaced.add(listKind);
+    if (!rows || rows.some((row) => !allowed.some((value) => row.kind === value))) return null;
+    rows.forEach((row) => replaced.add(row.kind));
     imported.push(...rows);
   }
   if (!replaced.size) return [];
   if (!Array.isArray(currentLists) || currentLists.some((row) => !isRow(row) || kind(row.kind) === BAD || typeof row.body !== "string")) return null;
   return [...imported, ...currentLists.filter((row: Row) => !replaced.has(row.kind)).map(({ kind, body }: Row) => ({ kind, body }))];
+}
+
+function wordNotes(raw: unknown): WordNotes | null {
+  if (!Array.isArray(raw) || !raw.length) return null;
+  const notes: Partial<Record<keyof WordNotes, string[]>> = {};
+  for (const row of raw) {
+    if (!isRow(row) || Object.keys(row).some((key) => key !== "kind" && key !== "body")) return null;
+    const { kind, body } = row;
+    if ((kind !== "tarifa" && kind !== "suplemento") || typeof body !== "string" || !body.trim()) return null;
+    (notes[WORD_NOTE_FIELDS[kind]] ??= []).push(body);
+  }
+  return parseProgramInput(notes, "update");
 }
 
 /** Maps reviewed candidate data to the editor's group inputs, retaining unrelated local list edits. */
@@ -188,25 +211,31 @@ export function prepareWordBlocks(selection: unknown, currentLists: unknown = []
   if (!lists) return null;
   if (lists.length) groups.lists = lists;
 
-  for (const group of ["itinerary", "hotels", "rates"] as const) {
+  for (const group of ["itinerary", "hotels", "rates", "supplements", "tours"] as const) {
     if (!Object.hasOwn(selection, group)) continue;
     const raw = selection[group];
     const input = group === "hotels" && Array.isArray(raw) ? raw.map(withoutHotelReferences) : raw;
     const rows = parseWordGroupRows(group, input);
     if (!rows) return null;
-    // The editor accepts numeric fares. The block parser converts them to decimal text for Postgres.
-    groups[group] = group === "rates" ? (rows as Row[]).map(({ label, amount }) => ({ label, amount: Number(amount) })) : rows;
+    // The editor takes numeric amounts. The block parser converts them to decimal text for Postgres.
+    groups[group] = group === "rates" || group === "supplements"
+      ? (rows as Row[]).map(({ label, amount }) => ({ label, amount: Number(amount) }))
+      : group === "tours" ? (rows as Row[]).map(({ name, body, amount }) => ({ name, body, amount: amount === null ? null : Number(amount) })) : rows;
   }
 
-  if (fields.mtpeCode === undefined && !Object.keys(fields.general).length && !Object.keys(groups).length) return null;
-  return { ...fields, groups };
+  const notes = Object.hasOwn(selection, "notes") ? wordNotes(selection.notes) : undefined;
+  const departures = Object.hasOwn(selection, "departures") ? parseWordDepartures(selection.departures) : undefined;
+  if (notes === null || departures === null) return null;
+  if (fields.mtpeCode === undefined && !Object.keys(fields.general).length && !Object.keys(groups).length && !notes && !departures) return null;
+  return { ...fields, groups, ...(notes && { notes }),
+    ...(departures && { departures: departures.map(({ date, priceDouble }) => ({ date, priceDouble: Number(priceDouble) })) }) };
 }
 
 export async function saveWordDraft(data: unknown, selection: unknown, actor: string) {
   const changes = prepareWordBlocks(selection);
   if (!changes || !isRow(data) || Object.keys(data).some((key) => key !== "mtpeCode" && !WORD_GENERAL_FIELDS.includes(key))) return VALIDATION;
   const code = changes.mtpeCode === undefined ? {} : { mtpeCode: changes.mtpeCode };
-  const input = parseProgramInput({ ...code, ...changes.general, ...data }, "create");
+  const input = parseProgramInput({ ...code, ...changes.general, ...changes.notes, ...data }, "create");
   if (!input) return VALIDATION;
   try {
     return await getDb().transaction(async (tx) => {
@@ -217,10 +246,16 @@ export async function saveWordDraft(data: unknown, selection: unknown, actor: st
         if (raw) {
           const rows = parseWordGroupRows(group, raw);
           if (!rows) throw new ValidationRollback();
+          if (group === "lists" && rows.some((row) => (row as Row).kind === "condicion")) {
+            await tx.delete(t.programListItems).where(and(eq(t.programListItems.programId, draft.id), eq(t.programListItems.kind, "condicion")));
+          }
           await writeBlockRows(tx, draft.id, group, rows, actor, false);
         }
       }
-      return draft;
+      if (!changes.departures) return draft;
+      const departures = parseWordDepartures(changes.departures);
+      if (!departures) throw new ValidationRollback();
+      return { ...draft, departures: await importWordDepartures(tx, draft.id, departures, actor) };
     });
   } catch (error) {
     if (error instanceof ValidationRollback) return VALIDATION;

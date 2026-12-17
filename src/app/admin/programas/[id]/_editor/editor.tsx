@@ -16,8 +16,9 @@ import { buttonPrimary, buttonSecondary } from "../../../_ui/styles";
 import type { DownloadKind, getProgramDownloads } from "../../../../../lib/media/downloads";
 import { DownloadContext } from "./downloads";
 import { saveProgramMediaSlotAction } from "../../../medios/actions";
-import { prepareWordBlocksAction, restoreProgramTemplateAction, saveBlockAction, saveVisualResourceAction, saveWordProgramGroupAction, setProgramState, updateProgram } from "../../actions";
+import { prepareWordBlocksAction, restoreProgramTemplateAction, saveBlockAction, saveVisualResourceAction, saveWordDeparturesAction, saveWordProgramGroupAction, setProgramState, updateProgram } from "../../actions";
 import WordDialog, { type WordFile, type WordSelection } from "./word-dialog";
+import { departureSummary } from "./word-preview";
 import Block4, { type IncludesData, type VisualDraft, type VisualItem, linkErrors } from "./block-4";
 import Block5 from "./block-5";
 import Block6, { type PricesData } from "./block-6";
@@ -56,6 +57,7 @@ export type BlockEditing = {
   commit?: <T extends { version: number }>(run: (version: number) => Promise<T | { error: string }>) => Promise<T | { error: string }>;
 };
 type Content = { includes: IncludesData; itinerary: PastedDay[]; itineraryPhotos?: SlotItem[]; prices: PricesData; tours: ToursData; related: RelatedData;
+  departures?: WordSelection["departures"];
   media?: ProgramMediaSlots & { visual?: VisualItem[] }; downloads?: Awaited<ReturnType<typeof getProgramDownloads>> };
 const positions: Partial<Record<DraftGroup, number>> = {
   lists: 3, embedUrl: 3, itinerary: 4, itineraryPhotos: 4, hotels: 5, rates: 5, supplements: 5, hotelNotes: 5, rateNotes: 5, supplementNotes: 5,
@@ -70,7 +72,8 @@ function wordSnapshot(general: GeneralData, content: Content, catalogs: Catalogs
   const selected = [...collections, ...orderedCollections].map(([key]) => [key, data.getAll(key).map((id) =>
     catalogs[key]?.find((item) => item.id === id) ?? general[key].find((item) => item.id === id)).filter(Boolean)]);
   const fields: GeneralData = { ...general, ...Object.fromEntries(data), ...Object.fromEntries(selected),
-    cities: data.getAll("cities").map(String), newBadgeEnabled: data.getAll("newBadgeEnabled").includes("on") };
+    cities: data.getAll("cities").map(String), newBadgeEnabled: data.getAll("newBadgeEnabled").includes("on"),
+    useGlobalConditions: data.getAll("useGlobalConditions").includes("on") };
   const includes = { ...content.includes };
   if (drafts.lists && "rows" in drafts.lists) includes.items = drafts.lists.rows as IncludesData["items"];
   if (drafts.embedUrl && "visual" in drafts.embedUrl) {
@@ -90,6 +93,20 @@ function wordSnapshot(general: GeneralData, content: Content, catalogs: Catalogs
     if (key === "hotels") prices.hotels = rows.map(([country, city, hotel, hotelCategory]) => ({ country, city, hotel, hotelCategory }));
     else prices[key] = rows.map(([label, amount]) => ({ label, amount }));
   }
+  const tours = { ...content.tours };
+  if (drafts.tours && "rows" in drafts.tours) {
+    const rows = drafts.tours.rows as NonNullable<WordSelection["tours"]>;
+    tours.saved = rows.map(({ name, body, amount }) => ({ name, body, amount: amount == null ? null : String(amount) }));
+  } else if (drafts.tours === null) {
+    tours.saved = Array.from(document.querySelectorAll('[data-editor-group="tours"] li'), (row) => {
+      const [name, amount] = row.querySelectorAll("input");
+      return { name: name.value, amount: amount.value || null, body: row.querySelector("textarea")!.value };
+    });
+  }
+  if (drafts.sharedTours && "rows" in drafts.sharedTours) {
+    const catalog = new Map([...tours.catalog, ...tours.shared].map((tour) => [tour.id, tour]));
+    tours.shared = (drafts.sharedTours.rows as string[]).flatMap((id) => catalog.get(id) ?? []);
+  }
   let itinerary = content.itinerary;
   if (drafts.itinerary && "rows" in drafts.itinerary) itinerary = drafts.itinerary.rows as PastedDay[];
   if (drafts.itinerary === null) itinerary = Array.from(document.querySelectorAll('[data-editor-group="itinerary"] > fieldset'), (row) => ({
@@ -101,17 +118,22 @@ function wordSnapshot(general: GeneralData, content: Content, catalogs: Catalogs
     const rows = drafts.card.rows as Pick<ProgramMediaSlots["card"][number], "mediaAssetId" | "caption">[];
     media = { ...(media ?? NO_MEDIA), card: rows.map((item) => ({ ...item, url: image?.src ?? null, title: item.caption, alt: image?.alt ?? item.caption })) };
   }
-  return { general: fields, content: { ...content, includes, itinerary, prices, media } };
+  return { general: fields, content: { ...content, includes, itinerary, prices, tours, media } };
 }
 
 function wordComparison({ general, content }: ReturnType<typeof wordSnapshot>) {
-  const { mtpeCode, title, days, nights, destination, cities, countries, airlines, airRoute, flightLabel } = general;
-  const list = <K extends "incluye" | "no_incluye">(kind: K) =>
+  const { mtpeCode, title, days, nights, destination, cities, countries, airlines, airRoute, flightLabel, origin, useGlobalConditions } = general;
+  const { prices, tours, departures } = content;
+  const list = <K extends "incluye" | "no_incluye" | "requisito" | "condicion">(kind: K) =>
     content.includes.items.filter((item) => item.kind === kind).map(({ body }) => ({ kind, body }));
   return {
     general: { mtpeCode, title, days, nights, cities, countries: countries.map(({ name }) => name), airlines: airlines.map(({ name }) => name),
-      destination: destination ?? undefined, airRoute: airRoute ?? undefined, flightLabel: flightLabel ?? undefined },
-    includes: list("incluye"), excludes: list("no_incluye"), itinerary: content.itinerary, hotels: content.prices.hotels, rates: content.prices.rates,
+      destination: destination ?? undefined, airRoute: airRoute ?? undefined, flightLabel: flightLabel ?? undefined, origin: origin ?? undefined },
+    includes: list("incluye"), excludes: list("no_incluye"), itinerary: content.itinerary,
+    hotels: prices.hotels, rates: prices.rates, supplements: prices.supplements, departures,
+    tours: [...tours.saved, ...tours.shared], useGlobalConditions, conditions: [...list("requisito"), ...list("condicion")],
+    notes: [...prices.rateNotes.map((body) => ({ kind: "tarifa" as const, body })),
+      ...prices.supplementNotes.map((body) => ({ kind: "suplemento" as const, body }))],
   };
 }
 
@@ -120,9 +142,9 @@ function CardSlot({ media = NO_MEDIA, editing }: { media?: ProgramMediaSlots; ed
   return <SingleSlot slot="card" items={media.card} fallback={media.hero[0]} label="Imagen de la tarjeta" editing={editing} />;
 }
 
-function ContentBlock({ content, position, owner, editing, general, changed, canConfigure, canEditMedia, mediaEditing, daysKey, active }: {
+function ContentBlock({ content, position, owner, editing, general, changed, canConfigure, canEditMedia, mediaEditing, daysKey, active, importedConditions }: {
   content: Content; position: number; owner: string; editing?: BlockEditing; general: GeneralData;
-  changed?: (target?: GeneralTemplate) => void; canConfigure?: boolean; canEditMedia?: boolean; mediaEditing?: BlockEditing; daysKey?: number; active?: boolean;
+  changed?: (target?: GeneralTemplate) => void; canConfigure?: boolean; canEditMedia?: boolean; mediaEditing?: BlockEditing; daysKey?: number; active?: boolean; importedConditions?: string[];
 }) {
   if (position === 3) return <Block4 title={general.title} active={active} data={content.includes} visual={content.media?.visual?.[0]} media={content.media} editing={editing} canEditMedia={canEditMedia} />;
   if (position === 4) return <Block5 itinerary={content.itinerary} photos={content.itineraryPhotos} editing={editing} mediaEditing={mediaEditing} daysKey={daysKey} />;
@@ -131,7 +153,7 @@ function ContentBlock({ content, position, owner, editing, general, changed, can
   if (position === 7) return <Block8 items={(content.media ?? NO_MEDIA).passenger} editing={editing} />;
   if (position === 2) return <Media media={content.media} programId={owner} />;
   if (position === 0) return <General data={general} card={<CardSlot media={content.media} />} />;
-  return <Block9 data={content.related} includes={content.includes} general={general} owner={owner} editing={editing} changed={changed} canConfigure={canConfigure} />;
+  return <Block9 importedConditions={importedConditions} data={content.related} includes={content.includes} general={general} owner={owner} editing={editing} changed={changed} canConfigure={canConfigure} />;
 }
 
 export function refreshCurrentData(open: boolean, refresh: () => void) {
@@ -139,7 +161,7 @@ export function refreshCurrentData(open: boolean, refresh: () => void) {
 }
 
 export async function saveEditor(id: string, version: number, data: FormData, dirty: Group[], publish: boolean, drafts: Drafts = {}, badInputs: string[] = [],
-  wordGroups: Group[] = [], confirmed = false) {
+  wordGroups: Group[] = [], confirmed = false, pendingDepartures?: WordSelection["departures"]) {
   const saved: Group[] = [];
   if (dirty.includes("general")) {
     const fieldErrors = validateGeneral(data, badInputs);
@@ -152,6 +174,7 @@ export async function saveEditor(id: string, version: number, data: FormData, di
     const numeric = key === "days" || key === "nights";
     return [key, numeric && text ? Number(text) : text || null];
   }));
+  let departures: Extract<Awaited<ReturnType<typeof saveWordDeparturesAction>>, { created: number }> | undefined;
   let active: DraftGroup | undefined;
   try {
     for (const group of groups.filter((group) => dirty.includes(group))) {
@@ -172,8 +195,8 @@ export async function saveEditor(id: string, version: number, data: FormData, di
       const draft = drafts[group];
       if (!draft) return { version, saved, error: "validation" as const, failed: group };
       const result = await ("visual" in draft ? saveVisualResourceAction(id, version, draft.visual) :
-        wordGroups.includes(group) && "rows" in draft ?
-        saveWordProgramGroupAction(id, version, group, draft.rows, confirmed) :
+        wordGroups.includes(group) ?
+        saveWordProgramGroupAction(id, version, group, "rows" in draft ? draft.rows : draft.value, confirmed) :
         isMediaSlot(group) && "rows" in draft ?
         saveProgramMediaSlotAction({ programId: id, version, slot: group === "itineraryPhotos" ? "itinerary" : group, items: draft.rows }) :
         "rows" in draft ? saveBlockAction(id, version, group, draft.rows) :
@@ -183,11 +206,17 @@ export async function saveEditor(id: string, version: number, data: FormData, di
       saved.push(group);
     }
     active = undefined;
-    if (!publish) return { version, saved };
+    if (pendingDepartures?.length) {
+      const result = await saveWordDeparturesAction(id, version, pendingDepartures);
+      if ("error" in result) return { version, saved, error: result.error };
+      departures = result;
+      version = result.version;
+    }
+    if (!publish) return { version, saved, departures };
     const result = await setProgramState(id, "publicado", "Publicación desde el CMS");
-    return "error" in result ? { version, saved, error: result.error } : { version: result.version, saved };
+    return "error" in result ? { version, saved, error: result.error, departures } : { version: result.version, saved, departures };
   } catch {
-    return { version, saved, error: "connection" as const, failed: active };
+    return { version, saved, error: "connection" as const, failed: active, departures };
   }
 }
 
@@ -213,7 +242,9 @@ export default function Editor({ general, canEdit, canEditMedia = canEdit, canDe
   const saving = useRef(false);
   const [dirty, setDirty] = useState<(Group | GeneralTemplate)[]>([]);
   const [unsavedDownloads, setUnsavedDownloads] = useState<DownloadKind[]>([]);
-  const unsaved = dirty.length > 0 || unsavedDownloads.length > 0;
+  const [pendingDepartures, setPendingDepartures] = useState<WordSelection["departures"]>();
+  const departureCount = pendingDepartures?.length ?? 0;
+  const unsaved = dirty.length > 0 || unsavedDownloads.length > 0 || departureCount > 0;
   const [downloadConflict, setDownloadConflict] = useState<DownloadKind>();
   const [error, setError] = useState<keyof typeof errors>();
   const [fieldErrors, setFieldErrors] = useState<GeneralErrors>({});
@@ -221,7 +252,7 @@ export default function Editor({ general, canEdit, canEditMedia = canEdit, canDe
   const [status, setStatus] = useState("");
   const [reset, setReset] = useState(general.version);
   const [reviewing, setReviewing] = useState<ReturnType<typeof wordSnapshot>>();
-  const [staged, setStaged] = useState<ReturnType<typeof wordSnapshot> & { keys: number[] }>();
+  const [staged, setStaged] = useState<ReturnType<typeof wordSnapshot> & { keys: number[]; importedConditions?: string[] }>();
   const [wordFile, setWordFile] = useState<WordFile>();
   const [wordGroups, setWordGroups] = useState<Group[]>([]);
   const [confirmation, setConfirmation] = useState<{ target?: Group | "publish" }>();
@@ -288,23 +319,34 @@ export default function Editor({ general, canEdit, canEditMedia = canEdit, canDe
       Object.assign(next, { [key]: catalogs[key]?.filter(({ id }) => ids.includes(id)) ?? [] });
       applied.push(key);
     }
-    const { includes, prices, itinerary } = reviewing.content;
+    const { includes, prices, itinerary, tours } = reviewing.content;
     const sections = { ...reviewing.content,
       includes: { ...includes, items: (groups.lists ?? includes.items) as IncludesData["items"] },
       itinerary: selection.itinerary ?? itinerary,
-      prices: { ...prices, hotels: selection.hotels ?? prices.hotels,
+      tours: { ...tours, saved: selection.tours?.map(({ name, body, amount }) =>
+        ({ name, body, amount: amount == null ? null : String(amount) })) ?? tours.saved },
+      prices: { ...prices, ...changes.notes, hotels: selection.hotels ?? prices.hotels,
+        supplements: selection.supplements?.map(({ label, amount }) => ({ label, amount: String(amount) })) ?? prices.supplements,
         rates: selection.rates?.map(({ label, amount }) => ({ label, amount: String(amount) })) ?? prices.rates },
     };
-    for (const key of ["lists", "itinerary", "hotels", "rates"] as const) {
+    for (const key of ["lists", "itinerary", "hotels", "rates", "supplements", "tours"] as const) {
       const rows = groups[key];
       if (!rows) continue;
       drafts.current[key] = { rows };
       applied.push(key);
     }
+    for (const key of ["rateNotes", "supplementNotes"] as const) {
+      const value = changes.notes?.[key];
+      if (!value) continue;
+      drafts.current[key] = { value };
+      applied.push(key);
+    }
     applied.forEach(mark);
     const keys = SECTIONS.map((_, index) => (staged?.keys[index] ?? 0) +
       Number(applied.some((key) => (positions[key as DraftGroup] ?? 0) === index)));
-    setStaged({ general: next, content: sections, keys });
+    const conditions = selection.conditions?.filter(({ kind }) => kind === "condicion").map(({ body }) => body);
+    setStaged({ general: next, content: sections, keys, importedConditions: conditions?.length ? conditions : staged?.importedConditions });
+    if (changes.departures) setPendingDepartures(changes.departures);
     setWordGroups([...new Set([...wordGroups, ...applied])]);
     setWordFile(file);
     setReviewing(undefined);
@@ -330,11 +372,13 @@ export default function Editor({ general, canEdit, canEditMedia = canEdit, canDe
     }
     saving.current = true;
     start(async () => {
-      const result = await saveEditor(id, version.current, data, requested, publish, drafts.current, badInputs, wordGroups, confirmed);
+      const result = await saveEditor(id, version.current, data, requested, publish, drafts.current, badInputs, wordGroups, confirmed,
+        !target || publish ? pendingDepartures : undefined);
+      if (result.departures) setPendingDepartures(undefined);
       version.current = result.version;
       const remaining = wordGroups.filter((group) => !result.saved.includes(group));
       setWordGroups(remaining);
-      if (!remaining.length) setWordFile(undefined);
+      if (!remaining.length && (!departureCount || result.departures)) setWordFile(undefined);
       if (result.error === "confirmation_required") setConfirmation({ target });
       for (const group of result.saved) if (Object.hasOwn(drafts.current, group)) delete drafts.current[group as DraftGroup];
       setDirty((previous) => previous.filter((group) => !result.saved.includes(saveGroup(group))));
@@ -346,9 +390,12 @@ export default function Editor({ general, canEdit, canEditMedia = canEdit, canDe
       if (result.fieldErrors || result.saved.includes("general")) setFieldErrors(result.fieldErrors ?? {});
       setError(result.error);
       setFailed(result.failed);
-      setStatus(result.error ? "" : publish ? "Programa publicado" : "Cambios guardados");
-      if ((result.saved.length || !result.error || result.error === "forbidden" || result.fieldErrors?.cruiseLineId) &&
-        result.error !== "conflict" && result.error !== "connection") router.refresh();
+      const published = publish && !result.error;
+      setStatus(result.departures
+        ? `${published ? "Programa publicado. " : ""}${departureSummary(result.departures)}`
+        : result.error ? "" : published ? "Programa publicado" : "Cambios guardados");
+      if (result.departures || ((result.saved.length || !result.error || result.error === "forbidden" || result.fieldErrors?.cruiseLineId) &&
+        result.error !== "conflict" && result.error !== "connection")) router.refresh();
       saving.current = false;
     });
   };
@@ -415,7 +462,7 @@ export default function Editor({ general, canEdit, canEditMedia = canEdit, canDe
     {leaving && <AdminDialog title="¿Salir sin guardar los cambios?" description="Los cambios sin guardar de esta ficha se perderán."
       onClose={() => setLeaving(false)} footer={<>
         <button type="button" data-initial-focus className={buttonSecondary} onClick={() => setLeaving(false)}>Seguir editando</button>
-        <button type="button" className={buttonPrimary} onClick={() => { setLeaving(false); setDirty([]); setUnsavedDownloads([]); router.push(destination.current); }}>Salir sin guardar</button>
+        <button type="button" className={buttonPrimary} onClick={() => { setLeaving(false); setDirty([]); setPendingDepartures(undefined); setUnsavedDownloads([]); router.push(destination.current); }}>Salir sin guardar</button>
       </>} />}
     {retiring && <RetireDialog title="Retirar programa" description={`${formatMtpe(mtpeCode)} · ${title}`} busy={pending}
       close={() => setRetiring(false)} save={(reason) => start(async () => {
@@ -456,7 +503,7 @@ export default function Editor({ general, canEdit, canEditMedia = canEdit, canDe
           {canDelete && <span className="rounded-xl border border-rose-200 bg-white"><DeleteProgram program={general} returnHref="/admin/programas" /></span>}
           {state === "publicado" && <button type="button" className={buttonSecondary} onClick={() => setRetiring(true)}>
             <Undo2 className="size-3.5" aria-hidden="true" />Retirar</button>}
-          <button form="editor-general" className={state === "publicado" ? buttonPrimary : buttonSecondary} disabled={review || !dirty.length}>
+          <button form="editor-general" className={state === "publicado" ? buttonPrimary : buttonSecondary} disabled={review || (!dirty.length && !departureCount)}>
             <Save className="size-3.5" aria-hidden="true" />{state === "borrador" ? "Guardar borrador" : "Guardar cambios"}</button>
           {state !== "publicado" && <button form="editor-general" name="group" value="publish" disabled={review} className={buttonPrimary}>
             <CheckCircle2 className="size-3.5" aria-hidden="true" />Publicar programa</button>}
@@ -471,13 +518,14 @@ export default function Editor({ general, canEdit, canEditMedia = canEdit, canDe
             <DownloadContext value={{ items: content.downloads }}>
               <ContentBlock content={content} position={recoveryPosition} owner={id} general={general} />
             </DownloadContext> : <General data={general} card={<CardSlot media={content?.media} />} />}
-          {unsaved && <p>Al volver a editar se perderán los cambios sin guardar de esta ficha.</p>}
+          {dirty.length + unsavedDownloads.length > 0 && <p>Al volver a editar se perderán los cambios sin guardar de esta ficha.</p>}
+          {departureCount > 0 && <p>Se conservarán las salidas pendientes del Word.</p>}
           <button type="button" disabled={pending || refreshing} className={`${buttonPrimary} justify-self-start`} onClick={(event) => {
             event.currentTarget.closest("details")?.removeAttribute("open");
             version.current = general.version; drafts.current = {}; setDirty([]); setFieldErrors({});
             setStaged(undefined);
             setWordGroups([]);
-            if (content && wordFile) setReviewing({ general, content });
+            if (content && wordFile && wordGroups.length) setReviewing({ general, content });
             setDownloadConflict(undefined); setUnsavedDownloads([]);
             setError(undefined); setFailed(undefined); setReset(reset + 1);
             go(SECTIONS[recoveryPosition ?? 0].key, true);
@@ -485,6 +533,14 @@ export default function Editor({ general, canEdit, canEditMedia = canEdit, canDe
         </div>
       </details>}
     </header>
+    {departureCount > 0 && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-mt-blue-soft p-3 text-sm text-mt-ink">
+      <p role="status"><strong>{departureCount === 1 ? "1 salida pendiente del Word." : `${departureCount} salidas pendientes del Word.`}</strong>{" "}
+        Solo las fechas nuevas se crearán en borrador y sin cupo.</p>
+      <button type="button" className={buttonSecondary} disabled={pending} onClick={() => {
+        setPendingDepartures(undefined);
+        if (!wordGroups.length) setWordFile(undefined);
+      }}>Descartar salidas pendientes</button>
+    </div>}
     <div className="grid min-w-0 items-start gap-6 lg:grid-cols-12">
       <div className="lg:col-span-3"><SectionNav active={active} sections={progress.sections} go={go} /></div>
       <DownloadContext value={{ items: content?.downloads, editing: mediaEditing, conflict: setDownloadConflict,
@@ -514,8 +570,8 @@ export default function Editor({ general, canEdit, canEditMedia = canEdit, canDe
           <Media media={content?.media} programId={id} editing={mediaEditing} /></fieldset>}
         {content && position >= 3 && (canEdit || ((key === "itinerary" || key === "passengers" || key === "related-conditions") && canEditMedia) ?
           <fieldset key={`${reset}-${key === "itinerary" ? 0 : staged?.keys[position] ?? 0}`} disabled={pending} className="grid min-w-0 gap-4">
-            <ContentBlock active={key === active} content={staged && position <= 5 ? staged.content : content} position={position} owner={id} editing={canEdit || key === "passengers" ? editing : undefined} general={general} canConfigure={canDelete} canEditMedia={canEditMedia}
-              mediaEditing={mediaEditing} daysKey={staged?.keys[4]} changed={(target) => mark(target ?? "general")} />
+            <ContentBlock active={key === active} content={staged && position <= 6 ? staged.content : content} position={position} owner={id} editing={canEdit || key === "passengers" ? editing : undefined} general={general} canConfigure={canDelete} canEditMedia={canEditMedia}
+              importedConditions={staged?.importedConditions} mediaEditing={mediaEditing} daysKey={staged?.keys[4]} changed={(target) => mark(target ?? "general")} />
           </fieldset> : <ContentBlock active={key === active} content={content} position={position} owner={id} general={general} />)}
       </SectionCard>)}</div>
       </DownloadContext>
