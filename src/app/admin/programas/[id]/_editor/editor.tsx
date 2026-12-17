@@ -390,7 +390,10 @@ export default function Editor({ general, canEdit, canEditMedia = canEdit, canDe
       if (result.fieldErrors || result.saved.includes("general")) setFieldErrors(result.fieldErrors ?? {});
       setError(result.error);
       setFailed(result.failed);
-      setStatus(result.departures ? departureSummary(result.departures) : result.error ? "" : publish ? "Programa publicado" : "Cambios guardados");
+      const published = publish && !result.error;
+      setStatus(result.departures
+        ? `${published ? "Programa publicado. " : ""}${departureSummary(result.departures)}`
+        : result.error ? "" : published ? "Programa publicado" : "Cambios guardados");
       if (result.departures || ((result.saved.length || !result.error || result.error === "forbidden" || result.fieldErrors?.cruiseLineId) &&
         result.error !== "conflict" && result.error !== "connection")) router.refresh();
       saving.current = false;

@@ -269,6 +269,16 @@ it("keeps pending rows through a version conflict and sends them once on retry",
   expect(textOf(ui.tree)).not.toContain("salidas pendientes");
 });
 
+it("confirms publication alongside the newly created departures", async () => {
+  const { ui, accept, save } = wordEditor();
+  vi.mocked(prepareWordBlocksAction).mockResolvedValueOnce({ general: {}, groups: {}, departures: rows });
+  await accept({ departures: rows });
+  vi.mocked(saveWordDeparturesAction).mockResolvedValueOnce({ version: 8, created: 2, skipped: [] });
+  vi.mocked(setProgramState).mockResolvedValueOnce({ version: 9 });
+  await save("publish");
+  expect(textOf(ui.tree)).toContain("Programa publicado. Se crearon 2 salidas en borrador.");
+});
+
 it("retries departures after a failure and never repeats them after publication fails", async () => {
   const { ui, accept, save } = wordEditor();
   vi.mocked(prepareWordBlocksAction).mockResolvedValueOnce({ general: {}, groups: {}, departures: rows, notes: { rateNotes: ["Local"] } });
@@ -286,6 +296,7 @@ it("retries departures after a failure and never repeats them after publication 
   expect(saveWordDeparturesAction).toHaveBeenNthCalledWith(2, "id", 8, rows);
   expect(saveWordDeparturesAction).toHaveBeenCalledBefore(vi.mocked(setProgramState));
   expect(textOf(ui.tree)).toContain("Se creó 1 salida en borrador. 1 fecha ya existía y no se cambió. 1 tiene un precio distinto.");
+  expect(textOf(ui.tree)).not.toContain("Programa publicado");
   expect(textOf(ui.tree)).not.toContain("salidas pendientes");
   expect(router.refresh).toHaveBeenCalledTimes(2);
   await save("publish");
