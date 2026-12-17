@@ -8,8 +8,8 @@ import Editor, { saveEditor, type BlockEditing } from "./editor";
 import WordDialog, { type WordSelection } from "./word-dialog";
 
 vi.mock("react", { spy: true });
-const refresh = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+const router = vi.hoisted(() => ({ refresh: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("../../actions", () => ({ prepareWordBlocksAction: vi.fn(), saveWordProgramGroupAction: vi.fn(),
   saveWordDeparturesAction: vi.fn(), setProgramState: vi.fn() }));
 vi.mock("../../../medios/actions", () => ({}));
@@ -280,7 +280,7 @@ it("retries departures after a failure and never repeats them after publication 
   expect(saveWordDeparturesAction).toHaveBeenCalledBefore(vi.mocked(setProgramState));
   expect(textOf(ui.tree)).toContain("Se creó 1 salida en borrador. 1 fecha ya existía y no se cambió. 1 tiene un precio distinto.");
   expect(textOf(ui.tree)).not.toContain("salidas pendientes");
-  expect(refresh).toHaveBeenCalledTimes(2);
+  expect(router.refresh).toHaveBeenCalledTimes(2);
   await save("publish");
   expect(setProgramState).toHaveBeenCalledTimes(2);
   expect(saveWordDeparturesAction).toHaveBeenCalledTimes(2);
