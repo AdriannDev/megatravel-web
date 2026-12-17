@@ -94,7 +94,7 @@ export type ProgramListItem = {
 /** R9, R14: every program with its completeness, active departures and lowest price, by MTPE code. No server pagination. */
 export async function listPrograms(): Promise<ProgramListItem[]> {
   const db = getDb();
-  const perProgram = (table: typeof programHotels | typeof programRates | typeof optionalTours | typeof programOptionalTours) =>
+  const perProgram = (table: typeof programRates | typeof optionalTours | typeof programOptionalTours) =>
     db.selectDistinct({ programId: table.programId }).from(table);
   const [{ rows, images }, departureRows, countryRows, airlineRows, listRows, itineraryRows, hotelRows, rateRows, supplementRows, optionalRows,
     sharedRows, zoneRows, promotionRows, mediaRows, at] = await Promise.all([
@@ -110,7 +110,7 @@ export async function listPrograms(): Promise<ProgramListItem[]> {
       .innerJoin(airlines, eq(programAirlines.targetId, airlines.id)).orderBy(airlines.name, airlines.id),
     db.select({ programId: programListItems.programId, kind: programListItems.kind }).from(programListItems),
     db.select({ programId: itineraryDays.programId }).from(itineraryDays),
-    perProgram(programHotels),
+    db.selectDistinct({ programId: programHotels.programId, country: programHotels.country }).from(programHotels),
     perProgram(programRates),
     perProgram(supplements),
     perProgram(optionalTours),

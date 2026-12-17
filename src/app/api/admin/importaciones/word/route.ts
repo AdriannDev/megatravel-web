@@ -9,6 +9,7 @@ import { can } from "../../../../../lib/content/permissions";
 import {
   MAX_WORD_BYTES, WORD_TIMEOUT_MS, WordReadError, readWord, resolveWordCatalogs,
 } from "../../../../../lib/imports/word";
+import { wordBlock, wordIssue } from "../../../../../lib/imports/word/types";
 import { readMediaUpload } from "../../../../../lib/media/picker";
 
 const MAX_ANALYSES = 2;
@@ -35,9 +36,9 @@ async function loadCatalogs(allowRates: boolean) {
   return { countries, airlines, hotelCategories };
 }
 
-async function preview(request: Request, allowRates: boolean, deadline: number, signal: AbortSignal) {
+async function preview(request: Request, options: { allowRates: boolean; allowDepartures: boolean; deadline: number }, signal: AbortSignal) {
   const checkTime = () => {
-    if (signal.aborted || performance.now() >= deadline) throw new WordReadError("timeout");
+    if (signal.aborted || performance.now() >= options.deadline) throw new WordReadError("timeout");
   };
   const body = request.body?.pipeThrough(new TransformStream<Uint8Array, Uint8Array>(), { signal });
   // The body is locked by pipeThrough. Build a fresh request from the metadata.
@@ -52,8 +53,16 @@ async function preview(request: Request, allowRates: boolean, deadline: number, 
   }
   const bytes = new Uint8Array(await upload.file.arrayBuffer());
   checkTime();
-  const data = readWord(bytes, { deadline, allowRates });
-  const catalogs = await loadCatalogs(allowRates);
+  const data = readWord(bytes, options);
+  const restricted = wordBlock([], false, [wordIssue("forbidden")]);
+  if (!options.allowRates) {
+    for (const block of ["rates", "hotels", "supplements", "notes"] as const) data.blocks[block] = restricted;
+  }
+  if (!options.allowDepartures) {
+    data.blocks.departures = restricted;
+    data.issues = data.issues.filter(({ code, field }) => code !== "departure_dates" && field !== "departures");
+  }
+  const catalogs = await loadCatalogs(options.allowRates);
   checkTime();
   resolveWordCatalogs(data, catalogs, checkTime);
   return Response.json({ data }, { headers: noStore });
@@ -81,7 +90,8 @@ export async function POST(request: Request) {
         reject(new WordReadError("timeout"));
       }, WORD_TIMEOUT_MS);
     });
-    return await Promise.race([expiry, preview(request, can("rates.write", session.role), deadline, signal)]);
+    const options = { deadline, allowRates: can("rates.write", session.role), allowDepartures: can("departures.write", session.role) };
+    return await Promise.race([expiry, preview(request, options, signal)]);
   } catch (error) {
     if (!(error instanceof WordReadError)) throw error;
     const status = error.code === "timeout" ? 408 : error.code.endsWith("_limit") ? 413 : 400;

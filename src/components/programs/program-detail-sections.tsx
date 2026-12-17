@@ -228,6 +228,7 @@ function HotelsAndRates({ program }: { program: ProgramJson }) {
   if (!hotels.length && !rates.length && !supplements.length) return null;
   const stars = "inline-block whitespace-nowrap rounded-home-sm bg-home-outline-hover px-2 text-[13px] leading-6 text-home-navy";
   const both = hotels.length > 0 && (rates.length > 0 || supplements.length > 0);
+  const showCountry = hotels.some(({ country }) => country.trim());
   return (
     <Section id="tarifas">
       <div className="mb-8 max-[760px]:mb-6">
@@ -239,12 +240,18 @@ function HotelsAndRates({ program }: { program: ProgramJson }) {
             <h3 className={subheading}>Hoteles</h3>
             <div className={`${tableFrame} max-[760px]:hidden print:block`}>
               <table className="w-full border-collapse text-left text-sm">
-                <thead><tr>{["País", "Ciudad", "Hotel", "Categoría"].map((column, index) => (
-                  <th key={column} scope="col" className={`${th} ${["w-[30%]", "w-[17%]", "w-[37%]", ""][index]}`}>{column}</th>
-                ))}</tr></thead>
+                <thead><tr>
+                  {showCountry && <th scope="col" className={`${th} w-[30%]`}>País</th>}
+                  <th scope="col" className={`${th} ${showCountry ? "w-[17%]" : "w-[25%]"}`}>Ciudad</th>
+                  <th scope="col" className={`${th} ${showCountry ? "w-[37%]" : "w-[55%]"}`}>Hotel</th>
+                  <th scope="col" className={th}>Categoría</th>
+                </tr></thead>
                 <tbody>{hotels.map(({ country, city, hotel, category }, index) => (
                   <tr key={index}>
-                    <td className={`${td} h-[53px] text-mt-secondary`}>{country}</td><td className={`${td} font-semibold`}>{city}</td>
+                    {showCountry && <td className={`${td} text-mt-secondary`}>{country.trim() || <>
+                      <span aria-hidden="true">—</span><span className="sr-only">País sin indicar</span>
+                    </>}</td>}
+                    <td className={`${td} h-[53px] font-semibold`}>{city}</td>
                     <td className={td}>{hotel}</td><td className={td}><b className={`${stars} font-normal`}>{category}</b></td>
                   </tr>
                 ))}</tbody>
@@ -253,7 +260,8 @@ function HotelsAndRates({ program }: { program: ProgramJson }) {
             <ul className="hidden rounded-home-lg border border-home-border max-[760px]:grid print:hidden">
               {hotels.map(({ country, city, hotel, category }, index) => (
                 <li key={index} className="flex min-h-[61px] items-center justify-between gap-3 border-home-border px-3 py-[9px] text-sm [&+li]:border-t">
-                  <div className="min-w-0"><strong className="font-semibold">{city}</strong> <span className="text-xs text-home-catalog-muted">· {country}</span>
+                  <div className="min-w-0"><strong className="font-semibold">{city}</strong>
+                    {country.trim() && <> <span className="text-xs text-home-catalog-muted">· {country}</span></>}
                     <p className="mt-0.5 text-xs leading-[1.4] text-home-catalog-muted">{hotel}</p></div>
                   <b className={`${stars} font-normal`}>{category}</b>
                 </li>
