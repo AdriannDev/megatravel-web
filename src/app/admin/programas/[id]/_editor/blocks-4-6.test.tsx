@@ -193,6 +193,19 @@ test("refreshes the editor when its first write is forbidden", async () => {
   expect(refresh).toHaveBeenCalledOnce();
 });
 
+test("counts missing countries without invalidating otherwise complete hotel rows", () => {
+  const dialog = vi.spyOn(itineraryComponents, "PasteDialog");
+  const editing = { blocked: false, failed: undefined, stage: vi.fn(), save: vi.fn(), isDirty: () => false, draft: () => undefined };
+  const row = { ...hotels[0], country: "" };
+  const markup = renderToStaticMarkup(<Block6 data={{ hotels: [row, ...hotels, row], rates: [], supplements: [],
+    hotelNotes: [], rateNotes: [], supplementNotes: [], categories: [row.hotelCategory] }} editing={editing} />);
+  expect(markup).toContain("2 hoteles sin país");
+  expect(markup.match(/Falta el país/g)).toHaveLength(2);
+  const [paste] = dialog.mock.calls[0];
+  expect(paste.invalid(row)).toBe(false);
+  expect(paste.invalid({ ...row, city: "" })).toBe(true);
+});
+
 test("shows hotel category options and rejects a pasted category outside the catalog", () => {
   const dialog = vi.spyOn(itineraryComponents, "PasteDialog");
   const editing = { blocked: false, failed: undefined, stage: vi.fn(), save: vi.fn(), isDirty: () => false, draft: () => undefined };

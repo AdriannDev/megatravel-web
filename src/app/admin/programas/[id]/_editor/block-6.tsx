@@ -56,7 +56,7 @@ function RowTable<Key extends string>({ group, title, values, fields, editing, c
   const first = keys[0];
   const focus = (key?: number) => requestAnimationFrame(() => document.getElementById(`${id}-${key ?? "add"}`)?.focus());
   const error = (key: Key, value: string, pasted: boolean) => {
-    if (!value.trim()) return requiredText;
+    if (key !== "country" && !value.trim()) return requiredText;
     if (key === "amount" && priceAmount(value) === null) return amountError;
     if (pasted && key === "hotelCategory" && !categories?.includes(value)) return categoryError;
   };
@@ -67,7 +67,11 @@ function RowTable<Key extends string>({ group, title, values, fields, editing, c
         [key, key === "amount" ? priceAmount(value[key]) : value[key]]))) });
   };
   const displayed = editing ? rows : values.map((value, key) => ({ key, value }));
+  const missing = first === "country" ? displayed.filter(({ value }) => !value[first].trim()).length : 0;
   return <div data-editor-group={group} tabIndex={-1} className="grid min-w-0 gap-3">
+    {missing > 0 && <p role="status" className="text-xs font-semibold text-mt-orange-ink">
+      {missing === 1 ? "1 hotel sin país" : `${missing} hoteles sin país`}. Puedes guardar y completar el país después.
+    </p>}
     {editing && categories?.length === 0 && <p className="text-xs text-mt-muted">No hay categorías de hotel en el catálogo.</p>}
     {!displayed.length ? <p className="rounded-xl border border-dashed border-mt-border-strong px-3 py-4 text-sm text-mt-muted">Sin filas en {title.toLowerCase()}.</p> :
       <div className="relative mt-excel-grid-frame overflow-x-auto rounded-xl border border-mt-grid-divider" role="region" aria-label={`Tabla de ${title.toLowerCase()}`} tabIndex={0}>
@@ -83,6 +87,8 @@ function RowTable<Key extends string>({ group, title, values, fields, editing, c
                 choices={key === "hotelCategory" ? categories : undefined}
                 error={error(key, value[key], false)} showError={editing.failed === group} change={(text) => stage(rows.map((row) =>
                   row.key === rowKey ? { ...row, value: { ...row.value, [key]: text } } : row))} /> : shownValue(key, value[key])}
+              {key === "country" && !value[key].trim() &&
+                <span className="block px-3 pb-2 text-xs font-semibold text-mt-orange-ink">Falta el país</span>}
             </td>)}
             {editing && <td className="p-0 text-center"><button type="button" className={`${iconButton} mx-auto hover:bg-rose-50 hover:text-rose-700`}
               disabled={editing.blocked} aria-label={`Quitar fila ${index + 1} de ${title.toLowerCase()}`} onClick={() => {
