@@ -115,16 +115,18 @@ function ManualSelection({ programs, owner, editing, stage }: { programs: Progra
  * manual by MTPE; the mode is whether `program_related` has rows. The subtitle, «Usar plantilla global» and the legal notice
  * belong to the general form (`form="editor-general"`); the program's own conditions are the `condicion` kind of `lists`.
  */
-export default function Block9({ data, includes, general, owner, editing, changed, canConfigure }: {
+export default function Block9({ data, includes, general, owner, editing, changed, canConfigure, importedConditions }: {
   data: RelatedData; includes: IncludesData; general: GeneralData; owner: string; editing?: BlockEditing;
-  changed?: (target?: "conditions" | "legalNotice") => void; canConfigure?: boolean;
+  changed?: (target?: "conditions" | "legalNotice") => void; canConfigure?: boolean; importedConditions?: string[];
 }) {
   const [programs, setPrograms] = useState(data.programs);
   const [manual, setManual] = useState(data.programs.length > 0);
   const [useGlobal, setUseGlobal] = useState(general.useGlobalConditions);
   const [legalNotice, setLegalNotice] = useState(general.legalNotice ?? "");
   const savedConditions = includes.items.filter((item) => item.kind === "condicion").map(({ body }) => body);
-  const [conditions, setConditions] = useState(savedConditions);
+  const [local, setLocal] = useState({ source: importedConditions, items: importedConditions ?? savedConditions });
+  const conditions = local.source === importedConditions ? local.items : importedConditions ?? savedConditions;
+  const setConditions = (items: string[]) => setLocal({ source: importedConditions, items });
   const id = useId();
   const stage = (next: Program[]) => {
     setPrograms(next);
@@ -197,6 +199,8 @@ export default function Block9({ data, includes, general, owner, editing, change
       </div> : <p className="text-sm text-mt-secondary"><span className="font-bold">Usar plantilla global de Megatravel: </span>{general.useGlobalConditions ? "Sí" : "No"}</p>}
       {(edits ? useGlobal : general.useGlobalConditions) && globalList}
       <div data-editor-group="lists" className="grid min-w-0 gap-3">
+        {editing && useGlobal && conditions.some((item) => item.trim()) &&
+          <p className="text-sm text-mt-secondary">La ficha pública usa la plantilla global. Las condiciones propias se guardan sin mostrarse.</p>}
         <ListEditor kind="condicion" items={editing ? conditions : savedConditions} editing={editing} change={editing && ((items) => {
           setConditions(items);
           stageLists(editing, includes.items, { condicion: items.map((item) => item.trim()).filter(Boolean) });

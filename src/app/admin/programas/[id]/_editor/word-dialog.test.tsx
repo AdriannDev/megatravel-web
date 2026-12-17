@@ -218,7 +218,7 @@ it("stages the reviewed blocks without replacing shared tours", async () => {
   await accept(selection);
   expect(prepareWordBlocksAction).toHaveBeenCalledWith(selection, lists);
   expect(block(6).content).toMatchObject({ tours: { shared: [shared], saved: [{ name: tours.data[0].name }] },
-    prices: { ...changes.notes, supplements: [{ label: supplements.data[0].label, amount: String(supplements.data[0].amount) }] } });
+    prices: { ...changes.notes, supplements: supplements.data.map(({ label, amount }) => ({ label, amount: String(amount) })) } });
   expect(block(8).importedConditions).toEqual(conditions.data.filter((row) => row.kind === "condicion").map(({ body }) => body));
   for (const [key, value] of Object.entries(groups)) expect(editing.draft(key as keyof typeof groups)).toEqual({ rows: value });
   expect(editing.draft("rateNotes")).toEqual({ value: changes.notes.rateNotes });

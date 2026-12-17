@@ -141,9 +141,9 @@ function CardSlot({ media = NO_MEDIA, editing }: { media?: ProgramMediaSlots; ed
   return <SingleSlot slot="card" items={media.card} fallback={media.hero[0]} label="Imagen de la tarjeta" editing={editing} />;
 }
 
-function ContentBlock({ content, position, owner, editing, general, changed, canConfigure, canEditMedia, mediaEditing, daysKey, active }: {
+function ContentBlock({ content, position, owner, editing, general, changed, canConfigure, canEditMedia, mediaEditing, daysKey, active, importedConditions }: {
   content: Content; position: number; owner: string; editing?: BlockEditing; general: GeneralData;
-  changed?: (target?: GeneralTemplate) => void; canConfigure?: boolean; canEditMedia?: boolean; mediaEditing?: BlockEditing; daysKey?: number; active?: boolean;
+  changed?: (target?: GeneralTemplate) => void; canConfigure?: boolean; canEditMedia?: boolean; mediaEditing?: BlockEditing; daysKey?: number; active?: boolean; importedConditions?: string[];
 }) {
   if (position === 3) return <Block4 title={general.title} active={active} data={content.includes} visual={content.media?.visual?.[0]} media={content.media} editing={editing} canEditMedia={canEditMedia} />;
   if (position === 4) return <Block5 itinerary={content.itinerary} photos={content.itineraryPhotos} editing={editing} mediaEditing={mediaEditing} daysKey={daysKey} />;
@@ -152,7 +152,7 @@ function ContentBlock({ content, position, owner, editing, general, changed, can
   if (position === 7) return <Block8 items={(content.media ?? NO_MEDIA).passenger} editing={editing} />;
   if (position === 2) return <Media media={content.media} programId={owner} />;
   if (position === 0) return <General data={general} card={<CardSlot media={content.media} />} />;
-  return <Block9 data={content.related} includes={content.includes} general={general} owner={owner} editing={editing} changed={changed} canConfigure={canConfigure} />;
+  return <Block9 importedConditions={importedConditions} data={content.related} includes={content.includes} general={general} owner={owner} editing={editing} changed={changed} canConfigure={canConfigure} />;
 }
 
 export function refreshCurrentData(open: boolean, refresh: () => void) {
@@ -242,7 +242,7 @@ export default function Editor({ general, canEdit, canEditMedia = canEdit, canDe
   const [status, setStatus] = useState("");
   const [reset, setReset] = useState(general.version);
   const [reviewing, setReviewing] = useState<ReturnType<typeof wordSnapshot>>();
-  const [staged, setStaged] = useState<ReturnType<typeof wordSnapshot> & { keys: number[] }>();
+  const [staged, setStaged] = useState<ReturnType<typeof wordSnapshot> & { keys: number[]; importedConditions?: string[] }>();
   const [wordFile, setWordFile] = useState<WordFile>();
   const [wordGroups, setWordGroups] = useState<Group[]>([]);
   const [confirmation, setConfirmation] = useState<{ target?: Group | "publish" }>();
@@ -309,23 +309,33 @@ export default function Editor({ general, canEdit, canEditMedia = canEdit, canDe
       Object.assign(next, { [key]: catalogs[key]?.filter(({ id }) => ids.includes(id)) ?? [] });
       applied.push(key);
     }
-    const { includes, prices, itinerary } = reviewing.content;
+    const { includes, prices, itinerary, tours } = reviewing.content;
     const sections = { ...reviewing.content,
       includes: { ...includes, items: (groups.lists ?? includes.items) as IncludesData["items"] },
       itinerary: selection.itinerary ?? itinerary,
-      prices: { ...prices, hotels: selection.hotels ?? prices.hotels,
+      tours: { ...tours, saved: selection.tours?.map(({ name, body, amount }) =>
+        ({ name, body, amount: amount == null ? null : String(amount) })) ?? tours.saved },
+      prices: { ...prices, ...changes.notes, hotels: selection.hotels ?? prices.hotels,
+        supplements: selection.supplements?.map(({ label, amount }) => ({ label, amount: String(amount) })) ?? prices.supplements,
         rates: selection.rates?.map(({ label, amount }) => ({ label, amount: String(amount) })) ?? prices.rates },
     };
-    for (const key of ["lists", "itinerary", "hotels", "rates"] as const) {
+    for (const key of ["lists", "itinerary", "hotels", "rates", "supplements", "tours"] as const) {
       const rows = groups[key];
       if (!rows) continue;
       drafts.current[key] = { rows };
       applied.push(key);
     }
+    for (const key of ["rateNotes", "supplementNotes"] as const) {
+      const value = changes.notes?.[key];
+      if (!value) continue;
+      drafts.current[key] = { value };
+      applied.push(key);
+    }
     applied.forEach(mark);
     const keys = SECTIONS.map((_, index) => (staged?.keys[index] ?? 0) +
       Number(applied.some((key) => (positions[key as DraftGroup] ?? 0) === index)));
-    setStaged({ general: next, content: sections, keys });
+    const conditions = selection.conditions?.filter(({ kind }) => kind === "condicion").map(({ body }) => body);
+    setStaged({ general: next, content: sections, keys, importedConditions: conditions?.length ? conditions : staged?.importedConditions });
     setWordGroups([...new Set([...wordGroups, ...applied])]);
     setWordFile(file);
     setReviewing(undefined);
@@ -535,8 +545,8 @@ export default function Editor({ general, canEdit, canEditMedia = canEdit, canDe
           <Media media={content?.media} programId={id} editing={mediaEditing} /></fieldset>}
         {content && position >= 3 && (canEdit || ((key === "itinerary" || key === "passengers" || key === "related-conditions") && canEditMedia) ?
           <fieldset key={`${reset}-${key === "itinerary" ? 0 : staged?.keys[position] ?? 0}`} disabled={pending} className="grid min-w-0 gap-4">
-            <ContentBlock active={key === active} content={staged && position <= 5 ? staged.content : content} position={position} owner={id} editing={canEdit || key === "passengers" ? editing : undefined} general={general} canConfigure={canDelete} canEditMedia={canEditMedia}
-              mediaEditing={mediaEditing} daysKey={staged?.keys[4]} changed={(target) => mark(target ?? "general")} />
+            <ContentBlock active={key === active} content={staged && position <= 6 ? staged.content : content} position={position} owner={id} editing={canEdit || key === "passengers" ? editing : undefined} general={general} canConfigure={canDelete} canEditMedia={canEditMedia}
+              importedConditions={staged?.importedConditions} mediaEditing={mediaEditing} daysKey={staged?.keys[4]} changed={(target) => mark(target ?? "general")} />
           </fieldset> : <ContentBlock active={key === active} content={content} position={position} owner={id} general={general} />)}
       </SectionCard>)}</div>
       </DownloadContext>
