@@ -205,18 +205,21 @@ it("compares current edits, linked tours and existing departures", () => {
     tours: [{ ...tour, amount: "53" }, shared], conditions: lists, departures: rows });
 });
 
-it("stages the reviewed blocks without replacing shared tours", async () => {
+it("stages every reviewed block without replacing shared tours", async () => {
   const { ui, block, accept } = wordEditor();
   const editing = block(6).editing as BlockEditing;
   const lists = [{ kind: "incluye", body: "Local" }];
   ui.act(() => editing.stage("lists", { rows: lists }));
-  const { supplements, tours, conditions, notes } = synthetic.blocks;
-  const selection = { supplements: supplements.data, tours: tours.data, conditions: conditions.data, notes: notes.data, departures: rows };
-  const groups = { supplements: supplements.data, tours: tours.data, lists: conditions.data };
-  const changes = { general: {}, groups, notes: { rateNotes: ["Por noche"], supplementNotes: ["Por fecha"] }, departures: rows };
+  const { general, itinerary, hotels, rates, includes, excludes, supplements, tours, conditions } = synthetic.blocks;
+  const selection = Object.fromEntries(Object.entries(synthetic.blocks).map(([key, block]) => [key, block.data]));
+  const groups = { itinerary: itinerary.data, hotels: hotels.data, rates: rates.data, supplements: supplements.data,
+    tours: tours.data, lists: [...includes.data, ...excludes.data, ...conditions.data] };
+  const changes = { general: { title: general.data.title }, groups, notes: { rateNotes: ["Por noche"], supplementNotes: ["Por fecha"] }, departures: rows };
   vi.mocked(prepareWordBlocksAction).mockResolvedValueOnce(changes);
   await accept(selection);
   expect(prepareWordBlocksAction).toHaveBeenCalledWith(selection, lists);
+  expect((block(6).editing as BlockEditing).isDirty("general")).toBe(true);
+  expect(textOf(ui.tree)).toContain("2 salidas pendientes");
   expect(block(6).content).toMatchObject({ tours: { shared: [shared], saved: [{ name: tours.data[0].name }] },
     prices: { ...changes.notes, supplements: supplements.data.map(({ label, amount }) => ({ label, amount: String(amount) })) } });
   expect(block(8).importedConditions).toEqual(conditions.data.filter((row) => row.kind === "condicion").map(({ body }) => body));

@@ -257,6 +257,10 @@ test("imports own conditions without resetting local global switch, legal notice
   expect(warning()).toBeDefined();
   checkbox().onChange({ currentTarget: { checked: false } });
   expect(warning).toThrow("Missing element");
+  importedConditions = ["Nueva condición"];
+  expect(find((props) => (props as { value?: string }).value === importedConditions?.[0])).toBeDefined();
+  expect(checkbox().checked).toBe(false);
+  expect(legal()).toMatchObject({ value: "Aviso pendiente" });
 });
 
 test("restoring conditions keeps saved custom conditions and other list drafts", async () => {
