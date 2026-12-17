@@ -81,9 +81,11 @@ function RowTable<Key extends string>({ group, title, values, fields, editing, c
             {editing && <th scope="col" className="w-12 px-1 py-2"><span className="sr-only">Acciones</span></th>}
           </tr></thead>
           <tbody>{displayed.map(({ key: rowKey, value }, index) => <tr key={rowKey} className="mt-excel-data-row align-top">
-            {fields.map(([key, label]) => <td key={key} className={editing ? "p-0" : "px-3 py-2.5 wrap-anywhere text-mt-ink"}>
+            {fields.map(([key, label]) => <td key={key} title={editing && key === "hotel" ? value[key] : undefined}
+              className={editing ? "p-0" : "px-3 py-2.5 wrap-anywhere text-mt-ink"}>
               {editing ? <BlockField hiddenLabel label={`${label}, fila ${index + 1}`} value={value[key]} readOnly={editing.blocked}
-                id={key === first ? `${id}-${rowKey}` : undefined} decimal={key === "amount"} className={cellInput}
+                id={key === first ? `${id}-${rowKey}` : undefined} decimal={key === "amount"}
+                className={key === "hotel" ? `${cellInput} text-ellipsis focus:text-clip` : cellInput}
                 choices={key === "hotelCategory" ? categories : undefined}
                 error={error(key, value[key], false)} showError={editing.failed === group} change={(text) => stage(rows.map((row) =>
                   row.key === rowKey ? { ...row, value: { ...row.value, [key]: text } } : row))} /> : shownValue(key, value[key])}
