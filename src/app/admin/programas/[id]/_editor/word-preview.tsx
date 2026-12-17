@@ -1,0 +1,80 @@
+import { formatShortDate, formatUsd } from "../../../../../lib/content/format";
+import type { WordBlockId, WordPreview } from "../../../../../lib/imports/word";
+import type { WordIssue } from "../../../../../lib/imports/word/types";
+import type { PricesData } from "./block-6";
+import type { ToursData } from "./block-7";
+
+export type WordSelection = { [K in WordBlockId]?: WordPreview["blocks"][K]["data"] };
+export type WordComparison = Omit<WordSelection, "rates" | "supplements" | "tours"> &
+  Pick<Partial<PricesData>, "rates" | "supplements"> & { tours?: ToursData["saved"]; useGlobalConditions?: boolean };
+export const generalKeys = ["mtpeCode", "title", "days", "nights", "destination", "recorrido", "cities", "countries", "airlines", "flightLabel", "airRoute", "origin"] as const;
+const wordFields: Record<string, string> = {
+  mtpeCode: "Código MTPE", title: "Título", days: "Días", nights: "Noches", destination: "Destino", recorrido: "Recorrido", cities: "Ciudades",
+  countries: "Países", airlines: "Aerolíneas", flightLabel: "Vuelo", airRoute: "Ruta aérea", country: "País", city: "Ciudad",
+  hotel: "Hotel", hotelCategory: "Categoría", label: "Concepto", amount: "Importe", day: "Día", origin: "Origen", date: "Salida", returnDate: "Regreso", body: "Descripción",
+};
+
+
+export function wordNotice({ row, field, message, detail, code }: WordIssue) {
+  const hint = code === "duration_mismatch" ? "Revisa la duración. Se usarán los días de la cabecera." :
+    code === "departure_return" ? "Revisa la fecha de regreso calculada con los días de la cabecera." :
+    code === "departure_year" ? "Comprueba el cambio de año en esta salida." : message;
+  return [row && `Fila ${row}`, field && wordFields[field], hint, detail].filter(Boolean).join(" · ");
+}
+
+function money(value: string | number | null) {
+  if (value === null || value === "") return "Sin precio";
+  const amount = Number(String(value).replace(",", "."));
+  return Number.isFinite(amount) ? formatUsd(amount) : value;
+}
+
+export function departureTable(rows: NonNullable<WordSelection["departures"]>, current?: WordSelection["departures"]) {
+  const prices = new Map(current?.map(({ date, priceDouble }) => [date, priceDouble]));
+  return <table className="w-full text-left text-xs tabular-nums">
+    <thead className="sticky top-0 bg-mt-canvas text-mt-secondary"><tr>
+      <th scope="col" className="p-2">Salida</th><th scope="col" className="p-2 text-right">Doble del Word</th>
+      {current && <th scope="col" className="px-4 py-2">Al guardar</th>}
+    </tr></thead>
+    <tbody>{rows.map(({ date, priceDouble }, index) => {
+      const today = prices.get(date);
+      return <tr key={index} className="border-t border-mt-border">
+        <td className="p-2"><time dateTime={date}>{formatShortDate(date)}</time></td>
+        <td className="p-2 text-right font-semibold">{formatUsd(priceDouble)}</td>
+        {current && <td className="px-4 py-2">{today === undefined ? "Nueva" :
+          <><strong>Ya existe</strong> · Se omite{today !== priceDouble && <span className="text-amber-900"> · precio distinto: hoy {formatUsd(today)}</span>}</>}</td>}
+      </tr>;
+    })}</tbody>
+  </table>;
+}
+
+const subheadings = { requisito: "Requisitos", condicion: "Condiciones propias", tarifa: "Tarifas", suplemento: "Suplementos" };
+
+export function wordDetails(data: WordSelection[WordBlockId] | WordComparison[WordBlockId], fields: (typeof generalKeys)[number][],
+  source?: WordPreview["blocks"]["general"]["source"]) {
+  if (!Array.isArray(data)) return fields.map((key) => {
+    const value = data?.[key];
+    const text = Array.isArray(value) ? value.join(", ") : String(value ?? "");
+    const candidate = key === "title" || key === "cities" || key === "flightLabel" ? source?.[key] : undefined;
+    const original = Array.isArray(candidate) ? candidate.join(", ") : candidate;
+    return <li key={key} className="wrap-anywhere"><span className="font-semibold">{wordFields[key]}</span> · {original && text && original !== text &&
+      <><span className="text-mt-secondary">{original}</span> → <span className="sr-only">Se guardará como </span></>}{text || "—"}</li>;
+  });
+  return data.map((row, index) => {
+    const previous = data[index - 1];
+    if ("name" in row) return <li key={index} className="border-b border-mt-border py-1 last:border-none">
+      <div className="flex justify-between gap-2 font-bold"><span>{row.name}</span><span className="shrink-0">{money(row.amount)}</span></div>
+      {row.body && (row.body.length <= 90 ? <p>{row.body}</p> : <details className="group">
+        <summary className="cursor-pointer text-mt-blue"><span className="group-open:hidden">{row.body.slice(0, 88)}… </span>
+          <span className="font-semibold group-open:hidden">Ver más</span><span className="hidden group-open:inline">Ocultar descripción</span></summary>
+        <p>{row.body}</p></details>)}
+    </li>;
+    if ("amount" in row) return <li key={index} className="flex justify-between gap-2"><span>{row.label}</span>
+      <strong className="shrink-0 tabular-nums">{money(row.amount)}</strong></li>;
+    if ("day" in row) return <li key={index} className="mb-1"><strong>Día {row.day} · {row.title}</strong> {row.body}</li>;
+    if ("hotel" in row) return <li key={index}>{[row.hotel, row.hotelCategory, row.city, row.country || "Falta el país"].join(" · ")}</li>;
+    if ("kind" in row) return <li key={index}>
+      {row.kind !== "incluye" && row.kind !== "no_incluye" && (!previous || !("kind" in previous) || row.kind !== previous.kind) &&
+        <strong className="block pt-1">{subheadings[row.kind]}</strong>}
+      {row.body}</li>;
+  });
+}

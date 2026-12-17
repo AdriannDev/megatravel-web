@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { byName, findAll, mountHooks, textOf } from "../../../../../components/programs/detail/hook-harness";
-import type { WordPreview } from "../../../../../lib/imports/word";
+import { internalFormat } from "../../../../../lib/imports/fixtures/internal-format";
+import { readWord, type WordPreview } from "../../../../../lib/imports/word";
 import { saveWordProgramGroupAction } from "../../actions";
 import { saveEditor } from "./editor";
 import WordDialog from "./word-dialog";
@@ -42,12 +43,59 @@ it("compares local edits, starts empty and passes only the enabled, reviewed blo
   expect(textOf(ui.tree)).toContain("sin guardar");
   expect(byName(ui.tree, apply, "button").props.disabled).toBeTruthy();
   const checks = findAll(ui.tree, (node) => node.props.type === "checkbox");
-  expect(checks).toHaveLength(6);
+  expect(checks).toHaveLength(11);
   expect(checks.every((node) => !node.props.checked)).toBe(true);
-  expect(checks.filter((node) => node.props.disabled)).toHaveLength(4);
+  expect(checks.filter((node) => node.props.disabled)).toHaveLength(9);
   ui.act(() => (byName(ui.tree, "Incluye", "input").props.onChange as () => void)());
   await (byName(ui.tree, apply, "button").props.onClick as () => Promise<void>)();
   expect(onApply).toHaveBeenCalledWith({ includes: preview.blocks.includes.data }, file);
+});
+
+const synthetic = readWord(internalFormat({ header: ["MTPE: 845321", "VIAJE DE PRUEBA", "04 DÍAS / 03 NOCHES"],
+  tourRows: [["Jardines del Río", "Recorrido entre invernaderos con una visita al vivero y al parque de flores de la ciudad de prueba.", "USD 28"]],
+  rateRows: [["08/04", "10/04", "1234", "1390", "980"], ["18/04", "20/04", "1324", "1500", "1050"]] }), { today: "2026-12-01" });
+
+it("selects and clears detected blocks in editor order and shows a synthetic document for a new program", async () => {
+  const onApply = vi.fn();
+  const initial = { ...file, preview: synthetic };
+  const ui = mountHooks(WordDialog, { initial, onApply, onClose: vi.fn() });
+  const checks = () => findAll(ui.tree, (node) => node.props.type === "checkbox");
+  expect(checks().map((node) => node.props["aria-label"])).toEqual(["Datos generales", "Itinerario", "Incluye", "No incluye",
+    "Hoteles", "Tarifas", "Suplementos", "Notas de tarifas", "Salidas", "Tours opcionales", "Requisitos y condiciones"]);
+  expect(checks().every((node) => !node.props.checked)).toBe(true);
+  expect(textOf(ui.tree)).toMatch(/Cabecera: 4 días. Itinerario: 3 días.*Datos generales.*Origen.*Puerto Alba/i);
+  expect(textOf(ui.tree)).toMatch(/USD 1,234.*2027.*Jardines del Río.*USD 28.*Recorrido entre invernaderos.*Requisitos.*Identificación.*Condiciones/i);
+  expect(findAll(ui.tree, (node) => node.type === "details")).not.toHaveLength(0);
+  const click = (name: string) => ui.act(() => (byName(ui.tree, name, "button").props.onClick as () => void)());
+  click("Seleccionar todos");
+  expect(checks().every((node) => node.props.checked)).toBe(true);
+  click("Limpiar selección");
+  expect(byName(ui.tree, apply, "button").props.disabled).toBe(true);
+  click("Seleccionar todos");
+  await (byName(ui.tree, apply, "button").props.onClick as () => Promise<void>)();
+  expect(onApply).toHaveBeenCalledWith(Object.fromEntries(Object.entries(synthetic.blocks).map(([key, block]) => [key, block.data])), initial);
+});
+
+it("compares replacements, template visibility and repeated dates including a different price", () => {
+  const local = { useGlobalConditions: true, departures: synthetic.blocks.departures.data.map((row, i) => i ? row : { ...row, priceDouble: 1510 }),
+    supplements: [{ label: "Extra local", amount: "65" }], tours: [{ name: "Tour local", body: "Paseo", amount: null }],
+    notes: [{ kind: "tarifa" as const, body: "Nota actual" }], conditions: [{ kind: "condicion" as const, body: "Condición actual" }] };
+  const ui = mountHooks(WordDialog, { current: local, initial: { ...file, preview: synthetic }, onApply: vi.fn(), onClose: vi.fn() });
+  const text = textOf(ui.tree);
+  expect(text).toMatch(/Extra local.*Nota actual.*Tour local.*Condición actual/);
+  expect(text.match(/Ya existe/g)).toHaveLength(2);
+  expect(text.match(/precio distinto: hoy USD 1,510/g)).toHaveLength(1);
+  expect(text).toMatch(/solo se añaden fechas nuevas/i);
+  expect(text).toMatch(/reemplaza.*plantilla global/i);
+  expect(text).toContain(synthetic.blocks.departures.issues.find(({ code }) => code === "departure_return")!.detail);
+});
+
+it("omits forbidden blocks and departure actions for a restricted preview", () => {
+  const restricted = readWord(internalFormat(), { allowRates: false });
+  const ui = mountHooks(WordDialog, { initial: { ...file, preview: restricted }, onApply: vi.fn(), onClose: vi.fn() });
+  expect(findAll(ui.tree, (node) => node.props.type === "checkbox").map((node) => node.props["aria-label"]))
+    .toEqual(["Datos generales", "Itinerario", "Incluye", "No incluye", "Tours opcionales", "Requisitos y condiciones"]);
+  expect(textOf(ui.tree)).not.toMatch(/plantilla CSV|tu rol/i);
 });
 
 it("blocks a mismatched MTPE and cancels without applying", () => {
