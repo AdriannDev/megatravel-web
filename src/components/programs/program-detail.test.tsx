@@ -246,6 +246,15 @@ test("hides the supplements dialog button with two supplements or fewer", () => 
   expect(render({ program })).not.toContain("Ver suplementos completos");
 });
 
+test("024 R3 and R4 keep itinerary photos widescreen and related covers square at every width", () => {
+  const html = render();
+  const itinerary = between(html, 'id="itinerario"', 'id="tarifas"');
+  expect(itinerary).toMatch(/aspect-video[^>]*><img[^>]*object-cover/);
+  expect(itinerary).not.toMatch(/:aspect-/);
+  const related = between(html, 'id="relacionados"', 'id="condiciones"');
+  expect(related.match(/aspect-square[^>]*><img[^>]*object-cover/g)).toHaveLength(8);
+});
+
 test("renders optional tours with the catalog image and city, or a styled placeholder without a sample photo", () => {
   const html = between(render(), 'id="opcionales"', 'id="experiencias"');
   expect(html).toMatch(/<img[^>]*tours%2Facropolis\.webp.*Atenas.*Acrópolis.*USD 95.*por persona/);

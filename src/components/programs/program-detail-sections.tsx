@@ -209,8 +209,8 @@ function Itinerary({ program, photos, whatsapp }: { program: ProgramJson; photos
             <Carousel variant="single" label="Fotos del itinerario" arrowsLabel="Fotos" dotsLabel="Foto del itinerario">
               {photos.map((photo, index) => (
                 <figure key={index}>
-                  <div className="relative aspect-[4/3] overflow-clip rounded-home-xl bg-home-outline-hover max-[760px]:aspect-[1.49]">
-                    <Image src={photoUrl(photo.url) ?? ""} alt={photo.alt} fill sizes="(max-width: 760px) 100vw, 50vw" className="object-cover" />
+                  <div className="relative aspect-video overflow-clip rounded-home-xl bg-home-outline-hover">
+                    <Image src={photoUrl(photo.url) ?? ""} alt={photo.alt} fill sizes="(width < 760px) 100vw, (min-width: 1440px) 624px, 45vw" className="object-cover" />
                   </div>
                   {photo.caption.trim() && <figcaption className="mt-[13px] text-sm max-[760px]:mt-2 max-[760px]:text-xs">{photo.caption}</figcaption>}
                 </figure>
@@ -344,8 +344,8 @@ function RelatedPrograms({ programs, subtitle }: { programs: ProgramCardProps[];
           const duration = `${program.days} días / ${program.nights} noches`;
           return (
             <article key={program.code} className={card}>
-              <div className="relative aspect-[312/226] w-full flex-none bg-home-outline-hover">
-                {photo ? <Image src={photo} alt="" fill sizes="(max-width: 760px) 76vw, (max-width: 960px) 33vw, 25vw" className="object-cover" />
+              <div className="relative aspect-square w-full flex-none bg-home-outline-hover">
+                {photo ? <Image src={photo} alt="" fill sizes="(width < 760px) 76vw, (width < 960px) 30vw, (min-width: 1440px) 312px, 22vw" className="object-cover" />
                   : <ImageOff aria-hidden="true" size={26} strokeWidth={1.5} className="absolute inset-0 m-auto text-home-navy" />}
                 <span className="absolute -bottom-5 right-3 inline-flex min-h-[27px] items-center rounded-home-sm bg-home-blue px-[11px] text-[11px] font-extrabold uppercase leading-tight text-white shadow-[0_4px_8px_rgba(21,45,73,.14)]">{duration}</span>
               </div>

@@ -18,6 +18,7 @@ const call = (element: { props: Record<string, unknown> }, name: string, event?:
 test("shows «Galería en preparación» without photos", () => {
   const markup = renderToStaticMarkup(<Gallery photos={[]} />);
   expect(markup).toContain("Galería en preparación");
+  expect(markup).toContain("aspect-video");
   expect(markup).not.toContain("<button");
 });
 
@@ -28,6 +29,8 @@ test("preloads only the cover and offers every thumbnail, including the cover", 
   expect(markup.match(/data-thumb=/g)).toHaveLength(8);
   expect(markup.match(/aria-pressed="true"/g)).toHaveLength(1);
   expect(markup).toContain("Creta");
+  expect(markup.match(/aspect-video/g)).toHaveLength(1 + photos.length);
+  expect(markup.match(/object-cover/g)).toHaveLength(1 + photos.length);
 });
 
 function mountGallery(items = photos) {
