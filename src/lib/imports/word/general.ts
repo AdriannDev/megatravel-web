@@ -1,7 +1,8 @@
 import { formatTitle } from "../../content/title-case";
 import { labelKey } from "./catalogs";
 import type { WordElement } from "./document";
-import { wordBlock, wordIssue, type WordGeneral, type WordGeneralBlock, type WordIssue } from "./types";
+import { wordHeadingKey } from "./sections";
+import { wordBlock, wordIssue, type WordGeneral, type WordGeneralBlock, type WordIssue, type WordListRow } from "./types";
 
 const fields = {
   title: /^(?:titulo|titulo del programa|programa|nombre del programa|paquete)$/,
@@ -20,10 +21,11 @@ const fields = {
 type Field = keyof typeof fields;
 
 function fieldFor(label: string) {
-  const normalized = labelKey(label);
+  const normalized = wordHeadingKey(label);
   return (Object.keys(fields) as Field[]).find((key) => fields[key].test(normalized));
 }
 const maxInteger = 2_147_483_647;
+const durationLine = /^\d+\s*d[ií]as?\s*(?:\/|&|y)\s*\d+\s*noches?\.?$/i;
 
 function durationValues(key: "days" | "nights", raw: string, fullDuration: boolean) {
   const unit = key === "days" ? "d[ií]as?" : "noches?";
@@ -31,36 +33,76 @@ function durationValues(key: "days" | "nights", raw: string, fullDuration: boole
   return [...raw.matchAll(new RegExp(expression, "gi"))].map((match) => Number(match[1]));
 }
 
-function labeledNames(value: string) {
+function labeledNames(value: string, stripPeriod: boolean) {
   const names = new Map<string, string>();
   for (const item of value.split(/[,;/\n•|]+|\s+[-–—]\s+/)) {
-    const name = item.trim();
+    const trimmed = item.trim();
+    const name = stripPeriod ? trimmed.replace(/\.$/, "") : trimmed;
     if (name) names.set(labelKey(name), name);
   }
   return [...names.values()];
 }
 
+function includedFlight(includes: WordListRow<"incluye">[], checkTime: () => void) {
+  let route: string[] = [];
+  const airlines = new Map<string, string>();
+  for (const { body } of includes) {
+    checkTime();
+    const ticket = /^boleto\s+a[eé]reo\s+(?:en la ruta\s+)?(.+)$/i.exec(body)?.[1];
+    if (!ticket) continue;
+    const [path] = ticket.split(/[,;]|\s+(?:v[ií]a|en clase)\s+/i, 1);
+    const legs = path.split(/\/{2,}/).map((part) =>
+      part.split(/\s*[/–—]\s*|\s+-\s+/).map((city) => city.trim().replace(/\.$/, "")));
+    if (legs.some((leg) => leg.length < 2 || leg.some((city) => !city))) continue;
+
+    const cities = legs.flatMap((leg, i) => i > 0 && labelKey(legs[i - 1].at(-1) ?? "") === labelKey(leg[0]) ? leg.slice(1) : leg);
+    const start = labelKey(cities[0]);
+    const connection = route.findLastIndex((city) => labelKey(city) === start);
+    if (!route.length) route = cities;
+    else if (connection === route.length - 1) route = route.concat(cities.slice(1));
+    else if (connection >= 0 && labelKey(cities.at(-1) ?? "") === start) {
+      const afterConnection = connection + 1;
+      route = route.slice(0, afterConnection).concat(cities.slice(1), route.slice(afterConnection));
+    }
+    else continue;
+
+    const airline = /\bv[ií]a\s+(.+?)(?=[,.;(]|\s+(?:en clase|o code\s*share)\b|$)/i.exec(ticket)?.[1].trim();
+    if (airline) airlines.set(labelKey(airline), airline);
+  }
+  const cities = route.map(formatTitle);
+  return { origin: cities[0], route: cities.join(" - "), airlines: [...airlines.values()].join(", ") };
+}
+
 export function generalCandidate(
   elements: WordElement[],
+  includes: WordListRow<"incluye">[],
   checkTime: () => void,
-  resolve?: (data: WordGeneral, issues: WordIssue[]) => void,
 ) {
   const values = new Map<Field, Set<string>>();
   const issues: WordIssue[] = [];
   const data: WordGeneral = {};
   let pending: Field | undefined;
+  let nextIsTitle = false;
+  let unlabelledTitle: string | undefined;
   const add = (field: Field, value: string) => {
     const entries = values.get(field) ?? new Set<string>();
     if (value.trim()) entries.add(value.trim());
     values.set(field, entries);
   };
-  const line = (text: string) => {
-    const match = /^([^:\t]+)[:\t]\s*([\s\S]*)$/.exec(text) ?? /^((?:c[oó]digo(?: de)?\s+)?mtpe)\s*#?\s*(\d+)$/i.exec(text);
+  const line = (text: string, paragraph = false) => {
+    const labelLine = text.replace(/^\s*i\s+/i, "");
+    const match = /^([^:\t]+)[:\t]\s*([\s\S]*)$/.exec(labelLine) ?? /^((?:c[oó]digo(?: de)?\s+)?mtpe)\s*#?\s*(\d+)$/i.exec(labelLine);
     const field = fieldFor(match?.[1] ?? text);
+    const duration = paragraph && durationLine.test(text);
+    if (paragraph && nextIsTitle && !field && !duration) unlabelledTitle ??= text;
+    nextIsTitle = paragraph && ((field === "mtpeCode" && !!match?.[2]) || (!field && pending === "mtpeCode"));
     if (field) {
       const value = match?.[2] ?? "";
       add(field, value);
       pending = value ? undefined : field;
+    } else if (duration) {
+      add("duration", text);
+      pending = undefined;
     } else if (pending) {
       add(pending, text);
       pending = undefined;
@@ -69,7 +111,7 @@ export function generalCandidate(
 
   for (const element of elements) {
     checkTime();
-    if (!Array.isArray(element)) line(element.text);
+    if (!Array.isArray(element)) line(element.text, true);
     else for (const row of element) {
       checkTime();
       for (let i = 0; i < row.length; i++) {
@@ -78,6 +120,15 @@ export function generalCandidate(
         else line(row[i]);
       }
     }
+  }
+  if (unlabelledTitle && !values.get("title")?.size) add("title", unlabelledTitle);
+
+  const flight = includedFlight(includes, checkTime);
+  if (flight.origin && !values.get("flightLabel")?.size) {
+    add("flightLabel", "Vuelo incluido");
+    if (!values.get("airRoute")?.size) add("airRoute", flight.route);
+    if (flight.airlines && !values.get("airlines")?.size) add("airlines", flight.airlines);
+    data.origin = flight.origin;
   }
 
   for (const field of ["mtpeCode", "days", "nights"] as const) {
@@ -114,7 +165,7 @@ export function generalCandidate(
       continue;
     }
     if (field === "cities" || field === "countries" || field === "airlines") {
-      const names = labeledNames(value);
+        const names = labeledNames(value, field !== "airlines");
       if (names.length) data[field] = names;
       else issues.push(wordIssue("invalid", field));
     } else data[field] = value;
@@ -134,7 +185,6 @@ export function generalCandidate(
   else issues.push(wordIssue("missing", "flightLabel"));
 
   const { title, cities } = data;
-  resolve?.(data, issues);
   if (data.title !== undefined) data.title = formatTitle(data.title);
   if (data.cities !== undefined) data.cities = data.cities.map(formatTitle);
   const block: WordGeneralBlock = wordBlock(data, Object.keys(data).length > 0 || flightSource !== undefined, issues);

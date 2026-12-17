@@ -9,6 +9,7 @@ const issueMessages = {
   catalog_missing: "No se encontró una coincidencia en el catálogo.",
   catalog_ambiguous: "Hay varias coincidencias en el catálogo. Elige la correcta en el editor.",
   flight_label_review: "Revisa el texto de vuelo y elige la etiqueta en el editor.",
+  duration_mismatch: "Los días de la cabecera difieren de los días del itinerario.",
   currency: "Comprueba que el importe esté expresado en USD.",
   not_detected: "No se encontró contenido aplicable para este bloque.",
   forbidden: "Tu rol no permite proponer este bloque.",

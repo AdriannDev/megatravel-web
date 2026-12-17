@@ -42,12 +42,20 @@ export function readWord(bytes: Uint8Array, options: WordReadOptions = {}): Word
   const { sections, departureDates } = wordSections(elements, checkTime);
   const allowRates = options.allowRates !== false;
   const restrictedIssues = allowRates ? [] : [wordIssue("forbidden")];
+  const includes = wordList(sections.includes, "incluye", checkTime);
+  const general = generalCandidate(sections.general, includes.data, checkTime);
+  const itinerary = itineraryCandidate(sections.itinerary, checkTime);
+  const issues = departureDates ? [wordIssue("departure_dates")] : [];
+  const { days } = general.data;
+  if (days !== undefined && itinerary.data.length > 0 && days !== itinerary.data.length) {
+    issues.push({ ...wordIssue("duration_mismatch", "days"), detail: `Cabecera: ${days} días. Itinerario: ${itinerary.data.length} días.` });
+  }
   const preview = {
     blocks: {
-      general: generalCandidate(sections.general, checkTime),
-      includes: wordList(sections.includes, "incluye", checkTime),
+      general,
+      includes,
       excludes: wordList(sections.excludes, "no_incluye", checkTime),
-      itinerary: itineraryCandidate(sections.itinerary, checkTime),
+      itinerary,
       hotels: allowRates ? hotelCandidate(sections.hotels, checkTime) : wordBlock([], false, restrictedIssues),
       rates: allowRates ? rateCandidate(sections.rates, checkTime) : wordBlock([], false, restrictedIssues),
       supplements: wordBlock([], false, restrictedIssues),
@@ -56,7 +64,7 @@ export function readWord(bytes: Uint8Array, options: WordReadOptions = {}): Word
       tours: wordBlock([], false, []),
       conditions: wordBlock([], false, []),
     },
-    issues: departureDates ? [wordIssue("departure_dates")] : [],
+    issues,
   };
   checkTime();
   return options.catalogs ? resolveWordCatalogs(preview, options.catalogs, checkTime) : preview;
