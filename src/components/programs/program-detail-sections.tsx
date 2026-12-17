@@ -99,7 +99,7 @@ function Notes({ items }: { items: readonly string[] }) {
 
 const th = "h-[39px] bg-home-bg px-4 text-[11px] font-bold uppercase leading-[1.3] tracking-[1px] text-home-muted max-[760px]:px-3 max-[760px]:text-[10px] max-[760px]:tracking-[.6px]";
 const td = "h-12 border-t border-home-border px-4 py-[9px] leading-[1.45] max-[760px]:px-3";
-const tableFrame = "overflow-clip rounded-home-lg border border-home-border";
+const tableFrame = "overflow-clip rounded-home-lg border border-home-border print:break-inside-avoid print:overflow-visible";
 const subheading = "mb-[13px] text-lg font-bold leading-tight tracking-[-.3px] text-home-ink max-[760px]:mb-3";
 
 /** Label + USD price table; rows from `visible` on are shown only without JavaScript and in print (their dialog has them). */
@@ -145,7 +145,7 @@ const serviceIcon = "grid size-[22px] flex-none place-items-center rounded-full"
 function ServiceList({ title, items, icon, tone, divided }: { title: string; items: string[]; icon: ReactNode; tone: string; divided?: boolean }) {
   if (!items.length) return null;
   return (
-    <div className={divided ? "mt-8 border-t border-home-border pt-[29px] first:mt-0 first:border-0 first:pt-0 max-[760px]:mt-[23px] max-[760px]:pt-[22px]" : undefined}>
+    <div className={divided ? "mt-8 border-t border-home-border pt-[29px] print:break-inside-avoid first:mt-0 first:border-0 first:pt-0 max-[760px]:mt-[23px] max-[760px]:pt-[22px]" : undefined}>
       <h3 className={subheading}>{title}</h3>
       <ul className={`grid gap-2.5 text-[15px] leading-[23px] max-[760px]:text-sm max-[760px]:leading-[1.55] ${tone}`}>
         {items.map((item, index) => <li key={index} className="flex items-start gap-3 max-[760px]:gap-2">{icon}{item}</li>)}
@@ -293,8 +293,9 @@ function HotelsAndRates({ program }: { program: ProgramJson }) {
   );
 }
 
-const card = "flex h-full flex-col overflow-clip rounded-home-card border border-home-border bg-home-surface";
-const clamp2 = "line-clamp-2 [overflow-wrap:anywhere]";
+const card = "flex h-full flex-col overflow-clip rounded-home-card border border-home-border bg-home-surface print:break-inside-avoid print:overflow-visible";
+const cardSizes = "print 50vw, (width < 760px) 76vw, (width < 960px) 30vw, (min-width: 1440px) 312px, 22vw";
+const clamp2 = "line-clamp-2 [overflow-wrap:anywhere] print:line-clamp-none";
 
 function OptionalTours({ tours }: { tours: DetailTour[] }) {
   if (!tours.length) return null;
@@ -307,14 +308,14 @@ function OptionalTours({ tours }: { tours: DetailTour[] }) {
           return (
             <article key={index} className={card}>
               <div className="relative aspect-video w-full flex-none bg-home-outline-hover">
-                {image ? <Image src={image} alt="" fill sizes="(max-width: 760px) 76vw, (max-width: 960px) 33vw, 25vw" className="object-cover" />
+                {image ? <Image src={image} alt="" fill loading="eager" sizes={cardSizes} className="object-cover" />
                   : <span className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-xs font-semibold text-home-navy">
                     <ImageOff aria-hidden="true" size={26} strokeWidth={1.5} />Imagen no disponible
                   </span>}
                 {image && city && <span className={`${photoTag} absolute left-3 top-3`}><MapPin aria-hidden="true" size={11} />{city}</span>}
               </div>
               <div className="flex flex-1 flex-col p-[18px] max-[760px]:px-[15px] max-[760px]:py-3.5">
-                {city && <p className={`${eyebrow} truncate tracking-[1.1px]`}>{city}</p>}
+                {city && <p className={`${eyebrow} truncate tracking-[1.1px] print:whitespace-normal`}>{city}</p>}
                 <h3 title={name} className={`${clamp2} mt-2 min-h-[2lh] text-[17px] font-bold leading-tight text-home-ink`}>{name}</h3>
                 <p title={body} className={`${clamp2} mb-3 mt-1.5 min-h-[2lh] whitespace-pre-line text-[13px] leading-[1.45] text-home-catalog-muted`}>{body}</p>
                 <p className="mt-auto border-t border-home-border pt-2.5">
@@ -345,13 +346,13 @@ function RelatedPrograms({ programs, subtitle }: { programs: ProgramCardProps[];
           return (
             <article key={program.code} className={card}>
               <div className="relative aspect-square w-full flex-none bg-home-outline-hover">
-                {photo ? <Image src={photo} alt="" fill sizes="(width < 760px) 76vw, (width < 960px) 30vw, (min-width: 1440px) 312px, 22vw" className="object-cover" />
+                {photo ? <Image src={photo} alt="" fill loading="eager" sizes={cardSizes} className="object-cover" />
                   : <ImageOff aria-hidden="true" size={26} strokeWidth={1.5} className="absolute inset-0 m-auto text-home-navy" />}
                 <span className="absolute -bottom-5 right-3 inline-flex min-h-[27px] items-center rounded-home-sm bg-home-blue px-[11px] text-[11px] font-extrabold uppercase leading-tight text-white shadow-[0_4px_8px_rgba(21,45,73,.14)]">{duration}</span>
               </div>
               <div className="flex flex-1 flex-col px-[18px] pb-[18px] pt-7 max-[760px]:px-[15px]">
                 <p className="grid grid-cols-[minmax(0,1fr)_auto] gap-2.5 text-[11px] font-semibold leading-[1.23] text-home-catalog-muted">
-                  <span title={country ?? undefined} className={`${eyebrow} truncate tracking-[1.1px]`}>{country}</span><span>{formatMtpe(program.code)}</span>
+                  <span title={country ?? undefined} className={`${eyebrow} truncate tracking-[1.1px] print:whitespace-normal`}>{country}</span><span>{formatMtpe(program.code)}</span>
                 </p>
                 <h3 title={program.title} className={`${clamp2} mt-2.5 min-h-[2lh] text-[19px] font-bold leading-[1.28] tracking-[-.45px] text-home-ink`}>
                   <Link href={detailHref} {...external}

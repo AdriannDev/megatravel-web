@@ -73,7 +73,11 @@ test("changes the hero inline, stops at each end and keeps the controls focusabl
   inactive("Imagen siguiente");
   expect(selected()).toEqual([1]);
   expect(status()).toBe("Imagen 2 de 2");
-  expect(findAll(harness.tree, (item) => item.props.alt === "Plaka")[0].props.preload).toBeFalsy();
+  const [current] = findAll(harness.tree, (item) => item.props.alt === "Plaka");
+  expect(current.props.preload).toBeFalsy();
+  expect(current.props.className).toContain("print:hidden");
+  const [cover] = findAll(harness.tree, (item) => item.props.alt === photos[0].alt);
+  expect(cover.props.className).toContain("print:block");
   click("Imagen anterior");
   expect(status()).toBe("Imagen 1 de 2");
 });

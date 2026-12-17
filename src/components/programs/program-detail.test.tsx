@@ -255,6 +255,20 @@ test("024 R3 and R4 keep itinerary photos widescreen and related covers square a
   expect(related.match(/aspect-square[^>]*><img[^>]*object-cover/g)).toHaveLength(8);
 });
 
+test("024 R5 prints the cover and complete cards with eagerly loaded images", () => {
+  const html = render();
+  const cover = html.match(/<div class="[^"]*order-0 [^"]*"><div role="group" aria-label="Galería del programa"/)?.[0];
+  expect(cover).toContain("print:break-inside-avoid");
+  expect(cover).not.toContain("print:hidden");
+  const tours = between(html, 'id="opcionales"', 'id="experiencias"');
+  expect(tours).toMatch(/<p title="Visita guiada"[^>]*print:line-clamp-none/);
+  for (const section of [tours, between(html, 'id="relacionados"', 'id="condiciones"')]) {
+    expect(section).toMatch(/<article[^>]*break-inside-avoid[^>]*print:overflow-visible/);
+    expect(section).toContain('loading="eager"');
+    expect(section).not.toContain('loading="lazy"');
+  }
+});
+
 test("renders optional tours with the catalog image and city, or a styled placeholder without a sample photo", () => {
   const html = between(render(), 'id="opcionales"', 'id="experiencias"');
   expect(html).toMatch(/<img[^>]*tours%2Facropolis\.webp.*Atenas.*Acrópolis.*USD 95.*por persona/);

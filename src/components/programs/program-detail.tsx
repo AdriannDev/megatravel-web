@@ -126,7 +126,7 @@ function Presentation({ program, departures, contact, shareUrl, downloads, media
           </div>
         </div>
         <div className="grid min-w-0 content-start gap-5 max-[760px]:contents print:my-4 print:block">
-          <div className="min-w-0 max-[760px]:order-0 print:hidden">
+          <div className="min-w-0 max-[760px]:order-0 print:break-inside-avoid print:mb-4">
             <Gallery photos={photos} />
           </div>
           {(places.length > 0 || cities.length > 0) && (
