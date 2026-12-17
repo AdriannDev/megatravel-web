@@ -3,7 +3,7 @@ import { addDays } from "../../content/time";
 import { formatTitle } from "../../content/title-case";
 import { labelKey } from "./catalogs";
 import type { WordElement } from "./document";
-import { amount, departureColumn, otherCurrency, rateCandidate, tableRows, usd } from "./tables";
+import { amount, departureColumn, otherCurrency, rateCandidate, tableRows, tableSection, usd } from "./tables";
 import { wordBlock, wordIssue, type WordIssue, type WordPreview, type WordRate } from "./types";
 
 const columns = {
@@ -106,7 +106,7 @@ function tariffNotes(cell: string) {
         : line;
     } else notes.push(line);
   }
-  return notes;
+  return notes.map((body) => ({ kind: "tarifa" as const, body }));
 }
 
 function displayDates(values: string[]) {
@@ -129,15 +129,29 @@ export function fareCandidates(
   let returnMismatch = false;
   let sawDate = false;
   let row = 0;
+  let afterRatesTable = false;
+  let noteParagraphs: string[] = [];
 
   for (const element of elements) {
-    if (!Array.isArray(element)) continue;
+    checkTime();
+    if (!Array.isArray(element)) {
+      if (element.heading) afterRatesTable = false;
+      if (afterRatesTable) {
+        const key = labelKey(element.text);
+        const withoutDates = key.replace(dates, " ").replace(monthLists, " ");
+        if (key === withoutDates || /[^\s,;/–—-]/.test(withoutDates)) noteParagraphs.push(element.text);
+      }
+      continue;
+    }
+    notes.push(...tariffNotes(noteParagraphs.join("\n")));
+    noteParagraphs = [];
+    afterRatesTable = tableSection(element) === "rates";
     const inUsd = element.slice(0, 2).some((cells) => cells.length === 1 && usd.test(cells[0]));
     for (const { fields, labels, cells } of tableRows(element, columns, checkTime, ["returning", ...rooms])) {
       if (!rooms.some((room) => labels[room])) continue;
       row++;
       if (cells.length === 1) {
-        notes.push(...tariffNotes(cells[0]).map((body) => ({ kind: "tarifa" as const, body })));
+        notes.push(...tariffNotes(cells[0]));
         previousRow = undefined;
         continue;
       }
@@ -209,6 +223,7 @@ export function fareCandidates(
       }
     }
   }
+  notes.push(...tariffNotes(noteParagraphs.join("\n")));
 
   const listed = listedDates(departureList, checkTime);
   if (listed.length && tableDates.size) {

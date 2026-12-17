@@ -170,7 +170,23 @@ test("R6–R8: aggregates separate room minima, supplements in cents and tariff 
     { kind: "tarifa", body: "TPL: Consultar disponibilidad." },
     { kind: "tarifa", body: "Tarifa: Válida hasta la primavera." },
     { kind: "tarifa", body: "Las cunas se solicitan por adelantado." },
+    { kind: "tarifa", body: "Tarifas vigentes hasta el último día del mes." },
+    { kind: "tarifa", body: "Precios por viajero." },
     { kind: "suplemento", body: "Los suplementos se suman a la tarifa base en algunas fechas de salida." },
+  ]);
+});
+
+test("R8: collects only notes below the rates table and combines labels with their next paragraph", () => {
+  const { notes } = readWord(internalFormat({
+    beforeRateTable: ["Importes preliminares."],
+    afterRateTable: [
+      "Abril: 08, 18", "08/04, 18/04", "RESERVAS DBL:", "Confirmar con la oficina.",
+      "La tarifa vence el 18 de abril.", "SALIDAS:", "Junio: 01, 20",
+    ],
+  })).blocks;
+  expect(notes.data.filter(({ kind }) => kind === "tarifa")).toEqual([
+    { kind: "tarifa", body: "Reservas DBL: Confirmar con la oficina." },
+    { kind: "tarifa", body: "La tarifa vence el 18 de abril." },
   ]);
 });
 
@@ -189,7 +205,7 @@ test.each([false, true])("R6–R10: combined date range with optional explicit t
     { label: "Sencilla", amount: 800 },
   ]);
   expect(blocks.supplements.data).toEqual([]);
-  expect(blocks.notes.data).toEqual([]);
+  expect(blocks.notes.data.some(({ kind }) => kind === "suplemento")).toBe(false);
   expect(blocks.departures.data).toEqual([
     { date: "2026-12-28", priceDouble: 750 }, { date: "2027-01-09", priceDouble: 750 },
   ]);

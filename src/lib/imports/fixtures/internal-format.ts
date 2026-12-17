@@ -12,6 +12,8 @@ type InternalFormatOptions = {
   tickets?: string[];
   rateColumns?: string[];
   rateRows?: string[][];
+  beforeRateTable?: string[];
+  afterRateTable?: string[];
   tourRows?: string[][];
   tourColumns?: string[];
   hotelRows?: string[][];
@@ -25,6 +27,8 @@ export function internalFormat({
   tickets = ["Boleto aéreo Puerto Alba / Villa Lirio / Puerto Alba vía Aerolínea Brisa, en clase económica."],
   rateColumns = ["Salida", "Retorno", "Doble / Triple", "Sencilla", "Niño (2 a 10 años)"],
   rateRows = [["08/04", "10/04", "USD 500", "USD 730", "USD 420"], ["18/04", "20/04", "USD 520", "USD 750", "USD 440"]],
+  beforeRateTable = [],
+  afterRateTable = ["Tarifas vigentes hasta el último día del mes.", "Precios por viajero."],
   tourRows = [["Jardines del Río 09/04", "Recorrido entre invernaderos", "USD 28"]],
   tourColumns = ["DETALLE", "DECRIPCIÓN", "PRECIO POR PAX."],
   hotelRows = [["Villa Lirio", "Posada de los Sauces", "Superior"]],
@@ -42,9 +46,10 @@ export function internalFormat({
       "DÍA 02 – XI’EL", "Tarde libre.", "DIA 3 VILLA LIRIO – PUERTO ALBA", "Traslado de regreso.",
       itineraryNotes, "La última visita se confirma durante el viaje.",
       "\tTARIFAS ESPECIALES "].map(paragraph),
+    ...beforeRateTable.map(paragraph),
     table([["PRECIOS EN DÓLARES AMERICANOS POR PERSONA\nSUJETOS A CAMBIOS"], rateColumns, ...rateRows]),
-    ...["Tarifas vigentes hasta el último día del mes.", "Precios por viajero.",
-      "VISITAS Y EXCURSIONES", "Los recorridos comienzan en el alojamiento.",
+    ...afterRateTable.map(paragraph),
+    ...["VISITAS Y EXCURSIONES", "Los recorridos comienzan en el alojamiento.",
       "TOURS OPCIONALES"].map(paragraph),
     table([["EXCURSIONES OPCIONALES – VILLA LIRIO"], tourColumns, ...tourRows]),
     table([["VUELOS PREVISTOS"], ["Tramo", "Horario"], ["Tramo A", "08:00"]]),
