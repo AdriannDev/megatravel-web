@@ -60,7 +60,7 @@ async function ProgramEditor({ params, searchParams }: Props) {
   const { title, mtpeCode, state, version, days, nights, cities, destination, origin, cruiseLineId,
     airRoute, flightLabelTyped, bookingUrl, descriptionUrl, reelUrl, reelCaption, newBadgeEnabled, newBadgeLabel, newBadgeEndsOn,
     useGlobalConditions, legalNotice, relatedSubtitle } = program;
-  const general = { id: program.id, title, mtpeCode, state, version, days, nights, cities, destination, origin, cruiseLineId,
+  const general = { id: program.id, title, mtpeCode, state, version, days, nights, cities, destination, origin, tier: program.tier, cruiseLineId,
     airRoute, flightLabel: flightLabelTyped, bookingUrl, descriptionUrl, reelUrl, reelCaption, newBadgeEnabled, newBadgeLabel, newBadgeEndsOn,
     useGlobalConditions, legalNotice, relatedSubtitle, zones, cruiseLine, countries, airlines, cardPromotions };
   const programRows = rows.filter((row) => row.program.id === program.id);

@@ -89,12 +89,13 @@ export function CatalogFilters({ query, rangeErrors, facets, total, catalogTotal
 
   const month = (value: string) => formatMonthYear(`${value}-01`).replace(/ (\d+)$/, " de $1");
   const named = (values: string[]): Option[] => values.map((value) => ({ value, label: value }));
+  const tierLabel = (value: string) => value === "estandar" ? "Estándar" : value === "confort" ? "Confort" : "Plus";
   const fields: { key: CatalogListKey; label: string; options: Option[]; format?: (value: string) => string }[] = [
     { key: "zona", label: "Zona", options: facets.zones.map(({ name, count }) => ({ value: name, label: name, count })) },
     { key: "pais", label: "País", options: named(facets.countries) },
     { key: "mes", label: "Mes de salida", options: facets.months.map((value) => ({ value, label: month(value) })), format: month },
     { key: "aerolinea", label: "Aerolínea", options: named(facets.airlines) },
-    { key: "categoria", label: "Categoría", options: named(facets.tiers) },
+    { key: "categoria", label: "Categoría", options: facets.tiers.map((value) => ({ value, label: tierLabel(value) })), format: tierLabel },
     { key: "promocion", label: "Promoción", options: facets.promotions.map(({ value, label }) => ({ value, label })),
       format: (value) => (value === "activas" ? "Cualquier promoción vigente" : value === "nuevo" ? "Nuevo producto" : value) },
     { key: "naviera", label: "Naviera", options: named(facets.cruiseLines) },

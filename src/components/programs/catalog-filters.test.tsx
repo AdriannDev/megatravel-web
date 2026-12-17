@@ -43,6 +43,8 @@ test("restores the seven ordered groups, cruise toggle, view and order in the na
   const groups = ["zona", "pais", "mes", "aerolinea", "categoria", "promocion", "naviera"] as const;
   const names = [...panel.matchAll(/<input\b(?=[^>]*type="checkbox")(?=[^>]*name="([^"]+)")/g)].map(([, name]) => name);
   expect([...new Set(names)]).toStrictEqual(groups);
+  expect(panel).toContain(">Confort<");
+  expect(panel).not.toMatch(/name="categoria"[^>]*value="(?:estandar|plus)"/);
   const query = parseCatalogParams(raw);
   for (const name of groups) {
     for (const value of query[name]) {
@@ -65,7 +67,7 @@ test("builds chip and page links from the same query with accessible names and c
   const withoutPromotion = buildCatalogHref(query, { promocion: ["nuevo"] });
   expect(html).toContain(`href="${withoutPromotion}"><span class="min-w-0">Promoción: FLASH SALE`);
   expect(html).toContain(`href="${buildCatalogHref(query, { pais: ["Grecia"] })}"><span class="min-w-0">País: Turquía`);
-  for (const text of ["Solo cruceros", "Categoría: confort", "Promoción: Nuevo producto", "Naviera: MSC"]) {
+  for (const text of ["Solo cruceros", "Categoría: Confort", "Promoción: Nuevo producto", "Naviera: MSC"]) {
     expect(html).toContain(`aria-label="Quitar filtro: ${text}"`);
   }
   expect(html).toMatch(/href="\/">Limpiar filtros/);

@@ -95,8 +95,19 @@ test("renders the spec §3 sections in the prototype order", () => {
     .toEqual(["salidas", "incluye", "itinerario", "tarifas", "opcionales", "experiencias", "relacionados", "condiciones"]);
 });
 
+test.each([["estandar", "Estándar"], ["confort", "Confort"], ["plus", "Plus"]] as const)(
+  "shows the %s badge only once beside the header price", (tier, label) => {
+    const html = render({ program: { ...complete.program, tier } });
+    const header = html.slice(0, html.indexOf('aria-label="Secciones del programa"'));
+    expect(header).toContain(`src="/categorias/${tier}.svg"`);
+    expect(html.match(/<img[^>]*alt="Categoría [^"]+"[^>]*>/g)).toHaveLength(1);
+    expect(header).toContain(`alt="Categoría ${label}"`);
+  },
+);
+
 test("renders the presentation: eyebrow, code, actions, stats, price, flight and date summary", () => {
   const html = render();
+  expect(html).not.toContain("/categorias/");
   const header = html.slice(0, html.indexOf('aria-label="Secciones del programa"'));
   expect(header).toMatch(/Europa · Mediterráneo.*MTPE-10038.*<h1 id="detalle-programa" tabindex="-1"[^>]*>Islas del Egeo<\/h1>/);
   expect(header).toMatch(/<h1 [^>]*text-balance[^>]*font-semibold/);
