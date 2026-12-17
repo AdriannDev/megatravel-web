@@ -202,8 +202,8 @@ test("counts missing countries without invalidating otherwise complete hotel row
   expect(markup).toContain("2 hoteles sin país");
   expect(markup.match(/Falta el país/g)).toHaveLength(2);
   const [paste] = dialog.mock.calls[0];
-  expect(paste.invalid(row)).toBe(false);
-  expect(paste.invalid({ ...row, city: "" })).toBe(true);
+  expect(paste.invalid(row, 0, [row])).toBe(false);
+  expect(paste.invalid({ ...row, city: "" }, 0, [row])).toBe(true);
 });
 
 test("shows hotel category options and rejects a pasted category outside the catalog", () => {

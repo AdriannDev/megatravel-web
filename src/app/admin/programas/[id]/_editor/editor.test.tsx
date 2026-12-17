@@ -64,7 +64,7 @@ test("distinguishes an unassigned draft quota from a sold-out published departur
     { ...departure, id: "publicada", quota: 0 }]);
   const html = await renderPage("producto", "departures");
   expect(html.match(/Sin cupo asignado/g)).toHaveLength(1);
-  expect(html).toMatch(/Sin cupo asignado.*salida-publicada.*Agotada/s);
+  expect(html).toMatch(/Sin cupo asignado.*salida-publicada.*Agotada/);
 });
 
 test.each([["marketing", true], ["ventas", false]] as const)("shows read-only itinerary days for %s and gates photo edits", async (role, canEditPhotos) => {
