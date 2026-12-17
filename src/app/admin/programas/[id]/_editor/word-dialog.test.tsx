@@ -80,6 +80,16 @@ it("selects and clears detected blocks in editor order and shows a synthetic doc
   expect(onApply).toHaveBeenCalledWith(Object.fromEntries(Object.entries(synthetic.blocks).map(([key, block]) => [key, block.data])), initial);
 });
 
+it("keeps long lists expandable in the dialog without a second scroll area", () => {
+  const preview = readWord(internalFormat({ tourRows: Array.from({ length: 20 }, (_, i) => [`Paseo ${i + 1}`, "Por el valle", "USD 20"]) }));
+  const ui = mountHooks(WordDialog, { initial: { ...file, preview }, onApply: vi.fn(), onClose: vi.fn() });
+  const tours = findAll(ui.tree, (node) => node.type === "section" && textOf(node).includes("Paseo 20"))[0];
+  expect(textOf(tours)).toContain("Tours opcionales (20)");
+  const more = findAll(tours, (node) => node.type === "details")[0];
+  expect(textOf(more)).toMatch(/Ver 17 más.*Paseo 4.*Paseo 20/);
+  expect(textOf(more)).not.toContain("Paseo 3");
+});
+
 it("compares replacements, template visibility and repeated dates including a different price", () => {
   const local = { useGlobalConditions: true, departures: synthetic.blocks.departures.data.map((row, i) => i ? row : { ...row, priceDouble: 1510 }),
     supplements: [{ label: "Extra local", amount: "65" }], tours: [{ name: "Tour local", body: "Paseo", amount: null }],

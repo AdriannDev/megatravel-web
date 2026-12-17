@@ -16,8 +16,8 @@ const wordFields: Record<string, string> = {
 
 
 export function wordNotice({ row, field, message, detail, code }: WordIssue) {
-  const hint = code === "duration_mismatch" ? "Revisa la duración. Se usarán los días de la cabecera." :
-    code === "departure_return" ? "Revisa la fecha de regreso calculada con los días de la cabecera." :
+  if (code === "duration_mismatch") return `Revisa la duración. ${detail} Se usarán los días de la cabecera.`;
+  const hint = code === "departure_return" ? "Revisa la fecha de regreso calculada con los días de la cabecera." :
     code === "departure_year" ? "Comprueba el cambio de año en esta salida." : message;
   return [row && `Fila ${row}`, field && wordFields[field], hint, detail].filter(Boolean).join(" · ");
 }
@@ -71,7 +71,7 @@ export function wordDetails(data: WordSelection[WordBlockId] | WordComparison[Wo
     return <li key={key} className="wrap-anywhere"><span className="font-semibold">{wordFields[key]}</span> · {original && text && original !== text &&
       <><span className="text-mt-secondary">{original}</span> → <span className="sr-only">Se guardará como </span></>}{text || "—"}</li>;
   });
-  return data.map((row, index) => {
+  const items = data.map((row, index) => {
     const previous = data[index - 1];
     if ("name" in row) return <li key={index} className="border-b border-mt-border py-1 last:border-none">
       <div className="flex justify-between gap-2 font-bold"><span>{row.name}</span><span className="shrink-0">{money(row.amount)}</span></div>
@@ -89,4 +89,14 @@ export function wordDetails(data: WordSelection[WordBlockId] | WordComparison[Wo
         <strong className="block pt-1">{subheadings[row.kind]}</strong>}
       {row.body}</li>;
   });
+  if (items.length <= 6) return items;
+  return [...items.slice(0, 3), <li key="more">
+    <details className="group/list">
+      <summary className="cursor-pointer py-2 font-bold text-mt-blue focus-visible:outline-2 focus-visible:outline-mt-blue">
+        <span className="group-open/list:hidden">Ver {items.length - 3} más</span>
+        <span className="hidden group-open/list:inline">Ver menos</span>
+      </summary>
+      <ul>{items.slice(3)}</ul>
+    </details>
+  </li>];
 }

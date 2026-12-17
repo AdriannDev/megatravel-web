@@ -134,7 +134,8 @@ export default function WordDialog({ current, dirty, initial, onApply, onClose }
         </div>}
         {preview && !mismatch && <>
           {dirty && <p className="rounded-lg bg-amber-50 p-3 text-amber-900">Hay cambios sin guardar. Revisa los valores del editor antes de reemplazarlos.</p>}
-          {preview.issues.filter(({ code }) => code !== "departure_dates" || visible.includes("departures")).map((issue, index) => <div key={index} className="flex items-center gap-3 rounded-lg bg-mt-blue-soft px-3 py-2 text-xs text-mt-ink">
+          {preview.issues.filter(({ code }) => code !== "departure_dates" || visible.includes("departures")).map((issue, index) => <div key={index} className="flex items-center gap-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            <TriangleAlert aria-hidden="true" className="size-4 shrink-0" />
             {wordNotice(issue)}{issue.code === "departure_dates" && <button type="button" className={`${buttonSecondary} shrink-0`}
               onClick={() => downloadCsv("plantilla-salidas.csv", encodeCsv("departures"))}><Download className="size-4" aria-hidden="true" />Plantilla CSV</button>}
           </div>)}
@@ -156,14 +157,14 @@ export default function WordDialog({ current, dirty, initial, onApply, onClose }
                   <span className="grid size-5 place-items-center rounded border border-slate-500 peer-checked:border-mt-blue peer-checked:bg-mt-blue peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-mt-blue peer-disabled:bg-slate-100">
                     {checked && <Check aria-hidden="true" className="size-4 text-white" />}</span>
                 </span>
-                {wordLabels[key]}<span id={`word-${key}`} className={`${pill} ms-auto ${tone}`}>
+                {wordLabels[key]}{Array.isArray(data) && data.length > 0 && ` (${data.length})`}<span id={`word-${key}`} className={`${pill} ms-auto ${tone}`}>
                   <Icon className="size-3.5 shrink-0" aria-hidden="true" />{confidence}
                 </span>
               </label>
               {!disabled && <>
                 {key === "departures" ? <>
                   <p className="mb-2 text-xs text-mt-secondary">Solo se añaden fechas nuevas, en borrador y sin cupo asignado. Completa los cupos en Salidas.</p>
-                  <div className="max-h-60 overflow-y-auto" tabIndex={0} role="region" aria-label="Fechas de salida y precios">
+                  <div role="region" aria-label="Fechas de salida y precios">
                     {departureTable(preview.blocks.departures.data, current?.departures)}
                   </div>
                 </> : <>
@@ -172,9 +173,9 @@ export default function WordDialog({ current, dirty, initial, onApply, onClose }
                     Para mostrar las condiciones propias del Word, desactiva «Usar plantilla global de Megatravel» en el editor.</p>}
                   <div className={`grid gap-2 text-xs leading-5 wrap-anywhere ${current ? "grid-cols-2" : ""}`}>
                     {current && <div className="min-w-0 rounded-lg bg-mt-canvas p-3"><h3 className="mb-1 font-bold text-mt-secondary">En el editor</h3>
-                      <ul className="max-h-52 overflow-y-auto pe-1">{details.length ? details : <li>Sin datos</li>}</ul></div>}
+                      <ul>{details.length ? details : <li>Sin datos</li>}</ul></div>}
                     <div className="min-w-0 rounded-lg bg-mt-canvas p-3"><h3 className="mb-1 font-bold text-mt-blue">Del Word</h3>
-                      <ul className="max-h-52 overflow-y-auto pe-1">{proposal}</ul>
+                      <ul>{proposal}</ul>
                       {key === "general" && preview.blocks.general.source?.flightLabel && !preview.blocks.general.data.flightLabel &&
                         <p className="mt-1">Texto de vuelo del Word · {preview.blocks.general.source.flightLabel} · Sin equivalencia. Se conserva la selección manual.</p>}
                     </div>
