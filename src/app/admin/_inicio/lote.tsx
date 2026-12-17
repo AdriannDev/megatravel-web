@@ -76,7 +76,7 @@ export function BatchBar({ rows, can, promotions, clear }: {
       description={`${count} · Dejarán de mostrarse en la web`}
       save={(reason) => run(() => retireDeparturesAction(targetsOf(rows.filter(({ state }) => state !== "retirado")), reason), `${count} retiradas`)} />}
     {action === "eliminar" && <ConfirmDelete title={`¿Eliminar ${count}?`}
-      description="Las fechas seleccionadas se eliminarán del CMS. Esta acción es permanente."
+      description="Las fechas seleccionadas se eliminarán del Panel. Esta acción es permanente."
       confirmLabel={rows.length === 1 ? "Eliminar salida" : "Eliminar salidas"}
       preview={() => previewDeleteDeparturesAction(targetsOf(rows)) as Promise<Confirmation | { error: string }>}
       confirm={(confirmation) => deleteDeparturesAction(targetsOf(rows), confirmation)}

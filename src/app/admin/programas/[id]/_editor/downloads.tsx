@@ -59,7 +59,7 @@ type DownloadEditor = {
 export const DownloadContext = createContext<DownloadEditor | null>(null);
 
 const conditionsCard = { kind: "conditions", label: "Documento completo de condiciones", accept: ".pdf,application/pdf", type: "un PDF" } as const;
-const modes = { auto: "Auto CMS", upload: "Subir archivo", link: "Enlace" };
+const modes = { auto: "Automático", upload: "Subir archivo", link: "Enlace" };
 const names = { word: "Word", pdf: "PDF", conditions: "condiciones", social: "contenido para redes" };
 type Mode = keyof typeof modes;
 
@@ -131,7 +131,7 @@ function DownloadCard({ programId, kind, label, accept, type, saved, editing, ch
     {editing && mode === "auto" && !automatic &&
       <button type="button" className={buttonSecondary} disabled={blocked}
         onClick={() => save((version) => setProgramDownloadAutoAction(programId, version, kind))}>
-        {current ? "Volver a Auto CMS" : "Guardar Auto CMS"}</button>}
+        {current ? "Volver a automático" : "Guardar automático"}</button>}
     {editing && mode === "upload" && type && <label className="flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-dashed border-mt-border-strong p-2.5 text-xs font-semibold text-mt-secondary hover:border-mt-blue focus-within:outline-2 focus-within:outline-mt-blue">
       <Upload className="size-3.5 text-mt-blue" aria-hidden="true" />{upload ? "Reemplazar" : "Seleccionar archivo..."}
       <input type="file" accept={accept} aria-label={`Subir ${label}`} disabled={blocked} className="sr-only" onChange={(event) => {
@@ -151,7 +151,7 @@ function DownloadCard({ programId, kind, label, accept, type, saved, editing, ch
     </div>}
     <div role="status" className="grid min-w-0 gap-1 text-xs text-mt-secondary">
       {busy && <p>Guardando…</p>}
-      <p className="font-bold">{current ? `Guardado: ${upload ? "Archivo" : modes[current.mode]}` : automatic ? "Auto CMS por defecto" : "Sin archivo ni enlace."}</p>
+      <p className="font-bold">{current ? `Guardado: ${upload ? "Archivo" : modes[current.mode]}` : automatic ? "Automático por defecto" : "Sin archivo ni enlace."}</p>
       {automatic && (!current || (current.mode === "auto" && current.unavailableReason === "no_text")) ?
         <p>Añade condiciones o un aviso legal para generar el PDF</p> :
         current?.available !== undefined && <p>{current.available ? "Disponible en la ficha pública" : "Disponible cuando el programa esté publicado y tenga una salida vigente"}</p>}

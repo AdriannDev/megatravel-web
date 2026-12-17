@@ -73,7 +73,7 @@ export const OPERATIONS_NAVIGATION: NavGroup[] = [
 ];
 
 export const OPERATIONS_FOOTER_LINKS: NavItem[] = [
-  { label: "Volver al CMS", href: "/admin", icon: ArrowLeft, match: "exact" },
+  { label: "Volver al Panel", href: "/admin", icon: ArrowLeft, match: "exact" },
 ];
 
 /** D10: `/admin/operaciones` and its subroutes use the Operations frame. */
@@ -95,7 +95,7 @@ export function isActive({ href, match, section = href, also }: NavItem, pathnam
 
 /** UX-3: `CMS › [parent section] › current page`. */
 export function cmsTrail(pathname: string): { trail: Crumb[]; page: string } {
-  const root = { label: "CMS", href: "/admin" };
+  const root = { label: "Panel", href: "/admin" };
   const item = CMS_NAVIGATION.flatMap(({ items }) => items).find((entry) => isActive(entry, pathname));
   if (!item) return { trail: [], page: root.label };
   if (item.href === "/admin/programas" && pathname !== item.href) {
@@ -107,7 +107,7 @@ export function cmsTrail(pathname: string): { trail: Crumb[]; page: string } {
 /** D2: `CMS › Operaciones › current page`. */
 export function operationsTrail(pathname: string): { trail: Crumb[]; page: string } {
   const item = OPERATIONS_NAVIGATION.flatMap(({ items }) => items).find((entry) => isActive(entry, pathname));
-  return { trail: [{ label: "CMS", href: "/admin" }, { label: "Operaciones", href: OPERATIONS }], page: item?.label ?? "Dashboard" };
+  return { trail: [{ label: "Panel", href: "/admin" }, { label: "Operaciones", href: OPERATIONS }], page: item?.label ?? "Dashboard" };
 }
 
 /** Moves focus to the page heading (or the content) after navigation and from the skip link. */

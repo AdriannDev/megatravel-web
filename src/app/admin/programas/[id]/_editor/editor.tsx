@@ -213,7 +213,7 @@ export async function saveEditor(id: string, version: number, data: FormData, di
       version = result.version;
     }
     if (!publish) return { version, saved, departures };
-    const result = await setProgramState(id, "publicado", "Publicación desde el CMS");
+    const result = await setProgramState(id, "publicado", "Publicación desde el Panel");
     return "error" in result ? { version, saved, error: result.error, departures } : { version: result.version, saved, departures };
   } catch {
     return { version, saved, error: "connection" as const, failed: active, departures };

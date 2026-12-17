@@ -17,7 +17,7 @@ export default async function LoginPage() {
         <Image src="/megatravel-logo.png" alt="Megatravel" width={1600} height={536} unoptimized className="h-9 w-auto" />
         <div>
           <h1 id="login-title" className="font-heading text-xl font-extrabold">Iniciar sesión</h1>
-          <p className="mt-2 text-sm text-mt-secondary">Entra con tu email y tu contraseña del CMS.</p>
+          <p className="mt-2 text-sm text-mt-secondary">Entra con tu email y tu contraseña.</p>
         </div>
         <LoginForm />
       </section>

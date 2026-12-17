@@ -80,7 +80,7 @@ export default function Sidebar({
   user,
   retirementCount,
   alerts,
-  label = "Secciones del CMS",
+  label = "Secciones del Panel",
   home = "/admin",
 }: {
   groups: NavGroup[];
@@ -149,7 +149,7 @@ export default function Sidebar({
         <Link
           href={home}
           aria-label={collapsed === false ? undefined : "Megatravel"}
-          title={collapsed ? "Megatravel CMS" : undefined}
+          title={collapsed ? "Panel de Megatravel" : undefined}
           className="flex items-center gap-2.5 rounded-lg mt-folded:mx-auto"
         >
           {/* eslint-disable-next-line @next/next/no-img-element -- static brand assets, as in the prototype */}

@@ -32,7 +32,7 @@ export default function DeleteProgram({ program, nextId, returnHref }: {
       </button>
       {open && (
         <ConfirmDelete title={`¿Eliminar ${formatMtpe(program.mtpeCode)}?`} confirmLabel="Eliminar programa"
-          description={`Se eliminará «${program.title}» y todas sus salidas del CMS.`}
+          description={`Se eliminará «${program.title}» y todas sus salidas del Panel.`}
           preview={() => previewDelete("program", program.id)}
           confirm={(confirmation) => confirmDelete("program", program.id, confirmation)}
           onDeleted={deleted} onClose={() => setOpen(false)} />

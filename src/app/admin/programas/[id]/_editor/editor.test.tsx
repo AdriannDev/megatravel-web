@@ -229,7 +229,7 @@ test("publishes after updating the pending blocks with consecutive versions and 
   expect(saveBlockAction).toHaveBeenNthCalledWith(2, program.id, 9, "cardPromotions", ["promo"]);
   expect(updateProgram).toHaveBeenCalledBefore(vi.mocked(saveBlockAction));
   expect(saveBlockAction).toHaveBeenCalledBefore(vi.mocked(setProgramState));
-  expect(setProgramState).toHaveBeenCalledExactlyOnceWith(program.id, "publicado", "Publicación desde el CMS");
+  expect(setProgramState).toHaveBeenCalledExactlyOnceWith(program.id, "publicado", "Publicación desde el Panel");
   const result = await saveEditor(program.id, 9, data, ["countries", "airlines"], true);
   expect(result).toEqual({ version: 9, saved: [], error: "conflict" });
   expect(errors[result.error!]).toBe("Los datos cambiaron. Revisa la versión actual antes de guardar");

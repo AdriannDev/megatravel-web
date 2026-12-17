@@ -15,7 +15,7 @@ const CONFLICT: ContentError = { error: "conflict" };
 /** Reason logged in state_changes when a quick add publishes (spec 009 §6). */
 export const QUICK_ADD_REASON = "Alta rápida";
 /** Reason logged in state_changes when the Salidas batch bar publishes (spec 018 T3). */
-export const PUBLISH_REASON = "Publicación en lote desde el CMS";
+export const PUBLISH_REASON = "Publicación en lote desde el Panel";
 
 type Tx = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
 const selected = { id: departures.id, version: departures.version, quota: departures.quota, state: departures.state, lastSeats: departures.lastSeats };

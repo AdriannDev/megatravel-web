@@ -40,7 +40,7 @@ test("renders the public noindex login with labeled fields and the login action"
   expect(html).toContain('aria-labelledby="login-title"');
   expect(html).toMatch(/<img(?=[^>]*src="\/megatravel-logo.png")[^>]*alt="Megatravel"/);
   expect(html).toMatch(/<h1[^>]*id="login-title"[^>]*>Iniciar sesión<\/h1>/);
-  expect(html).toContain("Entra con tu email y tu contraseña del CMS.");
+  expect(html).toContain("Entra con tu email y tu contraseña.");
   expect(html).toMatch(/<label[^>]*for="email"[^>]*>Email<\/label>/);
   expect(html).toMatch(/<input[^>]+id="email"[^>]+autocomplete="username"[^>]+required/i);
   expect(html).toMatch(/<label[^>]*for="password"[^>]*>Contraseña<\/label>/);
