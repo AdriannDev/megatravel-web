@@ -67,7 +67,7 @@ const bridge = (table: Table & { targetId: AnyPgColumn }, refs: Spec["refs"]): S
 const BLOCKS = {
   rates: spec("rates.write", t.programRates, { label: filled, amount }),
   supplements: spec("rates.write", t.supplements, { label: filled, amount }),
-  hotels: spec("rates.write", t.programHotels, { country: filled, city: filled, hotel: filled, hotelCategory: filled }),
+  hotels: spec("rates.write", t.programHotels, { country: anyText, city: filled, hotel: filled, hotelCategory: filled }),
   itinerary: spec("programs.write", t.itineraryDays, { day, title: filled, body: anyText }, (row: Row) => row),
   lists: spec("programs.write", t.programListItems, { kind, body: filled }),
   // R17: `addToCatalog: true` marks a tour created in the editor; it is also inserted in tour_catalog.

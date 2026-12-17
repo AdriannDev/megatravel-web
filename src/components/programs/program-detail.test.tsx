@@ -70,6 +70,17 @@ const markup = (element: React.ReactElement) => renderToStaticMarkup(element).re
 const render = (props: Partial<ProgramDetailProps> = {}) => markup(<ProgramDetail {...complete} {...props} />);
 const between = (html: string, from: string, to: string) => html.slice(html.indexOf(from), html.indexOf(to, html.indexOf(from)));
 
+test("023 R12: omits the country column when empty and labels the dash in a mixed table", () => {
+  const hotel = { country: "", city: "Villa Prisma", hotel: "Posada del Arco", category: "3 estrellas" };
+  const withoutCountry = render({ program: { ...complete.program, hotels: [hotel] } });
+  expect(withoutCountry).not.toMatch(/scope="col"[^>]*>País<|· <\/span>/);
+  expect(withoutCountry).toContain("Posada del Arco");
+  const mixed = render({ program: { ...complete.program, hotels: [...complete.program.hotels, hotel] } });
+  expect(mixed).toMatch(/scope="col"[^>]*>País</);
+  expect(mixed).toContain("País sin indicar");
+  expect(mixed).toContain("· Grecia");
+});
+
 test("renders the spec §3 sections in the prototype order", () => {
   const html = render();
   const marks = ['aria-label="Ruta de navegación"', 'id="detalle-programa"', 'aria-label="Secciones del programa"', 'id="salidas"',
