@@ -6,6 +6,7 @@ import { DetailSections } from "../../../components/programs/program-detail-sect
 import { getDb } from "../../../db/client";
 import * as t from "../../../db/schema";
 import { registerTestSchema } from "../../../db/test-schema";
+import { listPrograms } from "../../../lib/content/editor";
 import { getPublishedProgramJson } from "../../../lib/content/export";
 import { PERMISSIONS } from "../../../lib/content/permissions";
 import { indexProgram } from "../../../lib/content/public-catalog";
@@ -236,6 +237,7 @@ test("023: guarda los bloques nuevos y conserva la plantilla de la nota sin sele
     .toMatchObject([{ oldQuota: null, newQuota: 0, source: "manual", actor: productId }]);
   expect(await auditFor(rows[0].id)).toEqual([{ action: "alta", actor: productId }]);
 
+  expect((await listPrograms()).find((program) => program.id === id)?.completeness.sections.tables).toBe("partial");
   expect(await saveBlockAction(id, 1, "hotels", hotels)).toEqual({ version: 2 });
   expect(await setProgramState(id, "publicado", "Prueba de publicación")).toEqual({ version: 3 });
   const published = await getPublishedProgramJson(mtpeCode);
