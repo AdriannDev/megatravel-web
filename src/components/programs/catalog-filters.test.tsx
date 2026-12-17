@@ -9,13 +9,13 @@ import { CatalogFilters } from "./catalog-filters";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
 const facets: CatalogFacetOptions = {
-  countries: ["Turquía", "Grecia"], zones: [{ name: "Europa", count: 3 }], hotelCategories: ["Superior"], airlines: ["Iberia"],
+  countries: ["Turquía", "Grecia"], zones: [{ name: "Europa", count: 3 }], tiers: ["confort"], airlines: ["Iberia"],
   promotions: [{ value: "nuevo", label: "Nuevo producto", style: "nuevo" }, { value: "FLASH SALE", label: "FLASH SALE", style: "flash_sale" }],
   months: ["2027-01"], cruiseLines: ["MSC"],
 };
 const raw = {
   q: "Estambul hotel", desde: "2027-01-05", hasta: "2027-01-31", pais: ["Turquía", "Grecia"], zona: "Europa", mes: "2027-01",
-  duracion: "15+", categoria: "Clásico", promocion: ["nuevo", "FLASH SALE"], categoria_hotel: "Superior", aerolinea: "Iberia",
+  duracion: "15+", categoria: "confort", promocion: ["nuevo", "FLASH SALE"], categoria_hotel: "Superior", aerolinea: "Iberia",
   naviera: "MSC", destino: "Estambul", crucero: "1", orden: "precio_asc", vista: "lista", pagina: "2",
 };
 
@@ -40,7 +40,7 @@ test("restores the seven ordered groups, cruise toggle, view and order in the na
   expect(panel).toMatch(/<input(?=[^>]*name="hasta")(?=[^>]*min="2027-01-05")/);
   expect(panel).toContain("Selecciona las fechas en el calendario. Para una fecha exacta, elige el mismo día.");
   expect(html).toContain("Salidas desde 5 ene. 2027 hasta 31 ene. 2027");
-  const groups = ["zona", "pais", "mes", "aerolinea", "categoria_hotel", "promocion", "naviera"] as const;
+  const groups = ["zona", "pais", "mes", "aerolinea", "categoria", "promocion", "naviera"] as const;
   const names = [...panel.matchAll(/<input\b(?=[^>]*type="checkbox")(?=[^>]*name="([^"]+)")/g)].map(([, name]) => name);
   expect([...new Set(names)]).toStrictEqual(groups);
   const query = parseCatalogParams(raw);
@@ -50,7 +50,7 @@ test("restores the seven ordered groups, cruise toggle, view and order in the na
     }
   }
   expect(html).toMatch(/<select name="orden"[^>]*>(?:(?!<\/select>).)*value="precio_asc" selected=""/);
-  expect(panel).not.toMatch(/name="(?:destino|duracion|categoria)"/);
+  expect(panel).not.toMatch(/name="(?:destino|duracion|categoria_hotel)"/);
   for (const [name, value] of [ ["crucero", "1"], ["vista", "lista"], ["orden", "precio_asc"], ["q", "Estambul hotel"]]) {
     expect(panel).toContain(`<input type="hidden" name="${name}" value="${value}"/>`);
   }
@@ -65,7 +65,7 @@ test("builds chip and page links from the same query with accessible names and c
   const withoutPromotion = buildCatalogHref(query, { promocion: ["nuevo"] });
   expect(html).toContain(`href="${withoutPromotion}"><span class="min-w-0">Promoción: FLASH SALE`);
   expect(html).toContain(`href="${buildCatalogHref(query, { pais: ["Grecia"] })}"><span class="min-w-0">País: Turquía`);
-  for (const text of ["Solo cruceros", "Categoría: Superior", "Promoción: Nuevo producto", "Naviera: MSC"]) {
+  for (const text of ["Solo cruceros", "Categoría: confort", "Promoción: Nuevo producto", "Naviera: MSC"]) {
     expect(html).toContain(`aria-label="Quitar filtro: ${text}"`);
   }
   expect(html).toMatch(/href="\/">Limpiar filtros/);

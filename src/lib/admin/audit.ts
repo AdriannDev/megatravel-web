@@ -17,7 +17,7 @@ const FIELD_LABELS: Record<string, string> = {
   legalNotice: "Aviso legal", hotelNotes: "Notas de hoteles", rateNotes: "Notas de tarifas",
   supplementNotes: "Notas de suplementos", conditions: "Condiciones", useGlobalConditions: "Modo de condiciones",
   mtpeCode: "Código MTPE", title: "Título", days: "Días", nights: "Noches", destination: "Destino", destinationId: "Destino",
-  categoryId: "Categoría", cities: "Ciudades", flightLabelTyped: "Etiqueta de vuelo", flightLabel: "Etiqueta de vuelo", airRoute: "Ruta aérea",
+  categoryId: "Categoría", tier: "Categoría", cities: "Ciudades", flightLabelTyped: "Etiqueta de vuelo", flightLabel: "Etiqueta de vuelo", airRoute: "Ruta aérea",
   bookingUrl: "Enlace de reserva", descriptionUrl: "Enlace de descripción", reelUrl: "Enlace del reel",
   reelCaption: "Texto del reel", relatedSubtitle: "Subtítulo de relacionados", embedUrl: "Enlace incrustado",
   origin: "Origen", cruiseLineId: "Naviera", newBadgeEnabled: "Distintivo Nuevo",

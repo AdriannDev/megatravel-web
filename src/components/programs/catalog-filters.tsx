@@ -94,7 +94,7 @@ export function CatalogFilters({ query, rangeErrors, facets, total, catalogTotal
     { key: "pais", label: "País", options: named(facets.countries) },
     { key: "mes", label: "Mes de salida", options: facets.months.map((value) => ({ value, label: month(value) })), format: month },
     { key: "aerolinea", label: "Aerolínea", options: named(facets.airlines) },
-    { key: "categoria_hotel", label: "Categoría", options: named(facets.hotelCategories) },
+    { key: "categoria", label: "Categoría", options: named(facets.tiers) },
     { key: "promocion", label: "Promoción", options: facets.promotions.map(({ value, label }) => ({ value, label })),
       format: (value) => (value === "activas" ? "Cualquier promoción vigente" : value === "nuevo" ? "Nuevo producto" : value) },
     { key: "naviera", label: "Naviera", options: named(facets.cruiseLines) },

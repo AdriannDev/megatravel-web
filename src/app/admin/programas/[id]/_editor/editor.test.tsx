@@ -28,7 +28,7 @@ vi.mock("../../../catalogos/actions", () => ({ upsertCatalogItemAction: vi.fn() 
 vi.mock("../../actions", () => ({ cloneProgramAction: vi.fn(),
   saveBlockAction: vi.fn(), setProgramState: vi.fn(), updateProgram: vi.fn() }));
 const program = { id: "peru", title: "Circuito Perú", mtpeCode: 10038, version: 7, state: "borrador" as const,
-  days: 2, nights: 1, cities: ["Cusco"], origin: null, cruiseLineId: null, destination: "Perú",
+  days: 2, nights: 1, cities: ["Cusco"], origin: null, cruiseLineId: null, destination: "Perú", tier: null,
   airRoute: null, flightLabelTyped: null, bookingUrl: null, descriptionUrl: null, reelUrl: null, reelCaption: null,
   legalNotice: null, relatedSubtitle: null, hotelNotes: [], rateNotes: [], supplementNotes: [], useGlobalConditions: false, embedUrl: null,
   createdAt: new Date(0), updatedAt: new Date(0), createdBy: null, updatedBy: null };

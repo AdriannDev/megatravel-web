@@ -11,7 +11,7 @@ afterEach(() => vi.resetAllMocks());
 
 const minimal: ProgramJson = {
   code: 10038, title: "Islas del Egeo", days: 8, nights: 7,
-  zones: [], destination: null, origin: null, flightLabel: null, airRoute: null,
+  zones: [], destination: null, origin: null, tier: null, flightLabel: null, airRoute: null,
   countries: [], cities: [], airlines: [],
   bookingUrl: null, descriptionUrl: null, embedUrl: null, reel: null, fromPrice: null, departures: [],
   cruiseLine: null, newBadge: null, cardPromotions: [],

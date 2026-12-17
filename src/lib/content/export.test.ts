@@ -13,7 +13,7 @@ const departure = (date: string, extra: object = {}) => ({
 const rows = {
   program: {
     mtpeCode: 10001, title: "<b>Europa</b> clásica", days: 14, nights: 13, cities: ["Roma"],
-    destination: "Roma", flightLabelTyped: null, airRoute: null, bookingUrl: null, descriptionUrl: null, embedUrl: null,
+    destination: "Roma", tier: null, flightLabelTyped: null, airRoute: null, bookingUrl: null, descriptionUrl: null, embedUrl: null,
     useGlobalConditions: false, newBadgeEnabled: false, newBadgeLabel: null, newBadgeEndsOn: null,
     hotelNotes: ["Niños < 12"], rateNotes: ["<b>En USD</b>"], supplementNotes: ["Equipaje"],
     origin: "Lima", reelUrl: "https://example.com/reel", reelCaption: "<b>Conoce</b> Roma",
@@ -44,7 +44,7 @@ const rows = {
 test("015 R5: serializes the exact public contract on the retirement day in Lima", () => {
   expect(serializeProgram(rows, clock)).toStrictEqual({
     code: 10001, title: "Europa clásica", days: 14, nights: 13, zones: ["Europa", "Mediterráneo"],
-    destination: "Roma", origin: "Lima", countries: ["Italia"], airlines: [], cities: ["Roma"],
+    destination: "Roma", tier: null, origin: "Lima", countries: ["Italia"], airlines: [], cities: ["Roma"],
     flightLabel: null, airRoute: null, bookingUrl: null, descriptionUrl: null, embedUrl: null,
     reel: { url: "https://example.com/reel", caption: "Conoce Roma" },
     fromPrice: 1500, cruiseLine: null, newBadge: null,
@@ -92,6 +92,10 @@ test("R14: an expired promotion is not exported; no available departure gives fr
 
 const withProgram = (extra: Partial<ProgramRows["program"]>): ProgramRows =>
   ({ ...rows, program: { ...rows.program, ...extra } });
+
+test("024 R8: exposes the program tier in the public payload", () => {
+  expect(serializeProgram(withProgram({ tier: "plus" }), clock)).toHaveProperty("tier", "plus");
+});
 
 test("013 R3: «Nuevo» lasts through endsOn in the agency time zone, defaults to NUEVO and is null when disabled or expired", () => {
   const badge = (extra: object, at = clock) => serializeProgram(withProgram({ newBadgeEnabled: true, ...extra }), at).newBadge;

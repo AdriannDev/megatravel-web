@@ -34,6 +34,7 @@ const program: ProgramJson = {
   countries: ["Turquía", "Grecia", "Emiratos Árabes Unidos"],
   cities: ["Estambul", "Atenas", "Dubái"],
   airlines: [],
+  tier: null,
   flightLabel: null,
   airRoute: null,
   bookingUrl: "https://reservas.example/10038",

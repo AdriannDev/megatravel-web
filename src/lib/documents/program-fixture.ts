@@ -11,6 +11,7 @@ export const sampleProgram: ProgramJson = {
   countries: ["Perú"],
   airlines: [],
   cities: ["Pisac"],
+  tier: null,
   flightLabel: null,
   airRoute: null,
   bookingUrl: "https://megatravel.example/logo.png",

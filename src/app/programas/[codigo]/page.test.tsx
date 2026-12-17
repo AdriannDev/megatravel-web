@@ -28,6 +28,7 @@ const program: PublishedProgramDetail["program"] = {
   rates: [],
   supplements: [],
   optionalTours: [],
+  tier: null,
   flightLabel: null,
   airRoute: null,
   bookingUrl: null,

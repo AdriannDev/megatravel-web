@@ -12,6 +12,9 @@ export type CatalogSort = (typeof SORTS)[number];
 const VIEWS = ["tarjetas", "lista"] as const;
 export type CatalogView = (typeof VIEWS)[number];
 
+type ProgramTier = NonNullable<ProgramJson["tier"]>;
+export const PROGRAM_TIERS = ["estandar", "confort", "plus"] as const satisfies readonly ProgramTier[];
+
 /** `promocion` value for programs with a current «Nuevo» badge (013 R4). */
 export const NEW_PROMOTION = "nuevo";
 /** `promocion` value for programs with any promotion active today (003). */
@@ -29,7 +32,7 @@ export const isReservedPromotion = (value: string) =>
  * URL (017 D1).
  */
 const CATALOG_LISTS = [
-  "zona", "pais", "mes", "aerolinea", "categoria_hotel", "promocion", "naviera",
+  "zona", "pais", "mes", "aerolinea", "categoria", "promocion", "naviera",
 ] as const;
 export type CatalogListKey = (typeof CATALOG_LISTS)[number];
 
@@ -47,8 +50,7 @@ export type CatalogQuery = {
   desde?: string;
   hasta?: string;
   aerolinea: string[];
-  /** `program.hotels[].category`. */
-  categoria_hotel: string[];
+  categoria: ProgramTier[];
   /** "nuevo", "activas" (003) or the exact label of a promotion active today. */
   promocion: string[];
   naviera: string[];
@@ -66,7 +68,7 @@ export type CatalogFacetOptions = {
   /** "YYYY-MM", ascending. */
   months: string[];
   airlines: string[];
-  hotelCategories: string[];
+  tiers: ProgramTier[];
   /** Starts with `{ value: "nuevo", label: "Nuevo producto", style: "nuevo" }` when a program has a current «Nuevo» badge. */
   promotions: { value: string; label: string; style: PromotionStyle | "nuevo" }[];
   cruiseLines: string[];
@@ -145,7 +147,7 @@ export function parseCatalogParams(raw: RawCatalogParams): CatalogQuery {
     ...(desde ? { desde } : {}),
     ...(hasta ? { hasta } : {}),
     aerolinea: list("aerolinea"),
-    categoria_hotel: list("categoria_hotel"),
+    categoria: [...new Set(all("categoria").filter((value) => isOneOf(PROGRAM_TIERS, value)))],
     promocion: list("promocion"),
     naviera: list("naviera"),
     crucero: ["1", "true"].includes(read("crucero")),

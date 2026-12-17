@@ -13,7 +13,7 @@ import { parseMtpe } from "./mtpe";
 import {
   CATALOG_PAGE_SIZE, type CatalogFacetOptions, type CatalogPageResult,
   type CatalogQuery, type CatalogSort, ACTIVE_PROMOTIONS, catalogRangeErrors, isCatalogValue, isReservedPromotion, NEW_PROMOTION, parseCatalogParams,
-  type RawCatalogParams,
+  PROGRAM_TIERS, type RawCatalogParams,
 } from "./public-catalog-params";
 import { hoursSince } from "./time";
 
@@ -45,7 +45,7 @@ const now = () => new Date(Math.round(hoursSince(new Date(0)) * 3_600_000));
 // R18: only the columns needed by serializeProgram and the snapshot joins.
 const PROGRAM_COLUMNS = {
   id: programs.id, mtpeCode: programs.mtpeCode, title: programs.title, days: programs.days, nights: programs.nights,
-  cities: programs.cities, origin: programs.origin, destination: programs.destination,
+  cities: programs.cities, origin: programs.origin, destination: programs.destination, tier: programs.tier,
   flightLabelTyped: programs.flightLabelTyped, airRoute: programs.airRoute,
   bookingUrl: programs.bookingUrl, descriptionUrl: programs.descriptionUrl, hotelNotes: programs.hotelNotes,
   rateNotes: programs.rateNotes, supplementNotes: programs.supplementNotes, useGlobalConditions: programs.useGlobalConditions,
@@ -182,7 +182,7 @@ function matchesFilters(program: ProgramJson, query: CatalogQuery): boolean {
     && ((!desde && !hasta && mes.length === 0) || departures.some(({ date }) =>
       (!desde || date >= desde) && (!hasta || date <= hasta) && anyOf(mes, (month) => date.startsWith(`${month}-`))))
     && anyOf(query.aerolinea, (value) => program.airlines.includes(value))
-    && anyOf(query.categoria_hotel, (value) => program.hotels.some((hotel) => hotel.category === value))
+    && anyOf(query.categoria, (value) => program.tier === value)
     && anyOf(query.promocion, (value) => (value === NEW_PROMOTION ? program.newBadge !== null : departures.some((departure) =>
       departure.promotion !== null && (value === ACTIVE_PROMOTIONS
         || (!isReservedPromotion(value) && departure.promotion.label === value)))))
@@ -229,7 +229,7 @@ function facetsOf(programs: ProgramJson[]): CatalogFacetOptions {
     countries: sorted(programs.flatMap((program) => program.countries)),
     months: [...new Set(departuresOf.map((departure) => departure.date.slice(0, 7)))].sort(),
     airlines: sorted(programs.flatMap((program) => program.airlines)),
-    hotelCategories: sorted(programs.flatMap((program) => program.hotels.map((hotel) => hotel.category))),
+    tiers: PROGRAM_TIERS.filter((tier) => programs.some((program) => program.tier === tier)),
     promotions: [
       ...(programs.some((program) => program.newBadge !== null)
         ? [{ value: NEW_PROMOTION, label: "Nuevo producto", style: "nuevo" as const }] : []),

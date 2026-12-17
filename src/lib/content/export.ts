@@ -31,6 +31,7 @@ export type ProgramJson = {
   countries: string[];
   airlines: string[];
   cities: string[];
+  tier: Program["tier"];
   flightLabel: Program["flightLabelTyped"];
   airRoute: string | null;
   bookingUrl: string | null;
@@ -77,7 +78,7 @@ const plainOrNull = (text: string | null) => (text === null ? null : plain(text)
 const amount = (value: string) => Number(value);
 
 type Program = Pick<typeof programs.$inferSelect, "mtpeCode" | "title" | "days" | "nights" | "cities" | "origin"
-  | "destination" | "flightLabelTyped" | "airRoute" | "bookingUrl" | "descriptionUrl" | "embedUrl" | "reelUrl" | "reelCaption"
+  | "destination" | "tier" | "flightLabelTyped" | "airRoute" | "bookingUrl" | "descriptionUrl" | "embedUrl" | "reelUrl" | "reelCaption"
   | "hotelNotes" | "rateNotes" | "supplementNotes" | "useGlobalConditions" | "legalNotice" | "relatedSubtitle"
   | "newBadgeEnabled" | "newBadgeLabel" | "newBadgeEndsOn">;
 type Departure = Pick<typeof departures.$inferSelect, "date" | "state" | "quota" | "quotaVisible" | "retirementLeadDays"
@@ -135,6 +136,7 @@ export function serializeProgram(rows: ProgramRows, clock: Clock): ProgramJson {
     countries: rows.countries.map(plain),
     airlines: rows.airlines.map(plain),
     cities: program.cities.map(plain),
+    tier: program.tier,
     flightLabel: program.flightLabelTyped,
     airRoute: plainOrNull(program.airRoute),
     bookingUrl: plainOrNull(program.bookingUrl),
