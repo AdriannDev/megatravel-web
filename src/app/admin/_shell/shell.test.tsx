@@ -4,7 +4,7 @@ import { Children, isValidElement, useRef, useState, useSyncExternalStore, type 
 import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { SESSION_COOKIE, validateSessionToken, type Role } from "@/lib/auth/session";
-import { retiringSoonCount, userEmail } from "@/lib/content/board";
+import { userEmail } from "@/lib/content/board";
 import { PERMISSIONS, can, type Action } from "../../../lib/content/permissions";
 import { unreadAlerts } from "../../../lib/operations/alert-list";
 import AdminLayout from "../layout";
@@ -30,7 +30,7 @@ vi.mock("@/lib/auth/session", () => ({
   SESSION_COOKIE: "__Host-session",
   validateSessionToken: vi.fn(),
 }));
-vi.mock("@/lib/content/board", () => ({ retiringSoonCount: vi.fn(), userEmail: vi.fn() }));
+vi.mock("@/lib/content/board", () => ({ userEmail: vi.fn() }));
 vi.mock("../login/actions", () => ({ logout: vi.fn() }));
 vi.mock("../operaciones/actions", () => ({ markAlertsReadAction: vi.fn() }));
 vi.mock("../../../lib/operations/alert-list", () => ({ unreadAlerts: vi.fn() }));
@@ -75,7 +75,7 @@ function find(node: ReactNode, match: (type: unknown, props: Props) => boolean):
 const links = (html: string) => html.match(/<a [^>]*>/g) ?? [];
 
 test.each<Role>(["administrador", "producto", "marketing", "reservas", "ventas"])("008 R2 only Administración depends on the CMS role (%s)", (role) => {
-  const html = renderToStaticMarkup(<CmsShell retirementCount={Promise.resolve(0)} user={{ ...user, role }} allowed={allowedFor(role)} />);
+  const html = renderToStaticMarkup(<CmsShell user={{ ...user, role }} allowed={allowedFor(role)} />);
   const menu = links(html).map((link) => /href="([^"]+)"/.exec(link)?.[1]);
   const expected = ["/admin", "/admin/programas", "/admin/banners", "/admin/promociones", "/admin/mega-blog",
     "/admin/medios", "/admin/catalogos/paises", "/admin/automatizaciones", "/admin/operaciones", "/"];
@@ -204,7 +204,7 @@ test.each<[Role, string]>([
 
 function renderTrail(pathname: string) {
   vi.mocked(usePathname).mockReturnValue(pathname);
-  const html = renderToStaticMarkup(<CmsShell retirementCount={Promise.resolve(0)} user={user} allowed={allowedFor(user.role)} />);
+  const html = renderToStaticMarkup(<CmsShell user={user} allowed={allowedFor(user.role)} />);
   return { html, trail: html.match(/<nav aria-label="Ruta de navegación".*?<\/nav>/)?.[0] ?? "" };
 }
 
@@ -252,7 +252,7 @@ test("D3 the avatar shows the email initials and opens a menu with Cerrar sesió
 
 test.each<Role>(["administrador", "producto", "marketing", "reservas", "ventas"])(
   "spec 018 (014 D1) the top bar keeps the trail and the avatar, without search or «Nuevo Programa» for %s", (role) => {
-    const html = renderToStaticMarkup(<CmsShell retirementCount={Promise.resolve(0)} user={{ ...user, role }} allowed={allowedFor(role)} />);
+    const html = renderToStaticMarkup(<CmsShell user={{ ...user, role }} allowed={allowedFor(role)} />);
     expect(html).toContain('aria-label="Ruta de navegación"');
     expect(html).toContain('aria-controls="menu-usuario"');
     expect(html).not.toContain('role="search"');
@@ -260,22 +260,26 @@ test.each<Role>(["administrador", "producto", "marketing", "reservas", "ventas"]
   },
 );
 
-test.each([0, 7, 1234])("UX-4 the layout renders the retirement count %i next to Salidas y cupos", async (count) => {
-  vi.mocked(retiringSoonCount).mockResolvedValue(count);
+test.each(["/admin", "/admin/operaciones"])("024 R1 keeps the desktop sidebar in the viewport on %s", (path) => {
+  vi.mocked(usePathname).mockReturnValue(path);
+  const html = renderToStaticMarkup(<CmsShell user={user} allowed={allowedFor(user.role)} />);
+  const aside = html.match(/<aside[^>]*>/)?.[0];
+  for (const token of ["sm:sticky", "sm:top-0", "sm:h-dvh", "sm:self-start"]) expect(aside).toContain(token);
+});
 
+test("024 R2 keeps Salidas y cupos without a retirement count or error", async () => {
   const html = await renderLayout("CMS");
 
   expect(getCookie).toHaveBeenCalledWith(SESSION_COOKIE);
   expect(userEmail).toHaveBeenCalledWith("user");
-  expect(retiringSoonCount).toHaveBeenCalledOnce();
-  expect(links(html).find(link => link.includes('aria-current="page"'))).not.toContain("aria-label");
-  expect(html).toMatch(new RegExp(`aria-current="page"[^>]*>.*?Salidas y cupos.*?aria-hidden="true">${count}</span><span class="sr-only">${count} salidas próximas a retirarse`));
+  const active = html.match(/<a [^>]*aria-current="page"[^>]*>.*?<\/a>/)?.[0];
+  expect(active).not.toContain("aria-label");
+  expect(active?.replace(/<[^>]+>/g, "").trim()).toBe("Salidas y cupos");
+  expect(html).not.toContain("No se pudo cargar esta sección");
   expect(html).toContain(user.email);
 });
 
 test("R9 the layout keeps the skip link, its destination and the frame tokens", async () => {
-  vi.mocked(retiringSoonCount).mockResolvedValue(0);
-
   const html = await renderLayout("Programa");
 
   expect(html).toMatch(/href="#contenido-admin"[^>]*>Saltar al contenido/);
@@ -283,23 +287,6 @@ test("R9 the layout keeps the skip link, its destination and the frame tokens", 
   expect(html).toMatch(/class="font-dm-sans font-manrope mt-cms /);
 });
 
-test("UX-4 announces loading while the retirement count is pending", () => {
-  const html = renderToStaticMarkup(sidebar({ retirementCount: new Promise(() => {}) }));
-
-  expect(html).toMatch(/role="status"[^>]*>.*Cargando/);
-  expect(html).not.toContain("salidas próximas a retirarse");
-});
-
-test("UX-4 offers a local retry when the retirement count fails", async () => {
-  vi.mocked(retiringSoonCount).mockRejectedValue(new Error("Private query details"));
-
-  const html = await renderLayout("CMS");
-
-  expect(html).toContain("No se pudo cargar esta sección");
-  expect(html).toContain("Reintentar");
-  expect(html).not.toContain("Private query details");
-  expect(html).not.toContain("salidas próximas a retirarse");
-});
 
 test.each([undefined, { value: "invalid-token" }])("UX-4 leaves login without the frame (%j)", async (cookie) => {
   getCookie.mockReturnValue(cookie);
@@ -310,18 +297,17 @@ test.each([undefined, { value: "invalid-token" }])("UX-4 leaves login without th
   expect(html).toContain("<h1>Iniciar sesión</h1>");
   expect(html).not.toContain('id="menu-admin"');
   expect(html).not.toContain("Ruta de navegación");
-  expect(retiringSoonCount).not.toHaveBeenCalled();
   expect(userEmail).not.toHaveBeenCalled();
 });
 
 test("spec 018 UX2 the shell mounts the Toaster with its polite and alert live regions", () => {
-  const html = renderToStaticMarkup(<CmsShell retirementCount={Promise.resolve(0)} user={user} allowed={allowedFor(user.role)} />);
+  const html = renderToStaticMarkup(<CmsShell user={user} allowed={allowedFor(user.role)} />);
   expect(html).toMatch(/<div role="status" aria-live="polite">/);
   expect(html).toMatch(/<div role="alert">/);
 });
 
 const operationsLinks = (role: Role) =>
-  links(renderToStaticMarkup(<CmsShell retirementCount={Promise.resolve(0)} user={{ ...user, role }} allowed={allowedFor(role)} />));
+  links(renderToStaticMarkup(<CmsShell user={{ ...user, role }} allowed={allowedFor(role)} />));
 
 test("D2 the Operations menu has the six entries of the prototype and «Volver al CMS»", () => {
   vi.mocked(usePathname).mockReturnValue("/admin/operaciones");
@@ -333,7 +319,7 @@ test("D2 the Operations menu has the six entries of the prototype and «Volver a
     ["Alertas de acción", "/admin/operaciones/alertas"],
     ["Venta de sillas", "/admin/operaciones/ventas"],
   ]);
-  const html = renderToStaticMarkup(<CmsShell retirementCount={Promise.resolve(0)} user={user} allowed={allowedFor(user.role)} />);
+  const html = renderToStaticMarkup(<CmsShell user={user} allowed={allowedFor(user.role)} />);
   expect(html).toContain('<nav aria-label="Operaciones"');
   expect(html).not.toContain("Secciones del Panel");
   expect(html).toMatch(/href="\/admin"[^>]*>.*?Volver al Panel/);
@@ -367,7 +353,7 @@ test.each([
     trail: [{ label: "Panel", href: "/admin" }, { label: "Operaciones", href: "/admin/operaciones" }],
     page,
   });
-  const html = renderToStaticMarkup(<CmsShell retirementCount={Promise.resolve(0)} user={user} allowed={allowedFor(user.role)} />);
+  const html = renderToStaticMarkup(<CmsShell user={user} allowed={allowedFor(user.role)} />);
   const current = links(html).filter((link) => link.includes('aria-current="page"'));
   expect(current).toHaveLength(1);
   expect(current[0]).toContain(`href="${href}"`);
@@ -377,7 +363,7 @@ test.each([
 
 test("D10 a path that only starts with the Operations prefix keeps the CMS frame", () => {
   vi.mocked(usePathname).mockReturnValue("/admin/operacionesx");
-  const html = renderToStaticMarkup(<CmsShell retirementCount={Promise.resolve(0)} user={user} allowed={allowedFor(user.role)} />);
+  const html = renderToStaticMarkup(<CmsShell user={user} allowed={allowedFor(user.role)} />);
   expect(html).toContain("Secciones del Panel");
 });
 
@@ -395,7 +381,6 @@ test.each([[3, true], [0, false]])("D2 «Alertas de acción» shows %i urgent al
 });
 
 test("R8 the layout streams the user's unread notices into the bell and the «Alertas de acción» counter", async () => {
-  vi.mocked(retiringSoonCount).mockResolvedValue(0);
   vi.mocked(unreadAlerts).mockResolvedValue({ count: 4, urgentCount: 2, latest: [] });
   vi.mocked(usePathname).mockReturnValue("/admin/operaciones");
 
@@ -407,7 +392,6 @@ test("R8 the layout streams the user's unread notices into the bell and the «Al
 });
 
 test("R8 a failed notice read keeps the frame and the bell without a count", async () => {
-  vi.mocked(retiringSoonCount).mockResolvedValue(0);
   vi.mocked(unreadAlerts).mockRejectedValue(new Error("Private query details"));
 
   const html = await renderLayout("CMS");

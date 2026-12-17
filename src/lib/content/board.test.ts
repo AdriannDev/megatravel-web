@@ -3,7 +3,7 @@ import { afterAll, beforeEach, expect, test, vi } from "vitest";
 import { getDb } from "../../db/client";
 import { registerTestSchema } from "../../db/test-schema";
 import { departureOperations, departures, programs, promotions, programZones, quotaHistory, quotaMovements, settings, stateChanges, users, zones } from "../../db/schema";
-import { automationLog, indicators, listDepartures, listPromotions, retiringSoonCount, TABS, type Tab, userEmail } from "./board";
+import { automationLog, indicators, listDepartures, listPromotions, TABS, type Tab, userEmail } from "./board";
 
 registerTestSchema();
 const conn = () => getDb();
@@ -100,11 +100,9 @@ test("018 UX4: guaranteed seats are the initial quota plus every quota movement 
   expect(rows.find((row) => row.id === ids.b)).toMatchObject({ initialQuota: 10, guaranteed: 10 });
 });
 
-test("R18: the menu badge equals the «Próximas a retirarse» tab, also after the agency day changes", async () => {
-  expect(await retiringSoonCount()).toBe((await listDepartures({ tab: "proximas" })).length);
+test("R18: the «Próximas a retirarse» tab follows the agency day", async () => {
   vi.setSystemTime(new Date("2027-01-10T05:00:00Z")); // 2027-01-10 in Lima: "a" and "d" past their retirement date, "c" enters
   expect(names(await listDepartures({ tab: "proximas" }))).toBe("bc");
-  expect(await retiringSoonCount()).toBe(2);
 });
 
 test("R1: filters by zone, promotion, month and text (MTPE or title, case and accents ignored)", async () => {
