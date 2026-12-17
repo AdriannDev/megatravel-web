@@ -16,7 +16,7 @@ Que el Word con el que Producto prepara cada programa rellene la ficha casi comp
 | **R4** | Duración distinta | Se usan los días de la cabecera. Si difieren de los días del itinerario o de la fecha de retorno, se avisa con ambos valores y se puede importar. |
 | **R5** | Itinerario | Cada día lleva solo su texto. Termina en «Notas importantes», «Notas» o en la sección siguiente. Los rótulos repetidos dentro de las condiciones, como «Itinerario» u «Hoteles», no añaden contenido. |
 | **R6** | Tarifas | De la tabla de precios por fecha propone una tarifa por habitación con su importe más bajo: doble, triple, sencilla y niño con su rango de edad. «Doble / Triple» crea dos filas. Una habitación sin columna no se crea. |
-| **R7** | Suplementos | Propone las diferencias de cada habitación frente a su tarifa más baja. Agrupa en una fila las habitaciones con la misma diferencia, con el formato «Hab. Doble/Triple» y el importe, de menor a mayor. Las filas de suplemento del documento se añaden con su nombre y su importe por habitación. Incluye la nota de que se suman en algunas fechas de salida. |
+| **R7** | Suplementos | Propone las diferencias de cada habitación frente a su tarifa más baja. Agrupa en una fila las habitaciones con la misma diferencia, con el formato «Hab. Doble/Triple» y el importe, de menor a mayor. Las filas de suplemento del documento se añaden con su nombre y su importe por habitación. Si hay diferencias por fecha, incluye la nota de que los suplementos se suman en algunas fechas de salida. |
 | **R8** | Notas de tarifas | Las aclaraciones al pie de la tabla pasan a «Ten en cuenta» de tarifas. |
 | **R9** | Salidas | Cada fila con fecha propone una salida en borrador con su precio en doble y cupo 0. El cupo y lo demás se completan en el CMS. Una fecha que ya existe en el programa no se duplica ni se modifica, y se indica si su precio difiere. |
 | **R10** | Año de las salidas | La primera fecha toma el año de su próxima ocurrencia. Las demás siguen el orden de la tabla, y cuando una fecha es igual o anterior a la previa se pasa al año siguiente. La revisión muestra cada fecha con su año y avisa del cambio de año. Si la lista de salidas y la tabla no coinciden, manda la tabla y se avisa. |
@@ -28,7 +28,7 @@ Que el Word con el que Producto prepara cada programa rellene la ficha casi comp
 
 ## No debe cambiar
 
-Esquema de base de datos, importaciones CSV, límites y seguridad de la lectura, documentos Word y PDF generados, promociones, medios y salidas ya creadas.
+Esquema de base de datos, importaciones CSV salvo la escritura correcta de los nombres con apóstrofo en el título (por ejemplo, «Xi’an»), límites y seguridad de la lectura, documentos Word y PDF generados, promociones, medios y salidas ya creadas.
 
 ## Verificación
 
