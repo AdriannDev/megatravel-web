@@ -106,6 +106,13 @@ it("omits forbidden blocks and never submits them even when selecting all", asyn
   expect(Object.keys(onApply.mock.calls[0][0])).toEqual(["general", "itinerary", "includes", "excludes", "tours", "conditions"]);
 });
 
+it("shows all prices when two departures share a date and the last one matches Word", () => {
+  const [row] = synthetic.blocks.departures.data;
+  const local = { departures: [{ ...row, priceDouble: 1673 }, row] };
+  const ui = mountHooks(WordDialog, { current: local, initial: { ...file, preview: synthetic }, onApply: vi.fn(), onClose: vi.fn() });
+  expect(textOf(ui.tree)).toContain(`Ya existen 2 · Se omite · precios actuales: USD 1,673 y USD ${row.priceDouble.toLocaleString("en-US")}`);
+});
+
 it("blocks a mismatched MTPE and cancels without applying", () => {
   const onApply = vi.fn();
   const onClose = vi.fn();

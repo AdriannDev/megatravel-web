@@ -38,19 +38,22 @@ export function departureSummary({ created, skipped }: { created: number; skippe
 }
 
 export function departureTable(rows: NonNullable<WordSelection["departures"]>, current?: WordSelection["departures"]) {
-  const prices = new Map(current?.map(({ date, priceDouble }) => [date, priceDouble]));
+  const byDate = Map.groupBy(current ?? [], (row) => row.date);
   return <table className="w-full text-left text-xs tabular-nums">
     <thead className="sticky top-0 bg-mt-canvas text-mt-secondary"><tr>
       <th scope="col" className="p-2">Salida</th><th scope="col" className="p-2 text-right">Doble del Word</th>
       {current && <th scope="col" className="px-4 py-2">Al guardar</th>}
     </tr></thead>
     <tbody>{rows.map(({ date, priceDouble }, index) => {
-      const today = prices.get(date);
+      const existing = byDate.get(date);
+      const prices = [...new Set(existing?.map((row) => row.priceDouble))];
       return <tr key={index} className="border-t border-mt-border">
         <td className="p-2"><time dateTime={date}>{formatShortDate(date)}</time></td>
         <td className="p-2 text-right font-semibold">{formatUsd(priceDouble)}</td>
-        {current && <td className="px-4 py-2">{today === undefined ? "Nueva" :
-          <><strong>Ya existe</strong> · Se omite{today !== priceDouble && <span className="text-amber-900"> · precio distinto: hoy {formatUsd(today)}</span>}</>}</td>}
+        {current && <td className="px-4 py-2">{!existing ? "Nueva" :
+          <><strong>{existing.length === 1 ? "Ya existe" : `Ya existen ${existing.length}`}</strong> · Se omite
+            {prices.length > 1 ? <span className="text-amber-900"> · precios actuales: {new Intl.ListFormat("es").format(prices.map(formatUsd))}</span> :
+              prices[0] !== priceDouble && <span className="text-amber-900"> · precio distinto: hoy {formatUsd(prices[0])}</span>}</>}</td>}
       </tr>;
     })}</tbody>
   </table>;
