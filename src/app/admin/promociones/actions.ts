@@ -17,7 +17,7 @@ const userIdOrNull = (session: Promise<{ userId: string }>) =>
     throw error;
   });
 
-/** `id` null creates (no `version`); otherwise replaces label, color, range and style if `version` is current (ADR-005). */
+/** `id` null creates (no `version`); otherwise edits a promotion if `version` is current (ADR-005). */
 export async function upsertPromotion(id: unknown, data: unknown, version?: unknown) {
   const userId = await userIdOrNull(requireRole(...PERMISSIONS["promotions.write"]));
   if (!userId) return FORBIDDEN;

@@ -10,7 +10,9 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
 const facets: CatalogFacetOptions = {
   countries: ["Turquía", "Grecia"], zones: [{ name: "Europa", count: 3 }], tiers: ["confort"], airlines: ["Iberia"],
-  promotions: [{ value: "nuevo", label: "Nuevo producto", style: "nuevo" }, { value: "FLASH SALE", label: "FLASH SALE", style: "flash_sale" }],
+  promotions: [{ id: null, value: "nuevo", label: "Nuevo producto", style: "nuevo", design: null },
+    { id: "flash", value: "FLASH SALE", label: "FLASH SALE", style: "flash_sale", design: "generica" },
+    { id: "feb", value: "Viaje para dos", label: "Viaje para dos", style: "estandar", design: "san_valentin" }],
   months: ["2027-01"], cruiseLines: ["MSC"],
 };
 const raw = {
@@ -89,6 +91,21 @@ test("numbers the pages with ellipses and disables the arrows at both ends", () 
   expect(render({}, 120, 5)).toMatch(/<a\b(?=[^>]*size-11)(?=[^>]*aria-label="Página 4")/);
   expect(render({}, 12, 1)).not.toContain("Páginas de resultados");
   expect(render({}, 1, 1)).toMatch(/role="status"[^>]*><strong[^>]*>1<\/strong> programa encontrado</);
+});
+
+test("R13 toggles a renamed Valentine's promotion without clearing other selections", () => {
+  for (const selected of [false, true]) {
+    const promocion = selected ? ["nuevo", "Viaje para dos"] : ["nuevo"];
+    const html = render({ promocion });
+    const nav = html.match(/<nav aria-label="Promociones".*?<\/nav>/)?.[0] ?? "";
+    const link = nav.match(/<a\b[^>]*aria-pressed="(true|false)"[^>]*>.*?<\/a>/)?.[0] ?? "";
+    expect(link).toContain(`aria-pressed="${selected}"`);
+    expect(link).toContain("lucide-heart");
+    expect(link).toContain("Viaje para dos");
+    expect(link.includes("lucide-check")).toBe(selected);
+    const href = buildCatalogHref(parseCatalogParams({ promocion }), { promocion: selected ? ["nuevo"] : ["nuevo", "Viaje para dos"] });
+    expect(link).toContain(`href="${href.replaceAll("&", "&amp;")}"`);
+  }
 });
 
 test("uses the prototype heading, tabs and counter", () => {

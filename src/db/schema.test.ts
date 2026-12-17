@@ -179,7 +179,7 @@ const CATALOG_COLUMNS: Record<string, string[]> = {
   hotel_categories: ["id", "name"],
   program_countries: ["program_id", "country_id"],
   program_airlines: ["program_id", "airline_id"],
-  promotions: ["id", "name", "label", "color", "starts_on", "ends_on", "style", "version"],
+  promotions: ["id", "name", "label", "color", "starts_on", "ends_on", "style", "design", "version"],
   origins: ["id", "name"],
   cruise_lines: ["id", "name"],
   tour_catalog: ["id", "name", "body", "amount", "city", "media_asset_id"],
@@ -884,14 +884,15 @@ describe("spec 013 R1", () => {
   });
 
   test("spec 013 R1: creates the promotion style and popup enums; promotions start as estandar v1", async () => {
-    expect(await enumValues("promotion_style", db)).toEqual(["estandar", "flash_sale", "cinta"]);
+    expect(await enumValues("promotion_style", db)).toEqual(["estandar", "flash_sale", "cinta", "triple_incentivo"]);
+    expect(await enumValues("promotion_design", db)).toEqual(["generica", "fiestas_patrias", "semana_santa", "crucero_mega", "ano_nuevo", "san_valentin"]);
     expect(await enumValues("popup_format", db)).toEqual(["texto", "solo_imagen", "carrusel"]);
     expect(await enumValues("popup_kind", db)).toEqual(["promocion", "noticia"]);
     expect(await enumValues("popup_frequency", db)).toEqual(["sesion", "diaria"]);
     const promotion = { name: "Cyber 2027", label: "Cyber", color: "#ff7420", startsOn: "2027-01-01", endsOn: "2027-01-31" };
     const [created] = await db.insert(promotions).values(promotion).returning();
 
-    expect(created).toMatchObject({ style: "estandar", version: 1 });
+    expect(created).toMatchObject({ style: "estandar", design: "generica", version: 1 });
     await expect(db.insert(promotions).values({ ...promotion, style: "nuevo" } as never)).rejects.toMatchObject({ cause: { code: "22P02" } });
   });
 
@@ -1185,6 +1186,39 @@ test("0014 preserves legacy downloads, constrains automatic resources, and rolls
     await migrateNext();
     await db.execute(sql`insert into program_downloads (program_id, kind, mode) values (${id}, 'pdf', 'auto')`);
     expect((await resources()).rows).toEqual([{ kind: "pdf", mode: "auto", object_key: null, external_url: null }, ...legacy]);
+  } finally {
+    await dispose();
+  }
+});
+
+test("0017 keeps Flash Sale, normalizes cinta without changing its version, and rolls back Triple Incentivo", async () => {
+  const { db, create, migrate, migrationsFolder, migrateNext, dispose, rewriteSql } = ownSchema(17);
+  try {
+    await create();
+    await migrate(migrationsFolder);
+    await db.execute(sql`
+      insert into promotions (name, label, color, style, version) values
+        ('Anterior', 'Anterior', '#112233', 'cinta', 7),
+        ('Flash', 'Flash', '#FF5420', 'flash_sale', 3)
+    `);
+    await migrateNext();
+    expect((await db.execute(sql`select name, style, design, version from promotions order by name`)).rows).toEqual([
+      { name: "Anterior", style: "estandar", design: "generica", version: 7 },
+      { name: "Flash", style: "flash_sale", design: "generica", version: 3 },
+    ]);
+    await db.execute(sql`update promotions set style = 'triple_incentivo', design = 'san_valentin' where name = 'Anterior'`);
+    const down = readFileSync("drizzle/rollback/0017_promotion_design.down.sql", "utf8").split("--> statement-breakpoint");
+    await db.transaction(async (tx) => {
+      for (const statement of down) await tx.execute(sql.raw(rewriteSql(statement)));
+    });
+    expect((await db.execute(sql`select name, style, version from promotions order by name`)).rows).toEqual([
+      { name: "Anterior", style: "estandar", version: 7 },
+      { name: "Flash", style: "flash_sale", version: 3 },
+    ]);
+    await expect(db.execute(sql`select design from promotions`)).rejects.toMatchObject({ cause: { code: "42703" } });
+    expect((await db.execute(sql`select to_regtype('promotion_design') as design`)).rows).toEqual([{ design: null }]);
+    await migrateNext();
+    expect((await db.execute(sql`select distinct design from promotions`)).rows).toEqual([{ design: "generica" }]);
   } finally {
     await dispose();
   }

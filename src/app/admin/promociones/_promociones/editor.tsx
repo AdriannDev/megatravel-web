@@ -3,6 +3,7 @@
 import { Calendar, Edit3, Plus, Tag, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState, useTransition } from "react";
+import { PromotionLabel } from "../../../../components/promo/promotion-label";
 import { formatShortDate } from "../../../../lib/content/format";
 import type { listPromotions } from "../../../../lib/content/promotions";
 import { isReservedPromotion } from "../../../../lib/content/public-catalog-params";
@@ -15,7 +16,13 @@ import { upsertPromotion } from "../actions";
 
 type Promotion = Awaited<ReturnType<typeof listPromotions>>[number];
 
-const styles = { estandar: "Estándar", flash_sale: "Flash Sale", cinta: "Cinta" } satisfies Record<Promotion["style"], string>;
+const designs = {
+  generica: "Genérica", fiestas_patrias: "Fiestas Patrias", semana_santa: "Semana Santa",
+  crucero_mega: "Crucero Mega", ano_nuevo: "Año Nuevo", san_valentin: "San Valentín",
+} satisfies Record<Promotion["design"], string>;
+const styles = {
+  estandar: "Normal", flash_sale: "Flash Sale", triple_incentivo: "Triple Incentivo",
+} satisfies Record<Exclude<Promotion["style"], "cinta">, string>;
 const writeFailure = "No pudimos confirmar el cambio. Revisa los datos actuales antes de reintentar.";
 const errors: Record<string, string> = {
   conflict: "Los datos cambiaron. Se cargó la versión actual.",
@@ -45,6 +52,8 @@ export function labelInk(color: string) {
 function PromotionForm({ item, pending, error, onSubmit, onClose }: {
   item: Promotion | null; pending: boolean; error: string; onSubmit: (event: FormEvent<HTMLFormElement>) => void; onClose: () => void;
 }) {
+  const [text, setText] = useState(item?.label ?? "");
+  const [design, setDesign] = useState(item?.design ?? "generica");
   const [startsOn, setStartsOn] = useState(item?.startsOn ?? "");
   return <AdminDialog title={item ? "Editar promoción" : "Nueva promoción"} description="Las fechas son opcionales y se pueden añadir más adelante."
     onClose={onClose} busy={pending} footer={<>
@@ -59,17 +68,26 @@ function PromotionForm({ item, pending, error, onSubmit, onClose }: {
       <label className={label}>Nombre interno
         <input data-initial-focus name="name" required pattern=".*\S.*" maxLength={120} className={field} placeholder="Ej. Cyber Travel 2027" defaultValue={item?.name} /></label>
       <label className={label}>Etiqueta pública
-        <input name="label" required pattern=".*\S.*" maxLength={40} className={`${field} uppercase`} placeholder="Ej. CYBER" defaultValue={item?.label} /></label>
+        <input name="label" required pattern=".*\S.*" maxLength={40} className={`${field} uppercase`} placeholder="Ej. CYBER" value={text} onChange={(event) => setText(event.currentTarget.value)} /></label>
       <label className={label}>Desde
         <input name="startsOn" type="date" max="9999-12-31" className={field} value={startsOn} onChange={(event) => setStartsOn(event.currentTarget.value)} /></label>
       <label className={label}>Hasta
         <input name="endsOn" type="date" max="9999-12-31" min={startsOn || undefined} className={field} defaultValue={item?.endsOn ?? ""} /></label>
-      <label className={label}>Estilo
-        <select name="style" className={field} defaultValue={item?.style ?? "estandar"}>
+      <label className={label}>Diseño de etiqueta
+        <select name="design" className={field} defaultValue={design} onChange={(event) => setDesign(event.currentTarget.value as Promotion["design"])}>
+          {Object.entries(designs).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+        </select></label>
+      <label className={label}>Estilo de tarjeta
+        <select name="style" className={field} defaultValue={item?.style === "cinta" ? "estandar" : item?.style ?? "estandar"}>
           {Object.entries(styles).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
         </select></label>
       <label className={label}>Color de etiqueta
         <input name="color" type="color" className="h-11 w-full cursor-pointer rounded-xl border border-mt-border-strong bg-white p-1" defaultValue={item?.color ?? "#c2410c"} /></label>
+      <label className={label}>Vista previa
+        <output className="inline-flex min-h-11 min-w-0 max-w-full items-center">
+          <PromotionLabel design={design}>{text.trim() || "Etiqueta pública"}</PromotionLabel>
+        </output>
+      </label>
       {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800 sm:col-span-2">{error}</p>}
     </form>
   </AdminDialog>;
@@ -94,7 +112,7 @@ export default function PromotionEditor({ items, canWrite, canDelete }: { items:
     const form = new FormData(event.currentTarget);
     const data = {
       name: String(form.get("name") ?? "").trim(), label: String(form.get("label") ?? "").trim(),
-      color: form.get("color"), style: form.get("style"), startsOn: form.get("startsOn") || null, endsOn: form.get("endsOn") || null,
+      color: form.get("color"), style: form.get("style"), design: form.get("design"), startsOn: form.get("startsOn") || null, endsOn: form.get("endsOn") || null,
     };
     setError("");
     startTransition(async () => {
@@ -130,7 +148,7 @@ export default function PromotionEditor({ items, canWrite, canDelete }: { items:
             </div>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-mt-muted">
               <span className="inline-flex items-center gap-1"><Calendar className="size-3.5" aria-hidden="true" />{promotionDates(item)}</span>
-              <span>Estilo: {styles[item.style]}</span>
+              <span>Estilo: {styles[item.style === "cinta" ? "estandar" : item.style]}</span>
               <span className="font-bold text-mt-blue">{item.linkedDepartures === 1 ? "1 salida vinculada" : `${item.linkedDepartures} salidas vinculadas`}</span>
             </div>
           </div>

@@ -23,7 +23,7 @@ const rows = {
   countries: ["Italia"], airlines: [], cruiseLine: null,
   defaultConditions: ["Condición global"], defaultLegalNotice: "Aviso <b>global</b>",
   cardPromotions: [
-    { label: "Oferta <b>especial</b>", color: "#112233", style: "cinta", startsOn: null, endsOn: null },
+    { id: "oferta", label: "Oferta <b>especial</b>", color: "#112233", style: "cinta", design: "semana_santa", startsOn: null, endsOn: null },
   ],
   departures: [
     departure("2027-03-11"), // cutoff 2027-03-09: unavailable
@@ -32,7 +32,7 @@ const rows = {
     departure("2027-04-02", { state: "retirado" }),
     departure("2027-05-01", {
       quota: 17, quotaVisible: false, pricePrevious: "2100.00",
-      promotion: { label: "Verano", color: "#FF0000", style: "cinta", startsOn: "2027-03-10", endsOn: "2027-03-10" },
+      promotion: { id: "verano", label: "Verano", color: "#FF0000", style: "estandar", design: "fiestas_patrias", startsOn: "2027-03-10", endsOn: "2027-03-10" },
     }),
   ],
   rates: [{ label: "Doble", amount: "1899.50" }], supplements: [],
@@ -47,21 +47,33 @@ test("015 R5: serializes the exact public contract on the retirement day in Lima
     destination: "Roma", tier: null, origin: "Lima", countries: ["Italia"], airlines: [], cities: ["Roma"],
     flightLabel: null, airRoute: null, bookingUrl: null, descriptionUrl: null, embedUrl: null,
     reel: { url: "https://example.com/reel", caption: "Conoce Roma" },
-    fromPrice: 1500, cruiseLine: null, newBadge: null,
+    fromPrice: 1500, cruiseLine: null, newBadge: null, cornerPromotion: null,
     departures: [
       { date: "2027-03-12", returnDate: "2027-03-25", priceDouble: 1500, pricePrevious: null, quota: 2, lastSeats: true,
         priceCondition: "Por persona", priority: 4, retirementDate: "2027-03-10", promotion: null },
       { date: "2027-05-01", returnDate: "2027-05-14", priceDouble: 1899.5, pricePrevious: 2100, quota: null, lastSeats: false,
         priceCondition: "Por persona", priority: null, retirementDate: "2027-04-29",
-        promotion: { label: "Verano", color: "#FF0000", style: "cinta" } },
+        promotion: { id: "verano", label: "Verano", color: "#FF0000", style: "estandar", design: "fiestas_patrias" } },
     ],
     rates: [{ label: "Doble", amount: 1899.5 }], supplements: [], itinerary: [{ day: 1, title: "Llegada", body: "Traslado" }],
     includes: ["Vuelos"], excludes: [], requirements: [], conditions: ["No reembolsable"], hotels: [],
     optionalTours: [{ name: "Capri", body: "Día libre", amount: null }],
     hotelNotes: ["Niños \uFF1C 12"], rateNotes: ["En USD"], supplementNotes: ["Equipaje"],
     legalNotice: "Aviso global", relatedSubtitle: "Viajes similares",
-    cardPromotions: [{ label: "Oferta especial", color: "#112233", style: "cinta" }],
+    cardPromotions: [{ id: "oferta", label: "Oferta especial", color: "#112233", style: "estandar", design: "semana_santa" }],
   });
+});
+
+test("024 R10: chooses the first active Flash Sale before Triple Incentivo for the card corner", () => {
+  const base = { ...rows.cardPromotions[0], label: "Campaña" };
+  const triple = { ...base, id: "triple", style: "triple_incentivo" };
+  const flash = { ...base, id: "flash", style: "flash_sale" };
+  const json = (...promotions: object[]) => serializeProgram({ ...rows,
+    departures: promotions.map((promotion, index) => departure(`2027-03-${12 + index}`, { promotion })),
+  }, clock);
+  expect(json(triple, flash, { ...flash, id: "flash-2" }).cornerPromotion).toMatchObject({ id: "flash", style: "flash_sale" });
+  expect(json(triple, { ...flash, endsOn: "2027-03-09" }).cornerPromotion).toMatchObject({ id: "triple", style: "triple_incentivo" });
+  expect(json(base).cornerPromotion).toBeNull();
 });
 
 test("015 R5: selects global conditions and prefers the program legal notice", () => {

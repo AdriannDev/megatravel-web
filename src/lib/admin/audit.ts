@@ -34,6 +34,7 @@ const FIELD_LABELS: Record<string, string> = {
   tours: "Tours opcionales", sharedTours: "Tours del catálogo", related: "Programas relacionados",
   zones: "Zonas", countries: "Países", airlines: "Aerolíneas", lists: "Incluye, no incluye y condiciones",
   cardPromotions: "Promociones de la tarjeta", metadata: "Metadatos", color: "Color", style: "Estilo",
+  design: "Diseño de etiqueta",
   startsOn: "Inicio de vigencia", endsOn: "Fin de vigencia", tags: "Etiquetas", iataCode: "Código IATA",
   isoCode: "Código ISO", flagKey: "Bandera", logoKey: "Logotipo", body: "Descripción", city: "Ciudad",
   amount: "Precio", mediaAssetId: "Medio", slot: "Ubicación", subtitle: "Subtítulo", mobileMediaAssetId: "Medio móvil",

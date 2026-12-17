@@ -1,5 +1,5 @@
 import type { ProgramCardImage } from "../../components/programs/program-card";
-import type { ProgramJson, PromotionStyle } from "./export";
+import type { ProgramJson, PublicPromotion } from "./export";
 
 // Spec 003 Parte 2 §6 and spec 013 R4 (api.md §2): URL contract of the public catalog `/`. Pure, no database: Client
 // Components may import it.
@@ -51,7 +51,7 @@ export type CatalogQuery = {
   hasta?: string;
   aerolinea: string[];
   categoria: ProgramTier[];
-  /** "nuevo", "activas" (003) or the exact label of a promotion active today. */
+  /** "nuevo", "activas" (003), or the id or exact label of a promotion active today. */
   promocion: string[];
   naviera: string[];
   /** 003 URL compatibility only: matches programs with a cruise line. */
@@ -69,8 +69,9 @@ export type CatalogFacetOptions = {
   months: string[];
   airlines: string[];
   tiers: ProgramTier[];
-  /** Starts with `{ value: "nuevo", label: "Nuevo producto", style: "nuevo" }` when a program has a current «Nuevo» badge. */
-  promotions: { value: string; label: string; style: PromotionStyle | "nuevo" }[];
+  /** «Nuevo producto», when present, comes first and has no promotion id or design. */
+  promotions: ((Pick<PublicPromotion, "id" | "label" | "style" | "design"> & { value: string })
+    | { id: null; value: typeof NEW_PROMOTION; label: string; style: "nuevo"; design: null })[];
   cruiseLines: string[];
 };
 

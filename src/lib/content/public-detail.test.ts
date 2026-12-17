@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vit
 import { cacheLife, cacheTag } from "next/cache";
 import { readFileSync } from "node:fs";
 import { eq, sql } from "drizzle-orm";
-import { airlines, countries, departures, mediaAssets, optionalTours, programAirlines, programCountries, programDownloads, programMedia, programOptionalTours, programRelated, programs, programZones, settings, tourCatalog, zones } from "../../db/schema";
+import { airlines, countries, departures, mediaAssets, optionalTours, programAirlines, programCountries, programDownloads, programMedia, programOptionalTours, programRelated, programs, programZones, promotions, settings, tourCatalog, zones } from "../../db/schema";
 import { getDb } from "../../db/client";
 import { registerTestSchema } from "../../db/test-schema";
 import { getAgencyConfig, getPublishedProgramDetail, parsePublicProgramCode } from "./public-detail";
@@ -49,7 +49,7 @@ const codesOf = async (code: number) => (await getPublishedProgramDetail(code))?
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: NOW });
   env();
-  await conn().execute(sql`truncate ${programs}, ${zones}, ${mediaAssets}, ${countries}, ${airlines}, ${tourCatalog} cascade`);
+  await conn().execute(sql`truncate ${programs}, ${zones}, ${mediaAssets}, ${countries}, ${airlines}, ${tourCatalog}, ${promotions} cascade`);
   await conn().update(settings).set({ timezone: "America/Lima", whatsapp: "+51 999 888 777", defaultConditions: [], legalNotice: "  ", generalTermsUrl: null });
   const [orient, asia, med] = await conn().insert(zones).values([{ name: "Medio Oriente" }, { name: "Asia" }, { name: "Mediterráneo" }]).returning();
   const common = { state: "publicado", days: 8, nights: 7 } as const;
@@ -109,6 +109,16 @@ beforeEach(async () => {
 const img = (key: string) => ({ url: `https://media.test/develop/programas/${key}.webp`, alt: `Alt ${key}` });
 
 describe("getPublishedProgramDetail against PostgreSQL (R16, R18, R20, R22)", () => {
+  test("024 R12: departures carry their promotion's identity and design", async () => {
+    const db = conn();
+    const [program] = await db.select({ id: programs.id }).from(programs).where(eq(programs.mtpeCode, 10038));
+    const campaign = { name: "Campaña", label: "Escapadas", color: "#FF5420", style: "triple_incentivo", design: "san_valentin" } as const;
+    const [{ id }] = await db.insert(promotions).values(campaign).returning();
+    await db.update(departures).set({ promotionId: id }).where(eq(departures.programId, program.id));
+    const detail = await getPublishedProgramDetail(10038);
+    expect(detail?.program.departures[0].promotion).toEqual({ id, label: campaign.label, color: campaign.color,
+      style: campaign.style, design: campaign.design });
+  });
   test("006 B3: an effective conditions template enables the same automatic download in the editor and public detail", async () => {
     const db = conn();
     const [program] = await db.update(programs).set({ useGlobalConditions: true, legalNotice: "<p>Aviso propio</p>" })

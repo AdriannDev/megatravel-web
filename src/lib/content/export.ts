@@ -15,9 +15,10 @@ import { hoursSince, todayIn } from "./time";
 
 // Server-only. Spec 002 R15: public JSON of a published program, plain text only, available departures only.
 
-export type PromotionStyle = (typeof promotions.$inferSelect)["style"];
-type PublicPromotion = { label: string; color: string; style: PromotionStyle };
-type Promotion = PublicPromotion & { startsOn: string | null; endsOn: string | null };
+type Promotion = Pick<typeof promotions.$inferSelect, "id" | "label" | "color" | "style" | "design" | "startsOn" | "endsOn">;
+export type PublicPromotion = Pick<Promotion, "id" | "label" | "color" | "design"> & {
+  style: Exclude<Promotion["style"], "cinta">;
+};
 
 /** Dates are ISO "YYYY-MM-DD"; amounts are numbers; empty lists are []. */
 export type ProgramJson = {
@@ -42,6 +43,8 @@ export type ProgramJson = {
   cruiseLine: string | null;
   /** Spec 013 R3: only while enabled and today (settings.timezone) <= endsOn; label defaults to "NUEVO". */
   newBadge: { label: string; endsOn: string | null } | null;
+  /** Flash Sale takes precedence over Triple Incentivo. When null, the card can use newBadge. */
+  cornerPromotion: PublicPromotion | null;
   cardPromotions: PublicPromotion[];
   departures: {
     date: string;
@@ -124,7 +127,27 @@ export function serializeProgram(rows: ProgramRows, clock: Clock): ProgramJson {
   const available = rows.departures.filter((departure) => isDepartureAvailable(departure, clock));
   const list = (kind: ListKind) => rows.listItems.filter((item) => item.kind === kind).map((item) => plain(item.body));
   const priced = (lines: Priced[]) => lines.map((line) => ({ label: plain(line.label), amount: amount(line.amount) }));
-  const publicPromotion = ({ label, color, style }: Promotion): PublicPromotion => ({ label: plain(label), color, style });
+  const publicPromotion = ({ id, label, color, style, design }: Promotion): PublicPromotion => ({
+    id, label: plain(label), color, style: style === "cinta" ? "estandar" : style, design,
+  });
+  const departures = available.map((departure) => ({
+    date: departure.date,
+    returnDate: returnDate(departure.date, program.days),
+    priceDouble: amount(departure.priceDouble),
+    pricePrevious: departure.pricePrevious === null ? null : amount(departure.pricePrevious),
+    priceCondition: plain(departure.priceCondition),
+    priority: departure.priority,
+    retirementDate: retirementDate(departure),
+    quota: departure.quotaVisible ? departure.quota : null,
+    lastSeats: showsLastSeats({
+      initialQuota: departure.quota, movements: [], bookings: [], lastSeats: departure.lastSeats,
+      lastSeatsThreshold: departure.lastSeatsThreshold ?? undefined,
+    }),
+    promotion: departure.promotion && isPromotionActive(departure.promotion, clock) ? publicPromotion(departure.promotion) : null,
+  }));
+  const cornerPromotion = departures.find(({ promotion }) => promotion?.style === "flash_sale")?.promotion
+    ?? departures.find(({ promotion }) => promotion?.style === "triple_incentivo")?.promotion
+    ?? null;
   return {
     code: program.mtpeCode,
     title: plain(program.title),
@@ -146,25 +169,9 @@ export function serializeProgram(rows: ProgramRows, clock: Clock): ProgramJson {
     fromPrice: fromPrice(available, clock),
     cruiseLine: plainOrNull(rows.cruiseLine),
     newBadge: newBadgeOf(program, clock),
+    cornerPromotion,
     cardPromotions: rows.cardPromotions.filter((promotion) => isPromotionActive(promotion, clock)).map(publicPromotion),
-    departures: available.map((departure) => ({
-      date: departure.date,
-      returnDate: returnDate(departure.date, program.days),
-      priceDouble: amount(departure.priceDouble),
-      pricePrevious: departure.pricePrevious === null ? null : amount(departure.pricePrevious),
-      priceCondition: plain(departure.priceCondition),
-      priority: departure.priority,
-      retirementDate: retirementDate(departure),
-      quota: departure.quotaVisible ? departure.quota : null,
-      lastSeats: showsLastSeats({
-        initialQuota: departure.quota, movements: [], bookings: [], lastSeats: departure.lastSeats,
-        lastSeatsThreshold: departure.lastSeatsThreshold ?? undefined,
-      }),
-      promotion:
-        departure.promotion && isPromotionActive(departure.promotion, clock)
-          ? publicPromotion(departure.promotion)
-          : null,
-    })),
+    departures,
     rates: priced(rows.rates),
     supplements: priced(rows.supplements),
     itinerary: rows.itinerary.map((day) => ({ day: day.day, title: plain(day.title), body: plain(day.body) })),

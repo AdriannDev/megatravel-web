@@ -65,8 +65,11 @@ const bridge = (name: string, column: string, target: () => AnyPgColumn) =>
 export const programCountries = bridge("program_countries", "country_id", () => countries.id);
 export const programAirlines = bridge("program_airlines", "airline_id", () => airlines.id);
 
-// Spec 013 R1: how a promotion is drawn; never inferred from its label.
-export const promotionStyle = pgEnum("promotion_style", ["estandar", "flash_sale", "cinta"]);
+// Spec 024 R9: separate the corner style from the label design. Keep the legacy enum value for migrations.
+export const promotionStyle = pgEnum("promotion_style", ["estandar", "flash_sale", "cinta", "triple_incentivo"]);
+export const promotionDesign = pgEnum("promotion_design", [
+  "generica", "fiestas_patrias", "semana_santa", "crucero_mega", "ano_nuevo", "san_valentin",
+]);
 
 // R14: shown only while today, in the agency time zone, is within starts_on..ends_on (isPromotionActive).
 export const promotions = pgTable(
@@ -79,6 +82,7 @@ export const promotions = pgTable(
     startsOn: date("starts_on"),
     endsOn: date("ends_on"),
     style: promotionStyle("style").notNull().default("estandar"),
+    design: promotionDesign("design").notNull().default("generica"),
     // ADR-005: optimistic concurrency (spec 013 R1).
     version: integer("version").notNull().default(1),
     ...audit(),

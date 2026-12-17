@@ -1,4 +1,4 @@
-import type { ProgramJson, PromotionStyle } from "./export";
+import type { ProgramJson, PublicPromotion } from "./export";
 import { type CatalogEntry, filterCatalogSnapshot, indexProgram } from "./public-catalog";
 import type { CatalogPageResult, RawCatalogParams } from "./public-catalog-params";
 import { parseCatalogParams } from "./public-catalog-params";
@@ -13,18 +13,17 @@ export const isHomeDemoEnabled = () => process.env.HOME_DEMO_CATALOG === "1";
 /** Card links of the demo: no program page exists. */
 export const HOME_DEMO_HREF = "#catalogo";
 
-type Promo = { label: string; color: string; style: PromotionStyle };
-const cruise: Promo = { label: "Crucero Mega", color: "#092b47", style: "estandar" };
-const holyWeek: Promo = { label: "Semana Santa", color: "#4c2673", style: "cinta" };
-const nationalHoliday: Promo = { label: "Fiestas Patrias", color: "#b61022", style: "cinta" };
-const flashSale: Promo = { label: "Flash Sale", color: "#ff5420", style: "flash_sale" };
+const cruise: PublicPromotion = { id: "demo-crucero", label: "Crucero Mega", color: "#092b47", style: "estandar", design: "crucero_mega" };
+const holyWeek: PublicPromotion = { id: "demo-semana-santa", label: "Semana Santa", color: "#4c2673", style: "estandar", design: "semana_santa" };
+const nationalHoliday: PublicPromotion = { id: "demo-fiestas", label: "Fiestas Patrias", color: "#b61022", style: "estandar", design: "fiestas_patrias" };
+const flashSale: PublicPromotion = { id: "demo-flash", label: "Flash Sale", color: "#ff5420", style: "flash_sale", design: "generica" };
 
 type Seed = {
   code: number; title: string; days: number; zone: string; countries: string[]; cities: string[]; image: string; alt: string;
-  date: string; price: number; previous?: number; promotion?: Promo; lastSeats?: boolean; isNew?: boolean;
+  date: string; price: number; previous?: number; promotion?: PublicPromotion; lastSeats?: boolean; isNew?: boolean;
   airline: string; hotel: string; cruiseLine?: string;
   /** Card states of spec 017 R1: origin («Por confirmar» without it), destination, price condition and card promotion. */
-  origin?: string; destination?: string; condition?: string; cardPromotion?: Promo;
+  origin?: string; destination?: string; condition?: string; cardPromotion?: PublicPromotion;
 };
 
 const seeds: Seed[] = [
@@ -64,6 +63,7 @@ function program(seed: Seed): ProgramJson {
     airlines: [seed.airline], cities: seed.cities, tier: null, flightLabel: null, airRoute: null,
     bookingUrl: null, descriptionUrl: null, embedUrl: null, reel: null, fromPrice: seed.price, cruiseLine: seed.cruiseLine ?? null,
     newBadge: seed.isNew ? { label: "NUEVO", endsOn: null } : null, cardPromotions: seed.cardPromotion ? [seed.cardPromotion] : [],
+    cornerPromotion: seed.promotion?.style === "flash_sale" || seed.promotion?.style === "triple_incentivo" ? seed.promotion : null,
     departures: [{
       date: seed.date, returnDate: returnDate(seed.date, seed.days), priceDouble: seed.price, pricePrevious: seed.previous ?? null, quota: null,
       priceCondition: seed.condition ?? "Por persona en habitación doble", priority: seeds.length + 1 - seed.code,

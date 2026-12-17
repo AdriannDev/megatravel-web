@@ -14,6 +14,7 @@ registerTestSchema();
 const get = (codigo: string) => GET(new Request(`http://test/api/programas/${codigo}`), { params: Promise.resolve({ codigo }) });
 let published = 0;
 let draft = 0;
+const flashId = "00000000-0000-4000-8000-000000000001";
 
 beforeAll(async () => {
   const db = getDb();
@@ -24,7 +25,7 @@ beforeAll(async () => {
   const [category] = await db.insert(categories).values({ name: "Circuitos" }).returning();
   const [europe, med] = await db.insert(zones).values([{ name: "Europa" }, { name: "Mediterráneo" }]).returning();
   const [flash] = await db.insert(promotions)
-    .values({ name: "Nombre interno", label: "Flash <i>Sale</i>", color: "#FF5420", style: "flash_sale" }).returning();
+    .values({ id: flashId, name: "Nombre interno", label: "Flash <i>Sale</i>", color: "#FF5420", style: "flash_sale", design: "fiestas_patrias" }).returning();
   const [program, other] = await db.insert(programs).values([
     {
       mtpeCode: 10001, title: "Europa <i>clásica</i>", days: 14, nights: 13, state: "publicado", cities: ["Roma", "París"],
@@ -65,6 +66,7 @@ beforeAll(async () => {
 test("publishes the free destination, typed flight label and optional program tier", async () => {
   const response = await get(String(published));
   const body: unknown = await response.json();
+  const flash = { id: flashId, label: "Flash Sale", color: "#FF5420", style: "flash_sale", design: "fiestas_patrias" } as const;
   // Typed as ProgramJson: a missing or extra key fails typecheck, and toStrictEqual compares every value.
   const expected: ProgramJson = {
     code: published, title: "Europa clásica", days: 14, nights: 13, zones: ["Europa", "Mediterráneo"],
@@ -72,23 +74,23 @@ test("publishes the free destination, typed flight label and optional program ti
     optionalTours: [{ name: "Visita guiada", body: "Casco antiguo", amount: 25 }],
     tier: "plus", flightLabel: "Vuelo incluido", airRoute: null, bookingUrl: "https://example.com/reservar",
     descriptionUrl: "https://example.com/descriptivo", embedUrl: null, reel: null, fromPrice: 1899.5,
-    cruiseLine: "MSC Cruceros", newBadge: { label: "Estreno", endsOn: "2099-12-31" },
+    cruiseLine: "MSC Cruceros", newBadge: { label: "Estreno", endsOn: "2099-12-31" }, cornerPromotion: flash,
     departures: [{
       date: "2099-06-01", returnDate: "2099-06-14", priceDouble: 1899.5, pricePrevious: null, quota: 8, lastSeats: false,
       priceCondition: "En habitación doble", priority: 2, retirementDate: "2099-05-30",
-      promotion: { label: "Flash Sale", color: "#FF5420", style: "flash_sale" },
+      promotion: flash,
     }],
     rates: [{ label: "Doble", amount: 1899.5 }], supplements: [], itinerary: [], includes: ["Vuelos y hoteles"], excludes: [],
     requirements: [], conditions: ["Edad \uFF1C 12 o > 65"],
     hotels: [{ country: "Italia", city: "Roma", hotel: "Hotel Ámbar", category: "Superior" }],
     hotelNotes: ["Llevar pasaporte"], rateNotes: [], supplementNotes: [], legalNotice: "Aviso general", relatedSubtitle: null,
-    cardPromotions: [{ label: "Flash Sale", color: "#FF5420", style: "flash_sale" }],
+    cardPromotions: [flash],
   };
 
   expect(response.status).toBe(200);
   expect(body).toStrictEqual({ data: expected });
   expect(JSON.stringify(body)).not.toContain("<");
-  expect(JSON.stringify(body)).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/i);
+  expect(JSON.stringify(body).replaceAll(flashId, "")).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/i);
 });
 
 test("R15: a draft, an unknown code or a non-numeric code is 404", async () => {

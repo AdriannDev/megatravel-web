@@ -21,7 +21,8 @@ export const sampleProgram: ProgramJson = {
   fromPrice: 1299.5,
   cruiseLine: null,
   newBadge: null,
-  cardPromotions: [{ label: "Mega Travel Perú", color: "#fa6620", style: "cinta" }],
+  cornerPromotion: null,
+  cardPromotions: [{ id: "sample-promotion", label: "Mega Travel Perú", color: "#fa6620", style: "estandar", design: "generica" }],
   departures: [{
     date: "2030-10-12",
     returnDate: "2030-10-16",

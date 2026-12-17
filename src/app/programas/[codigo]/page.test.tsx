@@ -38,6 +38,7 @@ const program: PublishedProgramDetail["program"] = {
   fromPrice: 620,
   cruiseLine: null,
   newBadge: null,
+  cornerPromotion: null,
   cardPromotions: [],
   departures: [{
     date: "2027-06-12", returnDate: "2027-06-16", priceDouble: 620,

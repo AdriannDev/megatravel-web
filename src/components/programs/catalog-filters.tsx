@@ -1,5 +1,6 @@
 "use client";
 
+import { Check, Heart } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import React, { useEffect, useOptimistic, useRef, useState, useSyncExternalStore, useTransition, type FormEvent, type ReactNode } from "react";
@@ -241,14 +242,25 @@ export function CatalogFilters({ query, rangeErrors, facets, total, catalogTotal
           </p>
         </div>
         {facets.promotions.length > 0 && <nav aria-label="Promociones" className="flex min-w-0 gap-[9px] overflow-x-auto pb-[23px] max-[760px]:gap-[7px] max-[760px]:pb-[21px]">
-          {[{ value: "", label: catalog.allTab }, ...facets.promotions].map(({ value, label }) => {
+          {[{ value: "", label: catalog.allTab, design: null }, ...facets.promotions].map(({ value, label, design }) => {
             const active = value ? query.promocion.includes(value) : !query.promocion.length;
+            const valentine = design === "san_valentin";
             const href = buildCatalogHref(query, { promocion: !value ? [] : active
               ? query.promocion.filter((promotion) => promotion !== value) : [...query.promocion, value] });
-            return <Link key={value} href={href} aria-current={active || undefined}
-              className={`inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-[6px] border px-[17px] py-[11px] text-[12px] font-[550] whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-home-accent max-[760px]:px-3.5 max-[760px]:py-2.5 max-[760px]:text-[11px] ${active
-                ? "border-home-blue bg-home-blue text-white" : "border-home-tab-border bg-home-surface text-home-tab-ink hover:border-home-navy hover:text-home-navy"}`}
-              onNavigate={(event) => follow(event, href)}>{label}</Link>;
+            const colors = valentine
+              ? "border-promo-heart bg-promo-heart font-bold text-white hover:border-promo-heart-active hover:bg-promo-heart-active aria-pressed:border-promo-heart-active aria-pressed:bg-promo-heart-active focus-visible:outline-white"
+              : `font-[550] focus-visible:outline-home-accent ${active ? "border-home-blue bg-home-blue text-white" : "border-home-tab-border bg-home-surface text-home-tab-ink hover:border-home-navy hover:text-home-navy"}`;
+            // Reserve the check and gap equally on both sides so the last tab stays in view.
+            const padding = valentine && !active ? "px-[27.5px] max-[760px]:px-[24.5px]" : "px-[17px] max-[760px]:px-3.5";
+            return <Link key={value} href={href} aria-current={(active && !valentine) || undefined}
+              role={valentine ? "button" : undefined} aria-pressed={valentine ? active : undefined}
+              onKeyDown={valentine ? (event) => { if (event.key === " " && !event.repeat) follow(event, href); } : undefined}
+              className={`inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-[6px] border py-[11px] text-[12px] whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:-outline-offset-4 max-[760px]:py-2.5 max-[760px]:text-[11px] ${padding} ${colors}`}
+              onNavigate={(event) => follow(event, href)}>
+              {valentine && <Heart size={15} fill="currentColor" aria-hidden="true" />}
+              {label}
+              {valentine && active && <Check size={15} strokeWidth={3} aria-hidden="true" />}
+            </Link>;
           })}
         </nav>}
         <div className="grid min-w-0 items-start gap-5 max-[760px]:block min-[761px]:grid-cols-[220px_minmax(0,1fr)] min-[761px]:gap-[17px] min-[1141px]:grid-cols-[270px_minmax(0,1fr)] min-[1141px]:gap-[26px]">

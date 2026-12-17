@@ -44,6 +44,7 @@ const program: ProgramJson = {
   fromPrice: 1499,
   cruiseLine: null,
   newBadge: null,
+  cornerPromotion: null,
   cardPromotions: [],
   departures: [departure],
   rates: [],
@@ -148,8 +149,8 @@ describe("ProgramCard", () => {
   });
 
   test("displays all applicable badges and prefers the promotion at the minimum", () => {
-    const promo = { label: "Venta relámpago", color: "#ffe4b5", style: "estandar" as const };
-    const other = { label: "Otra promoción", color: "#ffffff", style: "estandar" as const };
+    const promo = { id: "venta", label: "Venta relámpago", color: "#ffe4b5", style: "estandar", design: "generica" } as const;
+    const other = { id: "otra", label: "Otra promoción", color: "#ffffff", style: "estandar", design: "generica" } as const;
     const html = render({
       cruiseLine: "MSC",
       departures: [{ ...departure, priceDouble: 1599, lastSeats: true, promotion: other }, { ...departure, promotion: promo }],
@@ -164,7 +165,7 @@ describe("ProgramCard", () => {
       zones: [],
       countries: [],
       cities: [],
-      departures: [departure, { ...departure, promotion: { label: "Semana Santa", color: "#ffcc00", style: "estandar" } }],
+      departures: [departure, { ...departure, promotion: { id: "semana", label: "Semana Santa", color: "#ffcc00", style: "estandar", design: "semana_santa" } }],
     });
 
     expect(html).toMatch(/<ul[^>]*><li[^>]*>Semana Santa<\/li><\/ul>/);
@@ -281,15 +282,66 @@ describe("ProgramCard home", () => {
     else expect(html).toMatch(/<\/strong><del[^>]*><span class="sr-only">Precio anterior: <\/span>USD 1,699<\/del>/);
   });
 
-  test("shows the first card promotion as the yellow badge, before the new badge", () => {
-    const cardPromotions = [{ label: "Semana Santa", color: "#4c2673", style: "cinta" as const }, { label: "Otra", color: "#000000", style: "estandar" as const }];
+  test.each(["tarjetas", "lista"] as const)("R10 and R11 use the selected campaign ahead of Nuevo in %s", (view) => {
+    const newBadge = { label: "Novedad", endsOn: null };
+    const promotion = { id: "promo", color: "#004488", design: "generica", style: "triple_incentivo" } as const;
+    const card = (label: string, style: "flash_sale" | "triple_incentivo" = "triple_incentivo") =>
+      render({ newBadge, cornerPromotion: { ...promotion, style, label } }, { ...home, view });
+    const blue = card("   ");
+    expect(blue).toContain(">Triple Incentivo</span>");
+    expect(blue).not.toContain("Novedad");
+    expect(blue).toContain("--color-promo-blue");
+    expect(card("123456789012345678")).not.toContain('data-long="true"');
+    expect(card("1234567890123456789")).toContain('data-long="true"');
+    const flash = card("Campaña", "flash_sale");
+    expect(flash).toContain(">Flash Sale</span>");
+    expect(flash).toContain("--color-home-flash-from");
+    expect(flash).not.toContain("Novedad");
+  });
+
+  test.each([["", "short"], ["  MMMMMMMM  ", "short"], ["MMMMMMMMM", "medium"], ["Más oportunidades", "long"]])(
+    "R10 sizes the red ribbon by text width for '%s'", (label, size) => {
+      const html = render({ newBadge: { label, endsOn: null } }, home);
+      expect(html).toContain(`data-text-size="${size}"`);
+      expect(html).toContain(`>${label.trim() || "NUEVO"}</span>`);
+    },
+  );
+
+  test("keeps body promotions alongside the new ribbon", () => {
+    const cardPromotions = [
+      { id: "semana", label: "Semana Santa", color: "#4c2673", style: "estandar", design: "semana_santa" } as const,
+      { id: "otra", label: "Otra", color: "#000000", style: "estandar", design: "generica" } as const,
+    ];
     const both = render({ cardPromotions, newBadge: { label: "Nuevo", endsOn: null } }, home);
     const onlyNew = render({ newBadge: { label: " ", endsOn: null } }, home);
 
-    expect(both).toMatch(/bg-home-badge-bg[^"]*text-home-badge-ink[^"]*">Semana Santa<\/span>/);
-    expect(both).not.toMatch(/>Otra<|>Nuevo</);
-    expect(onlyNew).toMatch(/bg-home-badge-bg[^"]*">NUEVO<\/span>/);
-    expect(render({}, home)).not.toContain("bg-home-badge-bg");
+    expect(both).toContain(">Semana Santa</span>");
+    expect(both).toContain(">Otra</span>");
+    expect(both).toContain(">Nuevo</span>");
+    expect(onlyNew).toContain(">NUEVO</span>");
+    expect(render({}, home)).not.toContain("bg-promo-red");
+  });
+
+  test("R12 renders each campaign design in the body, excluding the corner promotion", () => {
+    const designs = ["generica", "fiestas_patrias", "semana_santa", "crucero_mega", "ano_nuevo", "san_valentin"] as const;
+    const labels = designs.map((design) => ({ design, id: design, label: `Viaje ${design}`, color: "#123456", style: "estandar" as const }));
+    for (const style of ["estandar", "flash_sale", "triple_incentivo"] as const) {
+      const corner = style === "estandar" ? null : { ...labels[0], style, id: "corner", label: "Especial" };
+      const cardPromotions = corner ? [...labels, corner] : labels;
+      const card = render({ title: "Ruta", cornerPromotion: corner, cardPromotions }, home);
+      expect(card.match(/>Especial</g) ?? []).toHaveLength(style === "triple_incentivo" ? 1 : 0);
+      for (const { label } of labels) expect(card.indexOf(label)).toBeGreaterThan(-1);
+      expect(card.indexOf("Viaje san_valentin")).toBeLessThan(card.indexOf(">Ruta<"));
+      expect(card).toContain("text-promo-flag-ink");
+      expect(card).toContain("text-promo-easter-ink");
+      expect(card).toContain("fill-promo-ship");
+      expect(card).toContain("lucide-sparkles");
+      expect(card.match(/lucide-heart/g)).toHaveLength(2);
+      expect(card.includes("bg-promo-gold-bg")).toBe(style !== "flash_sale");
+      expect(card.includes("border-home-promo-border")).toBe(style === "estandar");
+      const list = render({ title: "Ruta", cornerPromotion: corner, cardPromotions }, { ...home, view: "lista" });
+      expect(list.indexOf("Viaje generica")).toBeGreaterThan(list.indexOf(">Ruta<"));
+    }
   });
 
   test("keeps the last seats notice with the new copy and never shows the quota", () => {
@@ -306,8 +358,9 @@ describe("ProgramCard home", () => {
   });
 
   test("keeps the flash_sale featured style with the prototype buttons", () => {
-    const html = render({ descriptionUrl, departures: [
-      { ...departure, priceDouble: 1599, promotion: { label: "Escapada", color: "#ffffff", style: "flash_sale" } },
+    const promotion = { id: "escapada", label: "Escapada", color: "#ffffff", style: "flash_sale", design: "generica" } as const;
+    const html = render({ descriptionUrl, cornerPromotion: promotion, departures: [
+      { ...departure, priceDouble: 1599, promotion },
       { ...departure, pricePrevious: 1699 },
     ] }, home);
 
@@ -315,7 +368,8 @@ describe("ProgramCard home", () => {
     expect(html).toMatch(/bg-home-flash-highlight text-home-ink[^>]*>14 días \/ 13 noches/);
     expect(html).toMatch(/<a[^>]*bg-home-flash-highlight text-home-ink[^>]*>Reservar/);
     expect(html).toMatch(/<a[^>]*bg-home-promo-bg text-home-promo-ink[^>]*>Ver salidas/);
-    expect(html).not.toMatch(/-rotate-45|>Escapada</);
+    expect(html).toContain("-rotate-45");
+    expect(html).not.toContain(">Escapada<");
   });
 
   test("keeps every demo action on the page", () => {

@@ -40,9 +40,9 @@ test.each(["marketing", "administrador"] as const)("%s creates and edits a promo
   as(role);
   const { id, version } = await created();
   expect(version).toBe(1);
-  expect(await upsertPromotion(id, { ...FLASH, style: "cinta" }, 1)).toEqual({ id, version: 2 });
+  expect(await upsertPromotion(id, { ...FLASH, style: "triple_incentivo", design: "fiestas_patrias" }, 1)).toEqual({ id, version: 2 });
   expect(await upsertPromotion(id, FLASH, 1)).toEqual({ error: "conflict" });
-  expect(await db().select().from(promotions)).toMatchObject([{ style: "cinta", version: 2, updatedBy: staff.get(role) }]);
+  expect(await db().select().from(promotions)).toMatchObject([{ style: "triple_incentivo", design: "fiestas_patrias", version: 2, updatedBy: staff.get(role) }]);
 });
 
 test("producto may not create or edit promotions and nothing is written", async () => {
