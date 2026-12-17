@@ -18,6 +18,7 @@ import { DownloadContext } from "./downloads";
 import { saveProgramMediaSlotAction } from "../../../medios/actions";
 import { prepareWordBlocksAction, restoreProgramTemplateAction, saveBlockAction, saveVisualResourceAction, saveWordDeparturesAction, saveWordProgramGroupAction, setProgramState, updateProgram } from "../../actions";
 import WordDialog, { type WordFile, type WordSelection } from "./word-dialog";
+import { departureSummary } from "./word-preview";
 import Block4, { type IncludesData, type VisualDraft, type VisualItem, linkErrors } from "./block-4";
 import Block5 from "./block-5";
 import Block6, { type PricesData } from "./block-6";
@@ -389,9 +390,9 @@ export default function Editor({ general, canEdit, canEditMedia = canEdit, canDe
       if (result.fieldErrors || result.saved.includes("general")) setFieldErrors(result.fieldErrors ?? {});
       setError(result.error);
       setFailed(result.failed);
-      setStatus(result.error ? "" : publish ? "Programa publicado" : "Cambios guardados");
-      if ((result.saved.length || !result.error || result.error === "forbidden" || result.fieldErrors?.cruiseLineId) &&
-        result.error !== "conflict" && result.error !== "connection") router.refresh();
+      setStatus(result.departures ? departureSummary(result.departures) : result.error ? "" : publish ? "Programa publicado" : "Cambios guardados");
+      if (result.departures || ((result.saved.length || !result.error || result.error === "forbidden" || result.fieldErrors?.cruiseLineId) &&
+        result.error !== "conflict" && result.error !== "connection")) router.refresh();
       saving.current = false;
     });
   };

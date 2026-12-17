@@ -28,6 +28,15 @@ function money(value: string | number | null) {
   return Number.isFinite(amount) ? formatUsd(amount) : value;
 }
 
+export function departureSummary({ created, skipped }: { created: number; skipped: { priceDiffers: boolean }[] }) {
+  const different = skipped.filter(({ priceDiffers }) => priceDiffers).length;
+  const message = created === 1 ? "Se creó 1 salida en borrador." : `Se crearon ${created} salidas en borrador.`;
+  if (!skipped.length) return message;
+  const existing = skipped.length === 1 ? "1 fecha ya existía y no se cambió." : `${skipped.length} fechas ya existían y no se cambiaron.`;
+  const price = different === 1 ? "1 tiene un precio distinto." : `${different} tienen un precio distinto.`;
+  return [message, existing, different ? price : ""].filter(Boolean).join(" ");
+}
+
 export function departureTable(rows: NonNullable<WordSelection["departures"]>, current?: WordSelection["departures"]) {
   const prices = new Map(current?.map(({ date, priceDouble }) => [date, priceDouble]));
   return <table className="w-full text-left text-xs tabular-nums">
