@@ -293,6 +293,44 @@ test("R11: keeps optional packages, lines, seasons and rows without a price", ()
   expect(tours.issues).toEqual([expect.objectContaining({ field: "amount", row: 2 })]);
 });
 
+test.each([
+  ["Adulto USD 25 / Niño USD 14", "Adulto", "Niño"],
+  ["Adulto USD 25\nNiño USD 14", "Adulto", "Niño"],
+  ["USD 25 adulto / 14 niño", "adulto", "niño"],
+  ["USD 25/14 niño", "", "niño"],
+])("R11: associates each qualifier with its own price in %s", (price, adult, child) => {
+  const { tours } = readWord(internalFormat({ tourRows: [["Mirador", "Recorrido", price]] })).blocks;
+  expect(tours.data.map(({ name, amount }) => [name, amount])).toEqual([
+    [adult ? `Mirador (${adult})` : "Mirador", 25], [`Mirador (${child})`, 14],
+  ]);
+  expect(tours.issues).toEqual([]);
+});
+
+test("R11: retains both amounts in an explicitly priced range", () => {
+  const { tours } = readWord(internalFormat({ tourRows: [["Mirador", "Recorrido", "USD 275 – USD 350 (MAY, JUN)"]] })).blocks;
+  expect(tours.data.map(({ name, amount }) => [name, amount])).toEqual([
+    ["Mirador", 275], ["Mirador ((MAY, JUN))", 350],
+  ]);
+  expect(tours.issues).toEqual([]);
+});
+
+test("R11: preserves dates and counts as text and flags an ambiguous second amount", () => {
+  const { tours } = readWord(internalFormat({ tourRows: [
+    ["Vivero", "Recorrido", "USD 33\nNiños de 4 a 10 años / 19/08 / mínimo 2 pasajeros"],
+    ["Mirador", "Recorrido", "USD 37 / 14 especial"],
+    ["Río", "Recorrido", "Adulto USD 25 Niño USD 14"],
+  ] })).blocks;
+  expect(tours.data.map(({ name, amount }) => [name, amount])).toEqual([
+    ["Vivero (Niños de 4 a 10 años 19/08 mínimo 2 pasajeros)", 33],
+    ["Mirador (14 especial)", 37],
+    ["Río (Adulto)", 25],
+  ]);
+  expect(tours.issues).toEqual([
+    expect.objectContaining({ code: "tour_price_review", field: "amount", row: 2 }),
+    expect.objectContaining({ code: "tour_price_review", field: "amount", row: 3 }),
+  ]);
+});
+
 test("R12: resolves a unique hotel country, keeps ambiguous cities and groups review issues", () => {
   const { hotels } = readWord(internalFormat({ hotelRows: [
     ["Villa Lirio\n(Nov – May)", "/ Posada de los Sauces    /   Posada del Valle", "Superior"],

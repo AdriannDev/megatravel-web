@@ -11,6 +11,7 @@ const issueMessages = {
   flight_label_review: "Revisa el texto de vuelo y elige la etiqueta en el editor.",
   duration_mismatch: "Los días de la cabecera difieren de los días del itinerario.",
   currency: "Comprueba que el importe esté expresado en USD.",
+  tour_price_review: "Revisa el precio de la excursión en el editor.",
   not_detected: "No se encontró contenido aplicable para este bloque.",
   forbidden: "Tu rol no permite proponer este bloque.",
   departure_dates: "Se detectaron fechas de salida. Usa la plantilla CSV de salidas con el cupo inicial obligatorio.",
