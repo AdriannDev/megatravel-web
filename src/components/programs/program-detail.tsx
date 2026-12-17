@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight, Globe2, MapPin, Moon, Plane, Sun } from "lucide-react";
 import { AirlineName, CountryName } from "./country-airline";
 import Link from "next/link";
+import Image from "next/image";
 import React from "react";
 import type { ProgramJson } from "../../lib/content/export";
 import { formatUsd, safeHttpsUrl } from "../../lib/content/format";
@@ -87,7 +88,8 @@ type PresentationProps = Pick<ProgramDetailProps, "program" | "contact" | "share
   "airlines" | "showPendingActions"> & { departures: ProgramJson["departures"] };
 
 function Presentation({ program, departures, contact, shareUrl, downloads, media, countries, airlines, showPendingActions }: PresentationProps) {
-  const { code, title, zones, days, nights, cities, fromPrice } = program;
+  const { code, title, zones, days, nights, cities, fromPrice, tier } = program;
+  const tierLabels = { estandar: "Estándar", confort: "Confort", plus: "Plus" };
   const reserveUrl = safeHttpsUrl(program.bookingUrl);
   const places = countries ?? program.countries.map((name) => ({ name, iso2: null, flagUrl: null }));
   const carriers = airlines ?? program.airlines.map((name) => ({ name, iata: null, logoUrl: null, logoBg: null }));
@@ -161,7 +163,8 @@ function Presentation({ program, departures, contact, shareUrl, downloads, media
               </li>
             ))}
           </ul>
-          <div className={`${panel} grid min-h-[122px] content-center px-[22px] py-[18px] max-[760px]:order-3 max-[760px]:min-h-[102px] max-[760px]:px-[18px] max-[760px]:py-3`}>
+          <div className={`${panel} grid min-h-[122px] content-center px-[22px] py-[18px] max-[760px]:order-3 max-[760px]:min-h-[102px] max-[760px]:px-[18px] max-[760px]:py-3
+            ${tier ? "grid-cols-[minmax(0,1fr)_min(32%,120px)] gap-x-2" : ""}`}>
             <span className="text-[13px] leading-4 text-home-catalog-muted">
               {fromPrice === null ? "Tarifa" : "Desde"}
               {fromPrice !== null && previous !== null && previous > fromPrice && (
@@ -171,7 +174,9 @@ function Presentation({ program, departures, contact, shareUrl, downloads, media
             <strong className="mb-[5px] text-[40px] leading-[1.1] tracking-[-1.25px] text-home-ink tabular-nums max-[760px]:mb-1 max-[760px]:text-[34px]">
               {fromPrice === null ? "Consultar" : <><span className="sr-only">Precio vigente </span>{formatUsd(fromPrice)}</>}
             </strong>
-            {fromPrice !== null && <span className="text-[13px] leading-4 text-home-catalog-muted">Por persona en habitación doble</span>}
+            {fromPrice !== null && <span className="text-[13px] leading-4 text-home-catalog-muted max-lg:col-span-full">Por persona en habitación doble</span>}
+            {tier && <Image src={`/categorias/${tier}.svg`} alt={`Categoría ${tierLabels[tier]}`} width={120} height={60}
+              className="col-start-2 row-[1/4] h-auto w-full self-center max-lg:row-[1/3]" />}
           </div>
           {(flightTitle || program.airRoute?.trim() || carriers.length > 0) && (
             <div className={`${panel} grid min-h-[134px] grid-cols-[40px_minmax(0,1fr)] justify-items-start gap-x-3 gap-y-4 px-[22px] pb-[15px] pt-[18px]

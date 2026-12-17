@@ -22,6 +22,7 @@ export const programColumns = {
   days: programs.days,
   nights: programs.nights,
   destination: programs.destination,
+  tier: programs.tier,
   cities: programs.cities,
   flightLabelTyped: programs.flightLabelTyped,
   airRoute: programs.airRoute,
@@ -51,7 +52,7 @@ export const programColumns = {
 type ProgramRow = typeof programs.$inferInsert;
 type Editable = Pick<
   ProgramRow,
-  | "title" | "days" | "nights" | "destination" | "cities" | "flightLabelTyped" | "airRoute"
+  | "title" | "days" | "nights" | "destination" | "tier" | "cities" | "flightLabelTyped" | "airRoute"
   | "bookingUrl" | "descriptionUrl" | "reelUrl" | "reelCaption" | "hotelNotes" | "rateNotes" | "supplementNotes"
   | "useGlobalConditions" | "legalNotice" | "relatedSubtitle" | "embedUrl" | "origin" | "cruiseLineId"
   | "newBadgeEnabled" | "newBadgeLabel" | "newBadgeEndsOn"
@@ -110,6 +111,10 @@ const FIELDS: { [K in keyof InputFields]-?: (value: unknown) => InputFields[K] |
   days: integer(1),
   nights: integer(0),
   destination: optional,
+  tier: (value) => {
+    const tier = optional(value);
+    return tier === null ? null : programs.tier.enumValues.find((option) => option === tier) ?? INVALID;
+  },
   cities: list,
   flightLabel: (value) => value === null || value === "Vuelo incluido" || value === "Vuelo no incluido" ? value : INVALID,
   airRoute: optional,

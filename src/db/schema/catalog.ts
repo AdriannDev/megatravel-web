@@ -42,6 +42,7 @@ export const programs = pgTable("programs", {
   destinationId: uuid("destination_id").references(() => destinations.id, { onDelete: "restrict" }),
   destination: text("destination"),
   categoryId: uuid("category_id").references(() => categories.id, { onDelete: "restrict" }),
+  tier: text("tier", { enum: ["estandar", "confort", "plus"] }),
   cities: text("cities").array().notNull().default(sql`'{}'::text[]`),
   flightLabel: text("flight_label"),
   flightLabelTyped: text("flight_label_typed", { enum: ["Vuelo incluido", "Vuelo no incluido"] }),
@@ -69,6 +70,7 @@ export const programs = pgTable("programs", {
   ...audit(),
 }, (table) => [
   check("programs_flight_label_typed_valid", sql`${table.flightLabelTyped} IN ('Vuelo incluido', 'Vuelo no incluido')`),
+  check("programs_tier_valid", sql`${table.tier} IN ('estandar', 'confort', 'plus')`),
 ]);
 
 export const programZones = pgTable(

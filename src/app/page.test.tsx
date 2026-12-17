@@ -25,7 +25,7 @@ vi.mock("../lib/media/blog", () => ({ getPublicMegaBlogPosts: vi.fn() }));
 const snapshot = Array.from({ length: 25 }, (_, index) => indexProgram({
   code: 10001 + index, title: `Crucero por Perú ${index + 1}`, days: 10, nights: 9,
   zones: ["Sudamérica"], countries: ["Perú"], destination: null, origin: null, cities: ["Lima"], airlines: [],
-  flightLabel: null, airRoute: null, reel: null,
+  tier: null, flightLabel: null, airRoute: null, reel: null,
   bookingUrl: "https://reservas.example/viaje", descriptionUrl: index ? "https://cafe.example/viaje" : null, embedUrl: null, fromPrice: 800,
   cruiseLine: "MSC", newBadge: null, cardPromotions: [],
   departures: [{
@@ -203,7 +203,7 @@ test.each(["unavailable", "empty"])("omits both result promotions when the catal
 
 test.each([
   { q: "Perú" }, { zona: "Sudamérica" }, { pais: "Perú" }, { mes: "2027-03" }, { aerolinea: "Aire" },
-  { categoria_hotel: "Superior" }, { promocion: "FLASH SALE" }, { naviera: "MSC" }, { crucero: "1" },
+  { categoria: "confort" }, { promocion: "FLASH SALE" }, { naviera: "MSC" }, { crucero: "1" },
   { desde: "2027-03-02" }, { hasta: "2027-03-02" }, { pais: "Japón" },
 ])("hides both catalog placements while filtering by %j", async (query) => {
   vi.mocked(getPublicActiveBanners).mockResolvedValue(activeBanners);

@@ -160,7 +160,7 @@ test("deleting a user deletes their sessions", async () => {
 });
 
 const CATALOG_COLUMNS: Record<string, string[]> = {
-  programs: ["id", "mtpe_code", "state", "title", "days", "nights", "destination_id", "destination", "category_id", "cities", "flight_label", "flight_label_typed", "air_route", "booking_url", "description_url", "reel_url", "reel_caption", "origin", "hotel_notes", "rate_notes", "supplement_notes", "use_global_conditions", "legal_notice", "related_subtitle", "embed_url", "cruise_line_id", "new_badge_enabled", "new_badge_label", "new_badge_ends_on", "version"],
+  programs: ["id", "mtpe_code", "state", "title", "days", "nights", "destination_id", "destination", "category_id", "tier", "cities", "flight_label", "flight_label_typed", "air_route", "booking_url", "description_url", "reel_url", "reel_caption", "origin", "hotel_notes", "rate_notes", "supplement_notes", "use_global_conditions", "legal_notice", "related_subtitle", "embed_url", "cruise_line_id", "new_badge_enabled", "new_badge_label", "new_badge_ends_on", "version"],
   departures: ["id", "program_id", "date", "retirement_lead_days", "price_condition", "priority", "quota", "quota_visible", "last_seats", "price_double", "price_previous", "state", "promotion_id", "version"],
   program_rates: ["id", "program_id", "label", "amount", "position"],
   supplements: ["id", "program_id", "label", "amount", "position"],
@@ -213,6 +213,12 @@ async function columnTypes(table: string, db: Pick<ReturnType<typeof getDb>, "ex
 
 test.each(Object.entries(CATALOG_COLUMNS))("creates catalog table %s with its columns", async (table, columns) => {
   expect(Object.keys(await columnTypes(table)).sort()).toEqual([...columns, ...AUDIT_COLUMNS].sort());
+});
+
+test("024 R6: rejects an invalid program tier at the database boundary", async () => {
+  expect(await constraintOf(getDb().execute(sql`
+    INSERT INTO programs (mtpe_code, title, days, nights, tier) VALUES (10016, 'Circuito', 5, 4, 'superior')
+  `))).toBe("programs_tier_valid");
 });
 
 test("uses only the states borrador, publicado and retirado", async () => {

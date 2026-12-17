@@ -28,7 +28,7 @@ vi.mock("../../../catalogos/actions", () => ({ upsertCatalogItemAction: vi.fn() 
 vi.mock("../../actions", () => ({ cloneProgramAction: vi.fn(),
   saveBlockAction: vi.fn(), setProgramState: vi.fn(), updateProgram: vi.fn() }));
 const program = { id: "peru", title: "Circuito Perú", mtpeCode: 10038, version: 7, state: "borrador" as const,
-  days: 2, nights: 1, cities: ["Cusco"], origin: null, cruiseLineId: null, destination: "Perú",
+  days: 2, nights: 1, cities: ["Cusco"], origin: null, cruiseLineId: null, destination: "Perú", tier: null,
   airRoute: null, flightLabelTyped: null, bookingUrl: null, descriptionUrl: null, reelUrl: null, reelCaption: null,
   legalNotice: null, relatedSubtitle: null, hotelNotes: [], rateNotes: [], supplementNotes: [], useGlobalConditions: false, embedUrl: null,
   createdAt: new Date(0), updatedAt: new Date(0), createdBy: null, updatedBy: null };
@@ -189,6 +189,15 @@ test("opens the section of ?seccion=, falls back to general and links the public
   for (const group of ["Datos comerciales", "Contenido del viaje", "Contenido complementario"]) expect(unknown).toContain(`label="${group}"`);
 });
 
+test("offers an empty program tier by default and selects the saved tier in the editor", async () => {
+  const empty = await renderPage("producto");
+  expect(empty).toMatch(/Categoría<select[^>]*name="tier"[^>]*><option value="" selected="">Sin categoría<\/option>/);
+  const data = loaded();
+  vi.mocked(getProgramForEditor).mockResolvedValueOnce({ ...data, program: { ...data.program, tier: "confort" } });
+  const html = await renderPage("producto");
+  expect(html).toContain('<option value="estandar">Estándar</option><option value="confort" selected="">Confort</option><option value="plus">Plus</option>');
+});
+
 test("shows the default badge label for an enabled badge without a saved label", () => {
   const html = renderToStaticMarkup(<General data={{ ...general, newBadgeLabel: null }} />);
   expect(html).toMatch(/Texto del distintivo<\/dt><dd[^>]*>NUEVO/);
@@ -197,13 +206,13 @@ test("shows the default badge label for an enabled badge without a saved label",
 test("saves the booking link and conditions without touching legacy links", async () => {
   const data = new FormData();
   const fields = { title: program.title, days: "2", nights: "1", bookingUrl: "https://example.org/reserva",
-    destination: "", flightLabel: "", legalNotice: "Aviso local",
+    destination: "", flightLabel: "", tier: "", legalNotice: "Aviso local",
     relatedSubtitle: "Más viajes por Perú", useGlobalConditions: "off" };
   for (const [key, value] of Object.entries(fields)) data.set(key, value);
   vi.mocked(updateProgram).mockClear().mockResolvedValueOnce({ version: 8 });
   await saveEditor(program.id, 7, data, ["general"], false);
   expect(updateProgram).toHaveBeenCalledWith(program.id, 7, { ...fields, days: 2, nights: 1, cities: [],
-    destination: null, flightLabel: null, useGlobalConditions: false });
+    destination: null, flightLabel: null, tier: null, useGlobalConditions: false });
 });
 
 test("publishes after updating the pending blocks with consecutive versions and stops on conflict", async () => {

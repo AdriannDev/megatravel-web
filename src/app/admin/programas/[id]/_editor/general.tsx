@@ -2,6 +2,7 @@ import { ChevronLeft, Plane, Plus, RotateCcw, X } from "lucide-react";
 import { useState, useTransition, type ReactNode } from "react";
 import type { getProgramForEditor } from "../../../../../lib/content/editor";
 import { safeHttpsUrl } from "../../../../../lib/content/format";
+import { PROGRAM_TIERS } from "../../../../../lib/content/public-catalog-params";
 import { addDays } from "../../../../../lib/content/time";
 import { AirlineName, CountryName } from "../../../../../components/programs/country-airline";
 import { AdminDialog } from "../../../_ui/dialog";
@@ -44,6 +45,7 @@ const optionalFields = [
 ] as const;
 const linkFields = [["bookingUrl", "Enlace de reserva"]] as const;
 const flightLabels = ["Vuelo incluido", "Vuelo no incluido"] as const;
+const tierLabels = { estandar: "Estándar", confort: "Confort", plus: "Plus" };
 const fields = [...requiredFields, ["destination", "Destino"], ["airRoute", "Ruta aérea"], ...linkFields, ["relatedSubtitle", "Subtítulo de relacionados"]] as const;
 const badgeEnabledLabel = "Activar distintivo Nuevo";
 const flags = [["newBadgeEnabled", badgeEnabledLabel]] as const;
@@ -57,7 +59,7 @@ export const orderedCollections = [["zones", "Zonas"], ["cardPromotions", "Promo
 const relatedFields = ["relatedSubtitle"] as const;
 type Loaded = NonNullable<Awaited<ReturnType<typeof getProgramForEditor>>>;
 export type GeneralData = Pick<Loaded["program"], (typeof fields)[number][0] | (typeof selects)[number][0] |
-  "descriptionUrl" | "reelUrl" | "reelCaption" | "id" | "mtpeCode" | "state" | "version" | "origin" | "cities" | "legalNotice" | "useGlobalConditions" | (typeof flags)[number][0] |
+  "descriptionUrl" | "reelUrl" | "reelCaption" | "id" | "mtpeCode" | "state" | "version" | "origin" | "tier" | "cities" | "legalNotice" | "useGlobalConditions" | (typeof flags)[number][0] |
   (typeof optionalFields)[number][0]> &
   { flightLabel: Loaded["program"]["flightLabelTyped"] } &
   Pick<Loaded, (typeof selects)[number][2] | (typeof collections)[number][0] | (typeof orderedCollections)[number][0]>;
@@ -173,6 +175,7 @@ function ReadOnly({ data }: { data: GeneralData }) {
   return <dl className="grid gap-4 text-sm sm:grid-cols-2">
     {[...fields.filter(([key]) => !relatedFields.some((other) => other === key)).map(([key, text]) => [text, data[key]]),
       ["Etiqueta de vuelo", data.flightLabel ?? "Sin etiqueta"], ["Naviera", data.cruiseLine],
+      ["Categoría", data.tier ? tierLabels[data.tier] : "Sin categoría"],
       ["Origen", data.origin], ["Ciudades", data.cities.join(" · ")],
       ...flags.map(([key, text]) => [text, data[key] ? "Sí" : "No"]),
       ...optionalFields.map(([key, text]) => [text, key === "newBadgeLabel" && data.newBadgeEnabled ? data[key] || "NUEVO" : data[key]]),
@@ -213,6 +216,12 @@ export default function General({ data, catalogs = {}, changed, changedCollectio
         </select>
         {errors[key] && <span id={`error-${key}`} className="font-semibold text-rose-700">{errors[key]}</span>}
       </label>)}
+      <label className={label}>Categoría
+        <select className={fieldClass} name="tier" defaultValue={data.tier ?? ""}>
+          <option value="">Sin categoría</option>
+          {PROGRAM_TIERS.map((tier) => <option key={tier} value={tier}>{tierLabels[tier]}</option>)}
+        </select>
+      </label>
       {text("days")}{text("nights")}
       <label className={label}>Origen<input name="origin" list="origenes" className={fieldClass} defaultValue={data.origin ?? ""} /></label>
       <datalist id="origenes">{catalogs.origins?.map(({ id, name }) => <option key={id} value={name} />)}</datalist>

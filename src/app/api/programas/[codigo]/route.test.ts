@@ -29,7 +29,7 @@ beforeAll(async () => {
     {
       mtpeCode: 10001, title: "Europa <i>clásica</i>", days: 14, nights: 13, state: "publicado", cities: ["Roma", "París"],
       destinationId: destination.id, categoryId: category.id, destination: "Villa Ámbar", flightLabelTyped: "Vuelo incluido",
-      flightLabel: "Texto anterior", origin: "Lima", hotelNotes: ["<p>Llevar pasaporte</p>"],
+      tier: "plus", flightLabel: "Texto anterior", origin: "Lima", hotelNotes: ["<p>Llevar pasaporte</p>"],
       bookingUrl: "https://example.com/reservar", descriptionUrl: "https://example.com/descriptivo", cruiseLineId: line.id,
       newBadgeEnabled: true, newBadgeLabel: "<b>Estreno</b>", newBadgeEndsOn: "2099-12-31",
     },
@@ -62,7 +62,7 @@ beforeAll(async () => {
   await db.insert(programRates).values({ programId: program.id, label: "Doble", amount: "1899.50", position: 1 });
 });
 
-test("021 R6, R9 and R10: publish the free destination and typed label without a program category", async () => {
+test("publishes the free destination, typed flight label and optional program tier", async () => {
   const response = await get(String(published));
   const body: unknown = await response.json();
   // Typed as ProgramJson: a missing or extra key fails typecheck, and toStrictEqual compares every value.
@@ -70,7 +70,7 @@ test("021 R6, R9 and R10: publish the free destination and typed label without a
     code: published, title: "Europa clásica", days: 14, nights: 13, zones: ["Europa", "Mediterráneo"],
     destination: "Villa Ámbar", origin: "Lima", countries: ["Italia"], airlines: ["Iberia"], cities: ["Roma", "París"],
     optionalTours: [{ name: "Visita guiada", body: "Casco antiguo", amount: 25 }],
-    flightLabel: "Vuelo incluido", airRoute: null, bookingUrl: "https://example.com/reservar",
+    tier: "plus", flightLabel: "Vuelo incluido", airRoute: null, bookingUrl: "https://example.com/reservar",
     descriptionUrl: "https://example.com/descriptivo", embedUrl: null, reel: null, fromPrice: 1899.5,
     cruiseLine: "MSC Cruceros", newBadge: { label: "Estreno", endsOn: "2099-12-31" },
     departures: [{

@@ -8,8 +8,10 @@ import { programQuoteUrl } from "../../components/programs/detail";
 import { getDb } from "../../db/client";
 import { registerTestSchema } from "../../db/test-schema";
 import { cruiseLines, programListItems, programs, settings, stateChanges, users } from "../../db/schema";
+import { listAdminAudit } from "../admin/audit";
 import type { Role } from "../auth/session";
 import { formatDepartureDate } from "./format";
+import { parseProgramInput } from "./programs";
 import { getContentSettings, updateContentSettings } from "./settings";
 
 registerTestSchema();
@@ -187,6 +189,26 @@ test("R9: of two saves from the same version the first wins and the second is a 
   expect(await updateProgram(id, 1, { title: "Segundo", nights: 1 })).toEqual({ error: "conflict" });
 
   expect(await allPrograms()).toMatchObject([{ title: "Primero", days: 9, nights: 7, version: 2 }]);
+});
+
+test.each([
+  ["estandar", { tier: "estandar" }], ["confort", { tier: "confort" }], ["plus", { tier: "plus" }],
+  ["", { tier: null }], ["  ", { tier: null }], [null, { tier: null }], ["premium", null], [1, null],
+])("024 R6: validates program tier %j", (tier, expected) => {
+  expect(parseProgramInput({ tier }, "update")).toEqual(expected);
+});
+
+test("024 R6: saves and clears the optional tier with versioning and an audit entry", async () => {
+  const { id } = await created();
+  expect(await allPrograms()).toMatchObject([{ tier: null, version: 1 }]);
+  expect(await updateProgram(id, 1, { tier: "confort" })).toEqual({ version: 2 });
+  expect(await allPrograms()).toMatchObject([{ tier: "confort", version: 2 }]);
+  const actor = { userId: ids.producto!, role: "producto" } as const;
+  const { items } = await listAdminAudit(actor, { actor: actor.userId, record: "MTPE-10038", action: "cambio" });
+  expect(items).toMatchObject([{ summary: "Categoría" }]);
+  expect(await updateProgram(id, 1, { tier: "plus" })).toEqual({ error: "conflict" });
+  expect(await updateProgram(id, 2, { tier: "" })).toEqual({ version: 3 });
+  expect(await allPrograms()).toMatchObject([{ tier: null, version: 3 }]);
 });
 
 test.each(["borrador", "publicado", "retirado"] as const)("021 edits the new fields and rejects a stale edit in %s", async (state) => {
