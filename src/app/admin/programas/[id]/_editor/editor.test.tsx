@@ -59,6 +59,14 @@ async function renderPage(role: "administrador" | "producto" | "marketing" | "re
 }
 const section = (html: string, key: string) => html.match(new RegExp(`<section[^>]*data-section="${key}"[^>]*>`))?.[0] ?? "";
 
+test("distinguishes an unassigned draft quota from a sold-out published departure", async () => {
+  vi.mocked(listDepartures).mockResolvedValueOnce([{ ...departure, quota: 0, state: "borrador" },
+    { ...departure, id: "publicada", quota: 0 }]);
+  const html = await renderPage("producto", "departures");
+  expect(html.match(/Sin cupo asignado/g)).toHaveLength(1);
+  expect(html).toMatch(/Sin cupo asignado.*salida-publicada.*Agotada/s);
+});
+
 test.each([["marketing", true], ["ventas", false]] as const)("shows read-only itinerary days for %s and gates photo edits", async (role, canEditPhotos) => {
   vi.mocked(getProgramMediaForEditor).mockResolvedValueOnce({
     hero: [], card: [], gallery: [], passenger: [],

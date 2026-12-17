@@ -57,7 +57,8 @@ function Row({ row, days, can, promotions }: { row: BoardRow; days: number; can:
     <Cell allowed={can.edit} row={row} name={name} field="pricePrevious" label="Precio anterior">
       {row.pricePrevious === null ? muted("—") : <span className="text-xs text-mt-secondary line-through">{formatUsd(row.pricePrevious)}</span>}</Cell>
     <Cell allowed={can.quota} row={row} name={name} field="quota" label="Cupos">
-      {row.quota === 0 ? <StatePill state="agotada" />
+      {row.quota === 0 ? row.state === "borrador" ?
+        <span className="text-xs font-bold text-mt-orange-ink">Sin cupo asignado</span> : <StatePill state="agotada" />
         : <span className={`text-xs font-bold ${low ? "text-mt-orange-ink" : "text-emerald-800"}`}>{row.quota} cupos</span>}</Cell>
     <td className={td}>{can.edit ? <InlineEdit row={row} name={name} field="lastSeats" label="Últimos cupos">{null}</InlineEdit>
       : muted(row.lastSeats ? (row.lastSeatsSource === "forced" ? "Activo" : "Auto") : "Off")}</td>
