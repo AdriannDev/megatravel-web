@@ -30,7 +30,7 @@ export function Gallery({ photos }: { photos: GalleryPhoto[] }) {
 
   if (!photo) {
     return (
-      <div className="flex aspect-[812/508] flex-col items-center justify-center gap-3 rounded-home-xl bg-home-outline-hover font-semibold text-home-navy">
+      <div className="flex aspect-video flex-col print:hidden items-center justify-center gap-3 rounded-home-xl bg-home-outline-hover font-semibold text-home-navy">
         <ImageOff aria-hidden="true" size={28} strokeWidth={1.75} />
         Galería en preparación
       </div>
@@ -38,8 +38,9 @@ export function Gallery({ photos }: { photos: GalleryPhoto[] }) {
   }
 
   const video = visualResource(photo.url)?.mp4;
+  const sizes = "print 100vw, (width < 760px) 100vw, (min-width: 1440px) 812px, 57vw";
   const move = (amount: number) => setIndex(Math.max(0, Math.min(active + amount, count - 1)));
-  const arrow = "absolute top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full bg-black/30 text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white focus-visible:ring-4 focus-visible:ring-black/60 aria-disabled:opacity-60 [&>svg]:drop-shadow-[0_1px_2px_black]";
+  const arrow = "print:hidden absolute top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full bg-black/30 text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white focus-visible:ring-4 focus-visible:ring-black/60 aria-disabled:opacity-60 [&>svg]:drop-shadow-[0_1px_2px_black]";
   return (
     <div role="group" aria-label="Galería del programa" className="min-w-0"
       onKeyDown={(event) => {
@@ -48,11 +49,14 @@ export function Gallery({ photos }: { photos: GalleryPhoto[] }) {
         event.preventDefault();
         move(event.key === "ArrowLeft" ? -1 : 1);
       }}>
-      <div className="relative aspect-[812/508] overflow-hidden rounded-home-xl bg-home-navy-dark max-[760px]:-mx-[var(--detail-gutter,20px)] max-[760px]:rounded-none">
+      <div className="relative aspect-video overflow-hidden rounded-home-xl bg-home-navy-dark max-[760px]:-mx-[var(--detail-gutter,20px)] max-[760px]:rounded-none print:mx-0">
         {video ? (
-          <video ref={player} key={photo.url} src={photo.url} aria-label={label(photo)} controls playsInline preload="metadata" className="absolute size-full" />
+          <video ref={player} key={photo.url} src={photo.url} aria-label={label(photo)} controls playsInline preload="metadata" className="absolute size-full print:hidden" />
         ) : (
-          <Image src={photo.url} alt={photo.alt} fill preload={active === 0} sizes="(max-width: 760px) 100vw, 60vw" className="object-cover" />
+          <Image src={photo.url} alt={photo.alt} fill preload={active === 0} sizes={sizes} className={active === 0 ? "object-cover" : "object-cover print:hidden"} />
+        )}
+        {active !== 0 && (
+          <Image src={photos[0].url} alt={photos[0].alt} fill loading="eager" sizes={sizes} className="hidden object-cover print:block" />
         )}
         {count > 1 && <>
           <button type="button" aria-label="Imagen anterior" aria-disabled={active === 0} onClick={() => move(-1)} className={`${arrow} left-3`}>
@@ -70,13 +74,13 @@ export function Gallery({ photos }: { photos: GalleryPhoto[] }) {
           {photos.map((item, position) => (
             <button key={`${item.url}-${position}`} type="button" data-thumb={position} aria-label={`Ver ${label(item)}`}
               aria-pressed={position === active} onClick={() => setIndex(position)}
-              className={`relative grid aspect-[153/115] place-items-center overflow-hidden rounded-home-card bg-home-outline-hover text-home-navy max-[760px]:rounded-home-md
+              className={`relative grid aspect-video place-items-center overflow-hidden rounded-home-card bg-home-outline-hover text-home-navy max-[760px]:rounded-home-md
                 aria-pressed:after:absolute aria-pressed:after:inset-0 aria-pressed:after:rounded-[inherit] aria-pressed:after:border-[3px] aria-pressed:after:border-home-blue
                 ${focusRing} focus-visible:-outline-offset-4`}>
               {visualResource(item.url)?.mp4 ? (
                 <Play aria-hidden="true" size={20} fill="currentColor" />
               ) : (
-                <Image src={item.url} alt="" fill sizes="(max-width: 760px) 72px, 12vw" className="object-cover motion-safe:transition-transform motion-safe:duration-500 motion-safe:ease-out motion-safe:hover:scale-105" />
+                <Image src={item.url} alt="" fill sizes="(width < 760px) 72px, (min-width: 1440px) 153px, 11vw" className="object-cover motion-safe:transition-transform motion-safe:duration-500 motion-safe:ease-out motion-safe:hover:scale-105" />
               )}
             </button>
           ))}

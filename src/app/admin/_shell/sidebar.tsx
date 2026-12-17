@@ -2,8 +2,8 @@
 
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { Suspense, use, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { usePathname } from "next/navigation";
+import { Suspense, use, useRef, useState, useSyncExternalStore } from "react";
 import type { Role } from "@/lib/auth/session";
 import { focusContent, isActive, type NavGroup, type NavItem } from "./navigation";
 import { roleLabel } from "./role-label";
@@ -26,17 +26,6 @@ const entry =
   "flex min-h-11 w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-[13.5px] font-semibold transition mt-folded:justify-center mt-folded:px-0";
 const pill = "shrink-0 rounded-full bg-mt-orange-soft px-2 py-0.5 text-[11px] font-bold leading-4 text-mt-orange-ink tabular-nums mt-folded:hidden";
 
-function RetirementBadge({ count }: { count: Promise<number | null> }) {
-  const value = use(count);
-  if (value === null) return null;
-  return (
-    <span className={pill}>
-      <span aria-hidden="true">{value}</span>
-      <span className="sr-only">{`${value} salidas próximas a retirarse`}</span>
-    </span>
-  );
-}
-
 /** D2: urgent (black + red) unread alerts next to «Alertas de acción»; hidden at 0, as in the prototype. */
 function AlertsBadge({ alerts }: { alerts: Promise<{ urgentCount: number } | null> }) {
   const value = use(alerts)?.urgentCount ?? 0;
@@ -49,36 +38,10 @@ function AlertsBadge({ alerts }: { alerts: Promise<{ urgentCount: number } | nul
   );
 }
 
-const loadingPill = (
-  <span role="status" className={pill}>
-    <span className="invisible" aria-hidden="true">0</span>
-    <span className="sr-only">Cargando</span>
-  </span>
-);
-
-function RetirementError({ count }: { count: Promise<number | null> }) {
-  const value = use(count);
-  const router = useRouter();
-  if (value !== null) return null;
-  return (
-    <div className="px-2.5 pb-1 text-[11.5px] text-mt-muted mt-folded:hidden">
-      <p role="status">No se pudo cargar esta sección</p>
-      <button
-        type="button"
-        className="min-h-11 font-semibold text-mt-blue underline-offset-2 hover:underline"
-        onClick={() => router.refresh()}
-      >
-        Reintentar
-      </button>
-    </div>
-  );
-}
-
 export default function Sidebar({
   groups,
   footerLinks,
   user,
-  retirementCount,
   alerts,
   label = "Secciones del Panel",
   home = "/admin",
@@ -86,7 +49,6 @@ export default function Sidebar({
   groups: NavGroup[];
   footerLinks: NavItem[];
   user: { email: string; role: Role };
-  retirementCount?: Promise<number | null>;
   /** Spec 019: unread alerts of the user, for the «Alertas de acción» counter. */
   alerts?: Promise<{ urgentCount: number } | null>;
   label?: string;
@@ -102,17 +64,7 @@ export default function Sidebar({
     if (narrow !== null) setChoice({ narrow, collapsed: value });
   };
 
-  const badgeFor = (href: string): ReactNode => {
-    if (href === "/admin" && retirementCount) {
-      return <Suspense fallback={loadingPill}><RetirementBadge count={retirementCount} /></Suspense>;
-    }
-    if (href === "/admin/operaciones/alertas" && alerts) {
-      return <Suspense fallback={null}><AlertsBadge alerts={alerts} /></Suspense>;
-    }
-    return null;
-  };
-
-  const navLink = (item: NavItem, badge?: ReactNode) => {
+  const navLink = (item: NavItem) => {
     const active = isActive(item, pathname);
     const Icon = item.icon;
     return (
@@ -129,7 +81,9 @@ export default function Sidebar({
       >
         <Icon aria-hidden="true" className={`size-[18px] shrink-0 ${active ? "text-mt-blue" : "text-mt-muted"}`} />
         <span className="flex-1 truncate text-left mt-folded:sr-only">{item.label}</span>
-        {badge}
+        {item.href === "/admin/operaciones/alertas" && alerts && (
+          <Suspense fallback={null}><AlertsBadge alerts={alerts} /></Suspense>
+        )}
       </Link>
     );
   };
@@ -138,7 +92,7 @@ export default function Sidebar({
     <aside
       id="menu-admin"
       data-sidebar={collapsed === null ? "auto" : collapsed ? "collapsed" : "expanded"}
-      className="relative col-start-1 row-span-2 row-start-1 flex w-(--mt-sidebar-width) shrink-0 select-none flex-col border-r border-mt-border bg-white transition-all duration-200 mt-folded:w-(--mt-sidebar-collapsed-width) max-sm:data-[sidebar=expanded]:fixed max-sm:data-[sidebar=expanded]:inset-y-0 max-sm:data-[sidebar=expanded]:left-0 max-sm:data-[sidebar=expanded]:z-40 max-sm:data-[sidebar=expanded]:shadow-[8px_0_25px_#152d4922]"
+      className="relative col-start-1 row-span-2 row-start-1 flex w-(--mt-sidebar-width) shrink-0 select-none flex-col border-r border-mt-border bg-white transition-all duration-200 sm:sticky sm:top-0 sm:h-dvh sm:self-start mt-folded:w-(--mt-sidebar-collapsed-width) max-sm:data-[sidebar=expanded]:fixed max-sm:data-[sidebar=expanded]:inset-y-0 max-sm:data-[sidebar=expanded]:left-0 max-sm:data-[sidebar=expanded]:z-40 max-sm:data-[sidebar=expanded]:shadow-[8px_0_25px_#152d4922]"
       onKeyDown={(event) => {
         if (event.key !== "Escape" || collapsed !== false || !narrow) return;
         setCollapsed(true);
@@ -175,7 +129,7 @@ export default function Sidebar({
         </button>
       </div>
 
-      <nav aria-label={label} className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
+      <nav aria-label={label} className="flex-1 space-y-4 overflow-y-auto px-3 py-4">
         {groups.map(({ title, items }) => (
           <div key={title}>
             <p className="mb-2 px-2.5 text-[10px] font-bold uppercase tracking-[0.12em] text-mt-muted mt-folded:hidden">
@@ -183,14 +137,7 @@ export default function Sidebar({
             </p>
             <ul className="space-y-1">
               {items.map((item) => (
-                <li key={item.href}>
-                  {navLink(item, badgeFor(item.href))}
-                  {item.href === "/admin" && retirementCount && (
-                    <Suspense fallback={null}>
-                      <RetirementError count={retirementCount} />
-                    </Suspense>
-                  )}
-                </li>
+                <li key={item.href}>{navLink(item)}</li>
               ))}
             </ul>
           </div>

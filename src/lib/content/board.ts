@@ -141,11 +141,6 @@ export async function indicators(): Promise<Indicators> {
   return { programs: total, publishedPrograms, published: tabCounts.publicadas, retiringSoon: tabCounts.proximas, soldOut: tabCounts.agotadas, tabCounts };
 }
 
-/** R18: menu badge; same count as the «Próximas a retirarse» tab. */
-export async function retiringSoonCount(): Promise<number> {
-  return (await load()).filter(({ tabs }) => tabs.includes("proximas")).length;
-}
-
 /** Spec 014 D3: the signed-in user's email for the menu footer and the avatar (the session only carries id and role). */
 export async function userEmail(userId: string): Promise<string | null> {
   const [row] = await getDb().select({ email: users.email }).from(users).where(eq(users.id, userId));

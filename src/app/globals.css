@@ -361,6 +361,11 @@ html:has(#detalle) { scroll-behavior: smooth; }
   html:has(#detalle) { scroll-behavior: auto; }
 }
 @media print {
+  @page program { margin: 10mm; }
+  #detalle { page: program; }
   #detalle [id] { scroll-margin-top: 0; }
+  #detalle :is(li, tr, table, div:has(> h2), h3), #salidas { break-inside: avoid; }
+  #detalle :is(h3, div:has(> h2)) { break-after: avoid; }
+  #detalle table { overflow-wrap: anywhere; }
   body:has(#detalle) dialog { display: none !important; }
 }

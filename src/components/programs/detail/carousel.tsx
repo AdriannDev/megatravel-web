@@ -87,7 +87,7 @@ export function Carousel({ label, arrowsLabel, dotsLabel, heading, hint, variant
   return (
     <div className="min-w-0">
       {!overlay && (
-        <div className="mb-8 flex items-end justify-between gap-4 max-[760px]:mb-5">
+        <div className="mb-8 flex items-end justify-between gap-4 max-[760px]:mb-5 print:break-after-avoid">
           <div className="min-w-0">{heading}</div>
           <div className="flex flex-none gap-2 max-[760px]:gap-1">{arrows}</div>
         </div>
@@ -96,8 +96,8 @@ export function Carousel({ label, arrowsLabel, dotsLabel, heading, hint, variant
         <div ref={track} role="region" aria-label={label} tabIndex={0}
           className={`grid snap-x snap-mandatory grid-flow-col overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${focusRing}
             ${tracks[variant]} ${overlay ? "" : "max-[760px]:-mx-[var(--detail-gutter,20px)] max-[760px]:px-[var(--detail-gutter,20px)] max-[760px]:scroll-px-[var(--detail-gutter,20px)]"}
-            print:grid-flow-row print:grid-cols-2 print:overflow-visible`}>
-          {slides.map((slide, index) => <div key={index} className="min-w-0 snap-start">{slide}</div>)}
+            print:mx-0 print:grid-flow-row print:grid-cols-2 print:overflow-visible print:px-0`}>
+          {slides.map((slide, index) => <div key={index} className="min-w-0 snap-start print:break-inside-avoid">{slide}</div>)}
         </div>
         {overlay && arrows}
       </div>

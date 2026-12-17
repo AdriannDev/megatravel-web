@@ -19,12 +19,10 @@ import Sidebar from "./sidebar";
 // Spec 018 (014 D1): the top bar keeps only the trail and the avatar; search and «Nuevo Programa» live in Programas.
 // Spec 019 D2/D10: under /admin/operaciones the same frame shows the Operations menu and trail; the bell is in both, as in the prototype.
 export default function CmsShell({
-  retirementCount,
   user,
   allowed,
   notices,
 }: {
-  retirementCount: Promise<number | null>;
   user: { email: string; role: Role };
   /** Actions the user can do (permissions.ts is server-only), to hide menu entries (019 R2). */
   allowed: readonly Action[];
@@ -66,7 +64,7 @@ export default function CmsShell({
           home="/admin/operaciones"
         />
       ) : (
-        <Sidebar groups={navigationFor(CMS_NAVIGATION, allowed)} footerLinks={CMS_FOOTER_LINKS} user={user} retirementCount={retirementCount} />
+        <Sidebar groups={navigationFor(CMS_NAVIGATION, allowed)} footerLinks={CMS_FOOTER_LINKS} user={user} />
       )}
       <AdminTopbar
         trail={trail}

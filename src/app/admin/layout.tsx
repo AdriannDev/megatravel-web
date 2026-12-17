@@ -21,7 +21,7 @@ async function SessionShell() {
   const session = await validateSessionToken(token);
   if (!session || session.mustChangePassword) return null;
 
-  const { retiringSoonCount, userEmail } = await import("@/lib/content/board");
+  const { userEmail } = await import("@/lib/content/board");
   const { PERMISSIONS, can } = await import("../../lib/content/permissions");
   const email = (await userEmail(session.userId)) ?? "";
   // Spec 019 R2: the client shell hides menu entries with the actions the role can do (permissions.ts is server-only).
@@ -32,7 +32,6 @@ async function SessionShell() {
     : undefined;
   return (
     <CmsShell
-      retirementCount={retiringSoonCount().catch(() => null)}
       user={{ email, role: session.role }}
       allowed={allowed}
       notices={notices}

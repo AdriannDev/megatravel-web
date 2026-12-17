@@ -18,6 +18,7 @@ const call = (element: { props: Record<string, unknown> }, name: string, event?:
 test("shows «Galería en preparación» without photos", () => {
   const markup = renderToStaticMarkup(<Gallery photos={[]} />);
   expect(markup).toContain("Galería en preparación");
+  expect(markup).toContain("aspect-video");
   expect(markup).not.toContain("<button");
 });
 
@@ -28,6 +29,8 @@ test("preloads only the cover and offers every thumbnail, including the cover", 
   expect(markup.match(/data-thumb=/g)).toHaveLength(8);
   expect(markup.match(/aria-pressed="true"/g)).toHaveLength(1);
   expect(markup).toContain("Creta");
+  expect(markup.match(/aspect-video/g)).toHaveLength(1 + photos.length);
+  expect(markup.match(/object-cover/g)).toHaveLength(1 + photos.length);
 });
 
 function mountGallery(items = photos) {
@@ -70,7 +73,11 @@ test("changes the hero inline, stops at each end and keeps the controls focusabl
   inactive("Imagen siguiente");
   expect(selected()).toEqual([1]);
   expect(status()).toBe("Imagen 2 de 2");
-  expect(findAll(harness.tree, (item) => item.props.alt === "Plaka")[0].props.preload).toBeFalsy();
+  const [current] = findAll(harness.tree, (item) => item.props.alt === "Plaka");
+  expect(current.props.preload).toBeFalsy();
+  expect(current.props.className).toContain("print:hidden");
+  const [cover] = findAll(harness.tree, (item) => item.props.alt === photos[0].alt);
+  expect(cover.props.className).toContain("print:block");
   click("Imagen anterior");
   expect(status()).toBe("Imagen 1 de 2");
 });
