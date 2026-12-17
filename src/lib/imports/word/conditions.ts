@@ -1,5 +1,5 @@
-import { labelKey } from "./catalogs";
 import type { WordElement } from "./document";
+import { conditionHeading, wordHeadingKey } from "./sections";
 import { wordBlock, type WordPreview } from "./types";
 
 export function conditionCandidate(elements: WordElement[], checkTime: () => void) {
@@ -15,11 +15,9 @@ export function conditionCandidate(elements: WordElement[], checkTime: () => voi
       const cells = row.map((cell) => cell.trim().replace(/\s+/g, " ")).filter(Boolean);
       if (!cells.length) continue;
       const [first, ...rest] = cells;
-      const heading = labelKey(first);
-      const headingKind = /^requisitos indispensables\b/.test(heading) ? "requisito"
-        : /^(?:condiciones de pagos?|politicas de cancelacion)\b/.test(heading) ? "condicion" : undefined;
-      if (headingKind) {
-        kind = headingKind;
+      const heading = wordHeadingKey(first.split(":", 1)[0]);
+      if (conditionHeading.test(heading)) {
+        kind = heading.startsWith("requisitos") ? "requisito" : "condicion";
         pendingLabel = undefined;
         continue;
       }

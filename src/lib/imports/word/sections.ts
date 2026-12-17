@@ -2,6 +2,8 @@ import { labelKey } from "./catalogs";
 import type { WordElement } from "./document";
 import { tableSection } from "./tables";
 
+export const conditionHeading = /^(?:requisitos(?: de viaje)?$|requisitos indispensables\b|condiciones de pagos?\b|politicas de cancelacion\b)/;
+const insuranceHeading = /^(?:cobertura (?:de|del) seguro(?: de viaje)?|seguro(?: de viaje)?)(?:\s*:|$)/;
 const sectionNames = {
   general: /^(?:datos generales|informacion general|resumen del programa)$/,
   includes: /^(?:(?:el (?:programa|viaje) )?incluye|inclusiones|servicios incluidos)$/,
@@ -11,7 +13,7 @@ const sectionNames = {
   rates: /^(?:tarifas(?: especiales)?|precios)(?: (?:en )?(?:usd|dolares(?: americanos| estadounidenses)?))?$/,
   departures: /^(?:salidas|fechas de salida|salidas programadas|proximas salidas)$/,
   visits: /^(?:visitas y excursiones|(?:tours|excursiones) opcionales)$/,
-  conditions: /^(?:requisitos indispensables|condiciones de pagos?|politicas de cancelacion)\b/,
+  conditions: conditionHeading,
 };
 type Section = keyof typeof sectionNames;
 type Sections = Record<Section, WordElement[]>;
@@ -35,18 +37,27 @@ export function wordSections(elements: WordElement[], checkTime: () => void) {
   const sections: Sections = { general: [], includes: [], excludes: [], itinerary: [], hotels: [], rates: [], departures: [], visits: [], conditions: [] };
   let current: Section | undefined = "general";
   let specialRates = false;
+  let skippingInsurance = false;
   for (const element of elements) {
     checkTime();
     const title = Array.isArray(element) ? element[0]?.[0] ?? "" : element.text;
     const key = wordHeadingKey(title);
     if (/^reglas y condiciones generales\b/.test(key)) break;
     if (Array.isArray(element) && /^(?:cobertura (?:de|del) seguro|seguro(?: de viaje)?|vuelos|detalle de vuelos|itinerario (?:de vuelos|aereo))\b/.test(key)) continue;
-    if (current === "conditions") {
-      sections.conditions.push(element);
+    if (!Array.isArray(element) && insuranceHeading.test(key)) {
+      skippingInsurance = true;
+      current = undefined;
       continue;
     }
     const first = (Array.isArray(element) ? element[0] : [element.text]) ?? [];
     const heading = first.length === 1 ? identify(first[0]) : undefined;
+    if (skippingInsurance) {
+      if (!heading && !otherHeading.test(key) && !(Array.isArray(element) && tableSection(element))) continue;
+      skippingInsurance = false;
+    } else if (current === "conditions") {
+      sections.conditions.push(element);
+      continue;
+    }
     const dayHeading = heading && (
       heading.name === "visits" && heading.key !== "visitas y excursiones" ||
       /^(?:no )?incluye$/.test(heading.key) && first[0].includes(":")

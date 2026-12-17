@@ -340,6 +340,27 @@ test("R13: recognizes a plural payment heading as the start of conditions", () =
   ]);
 });
 
+test.each(["Requisitos", "Requisitos:", "I\tREQUISITOS DE VIAJE"])("R1 and R13: opens the requirements block with %s", (heading) => {
+  const bytes = updateDocumentXml(internalFormat(), (xml) => xml.replace("REQUISITOS INDISPENSABLES PARA LA RESERVACIÓN", heading));
+  expect(readWord(bytes).blocks.conditions.data[0]).toEqual({ kind: "requisito", body: "Presentar identificación vigente." });
+});
+
+test("R13: skips paragraph insurance coverage until the next heading and keeps conditions that mention insurance", () => {
+  const { sections } = wordSections([
+    ...[
+      "Condiciones de pago", "Confirmar el seguro antes de abonar.", "Cobertura del seguro:",
+      "Equipaje: El plan cubre la mochila.", "Detalle de asistencia", "Políticas de cancelación",
+      "Comunicar por escrito.", "Seguro de viaje", "Cobertura adicional.", "Hoteles previstos",
+    ].map((text) => ({ text, heading: false })),
+    [["Ciudad", "Hotel", "Categoría"], ["Pueblo Alto", "Posada del Pino", "Superior"]],
+  ], checkTime);
+  expect(conditionCandidate(sections.conditions, checkTime).data).toEqual([
+    { kind: "condicion", body: "Confirmar el seguro antes de abonar." },
+    { kind: "condicion", body: "Comunicar por escrito." },
+  ]);
+  expect(sections.hotels).toHaveLength(1);
+});
+
 test("R13: joins short labels to their text and preserves labels before headings or at the end", () => {
   const listIntro = "El cambio anticipado de horario se tramita con las siguientes condiciones:";
   const { data } = conditionCandidate([
