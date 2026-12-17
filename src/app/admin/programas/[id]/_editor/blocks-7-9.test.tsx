@@ -238,6 +238,27 @@ test("confirms before replacing only the chosen notes with the current template"
   expect(drafts.rateNotes).toEqual({ value: ["Otra nota"] });
 });
 
+test("imports own conditions without resetting local global switch, legal notice or related changes", () => {
+  let importedConditions: string[] | undefined;
+  const { get, find, drafts } = edit((editing) => Block9({ data: related, includes, general: { ...general, useGlobalConditions: false },
+    owner: general.id, editing, changed: vi.fn(), importedConditions }));
+  const checkbox = () => find((props) => (props as { type?: string }).type === "checkbox") as unknown as {
+    checked: boolean; onChange: (event: { currentTarget: { checked: boolean } }) => void };
+  const legal = () => find((props) => (props as { name?: string }).name === "legalNotice");
+  checkbox().onChange({ currentTarget: { checked: true } });
+  legal().onChange?.({ target: { value: "Aviso pendiente" } });
+  get("button", "Automático por zona").onClick?.();
+  importedConditions = ["Condición importada"];
+  expect(find((props) => (props as { value?: string }).value === importedConditions?.[0])).toBeDefined();
+  expect(checkbox().checked).toBe(true);
+  expect(legal()).toMatchObject({ value: "Aviso pendiente" });
+  expect(drafts.related).toEqual({ rows: [] });
+  const warning = () => find((props) => text(props.children).includes("La ficha pública usa la plantilla global"));
+  expect(warning()).toBeDefined();
+  checkbox().onChange({ currentTarget: { checked: false } });
+  expect(warning).toThrow("Missing element");
+});
+
 test("restoring conditions keeps saved custom conditions and other list drafts", async () => {
   const restore = vi.fn(async () => true);
   const { get, find, drafts, start } = edit((editing) => Block9({ data: related, includes, general, owner: general.id,

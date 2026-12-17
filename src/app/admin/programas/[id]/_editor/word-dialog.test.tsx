@@ -1,15 +1,19 @@
+import { useTransition } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { byName, findAll, mountHooks, textOf } from "../../../../../components/programs/detail/hook-harness";
 import { internalFormat } from "../../../../../lib/imports/fixtures/internal-format";
 import { readWord, type WordPreview } from "../../../../../lib/imports/word";
-import { saveWordProgramGroupAction } from "../../actions";
-import { saveEditor } from "./editor";
-import WordDialog from "./word-dialog";
+import { prepareWordBlocksAction, saveWordDeparturesAction, saveWordProgramGroupAction, setProgramState } from "../../actions";
+import Editor, { saveEditor, type BlockEditing } from "./editor";
+import WordDialog, { type WordSelection } from "./word-dialog";
 
 vi.mock("react", { spy: true });
-vi.mock("../../actions", () => ({ saveWordProgramGroupAction: vi.fn() }));
+const refresh = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+vi.mock("../../actions", () => ({ prepareWordBlocksAction: vi.fn(), saveWordProgramGroupAction: vi.fn(),
+  saveWordDeparturesAction: vi.fn(), setProgramState: vi.fn() }));
 vi.mock("../../../medios/actions", () => ({}));
-afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.resetAllMocks(); });
 
 const empty = { data: [], confidence: "No detectado" as const, issues: [] };
 const preview: WordPreview = { issues: [], blocks: {
@@ -90,12 +94,16 @@ it("compares replacements, template visibility and repeated dates including a di
   expect(text).toContain(synthetic.blocks.departures.issues.find(({ code }) => code === "departure_return")!.detail);
 });
 
-it("omits forbidden blocks and departure actions for a restricted preview", () => {
+it("omits forbidden blocks and never submits them even when selecting all", async () => {
   const restricted = readWord(internalFormat(), { allowRates: false });
-  const ui = mountHooks(WordDialog, { initial: { ...file, preview: restricted }, onApply: vi.fn(), onClose: vi.fn() });
+  const onApply = vi.fn();
+  const ui = mountHooks(WordDialog, { initial: { ...file, preview: restricted }, onApply, onClose: vi.fn() });
   expect(findAll(ui.tree, (node) => node.props.type === "checkbox").map((node) => node.props["aria-label"]))
     .toEqual(["Datos generales", "Itinerario", "Incluye", "No incluye", "Tours opcionales", "Requisitos y condiciones"]);
   expect(textOf(ui.tree)).not.toMatch(/plantilla CSV|tu rol/i);
+  ui.act(() => (byName(ui.tree, "Seleccionar todos", "button").props.onClick as () => void)());
+  await (byName(ui.tree, apply, "button").props.onClick as () => Promise<void>)();
+  expect(Object.keys(onApply.mock.calls[0][0])).toEqual(["general", "itinerary", "includes", "excludes", "tours", "conditions"]);
 });
 
 it("blocks a mismatched MTPE and cancels without applying", () => {
@@ -141,6 +149,139 @@ it("submits one multipart file, announces a failed analysis and allows a retry",
   expect(textOf(ui.render())).toContain("Bosque Ámbar");
   expect(textOf(ui.tree)).not.toContain("Archivo ilegible");
   expect(byName(ui.tree, apply, "button").props.disabled).toBeTruthy();
+});
+
+const shared = { id: "shared", name: "Paseo del lago", body: "", city: null, amount: null };
+const rows = synthetic.blocks.departures.data;
+
+function wordEditor() {
+  vi.stubGlobal("window", new EventTarget());
+  vi.stubGlobal("document", new EventTarget());
+  const fields = new FormData();
+  fields.set("origin", "Villa Coral");
+  fields.append("useGlobalConditions", "off");
+  fields.append("useGlobalConditions", "on");
+  vi.stubGlobal("FormData", class { constructor() { return fields; } });
+  let transition: unknown;
+  vi.mocked(useTransition).mockReturnValue([false, (run) => { transition = run(); }]);
+  const ui = mountHooks(Editor, {
+    canEdit: true, canDelete: false, catalogs: {}, progress: {}, children: "Tablero",
+    general: { id: "id", version: 7, mtpeCode: 845321, state: "borrador", countries: [], airlines: [], zones: [] },
+    content: { itinerary: [], includes: { items: [] }, tours: { saved: [], shared: [shared], catalog: [] },
+      prices: { rates: [], supplements: [], hotels: [], rateNotes: [], supplementNotes: [] }, departures: rows },
+  } as unknown as Parameters<typeof Editor>[0]);
+  const form = () => findAll(ui.tree, (node) => node.type === "form")[0].props;
+  (form().ref as { current: object }).current = {};
+  const click = (name: string) => ui.act(() => (byName(ui.tree, name, "button").props.onClick as () => void)());
+  const block = (position: number) => findAll(ui.tree, (node) => node.props.position === position)[0].props;
+  const review = () => {
+    click("Importar Word");
+    return findAll(ui.tree, (node) => node.type === WordDialog)[0].props as Parameters<typeof WordDialog>[0];
+  };
+  return { ui, block, click, review, async accept(selection: WordSelection) {
+    await review().onApply(selection, { ...file, preview: synthetic });
+    ui.act(() => {});
+  }, async save(value = "") {
+    (form().onSubmit as (event: object) => void)({ preventDefault: vi.fn(), nativeEvent: { submitter: { value } } });
+    await transition;
+    ui.act(() => {});
+  } };
+}
+
+it("compares current edits, linked tours and existing departures", () => {
+  const { ui, block, review } = wordEditor();
+  const editing = block(6).editing as BlockEditing;
+  const lists = [{ kind: "requisito", body: "Requisito local" }, { kind: "condicion", body: "Pago local" }];
+  const tour = { name: "Ruta local", body: "", amount: 53 };
+  ui.act(() => {
+    editing.stage("tours", { rows: [tour] });
+    editing.stage("lists", { rows: lists });
+    editing.stage("rateNotes", { value: ["Tarifa local"] });
+    editing.stage("supplementNotes", { value: ["Extra local"] });
+  });
+  const dialog = review();
+  expect(dialog.current).toMatchObject({ general: { origin: "Villa Coral" }, useGlobalConditions: true,
+    notes: [{ kind: "tarifa", body: "Tarifa local" }, { kind: "suplemento", body: "Extra local" }],
+    tours: [{ ...tour, amount: "53" }, shared], conditions: lists, departures: rows });
+});
+
+it("stages the reviewed blocks without replacing shared tours", async () => {
+  const { ui, block, accept } = wordEditor();
+  const editing = block(6).editing as BlockEditing;
+  const lists = [{ kind: "incluye", body: "Local" }];
+  ui.act(() => editing.stage("lists", { rows: lists }));
+  const { supplements, tours, conditions, notes } = synthetic.blocks;
+  const selection = { supplements: supplements.data, tours: tours.data, conditions: conditions.data, notes: notes.data, departures: rows };
+  const groups = { supplements: supplements.data, tours: tours.data, lists: conditions.data };
+  const changes = { general: {}, groups, notes: { rateNotes: ["Por noche"], supplementNotes: ["Por fecha"] }, departures: rows };
+  vi.mocked(prepareWordBlocksAction).mockResolvedValueOnce(changes);
+  await accept(selection);
+  expect(prepareWordBlocksAction).toHaveBeenCalledWith(selection, lists);
+  expect(block(6).content).toMatchObject({ tours: { shared: [shared], saved: [{ name: tours.data[0].name }] },
+    prices: { ...changes.notes, supplements: [{ label: supplements.data[0].label, amount: String(supplements.data[0].amount) }] } });
+  expect(block(8).importedConditions).toEqual(conditions.data.filter((row) => row.kind === "condicion").map(({ body }) => body));
+  for (const [key, value] of Object.entries(groups)) expect(editing.draft(key as keyof typeof groups)).toEqual({ rows: value });
+  expect(editing.draft("rateNotes")).toEqual({ value: changes.notes.rateNotes });
+  expect(editing.draft("supplementNotes")).toEqual({ value: changes.notes.supplementNotes });
+  expect(saveWordProgramGroupAction).not.toHaveBeenCalled();
+  expect(saveWordDeparturesAction).not.toHaveBeenCalled();
+});
+
+it("can discard pending departures alone without saving or touching manual rows", async () => {
+  const { ui, click, accept } = wordEditor();
+  vi.mocked(prepareWordBlocksAction).mockResolvedValueOnce({ general: {}, groups: {}, departures: rows });
+  await accept({ departures: rows });
+  expect(textOf(ui.tree)).toMatch(/Cambios sin guardar.*2 salidas pendientes.*borrador.*sin cupo/);
+  const disabled = () => byName(ui.tree, "Guardar borrador", "button").props.disabled;
+  expect(disabled()).toBe(false);
+  click("Descartar salidas pendientes");
+  expect(textOf(ui.tree)).not.toMatch(/Cambios sin guardar|salidas pendientes/);
+  expect(disabled()).toBe(true);
+  expect(saveWordDeparturesAction).not.toHaveBeenCalled();
+});
+
+it("retries departures after a failure and never repeats them after publication fails", async () => {
+  const { ui, accept, save } = wordEditor();
+  vi.mocked(prepareWordBlocksAction).mockResolvedValueOnce({ general: {}, groups: {}, departures: rows, notes: { rateNotes: ["Local"] } });
+  await accept({ departures: rows, notes: synthetic.blocks.notes.data });
+  vi.mocked(saveWordProgramGroupAction).mockResolvedValueOnce({ version: 8 });
+  vi.mocked(saveWordDeparturesAction).mockResolvedValueOnce({ error: "validation" })
+    .mockResolvedValueOnce({ version: 9, created: 1, skipped: [{ date: rows[1].date, priceDiffers: true }] });
+  await save("publish");
+  expect(saveWordDeparturesAction).toHaveBeenCalledExactlyOnceWith("id", 8, rows);
+  expect(setProgramState).not.toHaveBeenCalled();
+  expect(textOf(ui.tree)).toContain("2 salidas pendientes");
+  vi.mocked(setProgramState).mockResolvedValueOnce({ error: "validation" }).mockResolvedValueOnce({ version: 10 });
+  await save("publish");
+  expect(saveWordProgramGroupAction).toHaveBeenCalledTimes(1);
+  expect(saveWordDeparturesAction).toHaveBeenNthCalledWith(2, "id", 8, rows);
+  expect(saveWordDeparturesAction).toHaveBeenCalledBefore(vi.mocked(setProgramState));
+  expect(textOf(ui.tree)).toContain("Se creó 1 salida en borrador. 1 fecha ya existía y no se cambió. 1 tiene un precio distinto.");
+  expect(textOf(ui.tree)).not.toContain("salidas pendientes");
+  expect(refresh).toHaveBeenCalledTimes(2);
+  await save("publish");
+  expect(setProgramState).toHaveBeenCalledTimes(2);
+  expect(saveWordDeparturesAction).toHaveBeenCalledTimes(2);
+});
+
+it("retries only pending Word groups and inserts departures last with the resulting version", async () => {
+  const drafts = { supplements: { rows: synthetic.blocks.supplements.data }, tours: { rows: synthetic.blocks.tours.data },
+    rateNotes: { value: ["Por persona"] }, supplementNotes: { value: ["Por fecha"] } };
+  const groups = ["supplements", "tours", "rateNotes", "supplementNotes"] as const;
+  const rows = synthetic.blocks.departures.data;
+  vi.mocked(saveWordProgramGroupAction).mockResolvedValueOnce({ version: 8 }).mockResolvedValueOnce({ error: "conflict" })
+    .mockResolvedValueOnce({ version: 10 }).mockResolvedValueOnce({ version: 11 }).mockResolvedValueOnce({ version: 12 });
+  const first = await saveEditor("id", 7, new FormData(), [...groups], false, drafts, [], [...groups], true, rows);
+  expect(first).toMatchObject({ saved: ["supplements"], error: "conflict", failed: "tours" });
+  expect(saveWordDeparturesAction).not.toHaveBeenCalled();
+  const result = { version: 13, created: 1, skipped: [{ date: rows[0].date, priceDiffers: true }] };
+  vi.mocked(saveWordDeparturesAction).mockResolvedValueOnce(result);
+  const retry = await saveEditor("id", 9, new FormData(), groups.filter((key) => !first.saved.includes(key)), false, drafts, [], [...groups], true, rows);
+  expect(saveWordProgramGroupAction).toHaveBeenNthCalledWith(4, "id", 10, "rateNotes", drafts.rateNotes.value, true);
+  expect(saveWordProgramGroupAction).toHaveBeenNthCalledWith(5, "id", 11, "supplementNotes", drafts.supplementNotes.value, true);
+  expect(saveWordDeparturesAction).toHaveBeenCalledExactlyOnceWith("id", 12, rows);
+  expect(retry).toMatchObject({ version: 13, saved: groups.slice(1), departures: result });
+  vi.clearAllMocks();
 });
 
 it("forwards confirmation, advances version by group and stops on stale writes", async () => {
