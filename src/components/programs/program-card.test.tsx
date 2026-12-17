@@ -322,6 +322,28 @@ describe("ProgramCard home", () => {
     expect(render({}, home)).not.toContain("bg-promo-red");
   });
 
+  test("R12 renders each campaign design in the body, excluding the corner promotion", () => {
+    const designs = ["generica", "fiestas_patrias", "semana_santa", "crucero_mega", "ano_nuevo", "san_valentin"] as const;
+    const labels = designs.map((design) => ({ design, id: design, label: `Viaje ${design}`, color: "#123456", style: "estandar" as const }));
+    for (const style of ["estandar", "flash_sale", "triple_incentivo"] as const) {
+      const corner = style === "estandar" ? null : { ...labels[0], style, id: "corner", label: "Especial" };
+      const cardPromotions = corner ? [...labels, corner] : labels;
+      const card = render({ title: "Ruta", cornerPromotion: corner, cardPromotions }, home);
+      expect(card.match(/>Especial</g) ?? []).toHaveLength(style === "triple_incentivo" ? 1 : 0);
+      for (const { label } of labels) expect(card.indexOf(label)).toBeGreaterThan(-1);
+      expect(card.indexOf("Viaje san_valentin")).toBeLessThan(card.indexOf(">Ruta<"));
+      expect(card).toContain("text-promo-flag-ink");
+      expect(card).toContain("text-promo-easter-ink");
+      expect(card).toContain("fill-promo-ship");
+      expect(card).toContain("lucide-sparkles");
+      expect(card.match(/lucide-heart/g)).toHaveLength(2);
+      expect(card.includes("bg-promo-gold-bg")).toBe(style !== "flash_sale");
+      expect(card.includes("border-home-promo-border")).toBe(style === "estandar");
+      const list = render({ title: "Ruta", cornerPromotion: corner, cardPromotions }, { ...home, view: "lista" });
+      expect(list.indexOf("Viaje generica")).toBeGreaterThan(list.indexOf(">Ruta<"));
+    }
+  });
+
   test("keeps the last seats notice with the new copy and never shows the quota", () => {
     const html = render({ departures: [{ ...departure, lastSeats: true, quota: 987 }] }, home);
 

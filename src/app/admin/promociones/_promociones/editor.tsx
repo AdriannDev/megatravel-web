@@ -3,6 +3,7 @@
 import { Calendar, Edit3, Plus, Tag, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState, useTransition } from "react";
+import { PromotionLabel } from "../../../../components/promo/promotion-label";
 import { formatShortDate } from "../../../../lib/content/format";
 import type { listPromotions } from "../../../../lib/content/promotions";
 import { isReservedPromotion } from "../../../../lib/content/public-catalog-params";
@@ -52,7 +53,7 @@ function PromotionForm({ item, pending, error, onSubmit, onClose }: {
   item: Promotion | null; pending: boolean; error: string; onSubmit: (event: FormEvent<HTMLFormElement>) => void; onClose: () => void;
 }) {
   const [text, setText] = useState(item?.label ?? "");
-  const [color, setColor] = useState(item?.color ?? "#c2410c");
+  const [design, setDesign] = useState(item?.design ?? "generica");
   const [startsOn, setStartsOn] = useState(item?.startsOn ?? "");
   return <AdminDialog title={item ? "Editar promoción" : "Nueva promoción"} description="Las fechas son opcionales y se pueden añadir más adelante."
     onClose={onClose} busy={pending} footer={<>
@@ -73,7 +74,7 @@ function PromotionForm({ item, pending, error, onSubmit, onClose }: {
       <label className={label}>Hasta
         <input name="endsOn" type="date" max="9999-12-31" min={startsOn || undefined} className={field} defaultValue={item?.endsOn ?? ""} /></label>
       <label className={label}>Diseño de etiqueta
-        <select name="design" className={field} defaultValue={item?.design ?? "generica"}>
+        <select name="design" className={field} defaultValue={design} onChange={(event) => setDesign(event.currentTarget.value as Promotion["design"])}>
           {Object.entries(designs).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
         </select></label>
       <label className={label}>Estilo de tarjeta
@@ -81,12 +82,10 @@ function PromotionForm({ item, pending, error, onSubmit, onClose }: {
           {Object.entries(styles).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
         </select></label>
       <label className={label}>Color de etiqueta
-        <input name="color" type="color" className="h-11 w-full cursor-pointer rounded-xl border border-mt-border-strong bg-white p-1" value={color} onChange={(event) => setColor(event.currentTarget.value)} /></label>
+        <input name="color" type="color" className="h-11 w-full cursor-pointer rounded-xl border border-mt-border-strong bg-white p-1" defaultValue={item?.color ?? "#c2410c"} /></label>
       <label className={label}>Vista previa
-        <output className="inline-flex min-h-11 items-center">
-          <span className="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-extrabold uppercase wrap-anywhere" style={{ backgroundColor: color, color: labelInk(color) }}>
-            <Tag className="size-3 shrink-0" aria-hidden="true" />{text.trim() || "Etiqueta pública"}
-          </span>
+        <output className="inline-flex min-h-11 min-w-0 max-w-full items-center">
+          <PromotionLabel design={design}>{text.trim() || "Etiqueta pública"}</PromotionLabel>
         </output>
       </label>
       {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800 sm:col-span-2">{error}</p>}

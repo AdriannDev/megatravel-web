@@ -136,6 +136,28 @@
   --color-home-date-bg: #edf3ff;
 
   --color-promo-red: #b61022;
+  --color-promo-flag-light: #de192c;
+  --color-promo-flag-center: #bb1021;
+  --color-promo-flag-fold: #da1729;
+  --color-promo-flag-end: #b81020;
+  --color-promo-flag-ink: #860c17;
+  --color-promo-easter-bg: #f1eafe;
+  --color-promo-easter-border: #d5c2f2;
+  --color-promo-easter-ink: #4c2673;
+  --color-promo-ship: #092b47;
+  --color-promo-wave: #00d4cc;
+  --color-promo-gold-bg: #fff6df;
+  --color-promo-gold-border: #b28215;
+  --color-promo-gold-ink: #17334b;
+  --color-promo-sparkles: #a87308;
+  --color-promo-notch: #ff8325;
+  --color-promo-valentine-bg: #fff1f4;
+  --color-promo-valentine-border: #ffb5c1;
+  --color-promo-valentine-ink: #ae0c2c;
+  --color-promo-valentine-divider: #f698ab;
+  --color-promo-heart-light: #ff8399;
+  --color-promo-heart: #d51032;
+  --color-promo-heart-active: #a60927;
   --color-promo-mint: #66ffd1;
   --color-promo-ink: #062966;
   --color-promo-blue-from: #0032b8;

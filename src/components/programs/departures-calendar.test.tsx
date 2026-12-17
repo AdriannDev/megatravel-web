@@ -59,6 +59,15 @@ test("shows every month in the server markup so the list works without JavaScrip
   expect(markup).toMatch(/Enero 2027[^]*2 salidas[^]*Abril 2027[^]*1 salida[^]*Febrero 2028/);
 });
 
+test("R12 uses distinct flag gradients for departures with the same campaign", () => {
+  const promotion = { ...jan14.promotion!, design: "fiestas_patrias" as const };
+  const departures = [jan14, jan28].map((row) => ({ ...row, promotion }));
+  const markup = renderToStaticMarkup(<DeparturesCalendar {...props} departures={departures} />);
+  const gradients = Array.from(markup.matchAll(/<linearGradient id="([^"]+)"/g), ([, id]) => id);
+  expect(new Set(gradients).size).toBe(2);
+  for (const id of gradients) expect(markup).toContain(`url(#${id})`);
+});
+
 test("renders a row with dates, visible quota, badges, price and both actions", () => {
   const markup = renderToStaticMarkup(<DeparturesCalendar {...props} />);
   expect(markup).toContain('id="salida-2027-01-14"');

@@ -19,10 +19,11 @@
  * (a `#salida-…` link) also changes the calendar month and focuses the row. Without JavaScript (and before
  * hydration) the list shows every month, so all departures stay reachable.
  */
-import { AlertTriangle, ArrowRight, CalendarDays, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Tag } from "lucide-react";
+import { AlertTriangle, ArrowRight, CalendarDays, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ProgramJson } from "../../lib/content/export";
 import { formatDepartureDate, formatMonthYear, formatUsd, safeHttpsUrl } from "../../lib/content/format";
+import { PromotionLabel } from "../promo/promotion-label";
 import { buttonOrange, buttonOutline, compactQuery, container, eyebrow, focusRing, iconButton, programQuoteUrl, scrollBehavior } from "./detail";
 import { useMediaQuery } from "./detail/use-media-query";
 
@@ -176,9 +177,10 @@ function DepartureRow({ row, selected, reserveUrl, quoteUrl }: { row: Row; selec
           ? <span className={`${badge} border-detail-last-seats-border bg-detail-last-seats-bg text-detail-last-seats-ink`}><AlertTriangle aria-hidden="true" size={13} />Últimos cupos</span>
           : <span className={`${badge} border-detail-available-border bg-detail-available-bg text-detail-available-ink`}><CheckCircle2 aria-hidden="true" size={13} />Disponible</span>}
         {promotion && (
-          <span className={`${badge} border-home-outline-border bg-home-outline-hover text-home-navy`}>
-            <Tag aria-hidden="true" size={13} /><span><span className="sr-only">Promoción </span>{promotion.label}</span>
-          </span>
+          <>
+            <span className="sr-only">Promoción </span>
+            <PromotionLabel design={promotion.design}>{promotion.label}</PromotionLabel>
+          </>
         )}
       </div>
       {(reserveUrl || quoteUrl) && (

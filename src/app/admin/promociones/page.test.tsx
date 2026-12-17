@@ -1,4 +1,4 @@
-import { renderToReadableStream } from "react-dom/server";
+import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { verifySession } from "../../../lib/auth/dal";
 import { listPromotions } from "../../../lib/content/promotions";
@@ -83,6 +83,9 @@ test("R9 offers independent label and card choices and previews the public label
   const input = findAll(harness.tree, (element) => element.props.name === "label")[0];
   harness.act(() => (input.props.onChange as (event: object) => void)({ currentTarget: { value: "Cyber" } }));
   expect(byName(harness.tree, "Cyber", "output")).toBeDefined();
+  harness.act(() => (selects[0].props.onChange as (event: object) => void)({ currentTarget: { value: "san_valentin" } }));
+  const preview = renderToStaticMarkup(byName(harness.tree, "Cyber", "output"));
+  expect(preview.match(/lucide-heart/g)).toHaveLength(2);
 });
 
 test("R9 sends the design and style on create and the loaded version on edit", async () => {

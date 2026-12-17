@@ -5,6 +5,7 @@ import type { ProgramJson } from "../../lib/content/export";
 import { formatShortDate, formatUsd, safeHttpsUrl, whatsappQuoteUrl } from "../../lib/content/format";
 import { formatMtpe } from "../../lib/content/mtpe";
 import type { CatalogView } from "../../lib/content/public-catalog-params";
+import { PromotionLabel } from "../promo/promotion-label";
 import { PromotionRibbon } from "../promo/promotion-ribbon";
 import { CatalogIcon } from "./catalog-icons";
 
@@ -199,10 +200,11 @@ function HomeProgramCard({ program, departuresHref, detailHref, image, preload, 
     </div>
   );
 
-  const labels = program.cardPromotions.length > 0 && (
-    <div className="my-1.5 flex flex-wrap gap-1">
-      {program.cardPromotions.map(({ id, label }) => (
-        <span key={id} className={`rounded px-2 py-1 text-[10px] font-extrabold uppercase wrap-anywhere ${triple ? "bg-promo-tint" : flash ? "bg-white/16" : "bg-home-promo-bg text-home-promo-ink"}`}>{label}</span>
+  const bodyPromotions = program.cardPromotions.filter(({ id }) => id !== cornerPromotion?.id);
+  const labels = bodyPromotions.length > 0 && (
+    <div className="my-1.5 flex flex-wrap items-center gap-[5px]">
+      {bodyPromotions.map(({ id, design, label }) => (
+        <PromotionLabel key={id} design={design} cardStyle={cornerPromotion?.style}>{label}</PromotionLabel>
       ))}
     </div>
   );
