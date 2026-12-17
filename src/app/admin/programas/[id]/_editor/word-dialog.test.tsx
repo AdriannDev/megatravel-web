@@ -17,6 +17,7 @@ const preview: WordPreview = { issues: [], blocks: {
   includes: { data: [{ kind: "incluye", body: "Tren" }], confidence: "Alta", issues: [] },
   excludes: { ...empty, confidence: "Revisar" },
   hotels: empty, rates: empty, itinerary: empty,
+  supplements: empty, notes: empty, departures: empty, tours: empty, conditions: empty,
 } };
 const file = { name: "viaje.docx", preview };
 const current = { general: { title: "Título local", mtpeCode: 990011 } };

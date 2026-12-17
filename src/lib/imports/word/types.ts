@@ -20,6 +20,7 @@ export type WordIssue = {
   field?: string;
   row?: number;
   message: string;
+  detail?: string;
 };
 
 export function wordIssue(code: WordIssue["code"], field?: string, row?: number): WordIssue {
@@ -39,6 +40,7 @@ export type WordGeneral = {
   airlines?: string[];
   flightLabel?: NonNullable<ProgramJson["flightLabel"]>;
   airRoute?: string;
+  origin?: string;
   countryIds?: string[];
   airlineIds?: string[];
 };
@@ -62,6 +64,11 @@ type WordBlocks = {
   itinerary: WordBlock<WordItineraryDay[]>;
   hotels: WordBlock<WordHotel[]>;
   rates: WordBlock<WordRate[]>;
+  supplements: WordBlock<WordRate[]>;
+  notes: WordBlock<{ kind: "tarifa" | "suplemento"; body: string }[]>;
+  departures: WordBlock<{ date: string; priceDouble: number }[]>;
+  tours: WordBlock<{ name: string; body: string; amount: number | null }[]>;
+  conditions: WordBlock<{ kind: "requisito" | "condicion"; body: string }[]>;
 };
 
 export type WordBlockId = keyof WordBlocks;

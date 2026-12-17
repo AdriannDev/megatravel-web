@@ -12,8 +12,12 @@ import { buttonPrimary, buttonSecondary, pill } from "../../../_ui/styles";
 export type WordSelection = { [K in WordBlockId]?: WordPreview["blocks"][K]["data"] };
 type WordComparison = Omit<WordSelection, "rates"> & { rates?: { label: string; amount: string }[] };
 export type WordFile = { name: string; preview: WordPreview };
-export const wordLabels = { general: "Datos generales", includes: "Incluye", excludes: "No incluye", itinerary: "Itinerario", hotels: "Hoteles", rates: "Tarifas" };
-const blocks = Object.keys(wordLabels) as WordBlockId[];
+const existingLabels = { general: "Datos generales", includes: "Incluye", excludes: "No incluye", itinerary: "Itinerario", hotels: "Hoteles", rates: "Tarifas" };
+const blocks = Object.keys(existingLabels) as (keyof typeof existingLabels)[];
+export const wordLabels = {
+  ...existingLabels, supplements: "Suplementos", notes: "Notas", departures: "Salidas",
+  tours: "Tours opcionales", conditions: "Requisitos y condiciones",
+};
 const generalKeys = ["mtpeCode", "title", "days", "nights", "destination", "recorrido", "cities", "countries", "airlines", "flightLabel", "airRoute"] as const;
 const wordFields: Record<string, string> = {
   mtpeCode: "Código MTPE", title: "Título", days: "Días", nights: "Noches", destination: "Destino", recorrido: "Recorrido", cities: "Ciudades",
@@ -26,7 +30,7 @@ const confidenceStyles = {
   "No detectado": { icon: CircleMinus, tone: "border-slate-200 bg-slate-100 text-slate-700" },
 };
 
-function wordDetails(data: WordSelection[WordBlockId] | WordComparison["rates"], fields: (typeof generalKeys)[number][],
+function wordDetails(data: WordSelection[(typeof blocks)[number]] | WordComparison["rates"], fields: (typeof generalKeys)[number][],
   source?: WordPreview["blocks"]["general"]["source"]) {
   if (!Array.isArray(data)) return fields.map((key) => {
     const value = data?.[key];

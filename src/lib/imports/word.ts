@@ -41,14 +41,20 @@ export function readWord(bytes: Uint8Array, options: WordReadOptions = {}): Word
   readWordPackage(bytes, parser, checkTime);
   const { sections, departureDates } = wordSections(elements, checkTime);
   const allowRates = options.allowRates !== false;
+  const restrictedIssues = allowRates ? [] : [wordIssue("forbidden")];
   const preview = {
     blocks: {
       general: generalCandidate(sections.general, checkTime),
       includes: wordList(sections.includes, "incluye", checkTime),
       excludes: wordList(sections.excludes, "no_incluye", checkTime),
       itinerary: itineraryCandidate(sections.itinerary, checkTime),
-      hotels: allowRates ? hotelCandidate(sections.hotels, checkTime) : wordBlock([], false, [wordIssue("forbidden")]),
-      rates: allowRates ? rateCandidate(sections.rates, checkTime) : wordBlock([], false, [wordIssue("forbidden")]),
+      hotels: allowRates ? hotelCandidate(sections.hotels, checkTime) : wordBlock([], false, restrictedIssues),
+      rates: allowRates ? rateCandidate(sections.rates, checkTime) : wordBlock([], false, restrictedIssues),
+      supplements: wordBlock([], false, restrictedIssues),
+      notes: wordBlock([], false, restrictedIssues),
+      departures: wordBlock([], false, restrictedIssues),
+      tours: wordBlock([], false, []),
+      conditions: wordBlock([], false, []),
     },
     issues: departureDates ? [wordIssue("departure_dates")] : [],
   };
