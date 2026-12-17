@@ -48,6 +48,34 @@ test("R2 and R3: reads the internal header, preserves the title code and resolve
   });
   expect(data).not.toHaveProperty("destination");
   expect(issues).not.toContainEqual(expect.objectContaining({ code: "catalog_missing" }));
+  expect(issues).not.toContainEqual(expect.objectContaining({ code: "missing", field: "recorrido" }));
+});
+
+test("groups unresolved general catalog names by field and issue", () => {
+  const { general } = readWord(internalFormat({ header: [
+    "Países: Isla de Luz, Isla de Plata, Valle Dorado, Valle Verde.",
+    "Ciudades: Villa Lirio / Villa Orquídea / Puerto Nube / Puerto Viento.",
+    "Aerolíneas: Aerolínea Brisa / Aerolínea Nube / Aerolínea Sol / Aerolínea Luna",
+  ] }), { catalogs: {
+    countries: ["1", "2"].flatMap((id) => [
+      { id: id + "island", name: "Isla de Luz", cities: ["Villa Lirio", "Villa Orquídea"] },
+      { id: id + "valley", name: "Valle Dorado", cities: [] },
+    ]),
+    airlines: ["1", "2"].flatMap((id) => [
+      { id: id + "breeze", name: "Aerolínea Brisa" },
+      { id: id + "cloud", name: "Aerolínea Nube" },
+    ]),
+    hotelCategories: [],
+  } }).blocks;
+  expect(general.issues.filter(({ code }) => code.startsWith("catalog_")).map(({ code, field, detail }) =>
+    [code, field, detail])).toEqual([
+    ["catalog_ambiguous", "countries", "Isla de Luz, Valle Dorado"],
+    ["catalog_missing", "countries", "Isla de Plata, Valle Verde"],
+    ["catalog_ambiguous", "airlines", "Aerolínea Brisa, Aerolínea Nube"],
+    ["catalog_missing", "airlines", "Aerolínea Sol, Aerolínea Luna"],
+    ["catalog_ambiguous", "cities", "Villa Lirio, Villa Orquídea"],
+    ["catalog_missing", "cities", "Puerto Nube, Puerto Viento"],
+  ]);
 });
 
 test.each([

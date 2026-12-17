@@ -152,7 +152,7 @@ export function generalCandidate(
     }
   }
 
-  for (const field of ["title", "destination", "recorrido", "cities", "countries", "airlines", "airRoute"] as const) {
+  for (const field of ["title", "destination", "cities", "recorrido", "countries", "airlines", "airRoute"] as const) {
     const found = [...(values.get(field) ?? [])];
     const unique = new Map(found.map((value) => [labelKey(value), value]));
     if (unique.size > 1) {
@@ -161,11 +161,13 @@ export function generalCandidate(
     }
     const [value] = unique.values();
     if (!value) {
-      if (field !== "destination" && field !== "airRoute") issues.push(wordIssue("missing", field));
+      if (field !== "destination" && field !== "airRoute" && (field !== "recorrido" || !data.cities)) {
+        issues.push(wordIssue("missing", field));
+      }
       continue;
     }
     if (field === "cities" || field === "countries" || field === "airlines") {
-        const names = labeledNames(value, field !== "airlines");
+      const names = labeledNames(value, field !== "airlines");
       if (names.length) data[field] = names;
       else issues.push(wordIssue("invalid", field));
     } else data[field] = value;
@@ -187,7 +189,7 @@ export function generalCandidate(
   const { title, cities } = data;
   if (data.title !== undefined) data.title = formatTitle(data.title);
   if (data.cities !== undefined) data.cities = data.cities.map(formatTitle);
-  const block: WordGeneralBlock = wordBlock(data, Object.keys(data).length > 0 || flightSource !== undefined, issues);
+  const block: WordGeneralBlock = wordBlock(data, Object.keys(data).some((key) => key !== "origin") || flightSource !== undefined, issues);
   if (title !== undefined || cities !== undefined || flightSource !== undefined) {
     block.source = { title, cities, ...(flightSource === undefined ? {} : { flightLabel: flightSource }) };
   }

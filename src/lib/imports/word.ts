@@ -21,7 +21,8 @@ export function resolveWordCatalogs(preview: WordPreview, catalogs: WordCatalogs
   const resolve = wordCatalogReferences(catalogs, checkTime);
   const general = preview.blocks.general;
   resolve.general(general.data, general.issues, general.source?.cities);
-  preview.blocks.general = { ...general, ...wordBlock(general.data, Object.keys(general.data).length > 0, general.issues) };
+  const detected = Object.keys(general.data).some((key) => key !== "origin") || general.source?.flightLabel !== undefined;
+  preview.blocks.general = { ...general, ...wordBlock(general.data, detected, general.issues) };
   const hotels = preview.blocks.hotels;
   hotels.data.forEach((row, i) => {
     checkTime();

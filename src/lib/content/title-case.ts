@@ -9,7 +9,7 @@ export function formatTitle(input: string): string {
   let first = true;
   let previous = "";
   const formatWord = (word: string, code = false, apostrophe = false) => {
-      const roman = !apostrophe && ROMAN.test(word) && ((word.length > 1 && !AMBIGUOUS_ROMANS.has(word))
+    const roman = !apostrophe && ROMAN.test(word) && ((word.length > 1 && !AMBIGUOUS_ROMANS.has(word))
       || SEQUENCE_WORDS.has(previous) || ACRONYMS.has(previous));
     previous = word;
     if (/^\p{N}/u.test(word)) return word;
@@ -28,10 +28,10 @@ export function formatTitle(input: string): string {
         return token;
       }
       if (codes) return `(${codes.split("/").map((code) => formatWord(code, true)).join("/")})`;
-        if (previous.length > 1 && /['’]/u.test(text[offset - 1] ?? "")) {
-          previous = token;
-          return token;
-        }
+      if (previous.length > 1 && /['’]/u.test(text[offset - 1] ?? "")) {
+        previous = token;
+        return token;
+      }
       return formatWord(token, false, /^['’]\p{L}/u.test(text.slice(offset + token.length)));
     }).normalize("NFC");
 }

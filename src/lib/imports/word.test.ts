@@ -108,7 +108,7 @@ test("conserva los rótulos y no asigna referencias de catálogo ambiguas", () =
   });
   expect(result.blocks.general.data).not.toHaveProperty("countryIds");
   expect(result.blocks.hotels.data[0]).not.toHaveProperty("hotelCategoryId");
-  expect(result.blocks.hotels.issues).toContainEqual(expect.objectContaining({ field: "hotelCategory", row: 1 }));
+  expect(result.blocks.hotels.issues).toContainEqual(expect.objectContaining({ field: "hotelCategory", detail: "Superior" }));
 });
 
 test("omite las propuestas restringidas cuando el rol no permite editarlas", () => {

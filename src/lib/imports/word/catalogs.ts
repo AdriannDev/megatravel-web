@@ -19,10 +19,18 @@ function index<T extends Named>(values: T[], checkTime: () => void, alias?: (val
   return results;
 }
 
-function resolveName<T extends Named>(table: Map<string, T[]>, name: string, issues: WordIssue[], field: string, row?: number) {
+function resolveName<T extends Named>(
+  table: Map<string, T[]>, name: string, issues: WordIssue[], field: string, row?: number,
+) {
   const matches = table.get(labelKey(name));
   if (matches?.length === 1) return matches[0];
-  issues.push(wordIssue(matches?.length ? "catalog_ambiguous" : "catalog_missing", field, row));
+  const code = matches?.length ? "catalog_ambiguous" : "catalog_missing";
+  if (row !== undefined) issues.push(wordIssue(code, field, row));
+  else {
+    const existing = issues.find((issue) => issue.code === code && issue.field === field);
+    if (!existing) issues.push({ ...wordIssue(code, field), detail: name });
+    else existing.detail = [...new Set([...(existing.detail?.split(", ") ?? []), name])].join(", ");
+  }
   return undefined;
 }
 
@@ -79,7 +87,7 @@ export function wordCatalogReferences(catalogs: WordCatalogs, checkTime: () => v
         citiesByCountry.set(country.id, cities);
         data.city = resolveName(cities, data.city, issues, "city", row)?.name ?? data.city;
       }
-      const category = resolveName(categories, data.hotelCategory, issues, "hotelCategory", row);
+        const category = resolveName(categories, data.hotelCategory, issues, "hotelCategory");
       if (category) {
         data.hotelCategoryId = category.id;
         data.hotelCategory = category.name;
