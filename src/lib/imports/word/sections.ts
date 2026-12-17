@@ -11,13 +11,13 @@ const sectionNames = {
   rates: /^(?:tarifas(?: especiales)?|precios)(?: (?:en )?(?:usd|dolares(?: americanos| estadounidenses)?))?$/,
   departures: /^(?:salidas|fechas de salida|salidas programadas|proximas salidas)$/,
   visits: /^(?:visitas y excursiones|(?:tours|excursiones) opcionales)$/,
-  conditions: /^requisitos indispensables para la reservacion$/,
+  conditions: /^(?:requisitos indispensables|condiciones de pago para confirmar reserva|politicas de cancelacion)\b/,
 };
 type Section = keyof typeof sectionNames;
 type Sections = Record<Section, WordElement[]>;
 const otherHeading = /^(?:condiciones|terminos y condiciones|requisitos|notas|observaciones|suplementos|promociones|servicios opcionales|importante)\b/;
 const month = "enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre";
-const date = new RegExp(`\\b(?:\\d{4}-\\d{2}-\\d{2}|\\d{1,2}[./-]\\d{1,2}(?:[./-]\\d{2,4})?|\\d{1,2}\\s+de\\s+(?:${month})|(?:${month})\\s*:\\s*\\d{1,2})\\b`, "i");
+const date = new RegExp(`\\b(?:\\d{4}-\\d{2}-\\d{2}|\\d{1,2}[./-]\\d{1,2}(?:[./-]\\d{2,4})?|\\d{1,2}\\s+(?:de\\s+)?(?:${month})|(?:${month})\\s*:\\s*\\d{1,2})\\b`, "i");
 export const wordHeadingKey = (value: string) => labelKey(value).replace(/^i /, "");
 export const dayLabel = /^\s*d[ií]a\s*0*(\d{1,3})\b\s*(?:[:.)\-–—]\s*)?([\s\S]*)$/i;
 
@@ -37,7 +37,10 @@ export function wordSections(elements: WordElement[], checkTime: () => void) {
   let specialRates = false;
   for (const element of elements) {
     checkTime();
-    if (!Array.isArray(element) && /^reglas y condiciones generales\s*:?$/.test(wordHeadingKey(element.text))) break;
+    const title = Array.isArray(element) ? element[0]?.[0] ?? "" : element.text;
+    const key = wordHeadingKey(title);
+    if (/^reglas y condiciones generales\b/.test(key)) break;
+    if (Array.isArray(element) && /^(?:cobertura (?:de|del) seguro|seguro(?: de viaje)?|vuelos|detalle de vuelos|itinerario (?:de vuelos|aereo))\b/.test(key)) continue;
     if (current === "conditions") {
       sections.conditions.push(element);
       continue;

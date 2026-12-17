@@ -29,7 +29,7 @@ test("R1: keeps the paragraphs and tables needed for the remaining blocks", () =
       conditions: expect.arrayContaining([
         expect.objectContaining({ text: "REQUISITOS INDISPENSABLES PARA LA RESERVACIÓN" }),
         expect.objectContaining({ text: "CONDICIONES DE PAGO PARA CONFIRMAR RESERVA" }),
-        expect.objectContaining({ text: "POLÍTICAS DE CANCELACIÓN" }),
+        expect.arrayContaining([["POLÍTICAS DE CANCELACIÓN"]]),
         expect.objectContaining({ text: "Cambios de Fecha: Según disponibilidad." }),
         expect.any(Array),
       ]),
@@ -124,4 +124,148 @@ test.each(["Notas importantes:", "Notas:", ""])("R5: keeps labels inside the day
   expect(includes.data).toHaveLength(4);
   expect(includes.data.at(-1)?.body).toBe("Nota: El traslado es compartido.");
   expect(excludes.data.map(({ body }) => body)).toEqual(["Bebidas durante las comidas", "Nota: Consulta el precio del equipaje."]);
+});
+
+test("R6–R8: aggregates separate room minima, supplements in cents and tariff notes", () => {
+  const { rates, supplements, notes } = readWord(internalFormat({
+    rateColumns: ["FECHA DE SALIDA", "FECHA DE RETORNO", "DOBLE / TRIPLE", "SENCILLA", "Niño 3-8.99 años"],
+    rateRows: [
+      ["\t8 de abril", "10 abril", "USD 1,000.10", "1.400,15", "900"],
+      ["18 abril", "20 abril", "1,200.30", "1,600.35", "1,100.20"],
+      ["28 abril", "30 abril", "1,500.10", "2,000.15", "1,400"],
+      ["SUPLEMENTO CATEGORÍA PLATA", "", "USD 95", "USD 175", "USD 95"],
+      ["HABITACIONES DBL TWIN/MAT:\nLa asignación se confirma al reservar."],
+      ["Tarifa: Válida hasta la primavera.\nLas cunas se solicitan por adelantado."],
+    ],
+  }), { today: "2026-12-01" }).blocks;
+  expect(rates.data).toEqual([
+    { label: "Doble", amount: 1000.1 }, { label: "Triple", amount: 1000.1 },
+    { label: "Sencilla", amount: 1400.15 }, { label: "Niño (3 - 8.99 años)", amount: 900 },
+  ]);
+  expect(supplements.data).toEqual([
+    { label: "Hab. Doble/Triple/Sencilla/Niño", amount: 200.2 },
+    { label: "Hab. Doble/Triple/Niño", amount: 500 }, { label: "Hab. Sencilla", amount: 600 },
+    { label: "Suplemento Categoría Plata · Hab. Doble/Triple/Niño", amount: 95 },
+    { label: "Suplemento Categoría Plata · Hab. Sencilla", amount: 175 },
+  ]);
+  expect(notes.data).toEqual([
+    { kind: "tarifa", body: "Habitaciones DBL TWIN/MAT: La asignación se confirma al reservar." },
+    { kind: "tarifa", body: "Tarifa: Válida hasta la primavera." },
+    { kind: "tarifa", body: "Las cunas se solicitan por adelantado." },
+    { kind: "suplemento", body: "Los suplementos se suman a la tarifa base en algunas fechas de salida." },
+  ]);
+});
+
+test.each([false, true])("R6–R10: combined date range with optional explicit triple (%s)", (triple) => {
+  const { blocks, issues } = readWord(internalFormat({
+    rateColumns: ["FECHA SALIDA – FECHA DE RETORNO", "DOBLE", ...(triple ? ["TRIPLE"] : []), "SENCILLA"],
+    rateRows: [
+      ["28 diciembre — 30 diciembre", "USD 750", ...(triple ? ["USD 650"] : []), "USD 800"],
+      ["09 de enero – 11 de enero", "USD 750", ...(triple ? ["USD 650"] : []), "USD 800"],
+      ["09 enero - 11 enero", "USD 750", ...(triple ? ["USD 650"] : []), "USD 800"],
+    ],
+    departures: ["Diciembre: 28", "Enero: 09"],
+  }), { today: "2026-12-28" });
+  expect(blocks.rates.data).toEqual([
+    { label: "Doble", amount: 750 }, ...(triple ? [{ label: "Triple", amount: 650 }] : []),
+    { label: "Sencilla", amount: 800 },
+  ]);
+  expect(blocks.supplements.data).toEqual([]);
+  expect(blocks.notes.data).toEqual([]);
+  expect(blocks.departures.data).toEqual([
+    { date: "2026-12-28", priceDouble: 750 }, { date: "2027-01-09", priceDouble: 750 },
+  ]);
+  expect(blocks.departures.issues).toEqual([
+    expect.objectContaining({ code: "departure_year", detail: "2027-01-09" }),
+    expect.objectContaining({ code: "departure_duplicate", row: 3 }),
+  ]);
+  expect(issues).toEqual([]);
+});
+
+test("R9 and R10: handles the same day with a different price, invalid dates and return discrepancies", () => {
+  const result = readWord(internalFormat({
+    rateColumns: ["FECHA DE SALIDA", "FECHA DE RETORNO", "DOBLE", "SENCILLA"],
+    rateRows: [
+      ["12 setiembre", "15 septiembre", "USD 510", "USD 760"],
+      ["12 de septiembre", "14 setiembre", "USD 520", "USD 760"],
+      ["31 noviembre", "02 diciembre", "USD 530", "USD 760"],
+      ["20 noviembre", "22 noviembre", "", "USD 760"],
+      ["21 noviembre", "31 noviembre", "USD 530", "USD 760"],
+    ],
+    departures: ["Septiembre: 12, 20", "Noviembre: 20"],
+  }), { today: "2026-09-13" });
+  expect(result.blocks.departures.data).toEqual([
+    { date: "2027-09-12", priceDouble: 510 }, { date: "2028-09-12", priceDouble: 520 },
+  ]);
+  expect(result.blocks.departures.issues).toEqual(expect.arrayContaining([
+    expect.objectContaining({ code: "departure_year", detail: "2028-09-12" }),
+    expect.objectContaining({ code: "departure_mismatch", detail: expect.stringContaining("20/09") }),
+    expect.objectContaining({ code: "departure_return", detail: expect.stringMatching(/2027-09-14.*2027-09-15/) }),
+    expect.objectContaining({ code: "invalid", field: "date", row: 3 }),
+    expect.objectContaining({ code: "missing", field: "priceDouble", row: 4 }),
+    expect.objectContaining({ code: "invalid", field: "returnDate", row: 5 }),
+  ]));
+  expect(result.issues).not.toContainEqual(expect.objectContaining({ code: "departure_dates" }));
+});
+
+test("R9 and R10: leap days use a valid year and unusable dates retain the CSV issue", () => {
+  const leap = readWord(internalFormat({
+    rateRows: [["29 febrero", "02 marzo", "USD 530", "", ""]], departures: ["Febrero: 29"],
+  }), { today: "2025-03-01" });
+  expect(leap.blocks.departures.data).toEqual([{ date: "2028-02-29", priceDouble: 530 }]);
+  const invalid = readWord(internalFormat({
+    rateRows: [["30 febrero", "02 marzo", "USD 530", "", ""]], departures: [],
+  }), { today: "2025-03-01" });
+  expect(invalid.blocks.departures.data).toEqual([]);
+  expect(invalid.issues).toContainEqual(expect.objectContaining({ code: "departure_dates" }));
+});
+
+test("R11: keeps optional packages, lines, seasons and rows without a price", () => {
+  const { tours } = readWord(internalFormat({ tourRows: [
+    ["PAQUETE 02 - 2029\nDel 01/09  al 10/09", "Vivero\nMirador\nPaseo por el río", "USD 42\n*********\nUSD 49\nSEP, NOV"],
+    ["Puentes de   piedra", "Traslado incluido.", "Por confirmar"],
+  ] })).blocks;
+  expect(tours.data).toEqual([
+    { name: "PAQUETE 02 - 2029 Del 01/09 al 10/09", body: "Vivero\nMirador\nPaseo por el río", amount: 42 },
+    { name: "PAQUETE 02 - 2029 Del 01/09 al 10/09 (SEP, NOV)", body: "Vivero\nMirador\nPaseo por el río", amount: 49 },
+    { name: "Puentes de piedra", body: "Traslado incluido.", amount: null },
+  ]);
+  expect(tours.issues).toEqual([expect.objectContaining({ field: "amount", row: 2 })]);
+});
+
+test("R12: resolves a unique hotel country, keeps ambiguous cities and groups review issues", () => {
+  const { hotels } = readWord(internalFormat({ hotelRows: [
+    ["Villa Lirio\n(Nov – May)", "/ Posada de los Sauces    /   Posada del Valle", "Superior"],
+    ["Puerto Nube", "Casa Brisa", "Especial"],
+    ["Puerto Viento", "Casa Sol", "Especial"],
+    ["Ésta es la relación de los hoteles previstos."],
+  ] }), { catalogs: {
+    ...catalogs,
+    countries: catalogs.countries.map((country) => ({ ...country, cities: [...country.cities, "Puerto Nube"] })),
+  } }).blocks;
+  expect(hotels.data).toEqual([
+    { city: "Villa Lirio (Nov – May)", hotel: "Posada de los Sauces / Posada del Valle", hotelCategory: "Superior", country: "Isla de Luz", countryId: "island" },
+    { city: "Puerto Nube", hotel: "Casa Brisa", hotelCategory: "Especial", country: "" },
+    { city: "Puerto Viento", hotel: "Casa Sol", hotelCategory: "Especial", country: "" },
+  ]);
+  expect(hotels.issues).toEqual(expect.arrayContaining([
+    expect.objectContaining({ code: "catalog_missing", field: "hotelCategory", detail: "Superior, Especial" }),
+    expect.objectContaining({ field: "country", detail: "Puerto Nube, Puerto Viento" }),
+  ]));
+  expect(hotels.issues).toHaveLength(2);
+});
+
+test("R13: reads requirements, payment and cancellation up to the legal section", () => {
+  const { conditions } = readWord(internalFormat()).blocks;
+  expect(conditions.data).toEqual([
+    { kind: "requisito", body: "Presentar identificación vigente." },
+    { kind: "condicion", body: "Al confirmar: USD 80" },
+    { kind: "condicion", body: "Veinte días antes: Pagar el saldo." },
+    { kind: "condicion", body: "Se aplica un cargo administrativo." },
+    { kind: "condicion", body: "PAGO TOTAL: Se entrega un recibo." },
+    { kind: "condicion", body: "Una semana antes: Se cobra la reserva." },
+    { kind: "condicion", body: "Avisar con antelación." },
+    { kind: "condicion", body: "Cambios de Fecha: Según disponibilidad." },
+    { kind: "condicion", body: "Solicitar el cambio por escrito." },
+  ]);
 });

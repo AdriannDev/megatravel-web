@@ -4,7 +4,7 @@ import { strToU8, unzipSync, zipSync } from "fflate";
 const xmlEscape = (text: string) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 const paragraph = (text: string) => `<w:p><w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">${xmlEscape(text)}</w:t></w:r></w:p>`;
 const table = (rows: string[][]) => `<w:tbl>${rows.map((row) =>
-  `<w:tr>${row.map((cell) => `<w:tc>${paragraph(cell)}</w:tc>`).join("")}</w:tr>`).join("")}</w:tbl>`;
+  `<w:tr>${row.map((cell) => `<w:tc>${cell.split("\n").map(paragraph).join("")}</w:tc>`).join("")}</w:tr>`).join("")}</w:tbl>`;
 
 type InternalFormatOptions = {
   header?: string[];
@@ -13,6 +13,7 @@ type InternalFormatOptions = {
   rateColumns?: string[];
   rateRows?: string[][];
   tourRows?: string[][];
+  tourColumns?: string[];
   hotelRows?: string[][];
   itineraryNotes?: string;
 };
@@ -25,6 +26,7 @@ export function internalFormat({
   rateColumns = ["Salida", "Retorno", "Doble / Triple", "Sencilla", "Niño (2 a 10 años)"],
   rateRows = [["08/04", "10/04", "USD 500", "USD 730", "USD 420"], ["18/04", "20/04", "USD 520", "USD 750", "USD 440"]],
   tourRows = [["Jardines del Río 09/04", "Recorrido entre invernaderos", "USD 28"]],
+  tourColumns = ["DETALLE", "DECRIPCIÓN", "PRECIO POR PAX."],
   hotelRows = [["Villa Lirio", "Posada de los Sauces", "Superior"]],
   itineraryNotes = "Notas importantes:",
 }: InternalFormatOptions = {}) {
@@ -40,11 +42,11 @@ export function internalFormat({
       "DÍA 02 – XI’EL", "Tarde libre.", "DIA 3 VILLA LIRIO – PUERTO ALBA", "Traslado de regreso.",
       itineraryNotes, "La última visita se confirma durante el viaje.",
       "\tTARIFAS ESPECIALES "].map(paragraph),
-    table([rateColumns, ...rateRows]),
+    table([["PRECIOS EN DÓLARES AMERICANOS POR PERSONA\nSUJETOS A CAMBIOS"], rateColumns, ...rateRows]),
     ...["Tarifas vigentes hasta el último día del mes.", "Precios por viajero.",
       "VISITAS Y EXCURSIONES", "Los recorridos comienzan en el alojamiento.",
       "TOURS OPCIONALES"].map(paragraph),
-    table([["EXCURSIONES OPCIONALES – VILLA LIRIO"], ["Tour", "Descripción", "Precio"], ...tourRows]),
+    table([["EXCURSIONES OPCIONALES – VILLA LIRIO"], tourColumns, ...tourRows]),
     table([["VUELOS PREVISTOS"], ["Tramo", "Horario"], ["Tramo A", "08:00"]]),
     table([["COBERTURA DEL SEGURO"], ["Cobertura", "Límite"], ["Equipaje", "USD 300"]]),
     paragraph("HOTELES PREVISTOS O SIMILARES"),
@@ -52,8 +54,11 @@ export function internalFormat({
     ...["NOTAS IMPORTANTES:", "El alojamiento está sujeto a confirmación.",
       "REQUISITOS INDISPENSABLES PARA LA RESERVACIÓN", "Presentar identificación vigente.",
       "CONDICIONES DE PAGO PARA CONFIRMAR RESERVA"].map(paragraph),
-    table([["Plazo", "Pago"], ["Al confirmar", "USD 80"]]),
-    ...["POLÍTICAS DE CANCELACIÓN", "Avisar con antelación.", "Cambios de Fecha: Según disponibilidad.",
+    table([["Al confirmar", "USD 80"], ["Veinte días antes", "Pagar el saldo."]]),
+    ...["Se aplica un cargo administrativo.", "PAGO TOTAL: Se entrega un recibo."].map(paragraph),
+    table([["POLÍTICAS DE CANCELACIÓN"], ["Una semana antes", "Se cobra la reserva."],
+      ["Avisar con antelación."]]),
+    ...["Cambios de Fecha: Según disponibilidad.", "Solicitar el cambio por escrito.",
       "REGLAS Y CONDICIONES GENERALES", "ITINERARIO", "DÍA 99 – TEXTO LEGAL", "Texto legal sobre el itinerario.",
       "HOTELES", "Texto legal sobre hoteles.", "VISITAS", "Texto legal sobre visitas.",
       "EQUIPAJE", "GRUPOS", "RESERVACIONES", "CONDICIONES Y FORMA DE PAGO"].map(paragraph),

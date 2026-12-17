@@ -1,10 +1,14 @@
+import { todayIn } from "../content/time";
 import { wordCatalogReferences } from "./word/catalogs";
+import { conditionCandidate } from "./word/conditions";
 import { wordDocument } from "./word/document";
+import { fareCandidates } from "./word/fares";
 import { generalCandidate } from "./word/general";
 import { readWordPackage, WordReadError, WORD_TIMEOUT_MS } from "./word/package";
 import { wordSections } from "./word/sections";
-import { hotelCandidate, rateCandidate } from "./word/tables";
+import { hotelCandidate, reviewHotelCountries } from "./word/tables";
 import { itineraryCandidate, wordList } from "./word/text";
+import { tourCandidate } from "./word/tours";
 import { wordBlock, wordIssue, type WordCatalogs, type WordPreview } from "./word/types";
 
 export { MAX_WORD_BYTES, WordReadError, WORD_TIMEOUT_MS } from "./word/package";
@@ -15,6 +19,7 @@ type WordReadOptions = {
   allowRates?: boolean;
   deadline?: number;
   now?: () => number;
+  today?: string;
 };
 
 export function resolveWordCatalogs(preview: WordPreview, catalogs: WordCatalogs, checkTime: () => void) {
@@ -24,11 +29,13 @@ export function resolveWordCatalogs(preview: WordPreview, catalogs: WordCatalogs
   const detected = Object.keys(general.data).some((key) => key !== "origin") || general.source?.flightLabel !== undefined;
   preview.blocks.general = { ...general, ...wordBlock(general.data, detected, general.issues) };
   const hotels = preview.blocks.hotels;
+  const hotelIssues = hotels.issues.filter(({ code, field, row }) => code !== "missing" || field !== "country" || row !== undefined);
   hotels.data.forEach((row, i) => {
     checkTime();
-    resolve.hotel(row, hotels.issues, i + 1);
+    resolve.hotel(row, hotelIssues, i + 1);
   });
-  preview.blocks.hotels = wordBlock(hotels.data, hotels.data.length > 0, hotels.issues);
+  reviewHotelCountries(hotels.data, hotelIssues);
+  preview.blocks.hotels = wordBlock(hotels.data, hotels.data.length > 0, hotelIssues);
   checkTime();
   return preview;
 }
@@ -46,8 +53,9 @@ export function readWord(bytes: Uint8Array, options: WordReadOptions = {}): Word
   const includes = wordList(sections.includes, "incluye", checkTime);
   const general = generalCandidate(sections.general, includes.data, checkTime);
   const itinerary = itineraryCandidate(sections.itinerary, checkTime);
-  const issues = departureDates ? [wordIssue("departure_dates")] : [];
   const { days } = general.data;
+  const fares = allowRates ? fareCandidates(sections.rates, sections.departures, options.today ?? todayIn("America/Lima"), days, checkTime) : undefined;
+  const issues = (departureDates || fares?.sawDate) && !fares?.departures.data.length ? [wordIssue("departure_dates")] : [];
   if (days !== undefined && itinerary.data.length > 0 && days !== itinerary.data.length) {
     issues.push({ ...wordIssue("duration_mismatch", "days"), detail: `Cabecera: ${days} días. Itinerario: ${itinerary.data.length} días.` });
   }
@@ -58,12 +66,12 @@ export function readWord(bytes: Uint8Array, options: WordReadOptions = {}): Word
       excludes: wordList(sections.excludes, "no_incluye", checkTime),
       itinerary,
       hotels: allowRates ? hotelCandidate(sections.hotels, checkTime) : wordBlock([], false, restrictedIssues),
-      rates: allowRates ? rateCandidate(sections.rates, checkTime) : wordBlock([], false, restrictedIssues),
-      supplements: wordBlock([], false, restrictedIssues),
-      notes: wordBlock([], false, restrictedIssues),
-      departures: wordBlock([], false, restrictedIssues),
-      tours: wordBlock([], false, []),
-      conditions: wordBlock([], false, []),
+      rates: fares?.rates ?? wordBlock([], false, restrictedIssues),
+      supplements: fares?.supplements ?? wordBlock([], false, restrictedIssues),
+      notes: fares?.notes ?? wordBlock([], false, restrictedIssues),
+      departures: fares?.departures ?? wordBlock([], false, restrictedIssues),
+      tours: tourCandidate(sections.visits, checkTime),
+      conditions: conditionCandidate(sections.conditions, checkTime),
     },
     issues,
   };
