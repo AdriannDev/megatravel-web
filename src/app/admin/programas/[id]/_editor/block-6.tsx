@@ -75,22 +75,22 @@ function RowTable<Key extends string>({ group, title, values, fields, editing, c
     {editing && categories?.length === 0 && <p className="text-xs text-mt-muted">No hay categorías de hotel en el catálogo.</p>}
     {!displayed.length ? <p className="rounded-xl border border-dashed border-mt-border-strong px-3 py-4 text-sm text-mt-muted">Sin filas en {title.toLowerCase()}.</p> :
       <div className="relative mt-excel-grid-frame overflow-x-auto rounded-xl border border-mt-grid-divider" role="region" aria-label={`Tabla de ${title.toLowerCase()}`} tabIndex={0}>
-        <table className="mt-excel-grid w-full text-sm">
+        <table className={`mt-excel-grid w-full text-sm ${editing && group === "hotels" ? "min-w-[39rem] table-fixed" : ""}`}>
           <thead><tr>
-            {fields.map(([key, label]) => <th key={key} scope="col" className={`px-3 py-2 text-left text-xs font-bold whitespace-nowrap ${key === "amount" ? "w-40" : ""}`}>{label}</th>)}
+            {fields.map(([key, label]) => <th key={key} scope="col" className={`px-3 py-2 text-left text-xs font-bold whitespace-nowrap ${key === "amount" ? "w-40" : editing && key === "hotel" ? "w-[38%]" : ""}`}>{label}</th>)}
             {editing && <th scope="col" className="w-12 px-1 py-2"><span className="sr-only">Acciones</span></th>}
           </tr></thead>
           <tbody>{displayed.map(({ key: rowKey, value }, index) => <tr key={rowKey} className="mt-excel-data-row align-top">
-            {fields.map(([key, label]) => <td key={key} title={editing && key === "hotel" ? value[key] : undefined}
+            {fields.map(([key, label]) => <td key={key} title={editing && group === "hotels" ? value[key] : undefined}
               className={editing ? "p-0" : "px-3 py-2.5 wrap-anywhere text-mt-ink"}>
               {editing ? <BlockField hiddenLabel label={`${label}, fila ${index + 1}`} value={value[key]} readOnly={editing.blocked}
                 id={key === first ? `${id}-${rowKey}` : undefined} decimal={key === "amount"}
-                className={key === "hotel" ? `${cellInput} text-ellipsis focus:text-clip` : cellInput}
+                className={group === "hotels" ? `${cellInput} text-ellipsis focus:text-clip` : cellInput}
                 choices={key === "hotelCategory" ? categories : undefined}
                 error={error(key, value[key], false)} showError={editing.failed === group} change={(text) => stage(rows.map((row) =>
                   row.key === rowKey ? { ...row, value: { ...row.value, [key]: text } } : row))} /> : shownValue(key, value[key])}
               {key === "country" && !value[key].trim() &&
-                <span className="block px-3 pb-2 text-xs font-semibold text-mt-orange-ink">Falta el país</span>}
+                <span className="block px-3 pb-0.5 text-xs leading-3.5 font-semibold text-mt-orange-ink">Falta el país</span>}
             </td>)}
             {editing && <td className="p-0 text-center"><button type="button" className={`${iconButton} mx-auto hover:bg-rose-50 hover:text-rose-700`}
               disabled={editing.blocked} aria-label={`Quitar fila ${index + 1} de ${title.toLowerCase()}`} onClick={() => {

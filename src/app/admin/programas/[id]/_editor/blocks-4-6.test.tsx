@@ -201,6 +201,9 @@ test("counts missing countries without invalidating otherwise complete hotel row
     hotelNotes: [], rateNotes: [], supplementNotes: [], categories: [row.hotelCategory] }} editing={editing} />);
   expect(markup).toContain("2 hoteles sin país");
   expect(markup.match(/Falta el país/g)).toHaveLength(2);
+  for (const value of [hotels[0].country, hotels[0].city, hotels[0].hotel]) {
+    expect(markup).toContain(`title="${value}"`);
+  }
   const [paste] = dialog.mock.calls[0];
   expect(paste.invalid(row, 0, [row])).toBe(false);
   expect(paste.invalid({ ...row, city: "" }, 0, [row])).toBe(true);
