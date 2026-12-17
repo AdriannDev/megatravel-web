@@ -132,10 +132,23 @@
   --color-home-outline-hover-border: #9ab2d0;
   --color-home-footer-hover: #ffd3b6;
   --color-home-reserve-ink: #291400;
-  --color-home-badge-bg: #ffdb54;
-  --color-home-badge-ink: #3a2203;
   --color-home-filter-accent: #0049fc;
   --color-home-date-bg: #edf3ff;
+
+  --color-promo-red: #b61022;
+  --color-promo-mint: #66ffd1;
+  --color-promo-ink: #062966;
+  --color-promo-blue-from: #0032b8;
+  --color-promo-blue: var(--color-home-blue);
+  --color-promo-blue-to: #002baf;
+  --color-promo-tint: #00196c40;
+  --color-promo-hover: #d9fff4;
+  --color-promo-active: #a2ffe3;
+  --shadow-promo-blue: 0 7px 20px #0035ba36, 0 2px 6px #0035ba21;
+  --shadow-promo-blue-hover: 0 10px 26px #0035ba47, 0 3px 8px #0035ba2b;
+  --shadow-promo-button: 0 3px 10px #001e7040;
+  --shadow-promo-ribbon: 0 2px 8px #051d2e40;
+  --shadow-promo-duration: 0 2px 6px #051d2e26;
 
   --animate-home-ribbon-shine: home-ribbon-shine 3.2s ease-in-out infinite;
   @keyframes home-ribbon-shine {

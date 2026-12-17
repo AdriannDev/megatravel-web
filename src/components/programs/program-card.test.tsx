@@ -282,7 +282,32 @@ describe("ProgramCard home", () => {
     else expect(html).toMatch(/<\/strong><del[^>]*><span class="sr-only">Precio anterior: <\/span>USD 1,699<\/del>/);
   });
 
-  test("shows the first card promotion as the yellow badge, before the new badge", () => {
+  test.each(["tarjetas", "lista"] as const)("R10 and R11 use the selected campaign ahead of Nuevo in %s", (view) => {
+    const newBadge = { label: "Novedad", endsOn: null };
+    const promotion = { id: "promo", color: "#004488", design: "generica", style: "triple_incentivo" } as const;
+    const card = (label: string, style: "flash_sale" | "triple_incentivo" = "triple_incentivo") =>
+      render({ newBadge, cornerPromotion: { ...promotion, style, label } }, { ...home, view });
+    const blue = card("   ");
+    expect(blue).toContain(">Triple Incentivo</span>");
+    expect(blue).not.toContain("Novedad");
+    expect(blue).toContain("--color-promo-blue");
+    expect(card("123456789012345678")).not.toContain('data-long="true"');
+    expect(card("1234567890123456789")).toContain('data-long="true"');
+    const flash = card("Campaña", "flash_sale");
+    expect(flash).toContain(">Flash Sale</span>");
+    expect(flash).toContain("--color-home-flash-from");
+    expect(flash).not.toContain("Novedad");
+  });
+
+  test.each([["", "short"], ["  MMMMMMMM  ", "short"], ["MMMMMMMMM", "medium"], ["Más oportunidades", "long"]])(
+    "R10 sizes the red ribbon by text width for '%s'", (label, size) => {
+      const html = render({ newBadge: { label, endsOn: null } }, home);
+      expect(html).toContain(`data-text-size="${size}"`);
+      expect(html).toContain(`>${label.trim() || "NUEVO"}</span>`);
+    },
+  );
+
+  test("keeps body promotions alongside the new ribbon", () => {
     const cardPromotions = [
       { id: "semana", label: "Semana Santa", color: "#4c2673", style: "estandar", design: "semana_santa" } as const,
       { id: "otra", label: "Otra", color: "#000000", style: "estandar", design: "generica" } as const,
@@ -290,10 +315,11 @@ describe("ProgramCard home", () => {
     const both = render({ cardPromotions, newBadge: { label: "Nuevo", endsOn: null } }, home);
     const onlyNew = render({ newBadge: { label: " ", endsOn: null } }, home);
 
-    expect(both).toMatch(/bg-home-badge-bg[^"]*text-home-badge-ink[^"]*">Semana Santa<\/span>/);
-    expect(both).not.toMatch(/>Otra<|>Nuevo</);
-    expect(onlyNew).toMatch(/bg-home-badge-bg[^"]*">NUEVO<\/span>/);
-    expect(render({}, home)).not.toContain("bg-home-badge-bg");
+    expect(both).toContain(">Semana Santa</span>");
+    expect(both).toContain(">Otra</span>");
+    expect(both).toContain(">Nuevo</span>");
+    expect(onlyNew).toContain(">NUEVO</span>");
+    expect(render({}, home)).not.toContain("bg-promo-red");
   });
 
   test("keeps the last seats notice with the new copy and never shows the quota", () => {
@@ -310,8 +336,9 @@ describe("ProgramCard home", () => {
   });
 
   test("keeps the flash_sale featured style with the prototype buttons", () => {
-    const html = render({ descriptionUrl, departures: [
-      { ...departure, priceDouble: 1599, promotion: { id: "escapada", label: "Escapada", color: "#ffffff", style: "flash_sale", design: "generica" } },
+    const promotion = { id: "escapada", label: "Escapada", color: "#ffffff", style: "flash_sale", design: "generica" } as const;
+    const html = render({ descriptionUrl, cornerPromotion: promotion, departures: [
+      { ...departure, priceDouble: 1599, promotion },
       { ...departure, pricePrevious: 1699 },
     ] }, home);
 
@@ -319,7 +346,8 @@ describe("ProgramCard home", () => {
     expect(html).toMatch(/bg-home-flash-highlight text-home-ink[^>]*>14 días \/ 13 noches/);
     expect(html).toMatch(/<a[^>]*bg-home-flash-highlight text-home-ink[^>]*>Reservar/);
     expect(html).toMatch(/<a[^>]*bg-home-promo-bg text-home-promo-ink[^>]*>Ver salidas/);
-    expect(html).not.toMatch(/-rotate-45|>Escapada</);
+    expect(html).toContain("-rotate-45");
+    expect(html).not.toContain(">Escapada<");
   });
 
   test("keeps every demo action on the page", () => {

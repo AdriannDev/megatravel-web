@@ -337,7 +337,7 @@ test.each(["empty", "unavailable"])("fills a %s catalog with the demo when HOME_
 
   expect(html.match(/<article\b(?=[^>]*font-home)[^>]*rounded-\(--radius-home-lg\)/g)).toHaveLength(9);
   for (const state of ["Origen</span></dt><dd>Lima</dd>", "Origen</span></dt><dd>Por confirmar</dd>", "Destino</span></dt><dd>Estambul</dd>",
-    "Por persona en habitación triple", "bg-home-badge-bg", ">Semana Santa</span>", ">NUEVO</span>", "¡Últimos cupos!", "<del", "--color-home-flash-from"]) {
+    "Por persona en habitación triple", "bg-promo-red", ">Semana Santa</span>", ">NUEVO</span>", "¡Últimos cupos!", "<del", "--color-home-flash-from"]) {
     expect(html).toContain(state);
   }
   expect(html).toContain("MTPE DEMO-01");
