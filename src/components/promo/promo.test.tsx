@@ -96,7 +96,7 @@ test.each([
   ["https://vimeo.com/123", "https://player.vimeo.com/video/123"],
   ["https://player.vimeo.com/video/123?h=abcdef1234", "https://player.vimeo.com/video/123"],
 ])("plays %s with the original promotion URL and iframe attributes", (url, preview) => {
-  vi.mocked(useState).mockReturnValueOnce([null, vi.fn()]).mockReturnValueOnce([url, vi.fn()]);
+  vi.mocked(useState).mockReturnValueOnce([null, vi.fn()]).mockReturnValueOnce([{ key: url, revision: 0 }, vi.fn()]);
   const html = renderToStaticMarkup(<PromoVideo media={{ kind: "video", alt: "", url }} title={first.title} />);
   expect(html).toContain(`<iframe src="${preview}"`);
   expect(html).toContain('width="640" height="360" sandbox="allow-scripts allow-same-origin allow-presentation"');
