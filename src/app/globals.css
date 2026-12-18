@@ -398,6 +398,8 @@ html:has(#detalle) { scroll-behavior: smooth; }
 @media print {
   @page program { margin: 10mm; }
   #detalle { page: program; }
+  #detalle details::details-content { content-visibility: visible; display: block; }
+  #detalle summary { break-after: avoid; }
   #detalle [id] { scroll-margin-top: 0; }
   #detalle :is(li, tr, table, div:has(> h2), h3), #salidas { break-inside: avoid; }
   #detalle :is(h3, div:has(> h2)) { break-after: avoid; }

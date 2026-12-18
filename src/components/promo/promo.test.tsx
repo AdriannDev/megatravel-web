@@ -185,7 +185,7 @@ test.each(["solo_imagen", "carrusel"] as const)("fills the %s popup with a linke
   const html = renderToStaticMarkup(<PromoPopup banners={[{ ...first, popupFormat, slides: popupSlides }]} />);
   expect(html).toContain('class="object-cover"');
   expect(html).not.toMatch(/bg-home-surface|object-contain|Pausar carrusel|Reanudar carrusel|Banner anterior|Banner siguiente/);
-  expect(html).toMatch(/<button[^>]*aria-label="Cerrar"[^>]*absolute[^>]*size-11[^>]*text-white[^>]*drop-shadow[^>]*focus-visible/);
+  expect(html).toMatch(/<button[^>]*aria-label="Cerrar"[^>]*absolute[^>]*size-11/);
   expect(html).not.toContain("bg-home-blue");
   expect(html).not.toContain("de prueba");
   const href = popupFormat === "carrusel" ? popupSlides[0].linkUrl : first.linkUrl;
@@ -193,17 +193,22 @@ test.each(["solo_imagen", "carrusel"] as const)("fills the %s popup with a linke
   expect(html).toMatch(/<a [^>]*>[^]*<img [^]*<\/a>/);
 });
 
-test("keeps the text popup content and a dark close icon on the white bar", () => {
+test("keeps the text popup content", () => {
   const html = renderToStaticMarkup(<PromoPopup banners={[{ ...first, popupFormat: "texto", media: null }]} />);
   expect(html).toContain(first.title);
   expect(html).toContain(first.subtitle);
   expect(html).toContain(`href="${first.linkUrl}"`);
-  const close = html.match(/<button[^>]*aria-label="Cerrar"[^>]*>/)?.[0];
-  expect(close).toMatch(/size-11[^>]*text-home-ink[^>]*focus-visible/);
-  expect(close).not.toMatch(/text-white|drop-shadow|bg-/);
 });
 
-test.each([false, true])("rotates the popup every two seconds unless hovered, focused or reduced motion (%s)", (matches) => {
+test.each(["texto", "solo_imagen", "carrusel"] as const)("uses a contrasting close button on %s", (popupFormat) => {
+  const html = renderToStaticMarkup(<PromoPopup banners={[{ ...first, popupFormat, slides: popupSlides }]} />);
+  const close = html.match(/<button[^>]*aria-label="Cerrar".*?class="(.*?)"/)?.[1]?.split(" ");
+  expect(close).toEqual(expect.arrayContaining([
+    "size-11", "rounded-full", "cursor-pointer", "bg-home-ink/85", "hover:bg-home-ink", "text-white", "focus-visible:outline-2",
+  ]));
+});
+
+test.each([false, true])("rotates the popup every second unless hovered, focused or reduced motion (%s)", (matches) => {
   vi.useFakeTimers();
   const popup = PromoPopup({ banners: [{ ...first, popupFormat: "carrusel", slides: popupSlides }] })!;
   vi.mocked(useRef).mockReturnValueOnce({ current: null });
@@ -221,7 +226,7 @@ test.each([false, true])("rotates the popup every two seconds unless hovered, fo
   vi.mocked(useEffect).mockImplementationOnce((effect) => { effect(); });
   PromoCarousel(carousel.props);
   expect(vi.getTimerCount()).toBe(matches ? 0 : 1);
-  vi.advanceTimersByTime(1999);
+  vi.advanceTimersByTime(999);
   expect(update).not.toHaveBeenCalled();
   vi.advanceTimersByTime(1);
   if (!matches) {

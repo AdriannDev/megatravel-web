@@ -12,12 +12,17 @@ afterEach(() => {
 const slides = ["Atenas", "Delfos", "Meteora", "Santorini", "Mykonos"].map((name) => <article key={name}>{name}</article>);
 const props = { label: "Tours opcionales", arrowsLabel: "Opcionales", dotsLabel: "Página de opcionales", heading: <h2>Experiencias</h2>, children: slides };
 
-function setup(reducedMotion = false) {
+function setup(reducedMotion = false, width = 400) {
   stubMatchMedia(reducedMotion ? ["(prefers-reduced-motion: reduce)"] : []);
-  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  let resize = () => {};
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(sync: () => void) { resize = sync; }
+    observe() {}
+    disconnect() {}
+  });
   let onScroll = () => {};
   const track = {
-    scrollWidth: 1000, clientWidth: 400, scrollLeft: 0,
+    scrollWidth: 1000, clientWidth: width, scrollLeft: 0,
     scrollTo: vi.fn(),
     addEventListener: (_type: string, listener: () => void) => { onScroll = listener; },
     removeEventListener: vi.fn(),
@@ -26,8 +31,17 @@ function setup(reducedMotion = false) {
     const [element] = findAll(tree, (node) => node.props.tabIndex === 0);
     (element.props.ref as { current: unknown }).current = track;
   });
-  return { harness, track, scroll: (left: number) => harness.act(() => { track.scrollLeft = left; onScroll(); }) };
+  return { harness, track, resize, scroll: (left: number) => harness.act(() => { track.scrollLeft = left; onScroll(); }) };
 }
+
+test("measures the pages and arrows when the closed section first gets a width", () => {
+  const { harness, track, resize } = setup(false, 0);
+  expect(queryByName(harness.tree, "Página de opcionales 1")).toBeFalsy();
+  harness.act(() => { track.clientWidth = 400; resize(); });
+  expect(byName(harness.tree, "Opcionales anteriores").props.disabled).toBe(true);
+  expect(byName(harness.tree, "Opcionales siguientes").props.disabled).toBe(false);
+  expect(byName(harness.tree, "Página de opcionales 3")).toBeTruthy();
+});
 
 test("renders every slide in a focusable, labelled track with the heading and disabled arrows before measuring", () => {
   const markup = renderToStaticMarkup(<Carousel {...props} />);

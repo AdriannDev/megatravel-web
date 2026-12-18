@@ -81,6 +81,35 @@ test("023 R12: omits the country column when empty and labels the dash in a mixe
   expect(mixed).toContain("· Grecia");
 });
 
+test("026 R16: floats a desktop-only quote for this program only with WhatsApp configured", () => {
+  const html = render();
+  const links = html.match(/<a [^>]*class="group fixed [^>]*bg-home-whatsapp[^>]*>/g);
+  expect(links).toHaveLength(1);
+  const link = decodeURIComponent(links?.[0] ?? "");
+  expect(link).toContain("Islas del Egeo (MTPE-10038)");
+  expect(link).toContain("print:hidden");
+  expect(link).toContain("max-[761px]:hidden");
+  expect(html).toContain("[--detail-gutter:80px]");
+  const withoutNumber = render({ contact: {} });
+  expect(withoutNumber).not.toContain("bg-home-whatsapp");
+  expect(withoutNumber).not.toContain("[--detail-gutter:80px]");
+});
+
+test("026 R1–R2: only the four long sections start collapsed with their full HTML", () => {
+  const html = render();
+  expect(html.match(/<details\b/g)).toHaveLength(4);
+  for (const [id, content] of [["incluye", "Desayuno"], ["itinerario", "Visita número 6"], ["tarifas", "Hotel Ática"], ["opcionales", "Visita guiada"]]) {
+    const section = between(html, `id="${id}"`, "</details>");
+    expect(section).toMatch(/<details(?![^>]*\b(?:open|name)=)[^>]*><summary[^>]*cursor-pointer/);
+    expect(between(section, "<summary", ">")).toMatch(/print:focus-visible:outline-none .*focus-visible:outline-2/);
+    expect(between(section, "<summary", "</summary>")).toContain(`<h2 id="${id}-titulo"`);
+    expect(section.slice(section.indexOf("</summary>"))).toContain(content);
+  }
+  for (const id of ["experiencias", "relacionados", "condiciones", "salidas"]) {
+    expect(between(html, `id="${id}"`, "</section>")).not.toContain("<details");
+  }
+});
+
 test("renders the spec §3 sections in the prototype order", () => {
   const html = render();
   const marks = ['aria-label="Ruta de navegación"', 'id="detalle-programa"', 'aria-label="Secciones del programa"', 'id="salidas"',
@@ -120,7 +149,7 @@ test("renders the presentation: eyebrow, code, actions, stats, price, flight and
   expect(header).toMatch(/Vuelo incluido.*Lima – Atenas/);
   expect(header).toMatch(/Ciudades:<\/strong> Atenas - Rodas/);
   expect(header).toContain("2 fechas de salida");
-  expect(header).toContain("Imprimir");
+  expect(header).not.toContain("Imprimir");
   expect(header).toMatch(/<img[^>]*alt="Casas frente al mar"/);
   expect(html).not.toContain("Contacto comercial");
 });
@@ -286,6 +315,17 @@ test("renders optional tours with the catalog image and city, or a styled placeh
   const placeholder = html.slice(html.indexOf("Mercado") - 1200, html.indexOf("Mercado"));
   expect(placeholder).not.toContain("<img");
   expect(placeholder).toContain("Imagen no disponible");
+});
+
+test("026 R6: leaves one gap before related programs with or without passenger photos", () => {
+  const html = render();
+  const experiences = between(html, 'id="experiencias"', ">");
+  expect(experiences).toContain("py-12 max-[761px]:py-8");
+  expect(experiences).toContain("[@media_screen]:[&amp;+#relacionados]:pt-0");
+  expect(html).toContain('</section><section id="relacionados"');
+  const withoutPhotos = render({ passengerPhotos: [] });
+  expect(withoutPhotos).not.toContain('id="experiencias"');
+  expect(between(withoutPhotos, 'id="relacionados"', ">")).toContain("py-12 max-[760px]:py-8");
 });
 
 test("links both the title and details of up to eight related programs to their pages", () => {

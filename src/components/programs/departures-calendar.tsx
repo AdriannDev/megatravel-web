@@ -228,7 +228,7 @@ export function DeparturesCalendar({ code, title, departures, bookingUrl, whatsa
   }, [view]);
 
   const heading = (description?: string) => (
-    <header className="mb-8">
+    <header className="mb-6 max-[760px]:mb-5">
       {rows.length > 0 && (
         <p className={`${eyebrow} flex items-center gap-2.5 before:h-0.5 before:w-[18px] before:flex-none before:bg-home-accent`}>
           Salidas {yearsOf(rows)} · {plural(rows.length, "fecha", "fechas")}
@@ -238,7 +238,7 @@ export function DeparturesCalendar({ code, title, departures, bookingUrl, whatsa
       {description && <p className="mt-3 max-w-[65ch] text-[15px] leading-relaxed text-mt-secondary">{description}</p>}
     </header>
   );
-  const section = `scroll-mt-16 bg-home-bg py-20 font-home text-home-ink-body outline-none max-[760px]:py-12 ${focusRing}`;
+  const section = `scroll-mt-16 bg-home-bg py-12 font-home text-home-ink-body outline-none max-[760px]:py-8 ${focusRing}`;
 
   if (!month) {
     return (

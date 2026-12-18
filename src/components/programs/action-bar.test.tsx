@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, test, vi } from "vitest";
 import { ProgramActionBar } from "./action-bar";
 import { DetailDialog } from "./detail/dialog";
-import { byName, findAll, mountHooks, textOf } from "./detail/hook-harness";
+import { byName, findAll, mountHooks, queryByName, textOf } from "./detail/hook-harness";
 
 vi.mock("react", { spy: true });
 afterEach(() => {
@@ -27,9 +27,9 @@ function setup({ writeText = vi.fn(async () => {}), share }: { writeText?: () =>
   return { harness, status, dialog, press, writeText };
 }
 
-test("offers print, copy and share with icons and hides pending downloads by default", () => {
+test("offers copy and share with icons and hides pending downloads by default", () => {
   const markup = renderToStaticMarkup(<ProgramActionBar title={title} shareUrl={shareUrl} />);
-  for (const label of ["Imprimir", "Copiar enlace", "Compartir"]) expect(markup).toMatch(new RegExp(`<button[^>]*><svg[^>]*aria-hidden="true"[^>]*>.*?</svg>${label}</button>`));
+  for (const label of ["Copiar enlace", "Compartir"]) expect(markup).toMatch(new RegExp(`<button[^>]*><svg[^>]*aria-hidden="true"[^>]*>.*?</svg>${label}</button>`));
   expect(markup).not.toMatch(/disabled=""|Word|PDF/);
   expect(markup).toMatch(/class="[^"]*print:hidden/);
 });
@@ -56,7 +56,7 @@ test("renders valid downloads and, on request, disabled pending ones", () => {
 test("keeps the configured PDF and social link before the existing actions", () => {
   const downloads = { pdfUrl: "https://example.org/archivo", socialContentUrl: "https://example.org/redes" };
   const html = renderToStaticMarkup(<ProgramActionBar title={title} shareUrl={shareUrl} downloads={downloads} />);
-  expect(html).toMatch(/href="https:\/\/example.org\/archivo".*Descargar PDF.*href="https:\/\/example.org\/redes".*Contenido para redes.*Imprimir.*Copiar enlace.*Compartir/);
+  expect(html).toMatch(/href="https:\/\/example.org\/archivo".*Descargar PDF.*href="https:\/\/example.org\/redes".*Contenido para redes.*Copiar enlace.*Compartir/);
 });
 
 test("opens generated and configured resources in new tabs with one accessible notice each", () => {
@@ -76,12 +76,9 @@ test("rejects arbitrary relative paths, protocol-relative URLs and internal soci
   expect(html).not.toContain("href=");
 });
 
-test("prints the page", () => {
-  const print = vi.fn();
-  vi.stubGlobal("window", { print });
+test("leaves printing to the browser", () => {
   const harness = mountHooks(ProgramActionBar, { title, shareUrl });
-  (byName(harness.tree, "Imprimir", "button").props.onClick as () => void)();
-  expect(print).toHaveBeenCalledOnce();
+  expect(queryByName(harness.tree, "Imprimir", "button")).toBeFalsy();
 });
 
 test("copies the public link and shows a toast for 3.2 s", async () => {

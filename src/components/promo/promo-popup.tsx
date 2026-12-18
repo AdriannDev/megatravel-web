@@ -251,11 +251,11 @@ function PopupDialog({ banner, storageKey, embedsAllowed }: {
       }}>
       <div className={cover ? "contents" : "sticky top-0 z-10 h-[60px] bg-home-surface"}>
         <button type="button" aria-label="Cerrar" title="Cerrar promoción" onClick={dismiss}
-          className={`absolute right-2 top-2 z-10 grid size-11 place-items-center rounded-full ${cover ? "text-white drop-shadow-[0_1px_2px_black]" : "text-home-ink"} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white focus-visible:ring-4 focus-visible:ring-black/60`}>
+          className="absolute right-2 top-2 z-10 grid size-11 cursor-pointer place-items-center rounded-full bg-home-ink/85 text-white hover:bg-home-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white focus-visible:ring-4 focus-visible:ring-home-ink/60">
           <OverlayIcon d="M6 6l12 12M18 6 6 18" size={26} />
         </button>
       </div>
-      {carousel ? <PromoCarousel interval={state === "open" ? 2000 : 0} titles={slides.map((slide) => slide.media.alt)} slides={slides.map((slide) => {
+      {carousel ? <PromoCarousel interval={state === "open" ? 1000 : 0} titles={slides.map((slide) => slide.media.alt)} slides={slides.map((slide) => {
         const url = promoHref(slide.linkUrl);
         const image = <PromoArtwork media={slide.media} sizes={sizes} />;
         return <div key={slide.position} className="relative" style={{ aspectRatio: ratio }}>

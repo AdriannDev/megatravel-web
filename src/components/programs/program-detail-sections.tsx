@@ -1,4 +1,4 @@
-import { ArrowRight, Check, ClipboardCheck, Download, ExternalLink, FileText, ImageOff, Info, MapPin, X } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, ClipboardCheck, Download, ExternalLink, FileText, ImageOff, Info, MapPin, X } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import React, { type ReactNode } from "react";
@@ -65,7 +65,7 @@ export function detailSectionIds({ program, media, tours, passengerPhotos, relat
   return visible.filter(([, , shown]) => shown).map(([id, label]) => ({ id, label }));
 }
 
-function Section({ id, alt, padding = "py-20 max-[760px]:py-10", children }: { id: string; alt?: boolean; padding?: string; children: ReactNode }) {
+function Section({ id, alt, padding = "py-12 max-[760px]:py-8", children }: { id: string; alt?: boolean; padding?: string; children: ReactNode }) {
   return (
     <section id={id} aria-labelledby={`${id}-titulo`}
       className={`scroll-mt-[76px] max-[760px]:scroll-mt-4 print:py-6 ${padding} ${alt ? "bg-home-bg" : ""}`}>
@@ -83,7 +83,7 @@ function SectionHeading({ id, kicker, title, description, actions }: { id: strin
     </div>
   );
   if (actions === undefined) return heading;
-  return <header className="mb-8 flex items-end justify-between gap-4 max-[760px]:mb-6 max-[760px]:flex-col max-[760px]:items-start max-[760px]:gap-[13px]">{heading}{actions}</header>;
+  return <header className="mb-6 flex items-end justify-between gap-4 max-[760px]:mb-5 max-[760px]:flex-col max-[760px]:items-start max-[760px]:gap-[13px]">{heading}{actions}</header>;
 }
 
 function Notes({ items }: { items: readonly string[] }) {
@@ -129,10 +129,12 @@ type SectionsProps = SectionData & { whatsapp?: string | null };
 export function DetailSections({ program, media, tours, passengerPhotos, relatedPrograms, conditions, whatsapp }: SectionsProps) {
   return (
     <div id="descriptivo" className="scroll-mt-[76px] max-[760px]:scroll-mt-4">
-      <Inclusions program={program} media={media} />
-      <Itinerary program={program} photos={itineraryPhotosOf(media)} whatsapp={whatsapp} />
-      <HotelsAndRates program={program} />
-      <OptionalTours tours={tours} />
+      <div className="empty:hidden [&>section:last-child_details]:border-b">
+        <Inclusions program={program} media={media} />
+        <Itinerary program={program} photos={itineraryPhotosOf(media)} whatsapp={whatsapp} />
+        <HotelsAndRates program={program} />
+        <OptionalTours tours={tours} />
+      </div>
       <Experiences photos={passengerPhotos.map(({ url, alt, width, height, caption }) => ({ url, alt, width, height, caption }))} />
       <RelatedPrograms programs={relatedOf(relatedPrograms)} subtitle={program.relatedSubtitle} />
       {conditions && <Conditions {...conditions} />}
@@ -154,18 +156,32 @@ function ServiceList({ title, items, icon, tone, divided }: { title: string; ite
   );
 }
 
+function AccordionSection({ id, kicker, title, children }: { id: string; kicker: string; title: string; children: ReactNode }) {
+  return (
+    <Section id={id} padding="">
+      <details className="group border-t border-home-border">
+        <summary className={`flex cursor-pointer list-none items-center justify-between gap-4 py-6 max-[760px]:py-5
+          hover:bg-home-bg [&::-webkit-details-marker]:hidden print:break-after-avoid print:focus-visible:outline-none ${focusRing}`}>
+          <SectionHeading id={id} kicker={kicker} title={title} />
+          <span className="grid size-11 flex-none place-items-center rounded-full bg-home-outline-hover text-home-navy print:hidden">
+            <ChevronDown aria-hidden="true" size={24} className="group-open:rotate-180 motion-safe:transition-transform" />
+          </span>
+        </summary>
+        <div className="pb-8 print:pb-0">{children}</div>
+      </details>
+    </Section>
+  );
+}
+
 function Inclusions({ program, media }: { program: ProgramJson; media?: ProgramDetailMedia }) {
   const [includes, excludes, requirements] = [program.includes, program.excludes, program.requirements].map(nonEmpty);
   const visual = hasVisual(program, media);
   const hasLists = includes.length + excludes.length + requirements.length > 0;
   if (!hasLists && !visual) return null;
   return (
-    <Section id="incluye">
+    <AccordionSection id="incluye" kicker={hasLists ? "Qué incluye" : "Información del programa"} title={hasLists ? "Todo lo que va en el programa" : "Descriptivo del programa"}>
       <div className={`grid items-center gap-8 max-[760px]:gap-6 print:block ${visual ? "grid-cols-[minmax(0,735fr)_minmax(0,553fr)] max-[760px]:grid-cols-1" : ""}`}>
         <div className="min-w-0">
-          <div className="mb-8 max-[760px]:mb-6">
-            <SectionHeading id="incluye" kicker={hasLists ? "Qué incluye" : "Información del programa"} title={hasLists ? "Todo lo que va en el programa" : "Descriptivo del programa"} />
-          </div>
           <ServiceList title="El viaje incluye" items={includes} tone="text-home-ink-body" divided
             icon={<span className={`${serviceIcon} bg-detail-available-bg text-detail-available-ink`}><Check aria-hidden="true" size={14} strokeWidth={2.5} /></span>} />
           <ServiceList title="El viaje no incluye" items={excludes} tone="text-mt-secondary" divided
@@ -180,7 +196,7 @@ function Inclusions({ program, media }: { program: ProgramJson; media?: ProgramD
           cardUrl={photoUrl(media?.cardImage?.url)}
           sizes="(max-width: 760px) 100vw, (max-width: 1280px) 43vw, 553px" />}
       </div>
-    </Section>
+    </AccordionSection>
   );
 }
 
@@ -190,10 +206,7 @@ function Itinerary({ program, photos, whatsapp }: { program: ProgramJson; photos
   const sorted = [...itinerary].sort((a, b) => a.day - b.day);
   const more = sorted.length - 3;
   return (
-    <Section id="itinerario" alt>
-      <div className="mb-8 max-[760px]:mb-6">
-        <SectionHeading id="itinerario" kicker={`Itinerario · ${days} días / ${nights} noches`} title="Día a día del programa" />
-      </div>
+    <AccordionSection id="itinerario" kicker={`Itinerario · ${days} días / ${nights} noches`} title="Día a día del programa">
       <div className={`grid items-start gap-[72px] max-[1180px]:gap-[38px] max-[760px]:gap-6 print:block ${photos.length ? "grid-cols-2 max-[760px]:grid-cols-1" : ""}`}>
         <div className="min-w-0">
           <div className="noscript:hidden print:hidden">
@@ -219,7 +232,7 @@ function Itinerary({ program, photos, whatsapp }: { program: ProgramJson; photos
           </div>
         )}
       </div>
-    </Section>
+    </AccordionSection>
   );
 }
 
@@ -230,10 +243,7 @@ function HotelsAndRates({ program }: { program: ProgramJson }) {
   const both = hotels.length > 0 && (rates.length > 0 || supplements.length > 0);
   const showCountry = hotels.some(({ country }) => country.trim());
   return (
-    <Section id="tarifas">
-      <div className="mb-8 max-[760px]:mb-6">
-        <SectionHeading id="tarifas" kicker="Hoteles, tarifas y suplementos" title="Hoteles previstos y precios por persona" />
-      </div>
+    <AccordionSection id="tarifas" kicker="Hoteles, tarifas y suplementos" title="Hoteles previstos y precios por persona">
       <div className={`grid items-start gap-8 max-[760px]:gap-6 print:block print:space-y-6 ${both ? "grid-cols-[minmax(0,763fr)_minmax(0,525fr)] max-[760px]:grid-cols-1" : ""}`}>
         {hotels.length > 0 && (
           <div className="min-w-0 print:break-inside-avoid">
@@ -289,7 +299,7 @@ function HotelsAndRates({ program }: { program: ProgramJson }) {
           </div>
         )}
       </div>
-    </Section>
+    </AccordionSection>
   );
 }
 
@@ -300,9 +310,8 @@ const clamp2 = "line-clamp-2 [overflow-wrap:anywhere] print:line-clamp-none";
 function OptionalTours({ tours }: { tours: DetailTour[] }) {
   if (!tours.length) return null;
   return (
-    <Section id="opcionales" alt>
-      <Carousel label="Tours opcionales" arrowsLabel="Opcionales" dotsLabel="Página de opcionales"
-        heading={<SectionHeading id="opcionales" kicker="Tours opcionales" title="Experiencias para sumar al viaje" />}>
+    <AccordionSection id="opcionales" kicker="Tours opcionales" title="Experiencias para sumar al viaje">
+      <Carousel label="Tours opcionales" arrowsLabel="Opcionales" dotsLabel="Página de opcionales">
         {tours.map(({ name, body, amount, city, imageUrl }, index) => {
           const image = photoUrl(imageUrl);
           return (
@@ -327,7 +336,7 @@ function OptionalTours({ tours }: { tours: DetailTour[] }) {
           );
         })}
       </Carousel>
-    </Section>
+    </AccordionSection>
   );
 }
 
@@ -382,7 +391,7 @@ function RelatedPrograms({ programs, subtitle }: { programs: ProgramCardProps[];
 
 function Conditions({ items, notice, terms, href, mode }: NonNullable<SectionData["conditions"]>) {
   return (
-    <Section id="condiciones" alt padding="pb-20 pt-[72px] max-[760px]:py-10">
+    <Section id="condiciones" alt>
       <header className="flex items-center justify-between gap-4 max-[760px]:flex-col max-[760px]:items-start">
         <h2 id="condiciones-titulo" className="text-[28px] font-bold leading-[1.2] tracking-[-.6px] text-home-ink-body max-[760px]:text-[25px]">Condiciones del programa</h2>
         {terms && (
@@ -392,7 +401,7 @@ function Conditions({ items, notice, terms, href, mode }: NonNullable<SectionDat
         )}
       </header>
       {items.length > 0 && (
-        <ul className="mt-6 list-disc columns-2 gap-x-[68px] ps-[18px] text-[13px] leading-[1.65] text-mt-secondary max-[760px]:mt-[18px] max-[760px]:columns-1 max-[760px]:space-y-1.5 max-[760px]:leading-[1.6]">
+        <ul className="mt-6 list-disc columns-2 gap-x-[68px] ps-[18px] text-[13px] leading-[1.65] text-mt-secondary max-[760px]:mt-5 max-[760px]:columns-1 max-[760px]:space-y-1.5 max-[760px]:leading-[1.6]">
           {items.map((text, index) => (
             <li key={index} className={href && index >= 3 ? "break-inside-avoid hidden print:list-item" : "break-inside-avoid"}>{text}</li>
           ))}

@@ -7,9 +7,10 @@ import type { ProgramJson } from "../../lib/content/export";
 import { formatUsd, safeHttpsUrl } from "../../lib/content/format";
 import { formatMtpe } from "../../lib/content/mtpe";
 import type { PublishedProgramDetail } from "../../lib/content/public-detail";
+import { WhatsAppContact } from "../public/whatsapp-contact";
 import { ProgramActionBar } from "./action-bar";
 import { DepartureDateSummary, DeparturesCalendar } from "./departures-calendar";
-import { buttonOrange, container, eyebrow, focusRing } from "./detail";
+import { buttonOrange, container, eyebrow, focusRing, programQuoteUrl } from "./detail";
 import { ContactDialogButton } from "./detail/detail-dialogs";
 import { Gallery } from "./detail/gallery";
 import { MobileBooking } from "./detail/mobile-booking";
@@ -62,6 +63,7 @@ export function ProgramDetail({
   countries, airlines, optionalTours, generalTermsUrl, showPendingActions,
 }: ProgramDetailProps) {
   const { code, title, bookingUrl } = program;
+  const quoteUrl = programQuoteUrl(contact?.whatsapp, title, code);
   const departures = [...program.departures].sort((a, b) => a.date.localeCompare(b.date));
   const tours = optionalTours ?? program.optionalTours.map((tour) => ({ ...tour, city: null, imageUrl: null }));
   const experiencePhotos = passengerPhotos.flatMap((photo) => photoUrl(photo.url) ? [{ ...photo, url: photoUrl(photo.url) ?? "" }] : []);
@@ -72,13 +74,15 @@ export function ProgramDetail({
   const sections = detailSectionIds(sectionData);
 
   return (
-    <article className="min-w-0 bg-home-surface font-home text-base leading-normal text-home-ink-body wrap-break-word
-      [--detail-gutter:clamp(24px,4.167vw,60px)] max-[760px]:[--detail-gutter:20px] max-[370px]:[--detail-gutter:16px] print:[--detail-gutter:15px]">
+    <article className={`min-w-0 bg-home-surface font-home text-base leading-normal text-home-ink-body wrap-break-word
+      ${quoteUrl ? "[--detail-gutter:80px]" : "[--detail-gutter:clamp(24px,4.167vw,60px)]"}
+      max-[761px]:[--detail-gutter:20px] max-[370px]:[--detail-gutter:16px] print:[--detail-gutter:15px]`}>
       <Presentation program={program} departures={departures} contact={contact} shareUrl={shareUrl} downloads={downloads}
         media={media} countries={countries} airlines={airlines} showPendingActions={showPendingActions} />
       <ProgramNav title={title} code={code} bookingUrl={bookingUrl} sections={sections} />
       <DeparturesCalendar code={code} title={title} departures={departures} bookingUrl={bookingUrl} whatsapp={contact?.whatsapp} />
       <DetailSections {...sectionData} whatsapp={contact?.whatsapp} />
+      <WhatsAppContact href={quoteUrl} desktopOnly />
       <MobileBooking title={title} code={code} fromPrice={program.fromPrice} bookingUrl={bookingUrl} whatsapp={contact?.whatsapp} />
     </article>
   );
@@ -102,7 +106,7 @@ function Presentation({ program, departures, contact, shareUrl, downloads, media
   const flightTitle = program.flightLabel?.trim();
 
   return (
-    <section aria-labelledby="detalle-programa" className={`${container} pb-16 pt-3.5 max-[760px]:pb-9 max-[760px]:pt-0 print:pb-6 print:pt-0`}>
+    <section aria-labelledby="detalle-programa" className={`${container} pb-12 pt-3.5 max-[760px]:pb-8 max-[760px]:pt-0 print:pb-6 print:pt-0`}>
       <Breadcrumbs zone={zones[0]} title={title} />
       <div className="grid grid-cols-[minmax(0,812fr)_minmax(0,476fr)] items-start gap-x-8 gap-y-6
         max-[760px]:flex max-[760px]:flex-col max-[760px]:items-stretch max-[760px]:gap-4 print:block">
