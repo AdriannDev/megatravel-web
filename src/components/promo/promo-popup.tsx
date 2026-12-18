@@ -32,11 +32,11 @@ export function PromoVideo({ media, title, embedsAllowed }: {
   );
 }
 
-export function PromoArtwork({ media, mobileMedia, sizes, preload, query, onError, contain }: {
-  media: Media; mobileMedia?: Media | null; sizes: string; preload?: boolean; query?: string; onError?: () => void; contain?: boolean;
+export function PromoArtwork({ media, mobileMedia, sizes, preload, query, onError }: {
+  media: Media; mobileMedia?: Media | null; sizes: string; preload?: boolean; query?: string; onError?: () => void;
 }) {
   const mobileQuery = "(max-width: 760px)";
-  const desktop = { src: media.url, alt: media.alt, sizes, fill: true, className: contain ? "object-contain" : "object-cover" };
+  const desktop = { src: media.url, alt: media.alt, sizes, fill: true, className: "object-cover" };
   if (query) {
     const art = getImageProps(desktop).props;
     return <>
@@ -77,8 +77,9 @@ export function PromoCarousel({ slides, titles, interval, controls = true, overl
     if (!interval || paused || slides.length < 2) return;
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     let timer: ReturnType<typeof setInterval>;
-    function syncRotation() {
+    function syncRotation(event?: MediaQueryListEvent) {
       clearInterval(timer);
+      if (!overlay && event?.matches) setIndex(0);
       if (!motion.matches) timer = setInterval(() => {
         if (!carousel.current?.matches(":hover, :focus-within")) setIndex((previous) => (previous + 1) % slides.length);
       }, interval);
@@ -86,7 +87,7 @@ export function PromoCarousel({ slides, titles, interval, controls = true, overl
     syncRotation();
     motion.addEventListener("change", syncRotation);
     return () => { clearInterval(timer); motion.removeEventListener("change", syncRotation); };
-  }, [interval, paused, slides.length]);
+  }, [interval, overlay, paused, slides.length]);
 
   function move(by: number) {
     setIndex((previous) => (previous + by + slides.length) % slides.length);
@@ -112,19 +113,7 @@ export function PromoCarousel({ slides, titles, interval, controls = true, overl
       {status}
     </div>
   );
-  return (
-    <div ref={carousel} className="grid gap-2">
-      {slides[current]}
-      {controls && <div className="flex flex-wrap items-center justify-center gap-2">
-        <button type="button" aria-label="Banner anterior" className={button} onClick={() => move(-1)}>‹</button>
-        <button type="button" className={button} onClick={() => setPaused(!paused)}>
-          {paused ? "Reanudar carrusel" : "Pausar carrusel"}
-        </button>
-        <button type="button" aria-label="Banner siguiente" className={button} onClick={() => move(1)}>›</button>
-        <p className="sr-only" aria-live={paused ? "polite" : "off"}>{`Promoción ${current + 1} de ${slides.length}: ${titles[current]}`}</p>
-      </div>}
-    </div>
-  );
+  return <div ref={carousel}>{slides[current]}</div>;
 }
 
 export function PromoCountdown({ end, compact = false }: { end: number; compact?: boolean }) {
@@ -182,7 +171,8 @@ function PopupDialog({ banner, storageKey, embedsAllowed }: {
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const close = useRef<HTMLButtonElement>(null);
-  const [dismissed, setDismissed] = useState(false);
+  const [state, setState] = useState<"pending" | "open" | "dismissed">("pending");
+  const dismissed = state === "dismissed";
   const { title, alt, subtitle, linkUrl, media, popupFormat, popupKind, popupFrequency, popupDelaySeconds, slides = [] } = banner;
   const name = title ?? alt;
   const imageOnly = popupFormat === "solo_imagen";
@@ -203,6 +193,7 @@ function PopupDialog({ banner, storageKey, embedsAllowed }: {
       } catch { /* Storage may be disabled. */ }
       previous = document.activeElement;
       modal.showModal();
+      setState("open");
       close.current?.focus();
       try { (daily ? window.localStorage : window.sessionStorage).setItem(storageKey, String(now)); } catch { /* Storage may be disabled. */ }
     }
@@ -230,18 +221,23 @@ function PopupDialog({ banner, storageKey, embedsAllowed }: {
   }, [daily, storageKey, dismissed, popupDelaySeconds]);
 
   if (dismissed) return null;
-  const dismiss = () => setDismissed(true);
+  const dismiss = () => setState("dismissed");
   const sizes = "(min-width: 712px) 680px, calc(100vw - 2rem)";
-  const imageRatio = imageOnly && media?.width && media.height ? `${media.width} / ${media.height}` : undefined;
+  const cover = imageOnly || carousel;
+  const imageFocus = "focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-white";
+  const firstImage = carousel ? slides[0]?.media : media;
+  const ratio = firstImage?.width && firstImage.height ? firstImage.width / firstImage.height : 16 / 9;
   const artwork = media?.kind === "video" ? <PromoVideo media={media} title={name} embedsAllowed={embedsAllowed} /> : media && (
-    <div className="relative aspect-video" style={{ aspectRatio: imageRatio }}>
-      <PromoArtwork media={media} mobileMedia={banner.mobileMedia} sizes={sizes} contain={imageOnly} />
+    <div className="relative aspect-video" style={{ aspectRatio: imageOnly ? ratio : undefined }}>
+      <PromoArtwork media={media} mobileMedia={banner.mobileMedia} sizes={sizes} />
     </div>
   );
   const href = imageOnly ? promoHref(linkUrl) : null;
   return (
     <dialog ref={dialog} role="dialog" aria-modal="true" aria-label={name}
-      className={`m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto rounded-[var(--radius-home-xl)] bg-home-surface text-home-ink shadow-[var(--shadow-home-modal)] wrap-anywhere backdrop:bg-home-backdrop/67 backdrop:backdrop-blur-xs ${imageOnly || carousel ? "max-w-[680px]" : media ? "max-w-[920px]" : "max-w-[520px]"}`}
+      className={`m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] rounded-[var(--radius-home-xl)] text-home-ink shadow-[var(--shadow-home-modal)] wrap-anywhere backdrop:bg-home-backdrop/67 backdrop:backdrop-blur-xs
+        ${cover ? "overflow-hidden bg-transparent" : `overflow-y-auto bg-home-surface ${media ? "max-w-[920px]" : "max-w-[520px]"}`}`}
+      style={cover ? { maxWidth: `min(680px, (100dvh - 2rem) * ${ratio})` } : undefined}
       onCancel={(event) => { event.preventDefault(); dismiss(); }}
       onKeyDown={(event) => {
         if (event.key !== "Tab") return;
@@ -254,15 +250,19 @@ function PopupDialog({ banner, storageKey, embedsAllowed }: {
           (event.shiftKey ? last : first).focus();
         }
       }}>
-      <div className="sticky top-0 z-10 flex justify-end bg-home-surface p-2">
-        <button ref={close} type="button" className={button} aria-label="Cerrar" title="Cerrar promoción" onClick={dismiss}>×</button>
+      <div className={cover ? "contents" : "sticky top-0 z-10 h-[60px] bg-home-surface"}>
+        <button ref={close} type="button" aria-label="Cerrar" title="Cerrar promoción" onClick={dismiss}
+          className="absolute right-2 top-2 z-10 grid size-11 place-items-center rounded-full text-white drop-shadow-[0_1px_2px_black] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white focus-visible:ring-4 focus-visible:ring-black/60">
+          <OverlayIcon d="M6 6l12 12M18 6 6 18" size={26} />
+        </button>
       </div>
-      {carousel ? <PromoCarousel interval={1000} titles={slides.map((slide) => slide.title ?? name)} slides={slides.map((slide) => (
-        <div key={slide.position}>
-          <div className="relative aspect-video"><PromoArtwork media={slide.media} sizes={sizes} /></div>
-          {(slide.title || slide.eyebrow || slide.message || promoHref(slide.linkUrl)) && <PopupCopy {...slide} />}
-        </div>
-      ))} /> : imageOnly ? (href ? <a href={href} aria-label={banner.buttonLabel || name} className={`block ${focus}`}>{artwork}</a> : artwork) : (
+      {carousel ? <PromoCarousel interval={state === "open" ? 2000 : 0} titles={slides.map((slide) => slide.media.alt)} slides={slides.map((slide) => {
+        const url = promoHref(slide.linkUrl);
+        const image = <PromoArtwork media={slide.media} sizes={sizes} />;
+        return <div key={slide.position} className="relative" style={{ aspectRatio: ratio }}>
+          {url ? <a href={url} aria-label={slide.buttonLabel || slide.media.alt || name} className={`absolute inset-0 ${imageFocus}`}>{image}</a> : image}
+        </div>;
+      })} /> : imageOnly ? (href ? <a href={href} aria-label={banner.buttonLabel || name} className={`block ${imageFocus}`}>{artwork}</a> : artwork) : (
         <div className={media ? "grid items-center min-[641px]:grid-cols-2" : undefined}>
           {artwork}
           <PopupCopy title={title} message={subtitle} linkUrl={linkUrl} buttonLabel={banner.buttonLabel ?? null}
