@@ -251,7 +251,11 @@ test("023: guarda los bloques nuevos y conserva la plantilla de la nota sin sele
   expect(html).not.toMatch(/scope="col"[^>]*>País<|· <\/span>/);
   expect(indexProgram(published).text).toContain("posada del arco");
   const document = projectProgramDocument(published, "word");
-  expect(document.blocks).toContainEqual({ role: "list", items: ["Posada del Arco · 3 estrellas · Villa Prisma"] });
+  expect(document.blocks).toContainEqual(expect.objectContaining({
+    role: "table",
+    headers: ["Ciudad", "Hotel", "Categoría"],
+    rows: [["Villa Prisma", "Posada del Arco", "3 estrellas"]],
+  }));
   expect(projectProgramDocument(published, "pdf")).toEqual(document);
 });
 
