@@ -2,7 +2,7 @@
 
 > **For agentic workers:** Use superpowers:subagent-driven-development or superpowers:executing-plans to execute this plan. Use superpowers:test-driven-development for implementation and superpowers:verification-before-completion before reporting. Track steps with checkboxes.
 
-**Status:** Approved by the owner (2026-12-14, spec D6).
+**Status:** Approved by the owner (2026-12-14, spec D6). Resumed on 2026-12-18 with the update below, which wins over the rest of this plan.
 
 **Goal:** Let the server for another Megatravel website publish eligible programs by MTPE and keep its catalog in sync with authenticated, versioned reads.
 
@@ -11,6 +11,16 @@
 **Tech Stack:** Next.js 16 App Router, Node 24 `node:crypto`, TypeScript, existing Drizzle and PostgreSQL 18 data loaders, Vitest. No new dependencies or migrations.
 
 **Spec:** [spec.md](../../specs/020-api-programas/spec.md) and [api.md](../../specs/020-api-programas/api.md). The API contract uses the [002 error envelope](../../specs/002-modelo-contenido/api.md) and consumes public links from [006](../../specs/006-documentos/spec.md) and [010](../../specs/010-medios-blog/spec.md).
+
+## Update of 2026-12-18
+
+- 007 is in `develop` (`3c61ffa`), with `buildPublicProgramPath`, `getPublicSiteOrigin` and `CatalogEntry.lastModified`.
+- One worker runs Tasks 1 to 3 in order, one commit per task. The coordinator runs Task 4: HTTP contract on a production build, R5 measurements, `qa.md`. The worker writes the runbook section, with Task 3.
+- The projection copies fields by name. `ProgramJson` and `PublicPromotion` carry internal `id` values and fields that are not in [api.md](../../specs/020-api-programas/api.md): never spread them.
+- `tours` uses `listProgramTours` for the whole block, so text, order, city and image come from the same read. Image URLs go through `publicMediaUrl`, for assets of kind `image`.
+- Resources have one cached loader per eligible program (`PUBLIC_CATALOG_TAG`, `programTag(code)`, 60 s). Await the snapshot outside that cache entry, as `getPublishedProgramDetail` does.
+- `src/proxy.ts` now runs on `/api/*` and adds `X-Robots-Tag: noindex` only. It does not authorize.
+- Add a contract test that lists the exact keys of a full detail, including nested objects. A new field in `ProgramJson` must not reach v1 unnoticed.
 
 ## Global Constraints
 

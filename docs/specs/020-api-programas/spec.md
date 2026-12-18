@@ -1,6 +1,6 @@
 # Spec 020 · API de programas para terceros
 
-**Estado:** aprobada por el responsable (2026-12-14; preguntas 1–5 resueltas en D6).
+**Estado:** aprobada por el responsable (2026-12-14; preguntas 1–5 resueltas en D6). Actualizada al catálogo vigente el 2026-12-18 (D7).
 
 ## 1. Objetivo
 
@@ -51,13 +51,13 @@ Otra web de la misma agencia, cuyo desarrollo se prevé en aproximadamente un me
 ### R5 · Presupuesto y evidencia en una instancia (B5)
 
 - En modo producción con una instancia, 300 programas y 20 salidas por programa, calentar ambos cargadores. Medir 100 solicitudes por ruta en ventanas que respeten R1, con un cliente y sin contar el calentamiento. Los objetivos de p95 en servidor son ≤ 150 ms para un listado `200` de 100 filas y ≤ 250 ms para un detalle completo `200`. Objetivo del listado de 100 filas ≤ 64 KiB sin compresión con datos sintéticos representativos.
-- En caliente, cero consultas a BD para listado y detalle repetido. En frío, usar la lectura agrupada del snapshot y, solo para el detalle elegible que pida recursos, hasta tres consultas adicionales: identidad publicada, medios y descargables. No se descargan imágenes ni se generan documentos durante los GET de JSON.
+- En caliente, cero consultas a BD para listado y detalle repetido. En frío, usar la lectura agrupada del snapshot y, solo para el detalle elegible que pida recursos, hasta seis consultas adicionales: identidad publicada, medios, descargables, y tours propios, compartidos y sus imágenes. No se descargan imágenes ni se generan documentos durante los GET de JSON.
 - Registrar ruta parametrizada, estado, duración y resultado. Verificar que `401`, `403`, `429` y `5xx` se pueden contar en los logs del servicio sin conservar credenciales, cabeceras, URL entrante, cuerpo ni códigos MTPE. Medir ráfagas rechazadas por separado.
 
 ## 5. Diseño y dependencias
 
-- **Catálogo y detalle.** El listado se deriva de `loadPublishedCatalogSnapshot`. Para el detalle, usar el `ProgramJson` ya serializado en la entrada elegible. Si pide medios o documentos, resolver por MTPE la identidad interna del programa publicado y llamar a `getProgramMedia` o `getPublicProgramDownloads` según corresponda. Para descargas, pasar a este último el contexto público del snapshot. Reutilizar `PUBLIC_CATALOG_TAG`, `programTag(code)` y un máximo de 60 s de caché de datos. El `getPublishedProgramJson` de 002 conserva su cargador propio y su criterio histórico de detalle.
-- **Interfaz de 007.** La rama `feat/007-seo-analitica` ya contiene `buildPublicProgramPath(code, title)`, `getPublicSiteOrigin()` y `CatalogEntry.lastModified?: Date` en `640a602`. El cargador publicado rellena el campo en cada entrada. Confirmar esas interfaces al integrarse 007 en `develop`. `lastModified` es el máximo de `updatedAt` del programa y de sus salidas disponibles. Plantillas, promociones, medios, adjuntos y cambios por vigencia pueden alterar el resultado sin subir ese valor, que incluso puede bajar al desaparecer una salida. El ETag de la representación y la conciliación completa cubren estos casos.
+- **Catálogo y detalle.** El listado se deriva de `loadPublishedCatalogSnapshot`. Para el detalle, usar el `ProgramJson` ya serializado en la entrada elegible. Si pide medios, documentos o tours, resolver por MTPE la identidad interna del programa publicado y llamar a `getProgramMedia`, `getPublicProgramDownloads` o `listProgramTours` según corresponda. Para descargas, pasar a este último el contexto público del snapshot. Reutilizar `PUBLIC_CATALOG_TAG`, `programTag(code)` y un máximo de 60 s de caché de datos. El `getPublishedProgramJson` de 002 conserva su cargador propio y su criterio histórico de detalle.
+- **Interfaz de 007.** `develop` ya contiene `buildPublicProgramPath(code, title)`, `getPublicSiteOrigin()` y `CatalogEntry.lastModified?: Date` (`3c61ffa`). El cargador publicado rellena el campo en cada entrada. `lastModified` es el máximo de `updatedAt` del programa y de sus salidas disponibles. Plantillas, promociones, medios, adjuntos y cambios por vigencia pueden alterar el resultado sin subir ese valor, que incluso puede bajar al desaparecer una salida. El ETag de la representación y la conciliación completa cubren estos casos.
 - **Alternativas.** El diseño combina snapshot y lectura acotada de recursos. Una consulta completa independiente duplicaría la selección pública. Un registro persistido de cambios daría bajas incrementales y marcas monotónicas, con escrituras y migración fuera del alcance de 020. Las rutas aplican autorización local porque el `src/proxy.ts` actual cubre CMS y rutas de ficha pública.
 - **Migraciones y dependencias.** Ninguna. Usar Route Handlers y `node:crypto`. Reutilizar las URLs públicas de [006](../006-documentos/spec.md) y [010](../010-medios-blog/spec.md) según D6.
 
@@ -84,3 +84,8 @@ Ninguna: resueltas en D6.
   - **Q3.** Una URL pública por imagen en el tamaño almacenado, con su texto alternativo `alt`.
   - **Q4.** `secciones` es opcional en v1. Si se omite, se devuelve la ficha completa.
   - **Q5.** En v1, los adjuntos subidos manualmente cuya URL contiene el ID interno del programa devuelven `null`. Se entregan los enlaces de documentos generados y los enlaces externos publicados de 006.
+- **D7 (integración, 2026-12-18) · Catálogo vigente.** Los cambios de 021, 024 y 025 sustituyen datos del contrato aprobado y todavía no hay consumidor.
+  - `category` desaparece con la categoría de programa y entra `tier`. `flightLabel` pasa a sus dos valores fijos.
+  - Las promociones añaden `design` y el estilo `triple_incentivo`, pierden `cinta` y omiten su `id` interno. Entra `cornerPromotion`.
+  - Los tours añaden `city` e `imageUrl`, y los medios añaden `itineraryPhotos`, ya visibles en la ficha.
+  - Las fotos de pasajeros quedan fuera de v1, porque muestran a personas y su uso en otra web necesita una decisión aparte.

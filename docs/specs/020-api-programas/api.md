@@ -1,6 +1,6 @@
 # API 020 · Programas para terceros
 
-**Estado:** aprobada por el responsable (2026-12-14; preguntas 1–5 resueltas en D6). [Spec 020, decisiones](spec.md#8-decisiones)
+**Estado:** aprobada por el responsable (2026-12-14; preguntas 1–5 resueltas en D6). Campos actualizados al catálogo vigente el 2026-12-18 (D7). [Spec 020, decisiones](spec.md#8-decisiones)
 
 ## Acceso y formato común
 
@@ -47,18 +47,18 @@
 
 | Sección | Campos y tipos adicionales |
 |---|---|
-| `general` | `days`, `nights` números. `category` texto. `zones`, `countries`, `airlines`, `cities` arreglos de texto. `destination`, `origin`, `flightLabel`, `airRoute`, `bookingUrl`, `descriptionUrl`, `embedUrl`, `cruiseLine`, `relatedSubtitle` texto o `null`. `reel` objeto `{ url, caption }` o `null`, con `caption` texto o `null`. `newBadge` objeto `{ label, endsOn }` o `null`, con `endsOn` fecha o `null`. `cardPromotions` arreglo de promociones públicas. |
+| `general` | `days`, `nights` números. `tier` en `estandar`, `confort`, `plus` o `null`. `zones`, `countries`, `airlines`, `cities` arreglos de texto. `flightLabel` en `Vuelo incluido`, `Vuelo no incluido` o `null`. `destination`, `origin`, `airRoute`, `bookingUrl`, `descriptionUrl`, `embedUrl`, `cruiseLine`, `relatedSubtitle` texto o `null`. `reel` objeto `{ url, caption }` o `null`, con `caption` texto o `null`. `newBadge` objeto `{ label, endsOn }` o `null`, con `endsOn` fecha o `null`. `cornerPromotion` promoción pública o `null`, la destacada en la esquina de la tarjeta. `cardPromotions` arreglo de promociones públicas. |
 | `salidas` | `departures` arreglo de objetos con `date`, `returnDate`, `retirementDate` fechas. `priceDouble` número y `pricePrevious` número o `null`. `priceCondition` texto. `priority`, `quota` enteros o `null`. `lastSeats` booleano. `promotion` promoción pública o `null`. Se conserva el orden del serializador y `quota: null` para cupo oculto. |
 | `precios` | `rates`, `supplements` arreglos de `{ label, amount }`, con importe numérico. `rateNotes`, `supplementNotes` arreglos de texto. |
 | `itinerario` | `itinerary` arreglo de `{ day, title, body }`, con día numérico y título y cuerpo en texto plano. |
 | `servicios` | `includes`, `excludes` arreglos de texto. |
 | `condiciones` | `requirements`, `conditions` arreglos de texto. `legalNotice` texto o `null`. |
 | `hoteles` | `hotels` arreglo de `{ country, city, hotel, category }` en texto y `hotelNotes` arreglo de texto. |
-| `tours` | `optionalTours` arreglo de `{ name, body, amount }`, con nombre y cuerpo en texto e importe numérico o `null`. |
-| `medios` | `coverImage` objeto `{ url, alt }` o `null`, con portada principal y respaldo de la imagen de tarjeta. `gallery` arreglo ordenado de `{ url, alt }`. Se devuelve una `url` pública HTTPS por imagen en el tamaño almacenado por 010. `alt` es el texto alternativo y puede estar vacío. |
+| `tours` | `optionalTours` arreglo de `{ name, body, amount, city, imageUrl }`, con nombre y cuerpo en texto, importe numérico o `null`, ciudad en texto o `null` e imagen HTTPS pública o `null`. |
+| `medios` | `coverImage` objeto `{ url, alt }` o `null`, con portada principal y respaldo de la imagen de tarjeta. `gallery` arreglo ordenado de `{ url, alt }`. `itineraryPhotos` arreglo ordenado de `{ url, alt, caption }`. Se devuelve una `url` pública HTTPS por imagen en el tamaño almacenado por 010. `alt` es el texto alternativo y puede estar vacío. |
 | `documentos` | `documents` objeto con `wordUrl`, `pdfUrl`, `socialContentUrl`, `conditionsUrl`, cada uno URL HTTPS absoluta o `null`. |
 
-Una promoción pública tiene `label` y `color` de texto y `style` en `estandar`, `flash_sale` o `cinta`. Las listas de secciones incluidas siempre son arreglos, con `[]` si están vacías. Las claves de secciones omitidas están ausentes. La proyección v1 selecciona los campos indicados, incluidos los de objetos anidados. Una ampliación futura de `ProgramJson` requiere revisar explícitamente el contrato público de v1.
+Una promoción pública tiene `label` y `color` de texto, `style` en `estandar`, `flash_sale` o `triple_incentivo`, y `design` en `generica`, `fiestas_patrias`, `semana_santa`, `crucero_mega`, `ano_nuevo` o `san_valentin`. Su identificador interno queda fuera. Las listas de secciones incluidas siempre son arreglos, con `[]` si están vacías. Las claves de secciones omitidas están ausentes. La proyección v1 selecciona los campos indicados, incluidos los de objetos anidados. Una ampliación futura de `ProgramJson` requiere revisar explícitamente el contrato público de v1.
 
 Los documentos generados de [006](../006-documentos/spec.md) se enlazan en `/programas/<codigo>/descargables/{word,pdf,condiciones}`, con URL absoluta en el origen configurado. También se devuelven las URLs externas HTTPS ya publicadas. Los adjuntos subidos manualmente cuya URL R2 contiene el ID interno del programa devuelven `null`, al igual que los recursos no disponibles, retirados o cuya URL contiene un identificador interno conocido. El consumidor trata cada recurso como opcional y abre su URL publicada como una petición aparte.
 
