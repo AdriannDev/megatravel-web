@@ -21,6 +21,7 @@ export type OperationRow = {
   programId: string;
   mtpe: string;
   programName: string;
+  tier: (typeof programs.$inferSelect)["tier"];
   zone: { id: string; name: string } | null;
   airline: { iata: string; name: string; logoUrl?: string | null; logoBg?: string | null } | null;
   route: string;
@@ -91,7 +92,7 @@ async function queryOperationRows(now: Date, today: string, scope: SQL | undefin
   const rows = await db.select({
     departure: departures, operation: departureOperations, program: {
       mtpe: programs.mtpeCode, name: programs.title, state: programs.state, route: programs.airRoute,
-      days: programs.days, nights: programs.nights,
+      days: programs.days, nights: programs.nights, tier: programs.tier,
     },
     zone: { id: primaryZone.id, name: primaryZone.name },
     airline: { iata: primaryAirline.iata, name: primaryAirline.name, logoKey: primaryAirline.logoKey, logoBg: primaryAirline.logoBg },
@@ -122,7 +123,7 @@ async function queryOperationRows(now: Date, today: string, scope: SQL | undefin
       ? `${available} ${operation.type === "tarifa_publicada" ? "referenciales" : "disponibles"}` : "Visible en web";
 
     const row: OperationRow = {
-      departureId: departure.id, programId: departure.programId, mtpe: formatMtpe(program.mtpe), programName: program.name,
+      departureId: departure.id, programId: departure.programId, mtpe: formatMtpe(program.mtpe), programName: program.name, tier: program.tier,
       zone, airline: airline?.iata ? {
         iata: airline.iata, name: airline.name, logoUrl: airline.logoKey ? publicMediaUrl(airline.logoKey) : null, logoBg: airline.logoBg,
       } : null,

@@ -168,7 +168,7 @@ export async function updateDeparture(id: unknown, version: unknown, data: unkno
   return invalidateOnSuccess(redactDbErrors("updateDeparture", () => departures.updateDeparture(id, version, input, userId)));
 }
 
-/** Spec 016 R4: adjust available quota and record the reason in Operations. */
+/** Spec 025 R8: set total quota and record the reason in Operations. */
 export async function updateQuota(id: unknown, version: unknown, quota: unknown, reason: unknown) {
   const userId = await actor("operations.movements");
   if (!userId) return FORBIDDEN;

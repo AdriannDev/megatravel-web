@@ -38,7 +38,7 @@ test("uses the Lima date floor in lists and charts, with prior dates available b
     [today.id, true], [draft.id, false], [retiredFromCatalog.id, false],
   ]);
   expect(monthlySeats(rows)).toEqual([{ month: "2040-05", sold: 0, available: 5 }, { month: "2040-06", sold: 0, available: 10 }]);
-  expect(await operationRowByDeparture(yesterday.id)).toMatchObject({ departureId: yesterday.id });
+  expect(await operationRowByDeparture(yesterday.id)).toMatchObject({ departureId: yesterday.id, tier: null });
   expect(await listOperationRows({ from: yesterday.date, to: yesterday.date })).toMatchObject([{ departureId: yesterday.id }]);
 });
 
@@ -47,7 +47,7 @@ test("derives quota, sales and status using active passengers and signed movemen
   const [destination] = await db.insert(destinations).values({ name: "Valle Ámbar" }).returning();
   await db.insert(zones).values({ name: "Valle Ámbar" });
   const [program] = await db.insert(programs).values({
-    mtpeCode: 19002, title: "Selva", days: 8, nights: 7, destinationId: destination.id, destination: "Valle Ámbar",
+    mtpeCode: 19002, title: "Selva", days: 8, nights: 7, destinationId: destination.id, destination: "Valle Ámbar", tier: "confort",
   }).returning();
   const [departure] = await db.insert(departures).values({
     programId: program.id, date: "2099-01-20", quota: 1, quotaVisible: true, priceDouble: "1000",
@@ -64,6 +64,6 @@ test("derives quota, sales and status using active passengers and signed movemen
     { bookingId: cancelled.id, name: "Reserva anulada" },
   ]);
   expect(await operationRowByDeparture(departure.id)).toMatchObject({
-    initialQuota: 4, guaranteed: 1, sold: 1, available: 0, status: "vendido", alertLevel: null, zone: null, airline: null,
+    initialQuota: 4, guaranteed: 1, sold: 1, available: 0, status: "vendido", alertLevel: null, zone: null, airline: null, tier: "confort",
   });
 });

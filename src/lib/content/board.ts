@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, gte, sql } from "drizzle-orm";
 import { getDb } from "../../db/client";
-import { departureOperations, departures, programZones, programs, promotions, quotaHistory, quotaMovements, settings, stateChanges, users, zones } from "../../db/schema";
+import { bookings, departureOperations, departures, passengers, programZones, programs, promotions, quotaHistory, quotaMovements, settings, stateChanges, users, zones } from "../../db/schema";
 import { showsLastSeats } from "../operations/rules";
 import { type ContentState, retirementDate } from "./rules";
 import { addDays, hoursSince, todayIn } from "./time";
@@ -27,6 +27,8 @@ export type BoardRow = {
   initialQuota: number;
   /** Spec 016 D3: initial quota plus every quota movement (the seats Producto and Reservas have secured). */
   guaranteed: number;
+  totalQuota: number;
+  sold: number;
   quotaVisible: boolean;
   lastSeats: boolean;
   lastSeatsSource: "forced" | "automatic" | null;
@@ -60,38 +62,46 @@ const money = (value: string | null) => (value === null ? null : Number(value));
 /** Every departure with its program, zone and promotion, as a row, plus the tabs it falls in. */
 async function load() {
   const db = getDb();
-  const [[config], rows, links, movements] = await Promise.all([
+  const movements = db.select({ departureId: quotaMovements.departureId, delta: sql<number>`sum(${quotaMovements.delta})::int`.as("delta") })
+    .from(quotaMovements).groupBy(quotaMovements.departureId).as("movement_totals");
+  const seats = db.select({ departureId: bookings.departureId, sold: sql<number>`count(*)::int`.as("sold") })
+    .from(bookings).innerJoin(passengers, eq(passengers.bookingId, bookings.id))
+    .where(and(eq(bookings.status, "activa"), eq(passengers.status, "activo")))
+    .groupBy(bookings.departureId).as("seat_totals");
+  const [[config], rows, links] = await Promise.all([
     db.select({ timezone: settings.timezone }).from(settings),
     db.select({ departure: departures, promotion: promotions, program: {
       id: programs.id, mtpeCode: programs.mtpeCode, title: programs.title, destination: programs.destination,
       days: programs.days, nights: programs.nights,
     },
       operation: { initialQuota: departureOperations.initialQuota, opState: departureOperations.opState, threshold: departureOperations.lastSeatsThreshold },
+      delta: movements.delta, sold: seats.sold,
     }).from(departures)
       .innerJoin(programs, eq(departures.programId, programs.id))
       .leftJoin(promotions, eq(departures.promotionId, promotions.id))
       .leftJoin(departureOperations, eq(departures.id, departureOperations.departureId))
+      .leftJoin(movements, eq(departures.id, movements.departureId))
+      .leftJoin(seats, eq(departures.id, seats.departureId))
       .orderBy(departures.date, programs.mtpeCode),
     db.select({ programId: programZones.programId, id: zones.id, name: zones.name }).from(programZones)
       .innerJoin(zones, eq(programZones.zoneId, zones.id)).orderBy(programZones.position, zones.id),
-    db.select({ departureId: quotaMovements.departureId, delta: sql<number>`sum(${quotaMovements.delta})::int` })
-      .from(quotaMovements).groupBy(quotaMovements.departureId),
   ]);
-  const deltas = new Map(movements.map(({ departureId, delta }) => [departureId, delta]));
   const at = now();
   const today = todayIn(config.timezone, at);
   const horizon = addDays(today, RETIRING_WINDOW_DAYS);
-  return rows.map(({ departure: d, program: p, promotion, operation }) => {
+  return rows.map(({ departure: d, program: p, promotion, operation, delta, sold }) => {
     const ownZones = links.filter((link) => link.programId === p.id);
     const firstZone = ownZones[0];
     // Operations already persists the net available seats in departures.quota.
     const lastSeatsThreshold = operation?.threshold ?? 3;
     const lastSeats = showsLastSeats({ initialQuota: d.quota, movements: [], bookings: [], lastSeats: d.lastSeats, lastSeatsThreshold });
+    const initialQuota = operation?.initialQuota ?? d.quota;
+    const guaranteed = initialQuota + (delta ?? 0);
     const row: BoardRow = {
       id: d.id, version: d.version, date: d.date, retirementDate: retirementDate(d),
       retirementLeadDays: d.retirementLeadDays, priceCondition: d.priceCondition, priority: d.priority,
-      state: d.state, quota: d.quota, initialQuota: operation?.initialQuota ?? d.quota, quotaVisible: d.quotaVisible,
-      guaranteed: (operation?.initialQuota ?? d.quota) + (deltas.get(d.id) ?? 0),
+      state: d.state, quota: d.quota, initialQuota, quotaVisible: d.quotaVisible,
+      guaranteed, totalQuota: operation ? guaranteed : d.quota, sold: operation ? (sold ?? 0) : 0,
       lastSeats, lastSeatsThreshold, lastSeatsSource: d.lastSeats ? "forced" : lastSeats ? "automatic" : null, opState: operation?.opState ?? null,
       priceDouble: Number(d.priceDouble), pricePrevious: money(d.pricePrevious),
       program: { id: p.id, mtpeCode: p.mtpeCode, title: p.title, zoneId: firstZone?.id ?? null, zone: firstZone?.name ?? null,

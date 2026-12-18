@@ -97,7 +97,7 @@ test("stores and reads back one user and one session", async () => {
 
 test("keeps only the allowed columns: no plain password or token", () => {
   expect(Object.keys(getTableColumns(users)).sort()).toEqual(
-    ["active", "createdAt", "displayName", "email", "failedAttempts", "id", "lastLoginAt", "lockedUntil",
+    ["active", "consolidatedColumns", "createdAt", "displayName", "email", "failedAttempts", "id", "lastLoginAt", "lockedUntil",
       "mustChangePassword", "passwordHash", "role", "updatedAt"],
   );
   expect(Object.keys(getTableColumns(sessions)).sort()).toEqual(
@@ -1248,6 +1248,33 @@ test("0018 adds optional tour images, preserves tours on rollback and reapplies 
     expect(await db.$count(mediaAssets)).toBe(1);
     await migrateNext();
     expect((await tours()).rows).toEqual([{ name: "Excursión de ejemplo", media_asset_id: null }]);
+  } finally {
+    await dispose();
+  }
+});
+
+test("0019 defaults existing accounts to no extra columns and preserves accounts on rollback", async () => {
+  const { db, create, migrate, migrationsFolder, migrateNext, dispose, rewriteSql } = ownSchema(19);
+  try {
+    await create();
+    await migrate(migrationsFolder);
+    const [user] = (await db.execute(sql`insert into users (email, password_hash, role)
+      values ('columns@example.test', ${PASSWORD_HASH}, 'reservas') returning id`)).rows;
+
+    await migrateNext();
+    const preferences = () => db.select({ columns: users.consolidatedColumns }).from(users);
+    expect(await preferences()).toEqual([{ columns: [] }]);
+    await db.update(users).set({ consolidatedColumns: ["duration"] });
+    expect(await preferences()).toEqual([{ columns: ["duration"] }]);
+
+    const down = readFileSync("drizzle/rollback/0019_consolidated_columns.down.sql", "utf8").split("--> statement-breakpoint");
+    await db.transaction(async (tx) => {
+      for (const statement of down) await tx.execute(sql.raw(rewriteSql(statement)));
+    });
+    await expect(preferences()).rejects.toMatchObject({ cause: { code: "42703" } });
+    expect(await db.select({ id: users.id, role: users.role }).from(users)).toEqual([{ id: user.id, role: "reservas" }]);
+    await migrateNext();
+    expect(await preferences()).toEqual([{ columns: [] }]);
   } finally {
     await dispose();
   }

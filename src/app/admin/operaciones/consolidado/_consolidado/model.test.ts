@@ -81,20 +81,20 @@ test("lead days come back from the computed deadline", () => {
 });
 
 test("R9 CSV: visible columns, «;», UTF-8 BOM, quoted cells and formula-injection guard, no passenger data", () => {
-  const columns = COLUMNS.filter(({ id }) => ["code", "name", "date", "free", "public"].includes(id));
+  const columns = COLUMNS.filter(({ id }) => ["code", "name", "tier", "date", "free", "pt"].includes(id));
   const csv = toCsv([
-    operationRow({ programName: "=HYPERLINK(\"x\")", webLabel: "+1", mtpe: "@MT" }),
-    operationRow({ programName: "-5", webLabel: "\tTab", mtpe: "\rCR" }),
+    operationRow({ programName: "=HYPERLINK(\"x\")", tier: "confort", pt: "+1", mtpe: "@MT" }),
+    operationRow({ programName: "-5", tier: null, pt: "\tTab", mtpe: "\rCR" }),
   ], columns);
   expect(csv.startsWith("﻿")).toBe(true);
   const [header, first, second] = csv.slice(1).split("\r\n");
-  expect(header).toBe('"MTPE";"Programa";"Salida";"Disp.";"Vista web"');
-  expect(first).toBe(`"'@MT";"'=HYPERLINK(""x"")";"10 feb. 2027";"15";"'+1"`);
-  expect(second).toBe(`"'\rCR";"'-5";"10 feb. 2027";"15";"'\tTab"`);
+  expect(header).toBe('"MTPE";"Programa";"Categoría";"Salida";"Disp.";"PT"');
+  expect(first).toBe(`"'@MT";"'=HYPERLINK(""x"")";"Confort";"10 feb. 2027";"15";"'+1"`);
+  expect(second).toBe(`"'\rCR";"'-5";"—";"10 feb. 2027";"15";"'\tTab"`);
   const allColumns = toCsv([operationRow()], COLUMNS).split("\r\n")[0];
   expect(allColumns).not.toMatch(/pasajero|pasaporte|nacimiento/i);
   expect(COLUMNS.map(({ id }) => id)).toEqual([
-    "code", "zone", "name", "airline", "date", "type", "fare", "airDue", "current", "sold", "free", "status", "urgency",
-    "initial", "duration", "pt", "ptQty", "ptDue", "public",
+    "code", "zone", "name", "tier", "airline", "date", "type", "fare", "airDue", "current", "sold", "free", "status", "urgency",
+    "duration", "pt", "ptQty", "ptDue",
   ]);
 });

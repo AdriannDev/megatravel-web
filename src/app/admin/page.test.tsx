@@ -38,7 +38,7 @@ const counts = { programs: 2, publishedPrograms: 1, published: 1, retiringSoon: 
   tabCounts: { publicadas: 1, proximas: 1, borradores: 3, retiradas: 0, agotadas: 1, todas: 4 } };
 const row: BoardRow = {
   id: "departure", version: 1, date: "2027-03-13", retirementDate: "2027-03-06", retirementLeadDays: 7, state: "publicado",
-  priceCondition: "Por persona en habitación doble", priority: 2, guaranteed: 14,
+  priceCondition: "Por persona en habitación doble", priority: 2, guaranteed: 14, totalQuota: 14, sold: 2,
   quota: 0, quotaVisible: true, initialQuota: 12, lastSeats: false, lastSeatsSource: null, lastSeatsThreshold: 3, opState: null,
   priceDouble: 1595, pricePrevious: null, promotion: null,
   program: { id: "program", mtpeCode: 10038, title: "Europa clásica", zoneId: "zone", zone: "Europa",
@@ -173,12 +173,12 @@ test("an invalid price stays in the cell with an inline error and is not sent", 
   expect(textOf(findAll(view.tree, (element) => element.props.role === "alert")[0])).toContain("Introduce un importe en USD");
 });
 
-test("R3/UX4: the quota cell asks for available seats and a reason, shows guaranteed seats and saves a movement", async () => {
+test("R8: the quota cell submits the entered total quota with a reason", async () => {
   vi.mocked(updateQuota).mockResolvedValue({ version: 2 });
   const view = cell("quota", { version: 3 });
   view.act(() => $(byName(view.tree, /^Editar Precio desde/)).onClick());
   expect(textOf(view.tree)).toContain("Garantizadas: 14");
-  view.act(() => $(inLabel(view.tree, "Cupos disponibles")).onChange(typed("8")));
+  view.act(() => $(findAll(view.tree, (element) => element.type === "input" && element.props.inputMode === "numeric")[0]).onChange(typed("8")));
   const submit = () => $(findAll(view.tree, (element) => element.type === "form")[0]).onSubmit({ preventDefault: vi.fn() });
   view.act(submit);
   expect(updateQuota).not.toHaveBeenCalled();

@@ -77,13 +77,13 @@ test("«Columnas» adds the optional columns to the grid and to the CSV", async 
   vi.stubGlobal("URL", { createObjectURL: (blob: Blob) => { blobs.push(blob); return "blob:x"; }, revokeObjectURL: vi.fn() });
   vi.stubGlobal("document", { createElement: () => ({ click, remove: vi.fn(), set href(_: string) {}, set download(value: string) { expect(value).toBe("Consolidado de salidas.csv"); } }), body: { append: vi.fn() } });
   const harness = mount();
-  const checkbox = findAll(harness.tree, (element) => element.type === "input" && element.props.name === "column:public")[0];
+  const checkbox = findAll(harness.tree, (element) => element.type === "input" && element.props.name === "column:duration")[0];
   harness.act(() => (checkbox.props.onChange as (event: unknown) => void)({ target: { checked: true } }));
-  expect(findAll(harness.tree, (element) => element.type === "th" && textOf(element).startsWith("Vista web"))).toHaveLength(1);
+  expect(findAll(harness.tree, (element) => element.type === "th" && textOf(element).startsWith("Duración"))).toHaveLength(1);
   harness.act(() => (byName(harness.tree, "Exportar CSV", "button").props.onClick as () => void)());
   expect(click).toHaveBeenCalledOnce();
   const text = new TextDecoder().decode(await blobs[0].arrayBuffer());
-  expect(text.split("\r\n")[0]).toMatch(/"Alerta";"Vista web"$/);
+  expect(text.split("\r\n")[0]).toMatch(/"Alerta";"Duración"$/);
   expect(text.split("\r\n")).toHaveLength(4);
 });
 

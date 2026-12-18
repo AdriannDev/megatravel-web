@@ -69,6 +69,26 @@ test("restricted navigation redirects to the password change route without a loo
   expect(response.headers.get("location")).toBe("http://evil.example:8080/admin");
 });
 
+test.each(["reservas", "ventas"] as const)("%s can navigate Operations but is redirected from Panel documents", async (role) => {
+  vi.mocked(validateSessionToken).mockResolvedValue({ userId: "user", role });
+  for (const path of ["/admin", "/admin/programas/1", "/admin/configuracion", "/admin/operaciones-otro"]) {
+    for (const method of ["GET", "HEAD"]) {
+      const response = await proxy(request(path, { method, cookie: "ok" }));
+      expect(new URL(response.headers.get("location")!).pathname).toBe("/admin/operaciones");
+    }
+  }
+  for (const path of ["/admin/operaciones", "/admin/operaciones/consolidado", "/admin/login", "/admin/logout"]) {
+    expect(isNext(await proxy(request(path, { cookie: "ok" })))).toBe(true);
+  }
+  expect(isNext(await proxy(request("/admin/programas/1", { method: "POST", cookie: "ok" })))).toBe(true);
+  const response = await proxy(request("/admin/cambiar-contrasena", { cookie: "ok" }));
+  expect(new URL(response.headers.get("location")!).pathname).toBe("/admin");
+  vi.mocked(validateSessionToken).mockResolvedValue({ userId: "user", role, mustChangePassword: true });
+  const restricted = await proxy(request("/admin/operaciones", { cookie: "temp" }));
+  expect(new URL(restricted.headers.get("location")!).pathname).toBe("/admin/cambiar-contrasena");
+  expect(isNext(await proxy(request("/admin/cambiar-contrasena", { cookie: "temp" })))).toBe(true);
+});
+
 test("an invalid code is rewritten to no-disponible without any I/O", async () => {
   for (const raw of ["abc", "0123", "-1", "1.5", "12345678901"]) {
     expect(isUnavailable(await proxy(request(`/programas/${raw}`))), raw).toBe(true);

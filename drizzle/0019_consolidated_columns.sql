@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "consolidated_columns" text[] DEFAULT '{}'::text[] NOT NULL;

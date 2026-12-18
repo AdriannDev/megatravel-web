@@ -4,7 +4,7 @@ import { setDepartureStateAction } from "../../app/admin/salidas/actions";
 import * as actions from "../../app/admin/programas/actions";
 import { getDb } from "../../db/client";
 import { registerTestSchema } from "../../db/test-schema";
-import { cmsAuditEvents, departureOperations, departures, programs, quotaHistory, quotaMovements, stateChanges, users } from "../../db/schema";
+import { bookings, cmsAuditEvents, departureOperations, departures, passengers, programs, quotaHistory, quotaMovements, stateChanges, users } from "../../db/schema";
 import type { Role } from "../auth/session";
 
 registerTestSchema();
@@ -130,6 +130,19 @@ test("016 R4: a CMS quota change records one movement and one history row; same 
     { oldQuota: 0, newQuota: 12, source: "operaciones", actor: users_.producto },
     { oldQuota: 12, newQuota: 0, source: "operaciones", actor: users_.reservas },
   ]);
+});
+
+test("025 R8: the single-cell action sets the total and rejects a target under sold seats", async () => {
+  const id = await departure({ ...MARCH, quota: 9 });
+  const [booking] = await db().insert(bookings).values({ departureId: id, agency: "Agencia de prueba" }).returning();
+  await db().insert(passengers).values([{ bookingId: booking.id, name: "Pasajero A" }, { bookingId: booking.id, name: "Pasajero B" }]);
+  await db().update(departures).set({ quota: 7 }).where(eq(departures.id, id));
+
+  expect(await actions.updateQuota(id, 1, 16, "Cupos adicionales")).toEqual({ version: 2 });
+  expect(await actions.updateQuota(id, 2, 16, "Sin cambios")).toEqual({ version: 2 });
+  expect(await actions.updateQuota(id, 2, 1, "Devolución")).toMatchObject({ error: "quota_below_sold", sold: 2 });
+  expect(await db().select().from(quotaMovements)).toMatchObject([{ delta: 7, kind: "ampliacion", origin: "cms" }]);
+  expect(await rows()).toMatchObject([{ quota: 14, version: 2 }]);
 });
 
 test("R10: if the history write fails, neither the quota nor the row stays", async () => {

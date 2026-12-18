@@ -91,10 +91,11 @@ function download(csv: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function Consolidated({ rows: all, today, range, canEdit, canEditState, canSeePassengers }: {
+export function Consolidated({ rows: all, today, range, initialColumns, canEdit, canEditState, canSeePassengers }: {
   rows: OperationRow[];
   today: string;
   range: { from?: string; to?: string };
+  initialColumns?: ColumnId[];
   canEdit: boolean;
   canEditState: boolean;
   canSeePassengers: boolean;
@@ -103,7 +104,7 @@ export function Consolidated({ rows: all, today, range, canEdit, canEditState, c
   const { toast } = useToast();
   const [filters, setFilters] = useState<Filters>(() => ({ ...EMPTY_FILTERS, from: range.from ?? "", to: range.to ?? "" }));
   const [sort, setSort] = useState<Sort>({ key: "date", direction: 1 });
-  const [extraColumns, setExtraColumns] = useState<ColumnId[]>([]);
+  const [extraColumns, setExtraColumns] = useState<ColumnId[]>(initialColumns ?? []);
   const [loadingId, setLoadingId] = useState<string>();
   const [editing, setEditing] = useState<{ row: OperationRow; deadlines: DeadlineView[] }>();
 

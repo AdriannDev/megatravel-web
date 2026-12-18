@@ -40,7 +40,7 @@ const progress = completeness({ program: { ...program, ...badge, useGlobalCondit
 
 const departure: BoardRow = {
   id: "salida", version: 3, date: "2027-03-13", retirementDate: "2027-02-11", retirementLeadDays: 30, state: "publicado",
-  priceCondition: "Por persona en habitación doble", priority: 2, quota: 12, quotaVisible: true, initialQuota: 12, guaranteed: 10,
+  priceCondition: "Por persona en habitación doble", priority: 2, quota: 12, quotaVisible: true, initialQuota: 12, guaranteed: 10, totalQuota: 10, sold: 0,
   lastSeats: false, lastSeatsSource: null, lastSeatsThreshold: 3, opState: null, priceDouble: 1500, pricePrevious: 1700, promotion: null,
   program: { id: program.id, mtpeCode: 10038, title: program.title, zoneId: null, zone: null, destination: null, days: 2, nights: 1 },
 };

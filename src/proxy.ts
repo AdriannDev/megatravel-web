@@ -1,5 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server";
-import { PASSWORD_CHANGE_PATH, SESSION_COOKIE, validateSessionToken } from "./lib/auth/session";
+import { PASSWORD_CHANGE_PATH, SESSION_COOKIE, adminLandingPath, validateSessionToken } from "./lib/auth/session";
 import { parsePublicProgramCode } from "./lib/content/public-detail";
 
 const PROGRAM_PREFIX = "/programas/";
@@ -56,6 +56,11 @@ export async function proxy(request: NextRequest) {
     }
     if (!session.mustChangePassword && pathname === PASSWORD_CHANGE_PATH) {
       return NextResponse.redirect(new URL("/admin", request.url));
+    }
+    const landing = adminLandingPath(session.role);
+    if (landing !== "/admin" && pathname !== PASSWORD_CHANGE_PATH && pathname !== "/admin/logout" &&
+        pathname !== landing && !pathname.startsWith(`${landing}/`)) {
+      return NextResponse.redirect(new URL(landing, request.url));
     }
   }
 
