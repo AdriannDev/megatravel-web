@@ -158,8 +158,8 @@ export function PassengerBoard({ detail, canWrite }: { detail: DepartureDetail; 
       </Panel>
       {canWrite && editing && <BookingEditor row={row} {...editing} advisors={advisors} onClose={() => setEditing(null)} />}
       {canWrite && returning && <CancelDialog target={{
-        kind: "booking", id: returning.id, version: returning.version,
-        label: `Devolver separación de ${returning.agency} · ${returning.heldSeats} ${returning.heldSeats === 1 ? "silla" : "sillas"}`,
+        kind: "hold", id: returning.id, version: returning.version,
+        label: `${returning.agency} · ${returning.heldSeats} ${returning.heldSeats === 1 ? "silla" : "sillas"}`,
       }} onClose={() => setReturning(null)} onDone={() => setReturning(null)} />}
       {image && renderAttachmentDialog(image, () => setImage(null))}
     </div>

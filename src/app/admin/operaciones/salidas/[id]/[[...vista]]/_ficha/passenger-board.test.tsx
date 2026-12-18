@@ -26,7 +26,7 @@ test.each(["Editar", "Completar con pasajeros", "Devolver"])("R11 %s targets the
   harness.act(() => (byName(harness.tree, action, "button").props.onClick as () => void)());
   if (action === "Devolver") {
     const [dialog] = findAll(harness.tree, (element) => element.type === CancelDialog);
-    expect(dialog.props.target).toMatchObject({ kind: "booking", id: hold.id, version: 2 });
+    expect(dialog.props.target).toMatchObject({ kind: "hold", id: hold.id, version: 2 });
   } else {
     const [editor] = findAll(harness.tree, (element) => element.type === BookingEditor);
     expect(editor.props.booking).toEqual(hold);

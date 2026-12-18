@@ -4,7 +4,7 @@ import { useToast } from "../../_ui/toast";
 import { operationRow } from "../consolidado/_consolidado/test-row";
 import { cancelBookingAction, cancelPassengerAction, completeSeparationAction, saveBookingAction, updateSeparationAction } from "../salidas/[id]/[[...vista]]/actions";
 import { BookingEditor, type BookingView } from "./booking-editor";
-import { CancelDialog } from "./cancel-dialog";
+import { CancelDialog, type CancelTarget } from "./cancel-dialog";
 
 // BookingEditor and CancelDialog share the booking, its actions and its outcomes, so they share this file.
 const { refresh } = vi.hoisted(() => ({ refresh: vi.fn() }));
@@ -271,7 +271,7 @@ test("R5 saved passengers and the booking are cancelled with a reason, never rem
   expect(onClose).toHaveBeenCalledOnce();
 });
 
-const mountCancel = (kind: "booking" | "passenger") =>
+const mountCancel = (kind: CancelTarget["kind"]) =>
   mountHooks(CancelDialog, { target: { kind, id: "id-1", version: 4, label: kind === "booking" ? "Viajes Sol · Ana Pérez" : "Ana Pérez" }, onClose, onDone });
 const reason = (harness: Harness, value: string) => harness.act(() => {
   const [textarea] = findAll(harness.tree, (element) => element.props.name === "reason");
@@ -299,6 +299,20 @@ test("CancelDialog cancels the booking with its version and reason, then refresh
   expect(toast).toHaveBeenCalledWith("Reserva anulada.");
   expect(refresh).toHaveBeenCalledOnce();
   expect(onDone).toHaveBeenCalledOnce();
+});
+
+test("CancelDialog R11 returns held seats with a required reason", async () => {
+  const harness = mountCancel("hold");
+  expect(harness.tree.props.title).toBe("Devolver separación");
+  expect(byName(harness.tree.props.footer, "Devolver sillas", "button")).toBeDefined();
+  expect(field(harness.tree, "reason").props.required).toBe(true);
+  const tree = await submit(harness);
+  expect(queryByName(tree, "Indica el motivo de la devolución.")).toBeDefined();
+  expect(cancelBookingAction).not.toHaveBeenCalled();
+  reason(harness, "Cambio de salida");
+  await submit(harness);
+  expect(cancelBookingAction).toHaveBeenCalledExactlyOnceWith({ bookingId: "id-1", version: 4, reason: "Cambio de salida" });
+  expect(toast).toHaveBeenCalledWith("Separación devuelta. Las sillas vuelven a estar disponibles.");
 });
 
 test("CancelDialog cancels a passenger; a conflict refreshes with a warning", async () => {
