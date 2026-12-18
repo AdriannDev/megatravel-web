@@ -251,9 +251,7 @@ function PopupDialog({ banner, storageKey, embedsAllowed }: {
       }}>
       <div className={cover ? "contents" : "sticky top-0 z-10 h-[60px] bg-home-surface"}>
         <button type="button" aria-label="Cerrar" title="Cerrar promoción" onClick={dismiss}
-          className={`absolute right-2 top-2 z-10 grid size-11 place-items-center rounded-full
-            ${cover ? "text-white drop-shadow-[0_1px_2px_black]" : "text-home-ink"}
-            focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white focus-visible:ring-4 focus-visible:ring-black/60`}>
+          className={`absolute right-2 top-2 z-10 grid size-11 place-items-center rounded-full ${cover ? "text-white drop-shadow-[0_1px_2px_black]" : "text-home-ink"} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white focus-visible:ring-4 focus-visible:ring-black/60`}>
           <OverlayIcon d="M6 6l12 12M18 6 6 18" size={26} />
         </button>
       </div>
