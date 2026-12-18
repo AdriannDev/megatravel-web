@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { updateTag } from "next/cache";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { getDb } from "../../db/client";
-import { alertReads, departureOperations, departures, operationAudit, programs, quotaHistory, quotaMovements, stateChanges, users } from "../../db/schema";
+import { alertReads, departureOperations, departures, operationAudit, passengerDocuments, programs, quotaHistory, quotaMovements, stateChanges, users } from "../../db/schema";
 import { registerTestSchema } from "../../db/test-schema";
 import type { Role } from "../auth/session";
 import { PUBLIC_CATALOG_TAG } from "../content/cache";
@@ -115,21 +115,30 @@ test("validates passenger documents and replaces them only when explicitly edite
   const passport = { type: "pasaporte", number: "PX000001", status: "ok", expiresOn: "2099-04-30" } as const;
   const dni = { type: "dni", number: "00000001", status: "pendiente" } as const;
   const input = { departureId, version: 1, agency: "Agencia" };
-  for (const documents of [[dni, dni], [{ ...dni, expiresOn: passport.expiresOn }],
+  for (const documents of [[dni, passport], [dni, dni], [{ ...dni, expiresOn: passport.expiresOn }],
     [{ ...dni, type: "carnet_extranjeria" as const, expiresOn: passport.expiresOn }]]) {
     expect(await createBooking({ ...input, passengers: [{ name: "Viajera A", documents }] })).toEqual(validation);
   }
-  const created = await createBooking({ ...input, passengers: [{ name: "Viajera A", documents: [passport, dni] }] });
+  const created = await createBooking({ ...input, passengers: [{ name: "Viajera A", documents: [passport] }] });
   if ("error" in created) throw new Error(created.error);
   const [traveler] = created.passengers;
   const target = { passengerId: traveler.id, version: traveler.version };
   const listed = () => listBookings(departureId);
-  expect(await updatePassenger({ ...target, room: "Doble" })).toMatchObject({ passenger: { version: 2 } });
+  expect(await listed()).toMatchObject({ bookings: [{ passengers: [{ documents: [passport] }] }] });
+  expect(await updatePassenger({ ...target, documents: [dni, passport] })).toEqual(validation);
+  const actor = traveler.createdBy;
+  await db().insert(passengerDocuments).values({ ...dni, passengerId: traveler.id, createdBy: actor, updatedBy: actor });
+  expect(await updatePassenger({ ...target, name: "Viajera B" })).toMatchObject({ passenger: { version: 2 } });
   expect(await listed()).toMatchObject({ bookings: [{ passengers: [{ documents: [{ ...dni, expiresOn: null }, passport] }] }] });
   expect(await updatePassenger({ ...target, documents: [] })).toEqual(conflict);
   expect(await updatePassenger({ ...target, version: 2, documents: [passport] }))
     .toMatchObject({ passenger: { documents: [passport], version: 3 } });
   expect(await listed()).toMatchObject({ bookings: [{ passengers: [{ documents: [passport] }] }] });
+  expect((await audit(traveler.id)).at(-1)).toMatchObject({
+    action: "cambio", before: { documents: [dni, passport] }, after: { documents: [passport] },
+  });
+  expect(await updatePassenger({ ...target, version: 3, documents: [] })).toMatchObject({ passenger: { documents: [] } });
+  expect(await listed()).toMatchObject({ bookings: [{ passengers: [{ documents: [] }] }] });
 });
 
 test("lists passengers in booking order and appends later arrivals", async () => {

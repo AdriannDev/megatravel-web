@@ -52,6 +52,7 @@ const detail = (overrides: Partial<DepartureDetail> = {}): DepartureDetail => ({
     booking("b-5", { kind: "separacion", heldSeats: 3, externalId: null, bookedOn: null, agency: "Agencia Demo" }, []),
     booking("b-3", { status: "anulada", cancelReason: "Cliente desiste" }, [{ name: "Marco Díaz" }]),
     booking("b-4", { agency: "Andes Travel" }, [{ name: "Sofía Quispe", status: "anulado", cancelReason: "Prueba" }]),
+    booking("b-6", { kind: "separacion", heldSeats: 2, status: "anulada", cancelReason: "Devolución", cancelledAt: at }, []),
   ],
   ...overrides,
 });
@@ -94,18 +95,15 @@ test("header and cards come from the OperationRow", async () => {
 });
 
 test.each([
-  ["producto", ["Pasajeros", "Notas e imágenes (3)", "Movimientos", "Datos de la salida"], false],
-  ["administrador", ["Pasajeros", "Notas e imágenes (3)", "Movimientos", "Datos de la salida"], true],
-  ["reservas", ["Pasajeros", "Notas e imágenes (3)", "Movimientos", "Datos de la salida"], true],
-  ["ventas", ["Pasajeros", "Notas e imágenes (3)", "Movimientos", "Datos de la salida"], false],
-] as const)("R2 %s opens Pasajeros by default with its tabs; booking controls only with bookings.write", async (role, expected, writes) => {
+  ["producto", false], ["administrador", true], ["reservas", true], ["ventas", false],
+] as const)("R2 %s opens Pasajeros by default with its tabs; booking controls only with bookings.write", async (role, writes) => {
   const html = (await render(role)).replace(/<!-- -->/g, "");
-  expect(tabs(html)).toEqual(expected);
+  expect(tabs(html)).toEqual(["Pasajeros", "Anulados o Devueltos (3)", "Notas e imágenes (3)", "Movimientos", "Datos de la salida"]);
   expect(html.includes('href="/admin/programas/')).toBe(role !== "reservas" && role !== "ventas");
   expect(html).toMatch(/<a [^>]*aria-current="page"[^>]*href="[^"]*\/pasajeros"|<a [^>]*href="[^"]*\/pasajeros"[^>]*aria-current="page"/);
   expect(html).toContain("Registro de pasajeros");
   expect(html).toContain("3 reservas · 3 PAX vendidos");
-  expect(html.includes('aria-label="Editar reserva de Sofía Quispe"')).toBe(writes);
+  expect(html.includes('aria-label="Editar reserva de Andes Travel"')).toBe(writes);
   expect(html.includes("Registrar reserva")).toBe(writes);
   expect(html).toContain("Agencia Demo");
   for (const label of ["Editar", "Completar con pasajeros", "Devolver"]) expect(html.includes(`>${label}</button>`)).toBe(writes);
@@ -126,8 +124,8 @@ test("Pasajeros shows compact documents, one row per passenger and the side colu
   expect(html).toMatch(/>1<.*Carla Ruiz.*R-77.*Ana Pérez.*MR.*4 may\. 1980.*>46<.*PA123.*1 ene\. 2030.*OK.*Doble.*Viajes Sol.*Lima.*Pago confirmado.*Emitido/);
   expect(html).toMatch(/Luis Pérez.*CHD.*>8<.*Vencido.*Pendiente/);
   expect(html).toMatch(/Rosa Vega.*DNI.*00001111.*OK.*Pasaporte.*DEMO1.*Pendiente.*Mundo Tours/);
-  expect(html).toMatch(/Marco Díaz.*Anulada · Cliente desiste/);
-  expect(html).toMatch(/Sofía Quispe.*Pasajero anulado · Prueba/);
+  expect(html).not.toMatch(/Marco Díaz|Cliente desiste|Sofía Quispe|Devolución/);
+  expect(html).toContain("Sin pasajeros activos");
   expect(html).toContain("Confirmar habitaciones triples");
   expect(html).not.toContain("Nota antigua");
   expect(html).toContain("rooming.jpg");
@@ -135,6 +133,50 @@ test("Pasajeros shows compact documents, one row per passenger and the side colu
   expect(html).toContain(`href="/admin/operaciones/salidas/${ID}/notas"`);
   expect(html).toContain("Gestionar notas e imágenes");
   expect(html).not.toMatch(/eliminar/i);
+});
+
+test("R14 numbers only active passengers across gaps and empty bookings", async () => {
+  vi.mocked(departureDetail).mockResolvedValue(detail({ bookings: [
+    booking("a", {}, [{ name: "Uno" }, { name: "Baja", status: "anulado" }]),
+    booking("b", {}, [{ status: "anulado" }]),
+    booking("c", { status: "anulada" }, [{ name: "Fuera" }]),
+    booking("d", {}, [{ name: "Dos" }]),
+  ] }));
+  const html = await render("reservas");
+  expect(html).not.toMatch(/Baja|Fuera/);
+  expect([...html.matchAll(/<tr[^>]*><td[^>]*>(\d+)<\/td>/g)].map((match) => match[1])).toEqual(["1", "2"]);
+  expect(html).toMatch(/Uno.*Sin pasajeros activos.*Dos/);
+});
+
+test("R13 returns and cancellations are read-only even for writers", async () => {
+  const html = (await render("reservas", ["anulados"])).replace(/<!-- -->/g, "");
+  expect(html).toContain(`href="/admin/operaciones/salidas/${ID}/anulados"`);
+  expect(html).toContain('aria-label="Lista de anulaciones y devoluciones"');
+  expect(html).toMatch(/Separación devuelta.*Viajes Sol.*Carla Ruiz.*2 sillas.*Devolución.*1 dic\. 2026/);
+  expect(html).toMatch(/Reserva anulada.*Marco Díaz.*Cliente desiste/);
+  expect(html.match(/Marco Díaz/g)).toHaveLength(1);
+  expect(html).toMatch(/Pasajero anulado.*Andes Travel.*Sofía Quispe.*Prueba/);
+  expect(html).not.toMatch(/<button|<form|Ana Pérez|Agencia Demo/);
+});
+
+test("R13 shows an empty state and zero total", async () => {
+  vi.mocked(departureDetail).mockResolvedValue(detail({ bookings: [] }));
+  const html = await render("ventas", ["anulados"]);
+  expect(tabs(html)).toContain("Anulados o Devueltos (0)");
+  expect(html).toContain("No hay anulaciones ni devoluciones en esta salida.");
+});
+
+test("R13 wraps long agencies and reasons inside fixed table columns", async () => {
+  const agency = "A".repeat(100);
+  const cancelReason = "M".repeat(500);
+  vi.mocked(departureDetail).mockResolvedValue(detail({ bookings: [
+    booking("a", { status: "anulada", agency, cancelReason }, [{ name: "Demo" }]),
+  ] }));
+  const html = await render("producto", ["anulados"]);
+  expect(html).toContain("table-fixed");
+  expect(html).toContain("wrap-anywhere");
+  expect(html).toContain(agency);
+  expect(html).toContain(cancelReason);
 });
 
 test("Pasajeros without bookings nor materials shows the prototype empty states", async () => {
@@ -157,7 +199,7 @@ test("Review Focus 1: Marketing only gets Movimientos and Datos, opens Datos by 
   expect(html).not.toMatch(/Registro de pasajeros|Registrar reserva|Notas e imágenes|pasaporte/i);
 });
 
-test.each([["pasajeros"], ["notas"]])("Review Focus 1: Marketing opening /%s by URL is redirected to /datos before any read", async (view) => {
+test.each([["pasajeros"], ["anulados"], ["notas"]])("Review Focus 1: Marketing opening /%s by URL is redirected to /datos before any read", async (view) => {
   await expect(render("marketing", [view])).rejects.toThrow("NEXT_REDIRECT");
   expect(redirect).toHaveBeenCalledExactlyOnceWith(`/admin/operaciones/salidas/${ID}/datos`);
   expect(departureDetail).not.toHaveBeenCalled();

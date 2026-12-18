@@ -7,6 +7,7 @@ import { departureDetail } from "../../../../../../lib/operations/detail";
 import { LoadFailed, Loading } from "../../../programas/_programas/sheet";
 import { DepartureFrame, PRIVATE_VIEWS, type FichaViewProps } from "./_ficha/frame";
 import { detailPath, VIEWS, type FichaView } from "./_ficha/paths";
+import { CancelledView } from "./_ficha/views/cancelled";
 import { DataView } from "./_ficha/views/data";
 import { DeadlinesView } from "./_ficha/views/deadlines";
 import { MovementsView } from "./_ficha/views/movements";
@@ -19,13 +20,13 @@ export const instant = false;
 type Params = Promise<{ id: string; vista?: string[] }>;
 
 const RENDERERS: Record<FichaView, ComponentType<FichaViewProps>> = {
-  pasajeros: PassengersView, notas: NotesView, movimientos: MovementsView, datos: DataView, plazos: DeadlinesView,
+  pasajeros: PassengersView, anulados: CancelledView, notas: NotesView, movimientos: MovementsView, datos: DataView, plazos: DeadlinesView,
 };
 const isView = (value: string): value is FichaView => (VIEWS as readonly string[]).includes(value);
 
 /**
  * Spec 019 «Ficha de salida» (`/salidas/[id]/[[...vista]]`, D7): Pasajeros by default, Datos for Marketing. Without `bookings.view`
- * Pasajeros and «Notas e imágenes» redirect to Datos before any read (R2). Past departures open by URL too (D8).
+ * private tabs redirect to Datos before any read (R2). Past departures open by URL too (D8).
  */
 export default async function DepartureDetailPage({ params }: { params: Params }) {
   const [{ id, vista = [] }, { role }] = await Promise.all([params, verifySession()]);

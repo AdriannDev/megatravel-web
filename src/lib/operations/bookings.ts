@@ -62,17 +62,15 @@ function parsePassenger(input: Partial<PassengerDetails>) {
 }
 
 function parseDocuments(input: readonly DocumentInput[]): PassengerDocument[] | null {
-  if (!Array.isArray(input) || input.length > documentType.enumValues.length) return null;
-  const documents = new Map<PassengerDocument["type"], PassengerDocument>();
-  for (const item of input as readonly DocumentInput[]) {
-    if (!item || !documentType.enumValues.includes(item.type) || documents.has(item.type) ||
-        !passportStatus.enumValues.includes(item.status) || !optionalText(item.number, 35) ||
-        !optionalDate(item.expiresOn) || (item.type !== "pasaporte" && item.expiresOn != null)) return null;
-    documents.set(item.type, {
-      type: item.type, number: item.number?.trim() || null, expiresOn: item.expiresOn ?? null, status: item.status,
-    });
-  }
-  return [...documents.values()];
+  if (!Array.isArray(input) || input.length > 1) return null;
+  if (!input.length) return [];
+  const [item] = input;
+  if (!item || !documentType.enumValues.includes(item.type) ||
+      !passportStatus.enumValues.includes(item.status) || !optionalText(item.number, 35) ||
+      !optionalDate(item.expiresOn) || (item.type !== "pasaporte" && item.expiresOn != null)) return null;
+  return [{
+    type: item.type, number: item.number?.trim() || null, expiresOn: item.expiresOn ?? null, status: item.status,
+  }];
 }
 
 function parseTravelers(requested: readonly PassengerDetails[]) {

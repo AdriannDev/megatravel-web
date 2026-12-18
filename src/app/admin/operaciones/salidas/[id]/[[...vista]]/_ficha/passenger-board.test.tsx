@@ -23,6 +23,8 @@ test.each(["Editar", "Completar con pasajeros", "Devolver"])("R11 %s targets the
   const content = textOf(harness.tree);
   for (const value of ["Agencia Demo", "Asesor Demo", "3 sillas separadas", "En espera"]) expect(content).toContain(value);
   expect(content).not.toContain("Todavía no hay reservas");
+  const [row] = findAll(harness.tree, (element) => element.type === "li");
+  expect(row.props.className).toContain("bg-mt-alert-amber/20");
   harness.act(() => (byName(harness.tree, action, "button").props.onClick as () => void)());
   if (action === "Devolver") {
     const [dialog] = findAll(harness.tree, (element) => element.type === CancelDialog);
@@ -34,9 +36,18 @@ test.each(["Editar", "Completar con pasajeros", "Devolver"])("R11 %s targets the
   }
 });
 
-test("R11 returned holds keep the reason and have no actions", () => {
+test("R14 returned holds leave the passenger list", () => {
   const returned = { ...hold, status: "anulada" as const, cancelReason: "Cambio de salida" };
   const { tree } = mountHooks(PassengerBoard, { detail: { ...detail, bookings: [returned] }, canWrite: true });
-  expect(textOf(tree)).toContain("Cambio de salida");
+  expect(textOf(tree)).not.toMatch(/Cambio de salida|Agencia Demo|sillas separadas/);
   for (const label of ["Editar", "Completar con pasajeros", "Devolver"]) expect(queryByName(tree, label, "button")).toBeUndefined();
+});
+
+test("R14 a booking without active passengers still opens in the editor", () => {
+  const booking = { ...hold, kind: "reserva" as const, heldSeats: null };
+  const harness = mountHooks(PassengerBoard, { detail: { ...detail, bookings: [booking] }, canWrite: true });
+  expect(textOf(harness.tree)).toContain("Sin pasajeros activos");
+  harness.act(() => (byName(harness.tree, "Editar reserva de Agencia Demo", "button").props.onClick as () => void)());
+  const [editor] = findAll(harness.tree, (element) => element.type === BookingEditor);
+  expect(editor.props.booking).toEqual(booking);
 });

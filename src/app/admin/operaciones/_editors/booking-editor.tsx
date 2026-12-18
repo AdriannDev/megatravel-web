@@ -89,6 +89,8 @@ function PassengerBlock({ draft, index, travelDate, today, onChange, onDocuments
   onCancel?: () => void;
 }) {
   const name = (key: string) => `${key}:${draft.key}`;
+  const item = draft.documents.find(({ type }) => type === "pasaporte") ?? draft.documents[0];
+  const others = draft.documents.filter((entry) => entry !== item).map(({ type }) => DOCUMENT_LABELS[type]);
   return (
     <fieldset className="rounded-xl border border-mt-border px-3 pt-1 pb-3">
       <legend className="px-1 text-xs font-bold text-mt-muted">Pasajero {index + 1}</legend>
@@ -123,37 +125,35 @@ function PassengerBlock({ draft, index, travelDate, today, onChange, onDocuments
             </button>
           </div>
         )}
-        <fieldset className="col-span-full grid gap-2 rounded-lg border border-mt-border px-3 pb-2">
-          <legend className="px-1 text-xs font-bold text-mt-secondary">Documentos</legend>
-          {DOCUMENT_TYPES.map((type) => {
-            const item = draft.documents.find((entry) => entry.type === type);
-            const label = DOCUMENT_LABELS[type];
-            const update = (changes: Partial<PassengerDocument>) =>
-              onDocuments(draft.documents.map((entry) => entry === item ? { ...entry, ...changes } : entry));
-            return (
-              <div key={type} role="group" aria-label={label} className="grid grid-cols-[1fr_1fr_1fr_10rem] items-end gap-2">
-                <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold text-mt-ink">
-                  <input type="checkbox" name={name(type)} checked={!!item} className="size-4 shrink-0 accent-mt-blue"
-                    onChange={() => onDocuments(item ? draft.documents.filter((entry) => entry !== item)
-                      : [...draft.documents, { type, number: null, status: "pendiente", expiresOn: null }])} />
-                  {label}
-                </label>
-                {item && <>
-                  <Field label="N.º" name={name(`${type}:number`)} maxLength={35} value={item.number ?? ""}
-                    onChange={(event) => update({ number: event.target.value })} />
-                  <Field label="Estatus">
-                    <select name={name(`${type}:status`)} className={fieldClass} value={item.status}
-                      onChange={(event) => update({ status: event.target.value as PassengerDocument["status"] })}>
-                      {Object.entries(DOCUMENT_STATUS).map(([key, value]) => <option key={key} value={key}>{value}</option>)}
-                    </select>
-                  </Field>
-                  {type === "pasaporte" && <Field label="Vencimiento" name={name(`${type}:expiresOn`)} type="date"
-                    value={item.expiresOn ?? ""} onChange={(event) => update({ expiresOn: event.target.value || null })} />}
-                </>}
-              </div>
-            );
-          })}
-        </fieldset>
+        <div className="col-span-full grid grid-cols-[1.3fr_1fr_1fr_10rem] gap-2">
+          <Field label="Documento">
+            <select name={name("document")} className={fieldClass} value={item?.type ?? ""}
+              onChange={(event) => {
+                const type = DOCUMENT_TYPES.find((value) => value === event.target.value);
+                onDocuments(type ? [{ type, number: null, status: "pendiente", expiresOn: null }] : []);
+              }}>
+              <option value="">Sin documento</option>
+              {DOCUMENT_TYPES.map((type) => <option key={type} value={type}>{DOCUMENT_LABELS[type]}</option>)}
+            </select>
+          </Field>
+          {item && <>
+            <Field label="N.º" name={name(`${item.type}:number`)} maxLength={35} value={item.number ?? ""}
+              onChange={(event) => onDocuments([{ ...item, number: event.target.value }])} />
+            <Field label="Estatus">
+              <select name={name(`${item.type}:status`)} className={fieldClass} value={item.status}
+                onChange={(event) => onDocuments([{ ...item, status: event.target.value as PassengerDocument["status"] }])}>
+                {Object.entries(DOCUMENT_STATUS).map(([key, value]) => <option key={key} value={key}>{value}</option>)}
+              </select>
+            </Field>
+            {item.type === "pasaporte" && <Field label="Vencimiento" name={name("pasaporte:expiresOn")} type="date"
+              value={item.expiresOn ?? ""} onChange={(event) => onDocuments([{ ...item, expiresOn: event.target.value || null }])} />}
+          </>}
+          {others.length > 0 && (
+            <p className="col-span-full text-sm text-mt-secondary">
+              También tiene registrado: {others.join(", ")}. Si cambias el documento, quedará solo el elegido.
+            </p>
+          )}
+        </div>
       </div>
     </fieldset>
   );
