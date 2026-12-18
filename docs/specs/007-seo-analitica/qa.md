@@ -1,5 +1,30 @@
 # QA de integración · Spec 007
 
+## Recomprobación tras integrar `develop` · 18 de diciembre de 2026
+
+Código probado `638b584`, con build de producción, cinco programas sintéticos en un PostgreSQL 18 local y un proxy TLS local que reenvía `X-Forwarded-Proto: https`. Las redes y GA4 se simularon.
+
+**Veredicto · APROBADO CON NOTAS** para integrar en `develop` con `ANALYTICS_PROVIDER=off`. La medición de velocidad de R6 queda pendiente para la versión candidata a producción.
+
+| Hallazgo del 14 de diciembre | Resultado |
+| --- | --- |
+| Ficha no disponible devolvía `500` detrás de TLS | Corregido. Borrador, programa sin salidas, código inexistente, segmento inválido y `/programas/no-disponible` responden `404`, `noindex` y `no-store` por GET y HEAD. |
+| `Shift+Tab` sacaba el foco de las preferencias | Corregido. El foco permanece en el diálogo en 25 pulsaciones de `Tab` y `Shift+Tab`. |
+| SEO 92, LCP y búsqueda por encima del umbral | Pendiente de medir con Lighthouse. La meta descripción ya sale en el `<head>` inicial. La prueba de búsqueda y filtros con 300 programas (≤500 ms) pasa. |
+
+| Comprobación | Resultado |
+| --- | --- |
+| URLs, metadatos, sitemap, robots, preview, API, descargas y acceso al panel | 48 de 48 |
+| Aviso, preferencias, eventos, revocación, anclas y acordeón en Chromium, con el aviso a 360, 768, 1280 y 1440 px | 34 de 34 |
+| Analítica apagada, con una aceptación antigua guardada | 8 de 8, sin solicitudes ni cookies de GA4 |
+| Aviso de la tarjeta social con Instagram, YouTube y TikTok en los cuatro anchos | 24 de 24 |
+| Vitest de los archivos modificados | 305 de 305 sin base de datos y 136 de 136 con base de datos |
+| `lint`, `typecheck`, `dup`, `knip` y `build` | Código 0 |
+
+Durante la revisión se corrigió el aviso de la tarjeta social, que se cortaba en escritorio. Sigue vigente la lista **No verificado** para todo lo que depende del dominio público, la propiedad GA4 real y el texto de `/privacidad`.
+
+## Informe del 14 de diciembre de 2026
+
 14 de diciembre de 2026 · `feat/007-seo-analitica` · Código probado `3a6ac65b9e7e596b7b7081a5fd926a1c3452d34f` · Next.js 16.4.6 sobre Node 24.22.1. Se ejecutó el build de producción con siete programas sintéticos en un esquema aislado de QA. Chromium probó un origen HTTPS local indexable y otro de preview. La prueba de GA4 usó la etiqueta real con un ID ficticio e interceptó la colecta. [Spec](spec.md) · [UX](ux.md) · [ADR-012](../../arquitectura/adr/ADR-012-analitica-seo.md).
 
 **Veredicto · CAMBIOS REQUERIDOS** (P0 0 · P1 3 · P2 0 · P3 0).
