@@ -1,6 +1,8 @@
 import Script from "next/script";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DetailFocus } from "../../app/programas/[codigo]/detail-focus";
 import { mountHooks, type Element } from "../programs/detail/hook-harness";
+import { WhatsAppContact } from "./whatsapp-contact";
 
 vi.mock("react", { spy: true });
 vi.mock("next/script", () => ({ default: () => null }));
@@ -34,7 +36,7 @@ beforeEach(async () => {
   vi.stubGlobal("window", browser);
   cookies = "";
   cookieWrite = vi.fn<(value: string) => void>(() => expect(browser[disabled]).toBe(true));
-  vi.stubGlobal("document", Object.defineProperty({}, "cookie", { get: () => cookies, set: cookieWrite }));
+  vi.stubGlobal("document", Object.defineProperty(new EventTarget(), "cookie", { get: () => cookies, set: cookieWrite }));
   analytics = await import("./ga4-analytics");
   privacy = await import("./privacy-state");
   privacy.subscribePrivacy(() => {});
@@ -173,6 +175,44 @@ describe("Ga4Analytics", () => {
     browser.location = new URL(home.canonicalUrl);
     remount.render({ page: home });
     expect(events().map(([, name]) => name)).toEqual(["page_view", "program_view", "page_view"]);
+  });
+
+  it("keeps one program view when a fragment opens an accordion", () => {
+    choose(true);
+    browser.location = new URL(program.canonicalUrl);
+    const loader = mount(program);
+    loadHandler(loader.tree)(new Event("load"));
+    const accordion = { open: false };
+    Object.assign(document, { getElementById: (id: string) => id === "itinerario"
+      ? { querySelector: () => accordion, scrollIntoView: vi.fn() } : null });
+    const focus = mountHooks(DetailFocus, { code: program.mtpe });
+    expect(accordion.open).toBe(false);
+    browser.location.hash = "itinerario";
+    browser.dispatchEvent(new Event("hashchange"));
+    expect(accordion.open).toBe(true);
+    loader.install();
+    loader.render({ page: { ...program, canonicalUrl: browser.location.href } });
+    expect(events()).toEqual([["event", "program_view", { page_location: program.canonicalUrl, mtpe: program.mtpe }]]);
+    focus.unmount();
+  });
+
+  it("sends the program MTPE when the floating WhatsApp link is clicked with consent", async () => {
+    const { PrivacyControls } = await import("./privacy-controls");
+    choose(true);
+    browser.location = new URL(program.canonicalUrl);
+    const loader = mount(program);
+    loadHandler(loader.tree)(new Event("load"));
+    const controls = mountHooks(PrivacyControls, { analytics: { measurementId, page: program }, detail: true });
+    const floating = WhatsAppContact({ href: "https://wa.me/12025550123?text=Consulta", desktopOnly: true });
+    const anchor = Object.assign(new URL(floating?.props.href), { dataset: {} });
+    const click = new Event("click", { cancelable: true });
+    Object.defineProperty(click, "target", { value: { closest: () => anchor } });
+    expect(document.dispatchEvent(click)).toBe(true);
+    expect(events().at(-1)).toEqual(["event", "contact_click", {
+      channel: "whatsapp", mtpe: program.mtpe, page_location: program.canonicalUrl,
+    }]);
+    expect(events()).toHaveLength(2);
+    controls.unmount();
   });
 
   it("loads on the first eligible navigation when history updates after the page renders", () => {

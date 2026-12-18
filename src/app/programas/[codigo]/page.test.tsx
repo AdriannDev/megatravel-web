@@ -115,6 +115,8 @@ test("renders the canonical segment and describes the page using its public titl
       { "@type": "ListItem", position: 2, name: title, item: url },
     ],
   });
+  expect(markup).toMatch(/id="incluye"[\s\S]*?<details(?![^>]*\bopen\b)[^>]*>[\s\S]*?Traslado al hotel[\s\S]*?<\/details>/);
+  expect(markup).toMatch(/id="itinerario"[\s\S]*?<details(?![^>]*\bopen\b)[^>]*>[\s\S]*?Visita guiada por el centro histórico\.[\s\S]*?<\/details>/);
 });
 
 test("uses the card image after an unsuitable hero and adds duration and destination when the itinerary is empty", async () => {
@@ -206,6 +208,7 @@ test("renders the public breadcrumb, anchor targets and configured actions", asy
   expect(markup).toContain("Traslado al hotel");
   expect(markup).toContain("6 cupos disponibles");
   expect(markup).toContain('href="https://wa.me/51999888777?text=');
+  expect(markup).toMatch(/<a href="https:\/\/wa\.me\/51999888777\?text=[^" ]*"[^>]*class="group fixed [^"]*max-\[761px\]:hidden"/);
   expect(markup).toMatch(/<button[^>]*>Contactar asesor<\/button>/);
   expect(markup).toContain("Cotizar ahora");
   expect(markup.slice(markup.indexOf("<article"), markup.indexOf("</article>"))).not.toContain("Contacto comercial");

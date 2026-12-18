@@ -70,13 +70,19 @@ test.each([
   const view = mountHooks(PrivacyControls, { analytics });
   view.act(byName(view.tree, "Configurar", "button").props.onClick as () => void);
   const [dialog] = findAll(view.tree, (el) => el.type === DetailDialog);
-  const controls = ["Cerrar", "Analítica", "Contenido de redes", "Guardar preferencias", "Rechazar todo"]
-    .map((name) => ({ name, focus() { Object.assign(document, { activeElement: this }); } }));
+  const modal = mountHooks(DetailDialog, dialog.props as Parameters<typeof DetailDialog>[0]);
+  const controls = findAll(modal.tree, ({ type, props }) => (type === "button" || type === "input") && !props.disabled)
+    .map((el) => ({ name: el.props["aria-label"] ?? textOf(el), focus() { Object.assign(document, { activeElement: this }); } }));
+  const querySelectorAll = vi.fn(() => controls);
   controls.find((control) => control.name === from)?.focus();
-  const event = { key: "Tab", shiftKey: key === "Shift+Tab", currentTarget: { querySelectorAll: () => controls }, preventDefault: vi.fn() };
-  (dialog.props.onKeyDown as ((event: unknown) => void) | undefined)?.(event);
+  expect(document.activeElement).toMatchObject({ name: from });
+  const event = { key: "Tab", shiftKey: key === "Shift+Tab", currentTarget: { querySelectorAll }, preventDefault: vi.fn() };
+  expect(modal.tree.type).toBe("dialog");
+  (modal.tree.props.onKeyDown as (event: unknown) => void)(event);
+  expect(querySelectorAll).toHaveBeenCalledWith("button:enabled, input:enabled");
   expect(document.activeElement).toMatchObject({ name: to });
   expect(event.preventDefault).toHaveBeenCalledOnce();
+  modal.unmount();
   view.unmount();
 });
 
