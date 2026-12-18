@@ -46,7 +46,43 @@ export function safeHttpsUrl(value: string | null | undefined): string | null {
   }
 }
 
+const PASTE_SPACES = /[\p{White_Space}\p{Default_Ignorable_Code_Point}]/gu;
+const INTERNATIONAL_PREFIX = /^(?:\+|00)/;
+type WhatsAppInput = { digits: string; error?: never }
+  | { error: "whatsapp_country_code" | "whatsapp_number" | "whatsapp_link"; digits?: never };
+
+function whatsappDigits(digits: string): WhatsAppInput {
+  if (/^[0-9]{0,9}$/.test(digits)) return { error: "whatsapp_country_code" };
+  if (!/^[1-9][0-9]{9,14}$/.test(digits)) return { error: "whatsapp_number" };
+  return { digits };
+}
+
+function whatsappNumber(value: string): WhatsAppInput {
+  if (!value) return { digits: "" };
+  if (!/^\+?[0-9().-]+$/.test(value)) return { error: "whatsapp_number" };
+  return whatsappDigits(value.replace(/[().-]/g, "").replace(INTERNATIONAL_PREFIX, ""));
+}
+
+export function normalizeWhatsApp(value: string): WhatsAppInput {
+  const input = value.replace(PASTE_SPACES, "");
+  if (!/[:/?#\\]/.test(input)) return whatsappNumber(input);
+
+  // Check the typed authority and path before URL parsing can canonicalize either.
+  const link = /^https:\/\/([^/?#]+)(\/[^?#]*)(?:\?([^#]*))?(?:#.*)?$/i.exec(input);
+  const host = link?.[1].toLowerCase();
+  const path = link?.[2].replace(/\/$/, "") ?? "";
+  if (host === "wa.me" && /^\/[0-9]+$/.test(path)) return whatsappDigits(path.slice(1));
+  if ((host === "api.whatsapp.com" || host === "web.whatsapp.com") && path === "/send") {
+    // Preserve a literal "+" in the phone value during form-style query decoding.
+    const phones = new URLSearchParams(link?.[3]?.replaceAll("+", "%2B")).getAll("phone");
+    if (phones.length === 1 && phones[0]) {
+      return whatsappDigits(phones[0].replace(PASTE_SPACES, "").replace(INTERNATIONAL_PREFIX, ""));
+    }
+  }
+  return { error: "whatsapp_link" };
+}
+
 export function whatsappQuoteUrl(whatsapp: string | null | undefined, message: string): string | null {
-  const digits = whatsapp?.replace(/\D/g, "");
+  const { digits } = whatsappNumber(whatsapp?.replace(PASTE_SPACES, "") ?? "");
   return digits ? `https://wa.me/${digits}?text=${encodeURIComponent(message)}` : null;
 }

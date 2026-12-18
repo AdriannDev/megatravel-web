@@ -38,10 +38,13 @@ test("read state follows the user and the level, with missing air deadlines show
     expect(await unreadAlerts(second.id)).toEqual({ count: 0, urgentCount: 0, latest: [] });
 
     requireRole.mockResolvedValue({ role: second.role, userId: second.id });
-    expect(await unreadAlerts(second.id)).toMatchObject({
+    expect(await unreadAlerts(second.id)).toEqual({
       count: 2,
       urgentCount: 0,
-      latest: [{ key: amber.key, read: false }, { label: "Traslados", read: false }],
+      latest: [
+        { key: amber.key, departureId: departure.id, programName: program.title, dueOn: "2040-01-22", level: "amber" },
+        { key: expect.any(String), departureId: departure.id, programName: program.title, dueOn: "2040-01-31", level: "amber" },
+      ],
     });
 
     vi.setSystemTime(new Date("2040-01-02T13:00:00Z"));
@@ -52,7 +55,7 @@ test("read state follows the user and the level, with missing air deadlines show
     expect(await unreadAlerts(first.id)).toMatchObject({
       count: 2,
       urgentCount: 1,
-      latest: [{ key: red.key }, { label: "Traslados" }],
+      latest: [{ key: red.key }, { dueOn: "2040-01-31" }],
     });
     expect(seatStats(await listOperationRows())).toMatchObject({ urgent: 1, exposed: 5 });
   } finally {

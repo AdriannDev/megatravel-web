@@ -1,9 +1,11 @@
 import { revalidatePath } from "next/cache";
+import type { SQL } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, expect, test, vi } from "vitest";
 import { validateSessionToken } from "../../../../lib/auth/session";
 import { saveOperation, type SaveOperationInput } from "../../../../lib/operations/composite";
 import { getDb } from "../../../../db/client";
-import { operationDeadlinesAction, saveOperationAction } from "./actions";
+import { operationDeadlinesAction, saveConsolidatedColumnsAction, saveOperationAction } from "./actions";
 
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => ({ value: "token" }) }) }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
@@ -66,5 +68,33 @@ test("the editor reads only the stored extra deadlines with their level, never b
 test.each(["marketing", "reservas", "ventas"] as const)("R2 %s cannot read the editor deadlines", async (role) => {
   vi.mocked(validateSessionToken).mockResolvedValue({ userId: "user-1", role });
   expect(await operationDeadlinesAction(input.departureId)).toEqual({ error: "forbidden" });
+  expect(getDb).not.toHaveBeenCalled();
+});
+
+test.each(["marketing", "ventas", "reservas", "producto", "administrador"] as const)("R7 %s saves optional columns for the signed-in user", async (role) => {
+  vi.mocked(validateSessionToken).mockResolvedValue({ userId: "user-1", role });
+  const where = vi.fn<(_: SQL) => Promise<unknown[]>>().mockResolvedValue([]);
+  const set = vi.fn(() => ({ where }));
+  vi.mocked(getDb).mockReturnValue({ update: () => ({ set }) } as unknown as ReturnType<typeof getDb>);
+  expect(await saveConsolidatedColumnsAction(["duration", "pt"])).toEqual({ ok: true });
+  expect(set).toHaveBeenCalledExactlyOnceWith({ consolidatedColumns: ["duration", "pt"] });
+  expect(new PgDialect().sqlToQuery(where.mock.calls[0][0])).toEqual({
+    sql: '"users"."id" = $1', params: ["user-1"], typings: ["uuid"],
+  });
+  expect(await saveConsolidatedColumnsAction([])).toEqual({ ok: true });
+  expect(set).toHaveBeenLastCalledWith({ consolidatedColumns: [] });
+});
+
+test.each(["initial", "public", "tier", "unknown"])("R7 rejects column %s without writing", async (id) => {
+  vi.mocked(validateSessionToken).mockResolvedValue({ userId: "user-1", role: "ventas" });
+  expect(await saveConsolidatedColumnsAction(["duration", id])).toEqual({ error: "validation" });
+  expect(getDb).not.toHaveBeenCalled();
+});
+
+test("R7 requires an active session whose password can be used", async () => {
+  vi.mocked(validateSessionToken).mockResolvedValueOnce(null)
+    .mockResolvedValueOnce({ userId: "user-1", role: "ventas", mustChangePassword: true });
+  await expect(saveConsolidatedColumnsAction(["duration"])).rejects.toMatchObject({ digest: expect.stringContaining(";/admin/login;") });
+  await expect(saveConsolidatedColumnsAction(["duration"])).rejects.toMatchObject({ digest: expect.stringContaining(";/admin/cambiar-contrasena;") });
   expect(getDb).not.toHaveBeenCalled();
 });

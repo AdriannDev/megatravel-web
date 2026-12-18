@@ -17,7 +17,7 @@ export const SECTIONS: { key: SectionKey; title: string; description: string; ic
   { key: "departures", title: "Salidas y cupos", icon: Calendar,
     description: "Fechas, precios y cupos de cada salida. El cupo cambia como movimiento de Operaciones con motivo." },
   { key: "media-resources", title: "Galería, video y archivos", icon: ImageIcon,
-    description: "Imagen principal, galería, reel y recursos descargables de la ficha." },
+    description: "Imagen principal, galería y recursos descargables de la ficha." },
   { key: "includes", title: "Incluye y no incluye", icon: ListChecks, description: "Servicios incluidos, no incluidos y recurso visual." },
   { key: "itinerary", title: "Itinerario día a día", icon: Map, description: "Un bloque por día del viaje." },
   { key: "tables", title: "Hoteles, tarifas y suplementos", icon: Table, description: "Tablas de hoteles, tarifas y suplementos con sus notas." },

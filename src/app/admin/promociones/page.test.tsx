@@ -1,4 +1,4 @@
-import { renderToReadableStream } from "react-dom/server";
+import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { verifySession } from "../../../lib/auth/dal";
 import { listPromotions } from "../../../lib/content/promotions";
@@ -23,7 +23,7 @@ vi.mock("./actions", () => ({ upsertPromotion: vi.fn() }));
 
 const promotion = {
   id: "promo", name: "Campaña de verano", label: "Verano", style: "flash_sale", color: "#243649", startsOn: "2026-12-01",
-  endsOn: "2026-12-30", version: 3, updatedAt: new Date("2026-12-06"), linkedDepartures: 4,
+  endsOn: "2026-12-30", design: "generica", version: 3, updatedAt: new Date("2026-12-06"), linkedDepartures: 4,
 } as const;
 let settle: () => Promise<void>;
 
@@ -65,14 +65,30 @@ function editor(canDelete = false) {
   vi.mocked(useToast).mockReturnValue({ toast, dismiss: vi.fn() });
   return mountHooks(PromotionEditor, { items: [promotion], canWrite: true, canDelete }, undefined, ["PromotionForm"]);
 }
-const data = { name: "Cyber", label: "CYBER", color: "#123456", style: "cinta", startsOn: "", endsOn: "2027-02-01" };
+const data = { name: "Cyber", label: "CYBER", color: "#123456", style: "triple_incentivo", design: "semana_santa", startsOn: "", endsOn: "2027-02-01" };
 function submit(harness: ReturnType<typeof editor>) {
   vi.stubGlobal("FormData", class { get(name: keyof typeof data) { return data[name]; } });
   const form = findAll(harness.tree, (element) => element.type === "form")[0];
   harness.act(() => (form.props.onSubmit as (event: object) => void)({ preventDefault: vi.fn(), currentTarget: {} }));
 }
 
-test("R2 sends the style on create and the loaded version on edit", async () => {
+test("R9 offers independent label and card choices and previews the public label", () => {
+  const harness = editor();
+  harness.act(() => (byName(harness.tree, /Nueva promoción/, "button").props.onClick as () => void)());
+  const selects = findAll(harness.tree, (element) => element.type === "select");
+  expect(selects.map(({ props }) => [props.name, props.defaultValue])).toEqual([["design", "generica"], ["style", "estandar"]]);
+  expect(findAll(harness.tree, (element) => element.type === "option").map(({ props }) => props.children)).toEqual([
+    "Genérica", "Fiestas Patrias", "Semana Santa", "Crucero Mega", "Año Nuevo", "San Valentín", "Normal", "Flash Sale", "Triple Incentivo",
+  ]);
+  const input = findAll(harness.tree, (element) => element.props.name === "label")[0];
+  harness.act(() => (input.props.onChange as (event: object) => void)({ currentTarget: { value: "Cyber" } }));
+  expect(byName(harness.tree, "Cyber", "output")).toBeDefined();
+  harness.act(() => (selects[0].props.onChange as (event: object) => void)({ currentTarget: { value: "san_valentin" } }));
+  const preview = renderToStaticMarkup(byName(harness.tree, "Cyber", "output"));
+  expect(preview.match(/lucide-heart/g)).toHaveLength(2);
+});
+
+test("R9 sends the design and style on create and the loaded version on edit", async () => {
   vi.mocked(upsertPromotion).mockResolvedValue({ id: "promo", version: 4 });
   const harness = editor();
   harness.act(() => (byName(harness.tree, /Nueva promoción/, "button").props.onClick as () => void)());
@@ -84,6 +100,7 @@ test("R2 sends the style on create and the loaded version on edit", async () => 
   expect(findAll(harness.tree, (element) => element.type === "form")).toHaveLength(0);
   harness.act(() => (byName(harness.tree, "Editar Campaña de verano").props.onClick as () => void)());
   expect(findAll(harness.tree, (element) => element.props.name === "style")[0].props.defaultValue).toBe("flash_sale");
+  expect(findAll(harness.tree, (element) => element.props.name === "design")[0].props.defaultValue).toBe(promotion.design);
   submit(harness);
   await settle();
   expect(upsertPromotion).toHaveBeenLastCalledWith("promo", { ...data, startsOn: null }, 3);

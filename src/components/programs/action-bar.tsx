@@ -13,9 +13,10 @@
  * «Copiar enlace» copies the address and shows the «Enlace copiado» toast for 3.2 s; if the clipboard fails it opens a
  * dialog with the address selected. «Compartir» uses `navigator.share` and falls back to copying.
  */
-import { Clapperboard, FileText, FileType, Link2, Printer, Share2 } from "lucide-react";
+import { Clapperboard, FileText, FileType, Link2, Share2 } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { safeHttpsUrl } from "../../lib/content/format";
+import { trackPublicEvent } from "../public/ga4-analytics";
 import { buttonSubtle, focusRing } from "./detail";
 import { DetailDialog } from "./detail/dialog";
 
@@ -61,6 +62,7 @@ export function ProgramActionBar({ code, title, shareUrl, downloads, showPending
 
   async function share() {
     if (!publicUrl) return;
+    trackPublicEvent({ name: "share_click", method: typeof navigator.share === "function" ? "native" : "copy" });
     if (typeof navigator.share !== "function") return copyLink();
     try {
       await navigator.share({ title, url: publicUrl });
@@ -71,9 +73,9 @@ export function ProgramActionBar({ code, title, shareUrl, downloads, showPending
 
   const base = `/programas/${code}/descargables`;
   const downloadActions = [
-    ["Descargar Word", code && downloads?.wordUrl === `${base}/word` ? downloads.wordUrl : safeHttpsUrl(downloads?.wordUrl), FileType],
-    ["Descargar PDF", code && downloads?.pdfUrl === `${base}/pdf` ? downloads.pdfUrl : safeHttpsUrl(downloads?.pdfUrl), FileText],
-    ["Contenido para redes", safeHttpsUrl(downloads?.socialContentUrl), Clapperboard],
+    ["Descargar Word", code && downloads?.wordUrl === `${base}/word` ? downloads.wordUrl : safeHttpsUrl(downloads?.wordUrl), FileType, "word"],
+    ["Descargar PDF", code && downloads?.pdfUrl === `${base}/pdf` ? downloads.pdfUrl : safeHttpsUrl(downloads?.pdfUrl), FileText, "pdf"],
+    ["Contenido para redes", safeHttpsUrl(downloads?.socialContentUrl), Clapperboard, "social"],
   ] as const;
   const hasPendingDownloads = showPendingActions && downloadActions.some(([, href]) => !href);
   const unavailable = publicUrl ? undefined : unavailableId;
@@ -81,15 +83,20 @@ export function ProgramActionBar({ code, title, shareUrl, downloads, showPending
   return (
     <div className="grid gap-2 print:hidden">
       <div data-program-actions role="group" aria-label="Material del programa" className="flex flex-wrap gap-2 max-[760px]:grid max-[760px]:grid-cols-2">
-        {downloadActions.map(([label, href, Icon]) => {
+        {downloadActions.map(([label, href, Icon, type]) => {
           // Generated routes set Content-Disposition on success and can return a readable error page.
-          if (href) return <a key={label} className={action} href={href} download={!href.startsWith("/")}><Icon aria-hidden="true" size={16} className="shrink-0" />{label}</a>;
+          if (href) return <a key={label} className={action} href={href} target="_blank" rel="noopener noreferrer" data-download={type}
+            download={label !== "Contenido para redes" && !href.startsWith("/")}>
+            <Icon aria-hidden="true" size={16} className="shrink-0" />{label}<span className="sr-only"> (se abre en una pestaña nueva)</span>
+          </a>;
           return showPendingActions
             ? <button key={label} className={action} type="button" disabled aria-describedby={pendingId}><Icon aria-hidden="true" size={16} className="shrink-0" />{label}</button>
             : null;
         })}
-        <button className={action} type="button" onClick={() => window.print()}><Printer aria-hidden="true" size={16} />Imprimir</button>
-        <button className={action} type="button" onClick={copyLink} disabled={!publicUrl} aria-describedby={unavailable}><Link2 aria-hidden="true" size={16} />Copiar enlace</button>
+        <button className={action} type="button" onClick={() => {
+          trackPublicEvent({ name: "share_click", method: "copy" });
+          return copyLink();
+        }} disabled={!publicUrl} aria-describedby={unavailable}><Link2 aria-hidden="true" size={16} />Copiar enlace</button>
         <button className={action} type="button" onClick={share} disabled={!publicUrl} aria-describedby={unavailable}><Share2 aria-hidden="true" size={16} />Compartir</button>
       </div>
       {hasPendingDownloads && <p id={pendingId} className="text-xs text-home-catalog-muted">Disponible próximamente</p>}

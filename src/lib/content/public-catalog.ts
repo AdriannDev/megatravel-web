@@ -3,7 +3,7 @@ import { cacheLife, cacheTag } from "next/cache";
 import type { ProgramCardImage } from "../../components/programs/program-card";
 import { getDb } from "../../db/client";
 import {
-  programs, zones, settings, departureOperations, departures, promotions, countries, programCountries, categories, destinations, programZones, airlines,
+  programs, zones, settings, departureOperations, departures, promotions, countries, programCountries, programZones, airlines,
   cruiseLines, programAirlines, programCardPromotions, programRates, supplements, itineraryDays, programListItems, programHotels, optionalTours, programOptionalTours, tourCatalog,
 } from "../../db/schema";
 import { getProgramCardImages } from "../media/program-media";
@@ -12,23 +12,24 @@ import { type ProgramJson, type ProgramRows, serializeProgram } from "./export";
 import { parseMtpe } from "./mtpe";
 import {
   CATALOG_PAGE_SIZE, type CatalogFacetOptions, type CatalogPageResult,
-  type CatalogQuery, type CatalogSort, ACTIVE_PROMOTIONS, isCatalogValue, isReservedPromotion, NEW_PROMOTION, parseCatalogParams,
-  type RawCatalogParams,
+  type CatalogQuery, type CatalogSort, ACTIVE_PROMOTIONS, catalogRangeErrors, isCatalogValue, isReservedPromotion, NEW_PROMOTION, parseCatalogParams,
+  PROGRAM_TIERS, type RawCatalogParams,
 } from "./public-catalog-params";
+import { isDepartureAvailable } from "./rules";
 import { hoursSince } from "./time";
 
 // Server-only. Spec 003 Parte 2 §6 (Board P4 option a): search and filters run in JS over a cached snapshot of the
 // published catalog (≤ 300 programs, RNF-03); `unaccent` is not installed, so text is folded like editor.ts.
 
 /** A public program, its RF-02 content folded for search (lower case, no accents) and its card image (005 R13). */
-export type CatalogEntry = { program: ProgramJson; text: string; cardImage?: ProgramCardImage | null };
+export type CatalogEntry = { program: ProgramJson; text: string; cardImage?: ProgramCardImage | null; lastModified?: Date };
 
 const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
 /** R10: every searchable block of RF-02 except the MTPE code, which is matched exactly (110038 is not 10038). */
 export function indexProgram(program: ProgramJson, airlineIatas: (string | null)[] = []): CatalogEntry {
   const text = [
-    program.title, ...program.zones, ...program.countries, ...program.cities, program.destination ?? "", program.category, ...program.airlines,
+    program.title, ...program.zones, ...program.countries, ...program.cities, program.destination ?? "", ...program.airlines,
     ...airlineIatas, program.cruiseLine ?? "", program.flightLabel ?? "", program.airRoute ?? "",
     ...program.itinerary.flatMap((day) => [day.title, day.body]),
     ...program.hotels.flatMap((hotel) => [hotel.country, hotel.city, hotel.hotel, hotel.category]),
@@ -42,25 +43,27 @@ export function indexProgram(program: ProgramJson, airlineIatas: (string | null)
 /** Current instant, read through time.ts (the only module that reads the clock, spec 002 §6). */
 const now = () => new Date(Math.round(hoursSince(new Date(0)) * 3_600_000));
 
-// R18: only the columns needed by serializeProgram and the snapshot joins.
+// R18 and 007 R3: only the columns needed for public content, joins and the saved revision date.
 const PROGRAM_COLUMNS = {
   id: programs.id, mtpeCode: programs.mtpeCode, title: programs.title, days: programs.days, nights: programs.nights,
-  cities: programs.cities, origin: programs.origin, flightLabel: programs.flightLabel, airRoute: programs.airRoute,
+  cities: programs.cities, origin: programs.origin, destination: programs.destination, tier: programs.tier,
+  flightLabelTyped: programs.flightLabelTyped, airRoute: programs.airRoute,
   bookingUrl: programs.bookingUrl, descriptionUrl: programs.descriptionUrl, hotelNotes: programs.hotelNotes,
   rateNotes: programs.rateNotes, supplementNotes: programs.supplementNotes, useGlobalConditions: programs.useGlobalConditions,
   embedUrl: programs.embedUrl, reelUrl: programs.reelUrl, reelCaption: programs.reelCaption,
   legalNotice: programs.legalNotice, relatedSubtitle: programs.relatedSubtitle,
   newBadgeEnabled: programs.newBadgeEnabled, newBadgeLabel: programs.newBadgeLabel,
-  newBadgeEndsOn: programs.newBadgeEndsOn,
+  newBadgeEndsOn: programs.newBadgeEndsOn, updatedAt: programs.updatedAt,
 };
 const DEPARTURE_COLUMNS = {
   programId: departures.programId, date: departures.date, quota: departures.quota, quotaVisible: departures.quotaVisible,
   lastSeats: departures.lastSeats, lastSeatsThreshold: departureOperations.lastSeatsThreshold, priceDouble: departures.priceDouble,
   pricePrevious: departures.pricePrevious, priceCondition: departures.priceCondition, state: departures.state,
-  retirementLeadDays: departures.retirementLeadDays, priority: departures.priority,
+  retirementLeadDays: departures.retirementLeadDays, priority: departures.priority, updatedAt: departures.updatedAt,
 };
 const PROMOTION_COLUMNS = {
-  label: promotions.label, color: promotions.color, style: promotions.style, startsOn: promotions.startsOn, endsOn: promotions.endsOn,
+  id: promotions.id, label: promotions.label, color: promotions.color, style: promotions.style, design: promotions.design,
+  startsOn: promotions.startsOn, endsOn: promotions.endsOn,
 };
 
 const byProgram = <T extends { programId: string }>(rows: T[]) => {
@@ -84,10 +87,9 @@ export async function loadPublishedCatalogSnapshot(): Promise<CatalogEntry[]> {
   cacheLife({ stale: 30, revalidate: 60, expire: 60 });
   const db = getDb();
   const published = await db.select({
-    program: PROGRAM_COLUMNS, destination: destinations.name, destinationZone: zones.name, cruiseLine: cruiseLines.name, category: categories.name,
+    program: PROGRAM_COLUMNS, cruiseLine: cruiseLines.name,
   }).from(programs)
-    .leftJoin(destinations, eq(programs.destinationId, destinations.id)).leftJoin(zones, eq(destinations.name, zones.name))
-    .leftJoin(categories, eq(programs.categoryId, categories.id)).leftJoin(cruiseLines, eq(programs.cruiseLineId, cruiseLines.id))
+    .leftJoin(cruiseLines, eq(programs.cruiseLineId, cruiseLines.id))
     .where(eq(programs.state, "publicado")).orderBy(asc(programs.mtpeCode));
   if (published.length === 0) return [];
   const ids = published.map(({ program }) => program.id);
@@ -130,28 +132,24 @@ export async function loadPublishedCatalogSnapshot(): Promise<CatalogEntry[]> {
     getProgramCardImages(ids),
   ]);
 
-  const names = (rows: { programId: string; name: string }[]) => {
-    const of = byProgram(rows);
-    return (id: string) => of(id).map((row) => row.name);
-  };
-  const [countryOf, zonesOf] = [countryRows, zoneRows].map(names);
+  const countryOf = byProgram(countryRows);
+  const zonesOf = byProgram(zoneRows);
   const airlineOf = byProgram(airlineRows);
+  const clock = { timezone: config.timezone, now: now() };
   const departureOf = byProgram(departureRows.map(({ departure, promotion }) => ({ ...departure, promotion })));
   const cardPromotionsOf = byProgram(cardPromotionRows);
   const [rateOf, supplementOf] = [rateRows, supplementRows].map(byProgram);
   const [dayOf, itemOf, hotelOf, tourOf] = [byProgram(dayRows), byProgram(itemRows), byProgram(hotelRows), byProgram([...tourRows, ...sharedTourRows].sort((a, b) => a.position - b.position))];
-  const clock = { timezone: config.timezone, now: now() };
   return published
-    .map(({ program, destination, destinationZone, cruiseLine, category }) => {
-      const links = zonesOf(program.id);
-      const zoneNames = links.length ? links : destinationZone ? [destinationZone] : [];
+    .map(({ program, cruiseLine }) => {
+      const programDepartures = departureOf(program.id);
       const rows: ProgramRows = {
-        program, zones: zoneNames, destination, cruiseLine, category,
+        program, zones: zonesOf(program.id).map(({ name }) => name), cruiseLine,
         defaultConditions: config.defaultConditions, defaultLegalNotice: config.legalNotice,
-        countries: countryOf(program.id),
+        countries: countryOf(program.id).map(({ name }) => name),
         airlines: airlineOf(program.id).map(({ name }) => name),
         cardPromotions: cardPromotionsOf(program.id),
-        departures: departureOf(program.id),
+        departures: programDepartures,
         rates: rateOf(program.id),
         supplements: supplementOf(program.id),
         itinerary: dayOf(program.id),
@@ -159,11 +157,18 @@ export async function loadPublishedCatalogSnapshot(): Promise<CatalogEntry[]> {
         hotels: hotelOf(program.id),
         optionalTours: tourOf(program.id),
       };
-      return { id: program.id, rows };
+      const lastModified = programDepartures.reduce(
+        (latest, departure) => departure.updatedAt > latest && isDepartureAvailable(departure, clock) ? departure.updatedAt : latest,
+        program.updatedAt,
+      );
+      return { id: program.id, program: serializeProgram(rows, clock), lastModified };
     })
-    .map(({ id, rows }) => ({ id, program: serializeProgram(rows, clock) }))
     .filter(({ program }) => program.departures.length > 0)
-    .map(({ id, program }) => ({ ...indexProgram(program, airlineOf(id).map(({ iata }) => iata)), cardImage: cardImages.get(id) ?? null }));
+    .map(({ id, program, lastModified }) => ({
+      ...indexProgram(program, airlineOf(id).map(({ iata }) => iata)),
+      cardImage: cardImages.get(id) ?? null,
+      lastModified,
+    }));
 }
 
 /** R10: every term must match; a term that is an MTPE code (`10038`, `MTPE-10038`) also matches that exact program. */
@@ -178,14 +183,16 @@ const anyOf = <T>(selected: readonly T[], matches: (value: T) => boolean) => sel
  */
 function matchesFilters(program: ProgramJson, query: CatalogQuery): boolean {
   const { departures } = program;
+  const { desde, hasta, mes } = query;
   return anyOf(query.zona, (value) => program.zones.includes(value))
     && anyOf(query.pais, (value) => program.countries.includes(value))
-    && anyOf(query.mes, (month) => departures.some((departure) => departure.date.startsWith(`${month}-`)))
+    && ((!desde && !hasta && mes.length === 0) || departures.some(({ date }) =>
+      (!desde || date >= desde) && (!hasta || date <= hasta) && anyOf(mes, (month) => date.startsWith(`${month}-`))))
     && anyOf(query.aerolinea, (value) => program.airlines.includes(value))
-    && anyOf(query.categoria_hotel, (value) => program.hotels.some((hotel) => hotel.category === value))
+    && anyOf(query.categoria, (value) => program.tier === value)
     && anyOf(query.promocion, (value) => (value === NEW_PROMOTION ? program.newBadge !== null : departures.some((departure) =>
       departure.promotion !== null && (value === ACTIVE_PROMOTIONS
-        || (!isReservedPromotion(value) && departure.promotion.label === value)))))
+        || (!isReservedPromotion(value) && (departure.promotion.id === value || departure.promotion.label === value))))))
     && anyOf(query.naviera, (value) => program.cruiseLine === value)
     && (!query.crucero || program.cruiseLine !== null);
 }
@@ -220,20 +227,24 @@ function facetsOf(programs: ProgramJson[]): CatalogFacetOptions {
       zoneCounts.set(zone, (zoneCounts.get(zone) ?? 0) + 1);
     }
   }
-  const styles = new Map<string, CatalogFacetOptions["promotions"][number]["style"]>();
+  const promotionsByLabel = new Map<string, CatalogFacetOptions["promotions"][number]>();
   for (const { promotion } of departuresOf) {
-    if (promotion && !isReservedPromotion(promotion.label) && !styles.has(promotion.label)) styles.set(promotion.label, promotion.style);
+    if (!promotion) continue;
+    const { id, label, style, design } = promotion;
+    if (isCatalogValue(label) && !isReservedPromotion(label) && !promotionsByLabel.has(label)) {
+      promotionsByLabel.set(label, { id, value: label, label, style, design });
+    }
   }
   return {
     zones: sorted([...zoneCounts.keys()]).map((name) => ({ name, count: zoneCounts.get(name) ?? 0 })),
     countries: sorted(programs.flatMap((program) => program.countries)),
     months: [...new Set(departuresOf.map((departure) => departure.date.slice(0, 7)))].sort(),
     airlines: sorted(programs.flatMap((program) => program.airlines)),
-    hotelCategories: sorted(programs.flatMap((program) => program.hotels.map((hotel) => hotel.category))),
+    tiers: PROGRAM_TIERS.filter((tier) => programs.some((program) => program.tier === tier)),
     promotions: [
       ...(programs.some((program) => program.newBadge !== null)
-        ? [{ value: NEW_PROMOTION, label: "Nuevo producto", style: "nuevo" as const }] : []),
-      ...sorted([...styles.keys()]).map((label) => ({ value: label, label, style: styles.get(label) ?? "estandar" })),
+        ? [{ id: null, value: NEW_PROMOTION, label: "Nuevo producto", style: "nuevo", design: null } as const] : []),
+      ...[...promotionsByLabel.values()].sort((a, b) => a.label.localeCompare(b.label, "es")),
     ],
     cruiseLines: sorted(programs.flatMap((program) => (program.cruiseLine === null ? [] : [program.cruiseLine]))),
   };
@@ -243,8 +254,10 @@ function facetsOf(programs: ProgramJson[]): CatalogFacetOptions {
 export function filterCatalogSnapshot(snapshot: CatalogEntry[], query: CatalogQuery): CatalogPageResult {
   const terms = fold(query.q).split(/\s+/).map((term) => term.replace(/["“”«»]/g, "")).filter(Boolean);
   const key = SORT_KEYS[query.orden];
+  const rangeErrors = catalogRangeErrors(query);
+  const filters = rangeErrors ? { ...query, desde: undefined, hasta: undefined } : query;
   const matches = snapshot.filter(matchesTerms(terms))
-    .filter((entry) => matchesFilters(entry.program, query))
+    .filter((entry) => matchesFilters(entry.program, filters))
     .map((entry) => ({ entry, key: key(entry.program) }))
     .sort((a, b) => compareKeys(a.key, b.key) || a.entry.program.code - b.entry.program.code)
     .map((match) => match.entry);
@@ -260,6 +273,7 @@ export function filterCatalogSnapshot(snapshot: CatalogEntry[], query: CatalogQu
     page,
     totalPages,
     facets: facetsOf(snapshot.map((entry) => entry.program)),
+    ...(rangeErrors ? { rangeErrors } : {}),
   };
 }
 

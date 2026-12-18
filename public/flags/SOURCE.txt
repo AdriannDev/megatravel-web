@@ -1,0 +1,2 @@
+https://github.com/lipis/flag-icons/tree/be7326a805e1b9fbcc0afcce17cbe4fc5782ec57/flags/4x3
+ISO 3166-1 alpha-2 (country.json, iso = true)

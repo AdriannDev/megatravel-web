@@ -1,8 +1,12 @@
+import { and, eq } from "drizzle-orm";
+import { getDb } from "../../../../../db/client";
+import { programs } from "../../../../../db/schema";
 import { getAutomaticDocumentSource, getPublishedProgramJson } from "../../../../../lib/content/export";
 import { formatMtpe } from "../../../../../lib/content/mtpe";
 import { parsePublicProgramCode } from "../../../../../lib/content/public-detail";
 import { DocumentTooLarge, MAX_DOCUMENT_BYTES, MAX_PROJECTION_BYTES, projectProgramDocument } from "../../../../../lib/documents/program";
 import { renderProgramDocument } from "../../../../../lib/documents/render";
+import { getProgramMedia } from "../../../../../lib/media/program-media";
 
 const REQUEST_MS = 5000;
 const MAX_RENDERS = 2;
@@ -23,6 +27,14 @@ const messages = {
   500: "Ocurrió un error al generar el documento.",
   503: "La descarga no está disponible temporalmente. Reintenta en unos segundos.",
 };
+
+async function getDocumentGalleryPhoto(code: number) {
+  const [program] = await getDb().select({ id: programs.id }).from(programs)
+    .where(and(eq(programs.mtpeCode, code), eq(programs.state, "publicado")));
+  if (!program) return undefined;
+  const { media } = await getProgramMedia(program.id);
+  return media.gallery?.[0];
+}
 
 function downloadError(status: keyof typeof messages, backHref = "/", retryHref?: string) {
   const backLabel = backHref === "/" ? "Volver al catálogo" : "Volver al programa";
@@ -97,9 +109,12 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cod
     if (Buffer.byteLength(projection, "utf8") > MAX_PROJECTION_BYTES) return downloadError(422, backHref);
 
     let output: Buffer;
+    let photo: Awaited<ReturnType<typeof getDocumentGalleryPhoto>> | null;
     activeRenders++;
     try {
-      output = await renderProgramDocument(document, kind, checkDeadline);
+      photo = kind === "conditions" ? undefined : await getDocumentGalleryPhoto(code).catch(() => null);
+      checkDeadline();
+      output = await renderProgramDocument(document, kind, checkDeadline, photo ?? undefined);
     } finally {
       // The timeout can respond while the library still owns this render slot.
       activeRenders--;
@@ -114,6 +129,11 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cod
     const latestProjection = JSON.stringify(projectProgramDocument(latest.program, kind));
     checkDeadline();
     if (latestProjection !== projection) return downloadError(409, backHref, retryHref);
+    if (kind !== "conditions" && photo !== null) {
+      const latestPhoto = await getDocumentGalleryPhoto(code).catch(() => photo);
+      checkDeadline();
+      if (latestPhoto?.url !== photo?.url || latestPhoto?.alt !== photo?.alt) return downloadError(409, backHref, retryHref);
+    }
 
     return new Response(new Uint8Array(output), {
       headers: {

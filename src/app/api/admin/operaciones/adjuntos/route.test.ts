@@ -10,6 +10,7 @@ vi.mock(import("../../../../../lib/auth/session"), async (original) => ({ ...(aw
 vi.mock(import("../../../../../lib/operations/attachments"), () => ({ uploadAttachment: vi.fn() }));
 
 const URL = "https://example.test/api/admin/operaciones/adjuntos";
+const origin = "https://example.test";
 const DEPARTURE = "00000000-0000-4000-8000-000000000001";
 const MIB = 1024 * 1024;
 const png = (size = 4) => new File([new Uint8Array(size)], "a.png", { type: "image/png" });
@@ -21,7 +22,7 @@ function post(files = [png()], version = "7") {
   form.set("departureId", DEPARTURE);
   form.set("version", version);
   for (const file of files) form.append("file", file);
-  return POST(new Request(URL, { method: "POST", body: form }));
+  return POST(new Request(URL, { method: "POST", body: form, headers: { origin } }));
 }
 
 beforeEach(() => {
@@ -60,6 +61,13 @@ test("a temporary Administrator session cannot upload private attachments", asyn
   expect(uploadAttachment).not.toHaveBeenCalled();
 });
 
+test("requires origin evidence to upload attachments", async () => {
+  const request = new Request(URL, { method: "POST", body: new FormData() });
+  expect((await POST(request)).status).toBe(403);
+  expect(request.bodyUsed).toBe(false);
+  expect(uploadAttachment).not.toHaveBeenCalled();
+});
+
 test("rejects a 6 MiB file without calling the attachment service", async () => {
   const response = await post([png(6 * MIB)]);
   expect(response.status).toBe(413);
@@ -68,7 +76,7 @@ test("rejects a 6 MiB file without calling the attachment service", async () => 
 });
 
 test("checks the declared multipart size before reading the body", async () => {
-  const request = new Request(URL, { method: "POST", body: new FormData(), headers: { "content-length": String(100 * MIB) } });
+  const request = new Request(URL, { method: "POST", body: new FormData(), headers: { "content-length": String(100 * MIB), origin } });
   const response = await POST(request);
   expect(response.status).toBe(413);
   expect(request.bodyUsed).toBe(false);
@@ -80,7 +88,7 @@ test("cancels an oversized body without a Content-Length header", async () => {
   const chunk = new Uint8Array(MIB);
   const body = new ReadableStream({ pull: (controller) => controller.enqueue(chunk), cancel });
   const request = new Request(URL, {
-    method: "POST", body, headers: { "content-type": "multipart/form-data; boundary=upload" }, duplex: "half",
+    method: "POST", body, headers: { "content-type": "multipart/form-data; boundary=upload", origin }, duplex: "half",
   } as RequestInit);
   const response = await POST(request);
   expect(response.status).toBe(413);

@@ -1,9 +1,10 @@
 "use client";
 
+import { AirlineName } from "../../../../../components/programs/country-airline";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronDown, ChevronUp, Columns3, Download, ListFilter, Pencil, Plane, RotateCcw, Search, UsersRound } from "lucide-react";
-import { Fragment, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode, type ToggleEvent } from "react";
 import type { DeadlineView } from "../../../../../lib/operations/detail";
 import type { OperationRow } from "../../../../../lib/operations/rows";
 import { PageHeader } from "../../../_ui/page-header";
@@ -11,7 +12,7 @@ import { buttonSecondary, field } from "../../../_ui/styles";
 import { useToast } from "../../../_ui/toast";
 import { AlertLevelBadge } from "../../_ui/alert-level";
 import { OperationEditor } from "../../_editors/operation-editor";
-import { operationDeadlinesAction } from "../actions";
+import { operationDeadlinesAction, saveConsolidatedColumnsAction } from "../actions";
 import {
   COLUMNS, CSV_FILE_NAME, EMPTY_FILTERS, STATUS_CHOICES, STATUS_LABELS, TYPE_LABELS, activeFilterCount, airlineName, alertChoices,
   filterRows, footerTotals, formatDate, formatFare, formatMonth, groupStock, inOperation, monthStarts, sortRows, stockStats, toCsv, zoneColor, zoneName,
@@ -61,6 +62,7 @@ function cell(column: Column, row: OperationRow, today: string): ReactNode {
         <strong className="font-bold">{row.programName}</strong>{row.route && <small className="text-xs font-medium text-mt-muted">{row.route}</small>}
       </Link>
     );
+    case "airline": return row.airline ? <AirlineName {...row.airline} name={airlineName(row)} /> : airlineName(row);
     case "type": return <Badge tone={row.type}>{TYPE_LABELS[row.type]}</Badge>;
     case "fare": return row.internalPrice === null ? "—" : (
       <span className="inline-flex items-center gap-1.5 font-semibold whitespace-nowrap">
@@ -89,10 +91,11 @@ function download(csv: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function Consolidated({ rows: all, today, range, canEdit, canEditState, canSeePassengers }: {
+export function Consolidated({ rows: all, today, range, initialColumns, canEdit, canEditState, canSeePassengers }: {
   rows: OperationRow[];
   today: string;
   range: { from?: string; to?: string };
+  initialColumns?: ColumnId[];
   canEdit: boolean;
   canEditState: boolean;
   canSeePassengers: boolean;
@@ -101,9 +104,50 @@ export function Consolidated({ rows: all, today, range, canEdit, canEditState, c
   const { toast } = useToast();
   const [filters, setFilters] = useState<Filters>(() => ({ ...EMPTY_FILTERS, from: range.from ?? "", to: range.to ?? "" }));
   const [sort, setSort] = useState<Sort>({ key: "date", direction: 1 });
-  const [extraColumns, setExtraColumns] = useState<ColumnId[]>([]);
+  const [extraColumns, setExtraColumns] = useState<ColumnId[]>(initialColumns ?? []);
+  const savedColumns = useRef(extraColumns);
+  const [menu, setMenu] = useState<HTMLDetailsElement | null>(null);
   const [loadingId, setLoadingId] = useState<string>();
   const [editing, setEditing] = useState<{ row: OperationRow; deadlines: DeadlineView[] }>();
+
+  function toggleMenu({ currentTarget }: ToggleEvent<HTMLDetailsElement>) {
+    if (currentTarget.open) setMenu(currentTarget);
+    else setMenu((open) => open === currentTarget ? null : open);
+  }
+
+  useEffect(() => {
+    if (!menu) return;
+    function close() {
+      if (!menu?.open) return;
+      menu.open = false;
+      menu.querySelector("summary")?.focus();
+    }
+    function outside(event: MouseEvent) {
+      if (!menu?.contains(event.target as Node)) close();
+    }
+    function escape(event: KeyboardEvent) {
+      if (event.key === "Escape") close();
+    }
+    document.addEventListener("click", outside, true);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("click", outside, true);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [menu]);
+
+  async function toggleColumn(id: ColumnId, checked: boolean) {
+    const next = checked ? [...extraColumns, id] : extraColumns.filter((item) => item !== id);
+    setExtraColumns(next);
+    const result = await saveConsolidatedColumnsAction(next).catch(() => null);
+    if (result && !("error" in result)) {
+      savedColumns.current = next;
+      return;
+    }
+    const previous = savedColumns.current;
+    setExtraColumns((current) => current === next ? previous : current);
+    toast("No se pudieron guardar las columnas. Inténtalo de nuevo.", "warning");
+  }
 
   const navigate = (next: Filters) => {
     const params = new URLSearchParams();
@@ -138,6 +182,7 @@ export function Consolidated({ rows: all, today, range, canEdit, canEditState, c
   const starts = sort.key === "date" ? monthStarts(rows) : new Set<string>();
   const totals = footerTotals(rows, today);
   const zoneStock = groupStock(rows, "zone", today);
+  const carriers = new Map(rows.map((row) => [airlineName(row), row.airline]));
   const airlineStock = groupStock(rows, "airline", today);
   const zones = [...new Set(all.map(zoneName))].sort((a, b) => a.localeCompare(b, "es"));
   const airlines = [...new Set(all.map(airlineName))].sort((a, b) => a.localeCompare(b, "es"));
@@ -158,7 +203,7 @@ export function Consolidated({ rows: all, today, range, canEdit, canEditState, c
         <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.92fr)] gap-3">
           <StockSummary totals={stockStats(scoped)} status={filters.status} onStatus={(value: StatusFilter) => change("status", value)} />
           <StockDetail title="Bloqueos por zona" dimension="Zona" breakdown={zoneStock} count={`${zoneStock.length} ${zoneStock.length === 1 ? "zona" : "zonas"}`} />
-          <StockDetail title="Bloqueo por aerolínea" dimension="Aerolínea" breakdown={airlineStock}
+          <StockDetail title="Bloqueo por aerolínea" dimension="Aerolínea" breakdown={airlineStock} carriers={carriers}
             count={`${airlineStock.length} ${airlineStock.length === 1 ? "aerolínea" : "aerolíneas"}`} />
         </div>
         {rows.length > 0 && <p id="stock-available-note" className="mt-1.5 text-xs text-mt-secondary">Los cupos disponibles corresponden a salidas en operación.</p>}
@@ -182,7 +227,7 @@ export function Consolidated({ rows: all, today, range, canEdit, canEditState, c
           <div className="min-w-0 flex-[1_1_115px]"><SelectField label="Estatus" value={groupedStatus ? "" : filters.status} onChange={(value) => change("status", value)}
             choices={STATUS_CHOICES} all="Todos" /></div>
           <div className="flex flex-none gap-2">
-            <details className="relative">
+            <details className="relative" onToggle={toggleMenu}>
               <summary className={`${buttonSecondary} list-none [&::-webkit-details-marker]:hidden`}><ListFilter className="size-4" aria-hidden="true" />Más filtros</summary>
               <div className="absolute end-0 top-[calc(100%+5px)] z-20 grid w-[232px] gap-2 rounded-[10px] border border-mt-border bg-white p-3 shadow-[0_8px_28px_#0a264627]">
                 <SelectField label="Tipo" value={filters.type} onChange={(value) => change("type", value)} choices={Object.entries(TYPE_LABELS)} all="Todos" />
@@ -193,14 +238,14 @@ export function Consolidated({ rows: all, today, range, canEdit, canEditState, c
                   choices={[["visible", "Visible"], ["hidden", "Oculta"]]} all="Todas" />
               </div>
             </details>
-            <details className="relative">
+            <details className="relative" onToggle={toggleMenu}>
               <summary className={`${buttonSecondary} list-none [&::-webkit-details-marker]:hidden`}><Columns3 className="size-4" aria-hidden="true" />Columnas</summary>
               <fieldset className="absolute end-0 top-[calc(100%+5px)] z-20 grid w-[212px] rounded-[10px] border border-mt-border bg-white p-3 shadow-[0_8px_28px_#0a264627]">
                 <legend className="float-left mb-1 text-sm font-bold text-mt-ink">Columnas adicionales</legend>
                 {COLUMNS.filter((column) => column.optional).map((column) => (
                   <label key={column.id} className="flex min-h-11 items-center gap-2 text-xs text-mt-ink">
                     <input type="checkbox" name={`column:${column.id}`} className="size-4 accent-mt-blue" checked={extraColumns.includes(column.id)}
-                      onChange={(event) => setExtraColumns((previous) => event.target.checked ? [...previous, column.id] : previous.filter((id) => id !== column.id))} />
+                      onChange={(event) => toggleColumn(column.id, event.target.checked)} />
                     {column.label}
                   </label>
                 ))}

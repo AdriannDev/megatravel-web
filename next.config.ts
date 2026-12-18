@@ -26,14 +26,20 @@ const r2PathSuffixes = r2Url?.pathname === "/" ? ["/*", "/**/*"] : ["/**/*"];
 const nextConfig: NextConfig = {
   agentRules: false,
   cacheComponents: true,
+  htmlLimitedBots: /.*/,
+  // Preserve the router origin so unavailable-program rewrites stay internal behind TLS termination.
+  skipProxyUrlNormalize: true,
   images: {
-    remotePatterns: r2Url ? r2PathSuffixes.map((suffix) => ({
-      protocol: "https" as const,
-      hostname: escapePatternLiteral(r2Url.hostname),
-      port: r2Url.port,
-      pathname: escapePatternLiteral(r2Url.pathname).replace(/\/$/, "") + suffix,
-      search: "",
-    })) : [],
+    remotePatterns: [
+      { protocol: "https", hostname: "i.ytimg.com", port: "", pathname: "/vi/**", search: "" },
+      ...(r2Url ? r2PathSuffixes.map((suffix) => ({
+        protocol: "https" as const,
+        hostname: escapePatternLiteral(r2Url.hostname),
+        port: r2Url.port,
+        pathname: escapePatternLiteral(r2Url.pathname).replace(/\/$/, "") + suffix,
+        search: "",
+      })) : []),
+    ],
   },
   partialPrefetching: true,
   turbopack: {

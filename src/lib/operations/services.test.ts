@@ -2,12 +2,12 @@ import { eq } from "drizzle-orm";
 import { updateTag } from "next/cache";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { getDb } from "../../db/client";
-import { alertReads, departureOperations, departures, operationAudit, programs, quotaHistory, quotaMovements, stateChanges, users } from "../../db/schema";
+import { alertReads, departureOperations, departures, operationAudit, passengerDocuments, programs, quotaHistory, quotaMovements, stateChanges, users } from "../../db/schema";
 import { registerTestSchema } from "../../db/test-schema";
 import type { Role } from "../auth/session";
 import { PUBLIC_CATALOG_TAG } from "../content/cache";
 import { markAlertsRead } from "./alerts";
-import { addPassenger, cancelBooking, cancelPassenger, createBooking, listBookings, updateBooking, updatePassenger } from "./bookings";
+import { addPassenger, cancelBooking, cancelPassenger, completeSeparation, createBooking, listBookings, updateBooking, updatePassenger, updateSeparation } from "./bookings";
 import { addDeadline, closeAirDeadline, closeDeadline, updateDeadline } from "./deadlines";
 import { addNote, listNotes } from "./notes";
 import { addMovement, setOperationalState, updateOperation } from "./quota";
@@ -54,6 +54,93 @@ const validation = { error: "validation" };
 const forbidden = { error: "forbidden" };
 const conflict = { error: "conflict" };
 
+test("holds seats against sales and other holds and releases them on return", async () => {
+  const departureId = await departure(9);
+  const sale = await createBooking({ departureId, version: 1, agency: "Agencia", passengers: [{ name: "Viajera A" }, { name: "Viajero B" }] });
+  if ("error" in sale) throw new Error(sale.error);
+  const input = { departureId, version: sale.departureVersion, agency: "Agencia", kind: "separacion", heldSeats: 3 } as const;
+  expect(await createBooking({ ...input, heldSeats: 8 })).toEqual(validation);
+  expect(await createBooking({ ...input, externalId: "PRUEBA-001" })).toEqual(validation);
+  expect(await createBooking({ ...input, passengers: [{ name: "Viajera C" }] })).toEqual(validation);
+  const hold = await createBooking(input);
+  if ("error" in hold) throw new Error(hold.error);
+  const target = { bookingId: hold.booking.id, version: hold.booking.version };
+  expect(await publicRow(departureId)).toMatchObject({ quota: 4 });
+  expect(await createBooking({ ...input, version: hold.departureVersion, heldSeats: 5 })).toEqual(validation);
+  expect(await createBooking({
+    departureId, version: hold.departureVersion, agency: "Otra agencia",
+    passengers: Array.from({ length: 5 }, (_, index) => ({ name: `Pasajero ${index}` })),
+  })).toEqual(validation);
+  expect(await updateSeparation({ ...target, heldSeats: 8 })).toEqual(validation);
+  expect(await addPassenger({ ...target, name: "Viajera C" })).toEqual(validation);
+  expect(await addMovement({ departureId, version: hold.departureVersion, kind: "devuelto", delta: -5, reason: "Ajuste" }))
+    .toMatchObject({ error: "validation", message: "El cupo total no puede ser menor que los vendidos y separados (5)" });
+  as("producto");
+  expect(await updateOperation({ departureId, version: 1, initialQuota: 4 }))
+    .toMatchObject({ error: "validation", message: "El cupo total no puede ser menor que los vendidos y separados (5)" });
+  as("reservas");
+  const edited = await updateSeparation({ ...target, heldSeats: 4, advisor: "Asesor A" });
+  expect(edited).toMatchObject({ booking: { heldSeats: 4, advisor: "Asesor A", version: target.version + 1 } });
+  expect(await publicRow(departureId)).toMatchObject({ quota: 3 });
+  expect(await cancelBooking({ ...target, reason: "Devuelta" })).toEqual(conflict);
+  expect(await cancelBooking({ ...target, version: target.version + 1, reason: "" })).toEqual(validation);
+  expect(await cancelBooking({ ...target, version: target.version + 1, reason: "Devuelta" }))
+    .toMatchObject({ booking: { status: "anulada", kind: "separacion", heldSeats: 4 } });
+  expect(await publicRow(departureId)).toMatchObject({ quota: 7 });
+  expect(await audit(target.bookingId)).toMatchObject([
+    { action: "alta" }, { action: "cambio" }, { action: "anulacion", after: { cancelReason: "Devuelta" } },
+  ]);
+});
+
+test.each([[3, 3], [6, 0]])("completes a hold of five with %i passengers and leaves %i available", async (count, quota) => {
+  const departureId = await departure(6);
+  const hold = await createBooking({ departureId, version: 1, agency: "Agencia", kind: "separacion", heldSeats: 5 });
+  if ("error" in hold) throw new Error(hold.error);
+  const target = { bookingId: hold.booking.id, version: hold.booking.version, externalId: "PRUEBA-002" };
+  const travelers = (length: number) => Array.from({ length }, (_, index) => ({ name: `Pasajero ${index}` }));
+  expect(await completeSeparation({ ...target, passengers: travelers(7) })).toEqual(validation);
+  as("ventas");
+  expect(await completeSeparation({ ...target, passengers: travelers(count) })).toEqual(forbidden);
+  as("reservas");
+  expect(await completeSeparation({ ...target, passengers: travelers(count) })).toMatchObject({
+    booking: { kind: "reserva", heldSeats: null, externalId: target.externalId },
+    passengers: travelers(count),
+  });
+  expect(await completeSeparation({ ...target, passengers: travelers(count) })).toEqual(conflict);
+  expect(await publicRow(departureId)).toMatchObject({ quota });
+});
+
+test("validates passenger documents and replaces them only when explicitly edited", async () => {
+  const departureId = await departure();
+  const passport = { type: "pasaporte", number: "PX000001", status: "ok", expiresOn: "2099-04-30" } as const;
+  const dni = { type: "dni", number: "00000001", status: "pendiente" } as const;
+  const input = { departureId, version: 1, agency: "Agencia" };
+  for (const documents of [[dni, passport], [dni, dni], [{ ...dni, expiresOn: passport.expiresOn }],
+    [{ ...dni, type: "carnet_extranjeria" as const, expiresOn: passport.expiresOn }]]) {
+    expect(await createBooking({ ...input, passengers: [{ name: "Viajera A", documents }] })).toEqual(validation);
+  }
+  const created = await createBooking({ ...input, passengers: [{ name: "Viajera A", documents: [passport] }] });
+  if ("error" in created) throw new Error(created.error);
+  const [traveler] = created.passengers;
+  const target = { passengerId: traveler.id, version: traveler.version };
+  const listed = () => listBookings(departureId);
+  expect(await listed()).toMatchObject({ bookings: [{ passengers: [{ documents: [passport] }] }] });
+  expect(await updatePassenger({ ...target, documents: [dni, passport] })).toEqual(validation);
+  const actor = traveler.createdBy;
+  await db().insert(passengerDocuments).values({ ...dni, passengerId: traveler.id, createdBy: actor, updatedBy: actor });
+  expect(await updatePassenger({ ...target, name: "Viajera B" })).toMatchObject({ passenger: { version: 2 } });
+  expect(await listed()).toMatchObject({ bookings: [{ passengers: [{ documents: [{ ...dni, expiresOn: null }, passport] }] }] });
+  expect(await updatePassenger({ ...target, documents: [] })).toEqual(conflict);
+  expect(await updatePassenger({ ...target, version: 2, documents: [passport] }))
+    .toMatchObject({ passenger: { documents: [passport], version: 3 } });
+  expect(await listed()).toMatchObject({ bookings: [{ passengers: [{ documents: [passport] }] }] });
+  expect((await audit(traveler.id)).at(-1)).toMatchObject({
+    action: "cambio", before: { documents: [dni, passport] }, after: { documents: [passport] },
+  });
+  expect(await updatePassenger({ ...target, version: 3, documents: [] })).toMatchObject({ passenger: { documents: [] } });
+  expect(await listed()).toMatchObject({ bookings: [{ passengers: [{ documents: [] }] }] });
+});
+
 test("lists passengers in booking order and appends later arrivals", async () => {
   const departureId = await departure();
   const initial = [{ name: "Luis" }, { name: "Ana" }, { name: "Carla" }];
@@ -91,7 +178,8 @@ test("R3 stores available seats, history and audit before invalidating public ca
   expect(await audit(passenger.id)).toMatchObject([
     { before: { status: "activo" }, after: { status: "anulado", cancelReason: "Cambio" } },
   ]);
-  expect(await addMovement({ departureId, version: 3, kind: "devuelto", delta: -10, reason: "Devuelto" })).toEqual(validation);
+  expect(await addMovement({ departureId, version: 3, kind: "devuelto", delta: -10, reason: "Devuelto" }))
+    .toEqual({ error: "validation", message: "El cupo total no puede ser menor que los vendidos y separados (1)" });
   expect(await publicRow(departureId)).toMatchObject({ quota: 9, version: 3 });
   expect(await history(departureId)).toHaveLength(2);
   expect(updateTag).toHaveBeenCalledTimes(2);

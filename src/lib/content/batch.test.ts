@@ -91,16 +91,44 @@ test("R6: one stale version in the batch is a conflict and nothing changes in an
   expect(await pg().$count(stateChanges)).toBe(0);
 });
 
-test("016 R4: a later invalid movement rolls back the first and leaves the catalog cache untouched", async () => {
+test("025 R8: sets the same total for departures with different sales", async () => {
+  const [a, b] = await three();
+  for (const [target, sold] of [[a, 2], [b, 1]] as const) {
+    await pg().update(departureOperations).set({ initialQuota: 9 }).where(eq(departureOperations.departureId, target.id));
+    await pg().update(departures).set({ quota: 9 - sold }).where(eq(departures.id, target.id));
+    const [booking] = await pg().insert(bookings).values({ departureId: target.id, agency: "Agencia de prueba" }).returning();
+    await pg().insert(passengers).values(Array.from({ length: sold }, () => ({ bookingId: booking.id, name: "Pasajero" })));
+  }
+  expect(await salidas.updateQuotasAction([a, b], 16, "Ajuste")).toMatchObject({ departures: expect.any(Array) });
+  expect((await all()).slice(0, 2)).toMatchObject([{ quota: 14 }, { quota: 15 }]);
+  expect(await pg().select().from(quotaMovements)).toMatchObject([
+    { delta: 7, kind: "ampliacion" }, { delta: 7, kind: "ampliacion" },
+  ]);
+});
+
+test("025 R8: a departure without operation data rejects a quota change and still allows a last-seats edit", async () => {
+  const [target] = await three();
+  const [departure] = await pg().select({ quota: departures.quota }).from(departures).where(eq(departures.id, target.id));
+  await pg().delete(departureOperations).where(eq(departureOperations.departureId, target.id));
+  expect(await salidas.updateQuotasAction([target], departure.quota + 1, "Ajuste")).toEqual({ error: "conflict" });
+  expect(await salidas.updateQuotasAction([target], departure.quota, "Ajuste", true))
+    .toEqual({ departures: [{ id: target.id, version: target.version + 1 }] });
+  expect(await pg().$count(quotaMovements)).toBe(0);
+});
+
+test("025 R12: a total below sold and held seats rolls back the batch and leaves the catalog cache untouched", async () => {
   const [a, b] = await three();
   const last = a.id < b.id ? b : a;
-  await pg().update(departureOperations).set({ initialQuota: 9999 }).where(eq(departureOperations.departureId, last.id));
-  await pg().update(departures).set({ quota: 9998 }).where(eq(departures.id, last.id));
+  await pg().update(departureOperations).set({ initialQuota: 9 }).where(eq(departureOperations.departureId, last.id));
+  await pg().update(departures).set({ quota: 4 }).where(eq(departures.id, last.id));
   const [booking] = await pg().insert(bookings).values({ departureId: last.id, agency: "Agencia" }).returning();
-  await pg().insert(passengers).values({ bookingId: booking.id, name: "Pasajero" });
+  await pg().insert(passengers).values([{ bookingId: booking.id, name: "Pasajero A" }, { bookingId: booking.id, name: "Pasajero B" }]);
+  await pg().insert(bookings).values({ departureId: last.id, agency: "Agencia", kind: "separacion", heldSeats: 3 });
   const before = await all();
   vi.mocked(updateTag).mockClear();
-  expect(await salidas.updateQuotasAction([a, b], 9999, "Ajuste", true)).toEqual({ error: "validation" });
+  expect(await salidas.updateQuotasAction([a, b], 4, "Ajuste", true)).toEqual({
+    error: "quota_below_sold", sold: 2, message: "El cupo total no puede ser menor que los vendidos y separados (5)",
+  });
   expect(await all()).toEqual(before);
   expect(await pg().$count(quotaHistory)).toBe(3);
   expect(await pg().$count(quotaMovements)).toBe(0);

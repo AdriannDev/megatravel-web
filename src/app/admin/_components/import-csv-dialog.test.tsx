@@ -96,9 +96,13 @@ test("UX5: programs show a link to each created draft and refresh the filtered l
   const { ui, button, select, request, onClose } = openImport("programs");
   expect(button("Descargar plantilla vacía")).toBeDefined();
   select(file);
-  const draft = { line: 2, key: "MTPE-20501", action: "create", errors: [], fields: { mtpe: 20501, titulo: "Ruta sur" } };
+  await request("Previsualizar", { error: { line: 1, message: "La columna categoria fue retirada." } }, 400);
+  expect(textOf(ui.tree)).toContain("La columna categoria fue retirada");
+  expect(button("Descargar plantilla actual")).toBeDefined();
+  const draft = { line: 2, key: "MTPE-20501", action: "create", errors: [], fields: { mtpe: 20501, titulo: "Ruta Sur", destino: "LA PAZ" } };
   const data = { dataset: "programs", counts: { ...counts, create: 1, update: 0, publishedUpdates: 0 }, rows: [draft] };
-  await request("Previsualizar", { data: { ...data, proof: "ok" } });
+  await request("Volver a previsualizar", { data: { ...data, proof: "ok" } });
+  expect(textOf(ui.tree)).toMatch(/Ruta Sur.*Destino.*LA PAZ/);
   await request("Aplicar importación", { data: { ...data, rows: [{ ...draft, state: "borrador", href: "/admin/programas/1" }] } });
   expect(byName(ui.tree, /Abrir borrador/, "a").props.href).toBe("/admin/programas/1");
   expect(textOf(ui.tree)).toMatch(/20501.*borrador/i);

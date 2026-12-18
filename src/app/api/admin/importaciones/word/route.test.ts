@@ -6,6 +6,7 @@ import { countries, sessions, users } from "../../../../../db/schema";
 import { registerTestSchema } from "../../../../../db/test-schema";
 import { hashPassword } from "../../../../../lib/auth/password";
 import { createSession, hashToken, type Role } from "../../../../../lib/auth/session";
+import { PERMISSIONS } from "../../../../../lib/content/permissions";
 import { POST } from "./route";
 
 const cookie = vi.hoisted(() => ({ value: "" }));
@@ -15,6 +16,7 @@ const { db } = registerTestSchema();
 const tokens = new Map<Role | "restricted", string>();
 const fixture = readFileSync(new URL("../../../../../lib/imports/fixtures/anonymized-program.docx", import.meta.url));
 const url = "http://internal.example/api/admin/importaciones/word";
+const origin = "http://internal.example";
 const countryId = randomUUID();
 
 beforeAll(async () => {
@@ -37,7 +39,7 @@ function upload(options: { headers?: HeadersInit; name?: string; files?: number;
   for (let i = 0; i < (options.files ?? 1); i++) {
     form.append("file", new File([options.bytes ?? new Uint8Array(fixture)], options.name ?? "fixture.docx"));
   }
-  return new Request(url, { method: "POST", headers: options.headers, body: form });
+  return new Request(url, { method: "POST", headers: options.headers ?? { origin }, body: form });
 }
 
 test.each([
@@ -65,7 +67,8 @@ test.each([
   { origin: "https://other.example" },
   { origin: "http://internal.example", "sec-fetch-site": "cross-site" },
   { "sec-fetch-site": "same-site" },
-])("bloquea POST de otro origen", async (headers) => {
+  {},
+])("bloquea POST sin evidencia de mismo origen", async (headers) => {
   const request = upload({ headers: new Headers(Object.entries(headers).filter((entry): entry is [string, string] => entry[1] !== undefined)) });
   expect((await POST(request)).status).toBe(403);
   expect(request.bodyUsed).toBe(false);
@@ -80,6 +83,20 @@ test.each(["administrador", "producto"] as const)("autoriza %s tras el proxy y p
     general: { data: { mtpeCode: 990011, countryIds: [countryId] } },
     rates: { data: [{ amount: 1250.5 }, { amount: 1480.25 }] },
   } } });
+});
+
+test("023 R15: separa los permisos de salidas y de tarifas en la respuesta", async () => {
+  const allowed = vi.spyOn(PERMISSIONS["departures.write"], "includes").mockReturnValue(false);
+  try {
+    const res = await POST(upload());
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ data: { blocks: {
+      departures: { data: [], issues: [{ code: "forbidden" }] },
+      rates: { data: [{ amount: 1250.5 }, { amount: 1480.25 }] },
+    } } });
+  } finally {
+    allowed.mockRestore();
+  }
 });
 
 test.each([
@@ -107,7 +124,7 @@ function pendingUpload() {
       started.resolve();
     },
   }, { highWaterMark: 0 });
-  const headers = { "content-type": "multipart/form-data; boundary=test" };
+  const headers = { "content-type": "multipart/form-data; boundary=test", origin };
   const request = new Request(url, { method: "POST", body: pending, headers, duplex: "half" } as RequestInit);
   return { request, started: started.promise, close };
 }

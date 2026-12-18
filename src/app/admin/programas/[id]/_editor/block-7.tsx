@@ -10,9 +10,9 @@ import { BlockField, SaveButton, blockInput, buttonSoft, heading, hint, iconButt
 import { priceAmount } from "./block-6";
 import type { BlockEditing } from "./editor";
 
-type Tour = { name: string; body: string; amount: string | null };
+type Tour = { name: string; body: string; amount: string | null; mediaAssetId?: string | null };
 type DraftTour = Tour & { key: number; addToCatalog?: boolean };
-export type CatalogTour = Tour & { id: string; city: string | null; mediaAssetId?: string | null };
+export type CatalogTour = Tour & { id: string; city: string | null };
 /** `images` resolves `mediaAssetId` to a public URL; `canCreate` is `taxonomies.write` (catalog entries). */
 export type ToursData = { saved: Tour[]; catalog: CatalogTour[]; shared: CatalogTour[]; images?: Record<string, string>; canCreate?: boolean };
 
@@ -100,6 +100,7 @@ export default function Block7({ data, editing }: { data: ToursData; editing?: B
   const [created, setCreated] = useState<CatalogTour[]>([]);
   const [query, setQuery] = useState("");
   const [creating, setCreating] = useState(false);
+  const [picking, setPicking] = useState<number | null>(null);
   const nextKey = useRef(saved.length);
   // A tour created from the editor is linked and saved at once («Guardar y vincular») once the link is staged.
   const saveLink = useRef(false);
@@ -112,11 +113,11 @@ export default function Block7({ data, editing }: { data: ToursData; editing?: B
   const dirty = editing?.isDirty("tours");
   const showError = editing?.failed === "tours";
   // Catalog inserts are one-time operations. A successful save clears the editor's dirty flag.
-  const tours: DraftTour[] = editing ? (dirty ? rows : rows.map(({ name, body, amount, key }) => ({ name, body, amount, key }))) :
+  const tours: DraftTour[] = editing ? (dirty ? rows : rows.map((row) => ({ ...row, addToCatalog: false }))) :
     saved.map((tour, key) => ({ ...tour, key }));
   const all = new Map([...shared, ...catalog, ...created].map((tour) => [tour.id, tour]));
   const linkedTours = (editing ? linked : shared.map(({ id }) => id)).flatMap((tourId) => all.get(tourId) ?? []);
-  const image = (tour: CatalogTour) => tour.mediaAssetId ? images[tour.mediaAssetId] : undefined;
+  const image = (tour: Tour) => tour.mediaAssetId ? images[tour.mediaAssetId] : undefined;
   const focus = (target: string) => requestAnimationFrame(() => document.getElementById(`${id}-${target}`)?.focus());
   const link = (next: string[]) => { setLinked(next); editing?.stage("sharedTours", { rows: next }); };
   const words = normalized(query.trim());
@@ -134,8 +135,8 @@ export default function Block7({ data, editing }: { data: ToursData; editing?: B
   const stage = (next: DraftTour[]) => {
     setRows(next);
     const invalid = next.some((row) => nameError(row, next) || invalidAmount(row.amount));
-    editing?.stage("tours", invalid ? null : { rows: next.map(({ name, body, amount, addToCatalog }) => ({
-      name: name.trim(), body, amount: amount === null ? null : priceAmount(amount), ...(addToCatalog && { addToCatalog }),
+    editing?.stage("tours", invalid ? null : { rows: next.map(({ name, body, amount, mediaAssetId, addToCatalog }) => ({
+      name: name.trim(), body, amount: amount === null ? null : priceAmount(amount), mediaAssetId: mediaAssetId ?? null, ...(addToCatalog && { addToCatalog }),
     })) });
   };
 
@@ -192,8 +193,10 @@ export default function Block7({ data, editing }: { data: ToursData; editing?: B
       <div><h3 id={`${id}-own`} className={heading}>Tours propios de este programa ({tours.length})</h3>
         <p className={hint}>Solo se muestran en esta ficha.</p></div>
       {tours.length ? <ul className="grid min-w-0 gap-3">{tours.map((tour, index) => {
-        const change = (field: keyof Tour, value: string) => stage(tours.map((row) => row.key === tour.key ? { ...row, [field]: value } : row));
+        const change = <K extends keyof Tour,>(field: K, value: Tour[K]) => stage(tours.map((row) => row.key === tour.key ? { ...row, [field]: value } : row));
         const amount = price(tour.amount);
+        const thumbnail = <div className="h-16 w-24 shrink-0 overflow-hidden rounded-lg border border-mt-border bg-mt-canvas">
+          <SafeImage src={image(tour)} alt="" fallbackLabel="Sin imagen" className="size-full object-cover" /></div>;
         return <li key={tour.key} className="grid min-w-0 gap-3 rounded-xl border border-mt-border bg-mt-canvas p-4 wrap-anywhere">
           {editing ? <fieldset className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_12rem]">
             <legend className="sr-only">Tour {index + 1}</legend>
@@ -202,6 +205,21 @@ export default function Block7({ data, editing }: { data: ToursData; editing?: B
             <BlockField label="Importe (opcional)" value={tour.amount ?? ""} change={(value) => change("amount", value)} decimal
               readOnly={editing.blocked} showError={showError} error={invalidAmount(tour.amount) ? amountError : undefined} />
             <div className="sm:col-span-2"><BlockField label="Descripción" value={tour.body} change={(value) => change("body", value)} multiline readOnly={editing.blocked} /></div>
+            <div className="grid content-start gap-1.5 text-xs font-bold text-mt-secondary sm:col-span-2">Imagen
+              <div className="flex flex-wrap items-center gap-3">
+                {thumbnail}
+                <button type="button" className={buttonSecondary} disabled={editing.blocked} onClick={() => setPicking(tour.key)}>
+                  <ImageIcon className="size-3.5" aria-hidden="true" />{tour.mediaAssetId ? "Cambiar imagen" : "Elegir de biblioteca"}</button>
+                {tour.mediaAssetId && <button type="button" className={iconButton} aria-label="Quitar imagen" disabled={editing.blocked}
+                  onClick={() => change("mediaAssetId", null)}><X className="size-4" aria-hidden="true" /></button>}
+              </div>
+              {picking === tour.key && <MediaPicker context="tours" title="Elegir imagen del tour" onClose={() => setPicking(null)}
+                onSelect={({ id, url }) => {
+                  if (url) setImages((map) => ({ ...map, [id]: url }));
+                  change("mediaAssetId", id);
+                  setPicking(null);
+                }} />}
+            </div>
             <div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-2">
               {tour.key >= saved.length ? <label className="inline-flex min-h-11 items-center gap-2 text-xs font-bold text-mt-secondary">
                 <input type="checkbox" className="size-4 accent-mt-blue" checked={Boolean(tour.addToCatalog)}
@@ -218,6 +236,7 @@ export default function Block7({ data, editing }: { data: ToursData; editing?: B
                 }}><Trash2 className="size-3.5" aria-hidden="true" />Quitar</button>
             </div>
           </fieldset> : <>
+            {image(tour) && thumbnail}
             <div className="flex flex-wrap items-baseline justify-between gap-2"><h4 className="text-sm font-bold text-mt-ink">{tour.name}</h4>
               {amount && <p className="text-sm font-extrabold text-mt-ink">{amount} <span className="text-xs font-normal text-mt-secondary">por persona</span></p>}</div>
             {tour.body && <p className="text-sm whitespace-pre-wrap text-mt-secondary">{tour.body}</p>}

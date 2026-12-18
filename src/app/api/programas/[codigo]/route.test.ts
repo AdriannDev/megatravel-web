@@ -3,7 +3,7 @@ import { getDb } from "../../../../db/client";
 import { registerTestSchema } from "../../../../db/test-schema";
 import {
   airlines, categories, countries, cruiseLines, departures, destinations, programAirlines, programCardPromotions, programCountries,
-  programListItems, programOptionalTours, programRates, programs, programZones, promotions, settings, tourCatalog, zones,
+  programHotels, programListItems, programOptionalTours, programRates, programs, programZones, promotions, settings, tourCatalog, zones,
 } from "../../../../db/schema";
 import type { ProgramJson } from "../../../../lib/content/export";
 import { GET } from "./route";
@@ -14,6 +14,7 @@ registerTestSchema();
 const get = (codigo: string) => GET(new Request(`http://test/api/programas/${codigo}`), { params: Promise.resolve({ codigo }) });
 let published = 0;
 let draft = 0;
+const flashId = "00000000-0000-4000-8000-000000000001";
 
 beforeAll(async () => {
   const db = getDb();
@@ -24,11 +25,12 @@ beforeAll(async () => {
   const [category] = await db.insert(categories).values({ name: "Circuitos" }).returning();
   const [europe, med] = await db.insert(zones).values([{ name: "Europa" }, { name: "Mediterráneo" }]).returning();
   const [flash] = await db.insert(promotions)
-    .values({ name: "Nombre interno", label: "Flash <i>Sale</i>", color: "#FF5420", style: "flash_sale" }).returning();
+    .values({ id: flashId, name: "Nombre interno", label: "Flash <i>Sale</i>", color: "#FF5420", style: "flash_sale", design: "fiestas_patrias" }).returning();
   const [program, other] = await db.insert(programs).values([
     {
       mtpeCode: 10001, title: "Europa <i>clásica</i>", days: 14, nights: 13, state: "publicado", cities: ["Roma", "París"],
-      destinationId: destination.id, categoryId: category.id, origin: "Lima", hotelNotes: ["<p>Llevar pasaporte</p>"],
+      destinationId: destination.id, categoryId: category.id, destination: "Villa Ámbar", flightLabelTyped: "Vuelo incluido",
+      tier: "plus", flightLabel: "Texto anterior", origin: "Lima", hotelNotes: ["<p>Llevar pasaporte</p>"],
       bookingUrl: "https://example.com/reservar", descriptionUrl: "https://example.com/descriptivo", cruiseLineId: line.id,
       newBadgeEnabled: true, newBadgeLabel: "<b>Estreno</b>", newBadgeEndsOn: "2099-12-31",
     },
@@ -43,6 +45,7 @@ beforeAll(async () => {
   const [tour] = await db.insert(tourCatalog).values({ name: "Visita guiada", body: "Casco antiguo", amount: "25", city: "Roma" }).returning();
   await db.insert(programCountries).values({ programId: program.id, targetId: italy.id });
   await db.insert(programAirlines).values({ programId: program.id, targetId: iberia.id });
+  await db.insert(programHotels).values({ programId: program.id, country: "Italia", city: "Roma", hotel: "Hotel Ámbar", hotelCategory: "<b>Superior</b>", position: 1 });
   await db.insert(programOptionalTours).values({ programId: program.id, tourId: tour.id, position: 1 });
   await db.insert(programCardPromotions).values({ programId: program.id, promotionId: flash.id, position: 1 });
   await db.insert(departures).values([
@@ -60,32 +63,34 @@ beforeAll(async () => {
   await db.insert(programRates).values({ programId: program.id, label: "Doble", amount: "1899.50", position: 1 });
 });
 
-test("R15 and 017 R12: retain the exact legacy JSON with available departures and plain text", async () => {
+test("publishes the free destination, typed flight label and optional program tier", async () => {
   const response = await get(String(published));
   const body: unknown = await response.json();
+  const flash = { id: flashId, label: "Flash Sale", color: "#FF5420", style: "flash_sale", design: "fiestas_patrias" } as const;
   // Typed as ProgramJson: a missing or extra key fails typecheck, and toStrictEqual compares every value.
   const expected: ProgramJson = {
     code: published, title: "Europa clásica", days: 14, nights: 13, zones: ["Europa", "Mediterráneo"],
-    destination: "Roma", category: "Circuitos", origin: "Lima", countries: ["Italia"], airlines: ["Iberia"], cities: ["Roma", "París"],
+    destination: "Villa Ámbar", origin: "Lima", countries: ["Italia"], airlines: ["Iberia"], cities: ["Roma", "París"],
     optionalTours: [{ name: "Visita guiada", body: "Casco antiguo", amount: 25 }],
-    flightLabel: null, airRoute: null, bookingUrl: "https://example.com/reservar",
+    tier: "plus", flightLabel: "Vuelo incluido", airRoute: null, bookingUrl: "https://example.com/reservar",
     descriptionUrl: "https://example.com/descriptivo", embedUrl: null, reel: null, fromPrice: 1899.5,
-    cruiseLine: "MSC Cruceros", newBadge: { label: "Estreno", endsOn: "2099-12-31" },
+    cruiseLine: "MSC Cruceros", newBadge: { label: "Estreno", endsOn: "2099-12-31" }, cornerPromotion: flash,
     departures: [{
       date: "2099-06-01", returnDate: "2099-06-14", priceDouble: 1899.5, pricePrevious: null, quota: 8, lastSeats: false,
       priceCondition: "En habitación doble", priority: 2, retirementDate: "2099-05-30",
-      promotion: { label: "Flash Sale", color: "#FF5420", style: "flash_sale" },
+      promotion: flash,
     }],
     rates: [{ label: "Doble", amount: 1899.5 }], supplements: [], itinerary: [], includes: ["Vuelos y hoteles"], excludes: [],
-    requirements: [], conditions: ["Edad \uFF1C 12 o > 65"], hotels: [],
+    requirements: [], conditions: ["Edad \uFF1C 12 o > 65"],
+    hotels: [{ country: "Italia", city: "Roma", hotel: "Hotel Ámbar", category: "Superior" }],
     hotelNotes: ["Llevar pasaporte"], rateNotes: [], supplementNotes: [], legalNotice: "Aviso general", relatedSubtitle: null,
-    cardPromotions: [{ label: "Flash Sale", color: "#FF5420", style: "flash_sale" }],
+    cardPromotions: [flash],
   };
 
   expect(response.status).toBe(200);
   expect(body).toStrictEqual({ data: expected });
   expect(JSON.stringify(body)).not.toContain("<");
-  expect(JSON.stringify(body)).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/i);
+  expect(JSON.stringify(body).replaceAll(flashId, "")).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/i);
 });
 
 test("R15: a draft, an unknown code or a non-numeric code is 404", async () => {

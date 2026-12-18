@@ -7,6 +7,7 @@ import { completeness } from "../../../../lib/content/completeness";
 import { getProgramForEditor } from "../../../../lib/content/editor";
 import { can } from "../../../../lib/content/permissions";
 import { getContentSettings } from "../../../../lib/content/settings";
+import { publicMediaUrl } from "../../../../lib/media/storage";
 import { listBannerMediaOptions } from "../../../../lib/media/banners";
 import { getProgramDownloads } from "../../../../lib/media/downloads";
 import { getProgramMediaForEditor } from "../../../../lib/media/program-media";
@@ -33,35 +34,42 @@ async function ProgramEditor({ params, searchParams }: Props) {
     <Link className="inline-flex min-h-11 items-center font-bold text-mt-blue underline" href="/admin/programas">Volver a Programas</Link></div>;
   const canEdit = can("programs.write", role);
   const canAssign = can("promotions.assign", role);
-  const { program, zones, cruiseLine, countries, destination, category, airlines, cardPromotions, defaultConditions } = data;
-  const catalogKinds = ["zone", "destination", "category", "cruiseLine", "origin", "country", "airline"] as const;
+  const { program, zones, cruiseLine, countries, airlines, cardPromotions, defaultConditions } = data;
+  const catalogKinds = ["zone", "cruiseLine", "origin", "country", "airline"] as const;
   const sources = await Promise.all([
     listDepartures({ tab: "todas", q: String(program.mtpeCode) }), canEdit ? listPromotions() : [],
     canEdit ? Promise.all(catalogKinds.map(listCatalogItems)) : [],
     canEdit ? listCatalogItems("hotelCategory") : [],
     canEdit ? listCatalogItems("tour") : [],
     canEdit ? getContentSettings() : null,
-    data.sharedTours.some(({ mediaAssetId }) => mediaAssetId) || canEdit ? listBannerMediaOptions() : [],
+    canEdit || [...data.sharedTours, ...data.optionalTours].some(({ mediaAssetId }) => mediaAssetId) ? listBannerMediaOptions() : [],
     getProgramMediaForEditor(program.id), getProgramDownloads(program.id, { resolveAvailability: true }),
   ]).catch(() => null);
   if (!sources) return failure;
-  const [rows, promotions, [zoneOptions, destinationOptions, categoryOptions, cruiseLineOptions, origins, countryOptions, airlineOptions],
+  const [rows, promotions, [zoneOptions, cruiseLineOptions, origins, countryOptions, airlineOptions],
     hotelCategories, tourCatalog, settings, media, slots, downloads] = sources;
   const eligiblePromotions = new Map(data.departures.flatMap(({ state, promotion }) =>
     state !== "retirado" && promotion ? [[promotion.id, { id: promotion.id, name: promotion.name }] as const] : []));
-  const catalogs = { zones: zoneOptions, destination: destinationOptions, category: categoryOptions, cruiseLine: cruiseLineOptions,
-    origins, countries: countryOptions, airlines: airlineOptions,
+  const catalogs = { zones: zoneOptions, cruiseLine: cruiseLineOptions,
+    origins, countries: countryOptions, airlines: airlineOptions?.map((item) => {
+      if (!("logoKey" in item)) return item;
+      const { logoKey, ...airline } = item;
+      return { ...airline, logoUrl: logoKey ? publicMediaUrl(logoKey) : null };
+    }),
     cardPromotions: canAssign ? Array.from(eligiblePromotions.values()) : undefined };
-  const { title, mtpeCode, state, version, days, nights, cities, destinationId, categoryId, origin, cruiseLineId,
-    airRoute, flightLabel, bookingUrl, descriptionUrl, reelUrl, reelCaption, newBadgeEnabled, newBadgeLabel, newBadgeEndsOn,
+  const { title, mtpeCode, state, version, days, nights, cities, destination, origin, cruiseLineId,
+    airRoute, flightLabelTyped, bookingUrl, descriptionUrl, reelUrl, reelCaption, newBadgeEnabled, newBadgeLabel, newBadgeEndsOn,
     useGlobalConditions, legalNotice, relatedSubtitle } = program;
-  const general = { id: program.id, title, mtpeCode, state, version, days, nights, cities, destinationId, categoryId, origin, cruiseLineId,
-    airRoute, flightLabel, bookingUrl, descriptionUrl, reelUrl, reelCaption, newBadgeEnabled, newBadgeLabel, newBadgeEndsOn,
-    useGlobalConditions, legalNotice, relatedSubtitle, zones, destination, category, cruiseLine, countries, airlines, cardPromotions };
+  const general = { id: program.id, title, mtpeCode, state, version, days, nights, cities, destination, origin, tier: program.tier, cruiseLineId,
+    airRoute, flightLabel: flightLabelTyped, bookingUrl, descriptionUrl, reelUrl, reelCaption, newBadgeEnabled, newBadgeLabel, newBadgeEndsOn,
+    useGlobalConditions, legalNotice, relatedSubtitle, zones, cruiseLine, countries, airlines, cardPromotions };
+  const programRows = rows.filter((row) => row.program.id === program.id);
   const content = {
+    departures: can("departures.write", role) ? programRows.map(({ date, priceDouble }) => ({ date, priceDouble })) : undefined,
     includes: { items: data.listItems.map(({ kind, body }) => ({ kind, body })), embedUrl: program.embedUrl,
       defaultConditions, useGlobalConditions },
     itinerary: data.itinerary.map(({ day, title, body }) => ({ day, title, body })),
+    itineraryPhotos: slots.itinerary,
     prices: {
       hotels: data.hotels.map(({ country, city, hotel, hotelCategory }) => ({ country, city, hotel, hotelCategory })),
       rates: data.rates.map(({ label, amount }) => ({ label, amount })),
@@ -72,7 +80,7 @@ async function ProgramEditor({ params, searchParams }: Props) {
         supplementNotes: settings.defaultSupplementNotes } : undefined,
     },
     tours: {
-      saved: data.optionalTours.map(({ name, body, amount }) => ({ name, body, amount })),
+      saved: data.optionalTours.map(({ name, body, amount, mediaAssetId }) => ({ name, body, amount, mediaAssetId })),
       shared: data.sharedTours.map(({ id, name, body, amount, city, mediaAssetId }) => ({ id, name, body, amount, city, mediaAssetId })),
       catalog: tourCatalog.map(({ id, name, body, amount, city, mediaAssetId }) => ({ id, name, body, amount, city, mediaAssetId })),
       images: Object.fromEntries(media.map(({ id, url }) => [id, url])),
@@ -91,7 +99,7 @@ async function ProgramEditor({ params, searchParams }: Props) {
     publish: can("departures.state", role), remove: canDelete };
   return <Editor key={program.id} general={general} canEdit={canEdit} canEditMedia={can("program_media.write", role)} canDelete={canDelete}
     section={typeof seccion === "string" ? seccion : undefined} progress={progress} catalogs={catalogs} content={content}>
-    <Departures rows={rows.filter((row) => row.program.id === program.id)} program={program}
+    <Departures rows={programRows} program={program}
       can={departureCan} promotions={promotions.map(({ id, label }) => [id, label])} />
   </Editor>;
 }

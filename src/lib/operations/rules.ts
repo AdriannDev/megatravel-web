@@ -4,7 +4,7 @@ type Operation = typeof departureOperations.$inferSelect;
 type Inventory = {
   initialQuota: number;
   movements: readonly Pick<typeof quotaMovements.$inferSelect, "delta">[];
-  bookings: readonly (Pick<typeof bookings.$inferSelect, "status"> & {
+  bookings: readonly (Pick<typeof bookings.$inferSelect, "status"> & Partial<Pick<typeof bookings.$inferSelect, "kind" | "heldSeats">> & {
     passengers: readonly Pick<typeof passengers.$inferSelect, "status">[];
   })[];
 };
@@ -28,7 +28,7 @@ const FIRST_DATE = Date.parse("0001-01-01");
 
 export function soldSeats(row: Pick<Inventory, "bookings">): number {
   return row.bookings.reduce((total, booking) => {
-    if (booking.status !== "activa") return total;
+    if (booking.status !== "activa" || booking.kind === "separacion") return total;
     return total + booking.passengers.filter((passenger) => passenger.status === "activo").length;
   }, 0);
 }
@@ -37,8 +37,13 @@ export function currentQuota(row: Pick<Inventory, "initialQuota" | "movements">)
   return row.movements.reduce((total, movement) => total + movement.delta, row.initialQuota);
 }
 
+export function heldSeats(row: Pick<Inventory, "bookings">): number {
+  return row.bookings.reduce((total, booking) =>
+    total + (booking.status === "activa" && booking.kind === "separacion" ? booking.heldSeats ?? 0 : 0), 0);
+}
+
 export function availableSeats(row: Inventory): number {
-  return Math.max(0, currentQuota(row) - soldSeats(row));
+  return Math.max(0, currentQuota(row) - soldSeats(row) - heldSeats(row));
 }
 
 export function derivedStatus(row: Inventory & Pick<Operation, "opState">): Operation["opState"] | "sin_cupo" | "vendido" {

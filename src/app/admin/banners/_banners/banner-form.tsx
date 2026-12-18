@@ -205,7 +205,8 @@ export default function BannerForm({ banner, positionFor, pending, error, onSave
         {!carousel && <>
           <ImageField name="mediaAssetId" title="Imagen de escritorio" hint={popup && format === "solo_imagen" ? undefined : textPopup ? "(opcional, imagen o video)" : "(imagen o video)"} wide image={images.mediaAssetId}
             onPick={pick("mediaAssetId", "Elegir imagen o video de banner", !(popup && format === "solo_imagen"))} onClear={textPopup ? clear("mediaAssetId") : undefined} />
-          <ImageField name="mobileMediaAssetId" title="Imagen para móvil" hint="(opcional)" image={images.mobileMediaAssetId}
+          <ImageField name="mobileMediaAssetId" title="Imagen para móvil" image={images.mobileMediaAssetId}
+            hint={slot === "hero" ? "(opcional) Sin esta imagen, el banner no se muestra en teléfonos de hasta 760 px." : "(opcional)"}
             onPick={pick("mobileMediaAssetId", "Elegir imagen móvil de banner")} onClear={clear("mobileMediaAssetId")} />
         </>}
         {carousel && [1, 2, 3].map((n) => {

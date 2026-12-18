@@ -1,12 +1,15 @@
 import React from "react";
 import { renderToReadableStream } from "react-dom/server";
 import { connection } from "next/server";
-import { beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { loadPublishedCatalogSnapshot } from "../../../lib/content/public-catalog";
 import { getPublishedProgramDetail, type PublishedProgramDetail } from "../../../lib/content/public-detail";
 import ProgramNotFound from "./not-found";
-import ProgramPage from "./page";
+import ProgramPage, { generateMetadata } from "./page";
 
+vi.mock("next/headers", () => ({ headers: async () => new Headers({ host: "viajes.example" }) }));
 vi.mock("next/server", () => ({ connection: vi.fn().mockResolvedValue(undefined) }));
+vi.mock("../../../lib/content/public-catalog", () => ({ loadPublishedCatalogSnapshot: vi.fn().mockResolvedValue([]) }));
 vi.mock("../../../lib/content/public-detail", async (importOriginal) => ({
   ...await importOriginal<typeof import("../../../lib/content/public-detail")>(),
   getPublishedProgramDetail: vi.fn(),
@@ -22,13 +25,13 @@ const program: PublishedProgramDetail["program"] = {
   nights: 4,
   countries: ["Perú"],
   cities: ["Cusco"],
-  category: "Circuito",
   airlines: [],
   itinerary: [],
   hotels: [],
   rates: [],
   supplements: [],
   optionalTours: [],
+  tier: null,
   flightLabel: null,
   airRoute: null,
   bookingUrl: null,
@@ -38,6 +41,7 @@ const program: PublishedProgramDetail["program"] = {
   fromPrice: 620,
   cruiseLine: null,
   newBadge: null,
+  cornerPromotion: null,
   cardPromotions: [],
   departures: [{
     date: "2027-06-12", returnDate: "2027-06-16", priceDouble: 620,
@@ -76,6 +80,72 @@ const loadDetail = vi.mocked(getPublishedProgramDetail);
 
 beforeEach(() => {
   loadDetail.mockReset();
+  vi.mocked(loadPublishedCatalogSnapshot).mockResolvedValue([]);
+});
+
+afterEach(() => vi.unstubAllEnvs());
+
+test("renders the canonical segment and describes the page using its public title and itinerary", async () => {
+  vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://viajes.example");
+  vi.stubEnv("SEO_INDEXABLE", "1");
+  vi.stubEnv("RAILWAY_ENVIRONMENT_NAME", "");
+  const title = "Cusco </script>";
+  const heroImage = { url: "https://media.example/cusco.webp", alt: "Plaza de Cusco" };
+  loadDetail.mockResolvedValue({
+    ...minimal,
+    program: { ...program, title, itinerary: [{ day: 1, title: "Llegada", body: "Visita guiada por el centro histórico." }] },
+    media: { heroImage },
+  });
+  const params = Promise.resolve({ codigo: "10038-cusco-script" });
+  const metadata = await generateMetadata({ params });
+  const url = "https://viajes.example/programas/10038-cusco-script";
+  expect(metadata).toMatchObject({
+    title: `${title} | Megatravel`, description: "Visita guiada por el centro histórico.",
+    alternates: { canonical: url }, openGraph: { url, images: [heroImage] },
+    twitter: { card: "summary_large_image", images: [heroImage] },
+  });
+  expect(metadata.robots).toBeUndefined();
+  const markup = await renderPage("10038-cusco-script");
+  const json = markup.match(/<script type="application\/ld\+json">(.*?)<\/script>/)?.[1] ?? "";
+  expect(json).toContain("\\u003c/script>");
+  expect(JSON.parse(json)).toMatchObject({
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Inicio", item: "https://viajes.example/" },
+      { "@type": "ListItem", position: 2, name: title, item: url },
+    ],
+  });
+  expect(markup).toMatch(/id="incluye"[\s\S]*?<details(?![^>]*\bopen\b)[^>]*>[\s\S]*?Traslado al hotel[\s\S]*?<\/details>/);
+  expect(markup).toMatch(/id="itinerario"[\s\S]*?<details(?![^>]*\bopen\b)[^>]*>[\s\S]*?Visita guiada por el centro histórico\.[\s\S]*?<\/details>/);
+});
+
+test("uses the card image after an unsuitable hero and adds duration and destination when the itinerary is empty", async () => {
+  vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://viajes.example");
+  vi.stubEnv("SEO_INDEXABLE", "0");
+  const cardImage = { url: "https://media.example/tarjeta.webp", alt: "Cusco" };
+  loadDetail.mockResolvedValue({ ...minimal, media: { heroImage: { url: "http://media.example/hero.webp", alt: "Hero" } } });
+  vi.mocked(loadPublishedCatalogSnapshot).mockResolvedValue([{ program, text: "", cardImage }]);
+  const metadata = await generateMetadata({ params: Promise.resolve({ codigo: "10038-slug-anterior" }) });
+  expect(metadata.description).toMatch(/5 días.*Cusco/);
+  expect(metadata.alternates?.canonical).toBe("https://viajes.example/programas/10038-escapada-a-cusco");
+  expect(metadata.openGraph).toMatchObject({ images: [cardImage] });
+  expect(metadata.robots).toEqual({ index: false });
+});
+
+test("uses the institutional image when the programme has no public images", async () => {
+  vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://viajes.example");
+  loadDetail.mockResolvedValue(minimal);
+  const metadata = await generateMetadata({ params: Promise.resolve({ codigo: "10038-escapada-a-cusco" }) });
+  expect(metadata.openGraph).toMatchObject({ images: [{ url: "https://viajes.example/seo-og.png", width: 1200, height: 630 }] });
+});
+
+test("emits noindex and no canonical for a draft or unavailable programme", async () => {
+  vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://viajes.example");
+  vi.stubEnv("SEO_INDEXABLE", "1");
+  loadDetail.mockResolvedValue(null);
+  const metadata = await generateMetadata({ params: Promise.resolve({ codigo: "10038-borrador" }) });
+  expect(metadata).toMatchObject({ title: "Programa no disponible | Megatravel", robots: { index: false } });
+  expect(metadata.alternates).toBeUndefined();
 });
 
 test("streams an accessible loading state before rendering the program", async () => {
@@ -138,6 +208,7 @@ test("renders the public breadcrumb, anchor targets and configured actions", asy
   expect(markup).toContain("Traslado al hotel");
   expect(markup).toContain("6 cupos disponibles");
   expect(markup).toContain('href="https://wa.me/51999888777?text=');
+  expect(markup).toMatch(/<a href="https:\/\/wa\.me\/51999888777\?text=[^" ]*"[^>]*class="group fixed [^"]*max-\[761px\]:hidden"/);
   expect(markup).toMatch(/<button[^>]*>Contactar asesor<\/button>/);
   expect(markup).toContain("Cotizar ahora");
   expect(markup.slice(markup.indexOf("<article"), markup.indexOf("</article>"))).not.toContain("Contacto comercial");
@@ -149,7 +220,7 @@ test("renders the public breadcrumb, anchor targets and configured actions", asy
   expect(markup).toMatch(/<button(?![^>]* disabled="")[^>]*>(<svg[^]*?<\/svg>)?Copiar enlace<\/button>/);
   expect(markup).toContain('href="/programas/10039"');
   expect(markup).toContain('aria-label="Ver detalles de Descubre Arequipa"');
-  expect(markup).toMatch(/<li[^>]*><span aria-hidden="true"[^>]*>🇵🇪<\/span>Perú<\/li>/);
+  expect(markup).toMatch(/<img[^>]*alt=""[^>]*src="\/flags\/pe\.svg"[^>]*\/><\/span><span>Perú<\/span>/);
   expect(markup).toMatch(/href="https:\/\/agencia\.pe\/terminos\.pdf"[^>]*>.*Ver términos y condiciones generales/);
   expect(markup).toMatch(/Machu Picchu.*USD 120.*por persona/);
   expect(markup).toContain('aria-label="Tarifa y reserva"');
@@ -195,9 +266,21 @@ test("006 R5–R6: serves all three automatic links in the initial HTML in their
   });
   const markup = (await renderPage()).replace(/\s*\n\s*/g, " ");
   const actions = markup.split('aria-label="Material del programa"')[1].split("</div>")[0];
-  expect(actions).toMatch(/href="\/programas\/10038\/descargables\/word">.*Descargar Word.*href="\/programas\/10038\/descargables\/pdf">.*Descargar PDF.*Imprimir.*Copiar enlace.*Compartir/);
+  const hint = '<span class="sr-only"> (se abre en una pestaña nueva)</span>';
+  const links = actions.match(/<a [^>]+>.*?<\/a>/g) ?? [];
+  expect(links).toHaveLength(2);
+  for (const [index, label] of ["Word", "PDF"].entries()) {
+    expect(links[index]).toContain(`href="${base}/${label.toLowerCase()}" target="_blank" rel="noopener noreferrer"`);
+    expect(links[index]).toContain(`Descargar ${label}${hint}</a>`);
+  }
+  expect(actions).not.toContain("Imprimir");
+  expect(actions).toMatch(/Descargar Word.*Descargar PDF.*Copiar enlace.*Compartir/);
   expect(actions).not.toContain("condiciones");
-  expect(markup).toMatch(/href="#condiciones".*id="condiciones".*Aviso propio del programa.*href="\/programas\/10038\/descargables\/condiciones".*Ver documento completo de condiciones \(PDF\).*descarga/);
+  expect(markup).toMatch(/href="#condiciones".*<section id="condiciones"/);
+  const conditions = markup.split('id="condiciones"')[1].split("</section>")[0];
+  expect(conditions).toMatch(/Aviso propio del programa.*<a href=.*lucide-download.*Ver documento completo de condiciones/);
+  expect(conditions).toContain(`href="${base}/condiciones" target="_blank" rel="noopener noreferrer"`);
+  expect(conditions).toContain(`Ver documento completo de condiciones (PDF)${hint}</a>`);
 });
 
 test("renders the published hero, gallery, visual, itinerary and passenger photos", async () => {
@@ -219,10 +302,12 @@ test("renders the published hero, gallery, visual, itinerary and passenger photo
   const markup = (await renderPage()).replace(/\s*\n\s*/g, " ");
 
   expect(markup.match(/<link rel="preload"[^>]*>/g)).toEqual([expect.stringContaining("cusco-hero.webp")]);
-  expect(markup).toMatch(/<img[^>]*alt="Vista de Cusco".*aria-label="Ampliar Plaza de Armas".*san-blas\.webp/);
+  expect(markup).toMatch(/<img[^>]*alt="Vista de Cusco".*aria-label="Miniaturas del programa".*aria-label="Ver Plaza de Armas".*san-blas\.webp/);
   expect(markup).toMatch(/<img[^>]*alt="Mapa del viaje a Cusco"/);
   expect(markup).toMatch(/<figure>.*<img[^>]*alt="Mercado de San Pedro".*<figcaption[^>]*>Mercado del primer día<\/figcaption><\/figure>/);
-  expect(markup).toMatch(/id="experiencias".*viajeros\.webp.*Foto de pasajero · (<!-- -->)?El grupo en Cusco/);
+  const experiences = markup.match(/<section id="experiencias"[^>]*>(.*?)<\/section>/)?.[1];
+  expect(experiences).toMatch(/<img[^>]*alt="Viajeros en Cusco"[^>]*viajeros\.webp/);
+  expect(experiences?.replace(/<[^>]*>/g, "")).not.toMatch(/Foto de pasajero|El grupo en Cusco/);
 });
 
 test.each(["abc", "MTPE-10038", "010038", "+10038", "-5", "10038.5", "10038 ", "0", "2147483648", "9999999999"])(

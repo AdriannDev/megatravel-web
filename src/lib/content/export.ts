@@ -2,21 +2,23 @@ import { and, asc, eq } from "drizzle-orm";
 import { unionAll } from "drizzle-orm/pg-core";
 import { getDb } from "../../db/client";
 import {
-  airlines, categories, countries, cruiseLines, departureOperations, departures, destinations, itineraryDays, optionalTours, programAirlines, programZones,
+  airlines, countries, cruiseLines, departureOperations, departures, itineraryDays, optionalTours, programAirlines, programZones,
   programCardPromotions, programCountries, programHotels, programListItems, programOptionalTours, programRates, programs, promotions, settings, supplements,
   tourCatalog, zones,
 } from "../../db/schema";
 import { type DownloadKind, getProgramDownloads, getPublicProgramDownloads } from "../media/downloads";
 import { plain } from "./format";
+import { programColumns } from "./programs";
 import { showsLastSeats } from "../operations/rules";
 import { type Clock, fromPrice, isDepartureAvailable, isPromotionActive, retirementDate, returnDate } from "./rules";
 import { hoursSince, todayIn } from "./time";
 
 // Server-only. Spec 002 R15: public JSON of a published program, plain text only, available departures only.
 
-export type PromotionStyle = (typeof promotions.$inferSelect)["style"];
-type PublicPromotion = { label: string; color: string; style: PromotionStyle };
-type Promotion = PublicPromotion & { startsOn: string | null; endsOn: string | null };
+type Promotion = Pick<typeof promotions.$inferSelect, "id" | "label" | "color" | "style" | "design" | "startsOn" | "endsOn">;
+export type PublicPromotion = Pick<Promotion, "id" | "label" | "color" | "design"> & {
+  style: Exclude<Promotion["style"], "cinta">;
+};
 
 /** Dates are ISO "YYYY-MM-DD"; amounts are numbers; empty lists are []. */
 export type ProgramJson = {
@@ -27,11 +29,11 @@ export type ProgramJson = {
   zones: string[];
   destination: string | null;
   origin: string | null;
-  category: string;
   countries: string[];
   airlines: string[];
   cities: string[];
-  flightLabel: string | null;
+  tier: Program["tier"];
+  flightLabel: Program["flightLabelTyped"];
   airRoute: string | null;
   bookingUrl: string | null;
   descriptionUrl: string | null;
@@ -41,6 +43,8 @@ export type ProgramJson = {
   cruiseLine: string | null;
   /** Spec 013 R3: only while enabled and today (settings.timezone) <= endsOn; label defaults to "NUEVO". */
   newBadge: { label: string; endsOn: string | null } | null;
+  /** Flash Sale takes precedence over Triple Incentivo. When null, the card can use newBadge. */
+  cornerPromotion: PublicPromotion | null;
   cardPromotions: PublicPromotion[];
   departures: {
     date: string;
@@ -77,7 +81,7 @@ const plainOrNull = (text: string | null) => (text === null ? null : plain(text)
 const amount = (value: string) => Number(value);
 
 type Program = Pick<typeof programs.$inferSelect, "mtpeCode" | "title" | "days" | "nights" | "cities" | "origin"
-  | "flightLabel" | "airRoute" | "bookingUrl" | "descriptionUrl" | "embedUrl" | "reelUrl" | "reelCaption"
+  | "destination" | "tier" | "flightLabelTyped" | "airRoute" | "bookingUrl" | "descriptionUrl" | "embedUrl" | "reelUrl" | "reelCaption"
   | "hotelNotes" | "rateNotes" | "supplementNotes" | "useGlobalConditions" | "legalNotice" | "relatedSubtitle"
   | "newBadgeEnabled" | "newBadgeLabel" | "newBadgeEndsOn">;
 type Departure = Pick<typeof departures.$inferSelect, "date" | "state" | "quota" | "quotaVisible" | "retirementLeadDays"
@@ -92,8 +96,6 @@ type ListKind = (typeof programListItems.$inferSelect)["kind"];
 export type ProgramRows = {
   program: Program;
   zones: string[];
-  destination: string | null;
-  category: string | null;
   cruiseLine: string | null;
   countries: string[];
   defaultConditions: string[];
@@ -125,20 +127,40 @@ export function serializeProgram(rows: ProgramRows, clock: Clock): ProgramJson {
   const available = rows.departures.filter((departure) => isDepartureAvailable(departure, clock));
   const list = (kind: ListKind) => rows.listItems.filter((item) => item.kind === kind).map((item) => plain(item.body));
   const priced = (lines: Priced[]) => lines.map((line) => ({ label: plain(line.label), amount: amount(line.amount) }));
-  const publicPromotion = ({ label, color, style }: Promotion): PublicPromotion => ({ label: plain(label), color, style });
+  const publicPromotion = ({ id, label, color, style, design }: Promotion): PublicPromotion => ({
+    id, label: plain(label), color, style: style === "cinta" ? "estandar" : style, design,
+  });
+  const departures = available.map((departure) => ({
+    date: departure.date,
+    returnDate: returnDate(departure.date, program.days),
+    priceDouble: amount(departure.priceDouble),
+    pricePrevious: departure.pricePrevious === null ? null : amount(departure.pricePrevious),
+    priceCondition: plain(departure.priceCondition),
+    priority: departure.priority,
+    retirementDate: retirementDate(departure),
+    quota: departure.quotaVisible ? departure.quota : null,
+    lastSeats: showsLastSeats({
+      initialQuota: departure.quota, movements: [], bookings: [], lastSeats: departure.lastSeats,
+      lastSeatsThreshold: departure.lastSeatsThreshold ?? undefined,
+    }),
+    promotion: departure.promotion && isPromotionActive(departure.promotion, clock) ? publicPromotion(departure.promotion) : null,
+  }));
+  const cornerPromotion = departures.find(({ promotion }) => promotion?.style === "flash_sale")?.promotion
+    ?? departures.find(({ promotion }) => promotion?.style === "triple_incentivo")?.promotion
+    ?? null;
   return {
     code: program.mtpeCode,
     title: plain(program.title),
     days: program.days,
     nights: program.nights,
     zones: rows.zones.map(plain),
-    destination: plainOrNull(rows.destination),
+    destination: plainOrNull(program.destination),
     origin: plainOrNull(program.origin),
-    category: plain(rows.category ?? (rows.cruiseLine === null ? "Circuito" : "Crucero")),
     countries: rows.countries.map(plain),
     airlines: rows.airlines.map(plain),
     cities: program.cities.map(plain),
-    flightLabel: plainOrNull(program.flightLabel),
+    tier: program.tier,
+    flightLabel: program.flightLabelTyped,
     airRoute: plainOrNull(program.airRoute),
     bookingUrl: plainOrNull(program.bookingUrl),
     descriptionUrl: plainOrNull(program.descriptionUrl),
@@ -147,25 +169,9 @@ export function serializeProgram(rows: ProgramRows, clock: Clock): ProgramJson {
     fromPrice: fromPrice(available, clock),
     cruiseLine: plainOrNull(rows.cruiseLine),
     newBadge: newBadgeOf(program, clock),
+    cornerPromotion,
     cardPromotions: rows.cardPromotions.filter((promotion) => isPromotionActive(promotion, clock)).map(publicPromotion),
-    departures: available.map((departure) => ({
-      date: departure.date,
-      returnDate: returnDate(departure.date, program.days),
-      priceDouble: amount(departure.priceDouble),
-      pricePrevious: departure.pricePrevious === null ? null : amount(departure.pricePrevious),
-      priceCondition: plain(departure.priceCondition),
-      priority: departure.priority,
-      retirementDate: retirementDate(departure),
-      quota: departure.quotaVisible ? departure.quota : null,
-      lastSeats: showsLastSeats({
-        initialQuota: departure.quota, movements: [], bookings: [], lastSeats: departure.lastSeats,
-        lastSeatsThreshold: departure.lastSeatsThreshold ?? undefined,
-      }),
-      promotion:
-        departure.promotion && isPromotionActive(departure.promotion, clock)
-          ? publicPromotion(departure.promotion)
-          : null,
-    })),
+    departures,
     rates: priced(rows.rates),
     supplements: priced(rows.supplements),
     itinerary: rows.itinerary.map((day) => ({ day: day.day, title: plain(day.title), body: plain(day.body) })),
@@ -191,7 +197,7 @@ export function serializeProgram(rows: ProgramRows, clock: Clock): ProgramJson {
 const now = () => new Date(Math.round(hoursSince(new Date(0)) * 3_600_000));
 
 async function readPublishedProgram(db: Pick<ReturnType<typeof getDb>, "select">, code: number) {
-  const [program] = await db.select().from(programs).where(and(eq(programs.mtpeCode, code), eq(programs.state, "publicado")));
+  const [program] = await db.select(programColumns).from(programs).where(and(eq(programs.mtpeCode, code), eq(programs.state, "publicado")));
   if (!program) return null;
   const id = program.id;
   const names = (table: typeof countries | typeof airlines, bridge: typeof programCountries) =>
@@ -203,17 +209,10 @@ async function readPublishedProgram(db: Pick<ReturnType<typeof getDb>, "select">
   const [config] = await db.select({ timezone: settings.timezone, defaultConditions: settings.defaultConditions, legalNotice: settings.legalNotice }).from(settings);
   const linkedZones = await db.select({ name: zones.name }).from(programZones).innerJoin(zones, eq(programZones.zoneId, zones.id))
     .where(eq(programZones.programId, id)).orderBy(programZones.position, zones.id);
-  const [destination] = program.destinationId
-    ? await db.select({ name: destinations.name, matchingZone: zones.name }).from(destinations)
-      .leftJoin(zones, eq(zones.name, destinations.name)).where(eq(destinations.id, program.destinationId))
-    : [];
   const [cruiseLine] = program.cruiseLineId
     ? await db.select({ name: cruiseLines.name }).from(cruiseLines).where(eq(cruiseLines.id, program.cruiseLineId))
     : [];
   const countryNames = await names(countries, programCountries);
-  const [category] = program.categoryId
-    ? await db.select({ name: categories.name }).from(categories).where(eq(categories.id, program.categoryId))
-    : [];
   const airlineNames = await names(airlines, programAirlines);
   const cardPromotions = await db.select({ promotion: promotions }).from(programCardPromotions)
     .innerJoin(promotions, eq(programCardPromotions.promotionId, promotions.id))
@@ -236,10 +235,9 @@ async function readPublishedProgram(db: Pick<ReturnType<typeof getDb>, "select">
       .where(eq(programOptionalTours.programId, id)),
   );
   const zoneNames = linkedZones.map(({ name }) => name);
-  if (!zoneNames.length && destination?.matchingZone) zoneNames.push(destination.matchingZone);
   const rows: ProgramRows = {
-    program, zones: zoneNames, destination: destination?.name ?? null, cruiseLine: cruiseLine?.name ?? null,
-    countries: countryNames, category: category?.name ?? null, airlines: airlineNames,
+    program, zones: zoneNames, cruiseLine: cruiseLine?.name ?? null,
+    countries: countryNames, airlines: airlineNames,
     defaultConditions: config.defaultConditions, defaultLegalNotice: config.legalNotice,
     cardPromotions: cardPromotions.map(({ promotion }) => promotion),
     departures: departureRows.map(({ departure, promotion, lastSeatsThreshold }) => ({ ...departure, promotion, lastSeatsThreshold })),

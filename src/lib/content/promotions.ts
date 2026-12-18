@@ -1,6 +1,6 @@
 import { TransactionRollbackError, and, asc, desc, eq, or, sql } from "drizzle-orm";
 import { getDb } from "../../db/client";
-import { departures, promotionStyle, promotions } from "../../db/schema";
+import { departures, promotionDesign, promotionStyle, promotions } from "../../db/schema";
 import { recordCmsAudit, recordCmsAudits } from "../admin/audit";
 import { type ContentError, VALIDATION, isDate, isId, isVersion } from "./programs";
 import { isReservedPromotion } from "./public-catalog-params";
@@ -9,23 +9,31 @@ import { isReservedPromotion } from "./public-catalog-params";
 
 const CONFLICT: ContentError = { error: "conflict" };
 
-export type PromotionInput = Pick<typeof promotions.$inferInsert, "name" | "label" | "color" | "startsOn" | "endsOn" | "style">;
+export type PromotionInput = Pick<typeof promotions.$inferInsert, "name" | "label" | "color" | "startsOn" | "endsOn" | "design"> & {
+  style?: Exclude<(typeof promotionStyle.enumValues)[number], "cinta">;
+};
 
 /**
- * Requires name, label and color, with optional dates and style from promotion_style (default `estandar`).
+ * Requires name, label and color, with optional dates, corner style and label design.
+ * An omitted design keeps the current value on edit and uses the DB default on create.
  * Rejects extra fields, blank or reserved labels ("nuevo", "activas", 013 api.md §2), invalid colors and invalid date ranges.
  */
 export function parsePromotionInput(raw: unknown): PromotionInput | null {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
-  const { name, label, color, startsOn = null, endsOn = null, style = "estandar", ...rest } = raw as Record<string, unknown>;
+  const { name, label, color, startsOn = null, endsOn = null, style = "estandar", design, ...rest } = raw as Record<string, unknown>;
   if (Object.keys(rest).length > 0 || typeof name !== "string" || !name.trim() || typeof label !== "string" || !label.trim()) return null;
   if (isReservedPromotion(label)) return null;
   if (typeof color !== "string" || !/^#[0-9A-Fa-f]{6}$/.test(color)) return null;
   if (startsOn !== null && !isDate(startsOn)) return null;
   if (endsOn !== null && !isDate(endsOn)) return null;
   if (startsOn !== null && endsOn !== null && startsOn > endsOn) return null;
-  const known = promotionStyle.enumValues.find((value) => value === style);
-  return known ? { name: name.trim(), label: label.trim(), color, startsOn, endsOn, style: known } : null;
+  const knownStyle = promotionStyle.enumValues.find((value) => value === style);
+  const knownDesign = promotionDesign.enumValues.find((value) => value === design);
+  if (!knownStyle || knownStyle === "cinta" || (design !== undefined && !knownDesign)) return null;
+  return {
+    name: name.trim(), label: label.trim(), color, startsOn, endsOn, style: knownStyle,
+    ...(knownDesign === undefined ? {} : { design: knownDesign }),
+  };
 }
 
 export type Target = { id: string; version: number };
@@ -61,7 +69,7 @@ export function listPromotions() {
   return db
     .select({
       id: promotions.id, name: promotions.name, label: promotions.label, color: promotions.color, style: promotions.style, startsOn: promotions.startsOn,
-      endsOn: promotions.endsOn, version: promotions.version, updatedAt: promotions.updatedAt,
+      endsOn: promotions.endsOn, design: promotions.design, version: promotions.version, updatedAt: promotions.updatedAt,
       linkedDepartures: db.$count(departures, eq(departures.promotionId, promotions.id)),
     })
     .from(promotions)

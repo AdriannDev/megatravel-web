@@ -114,6 +114,24 @@ test("history distinguishes empty states and carries filters only on next-page l
 
 const click = (tree: Element, label: string) => (byName(tree, label, "button").props.onClick as () => void)();
 const submit = (tree: Element) => (findAll(tree, e => e.type === "form")[0].props.onSubmit as (event: object) => void)({ preventDefault() {}, currentTarget: {} });
+const whatsappField = (tree: Element) => findAll(tree, e => e.props.name === "whatsapp")[0];
+const typeWhatsApp = (tree: Element, value: string) =>
+  (whatsappField(tree).props.onChange as (event: object) => void)({ target: { value } });
+
+test("settings preview the CRM number while keeping the pasted link editable", () => {
+  queuedTransitions();
+  const ui = mountHooks(SettingsEditor, { values: settings });
+  const link = "https://api.whatsapp.com/send?phone=10000000000&text=EJEMPLO";
+  ui.act(() => typeWhatsApp(ui.tree, link));
+  expect(textOf(ui.tree)).toContain("Se guardará 10000000000");
+  expect(whatsappField(ui.tree).props.value).toBe(link);
+  ui.act(() => typeWhatsApp(ui.tree, "123456789"));
+  expect(textOf(ui.tree)).toContain("Incluye el código de país");
+  expect(whatsappField(ui.tree).props["aria-invalid"]).toBe(true);
+  expect(whatsappField(ui.tree).props["aria-describedby"]).toContain("phone-status");
+  ui.act(() => typeWhatsApp(ui.tree, "http://wa.me/10000000000"));
+  expect(textOf(ui.tree)).toContain("Pega un enlace HTTPS de api.whatsapp.com, wa.me o web.whatsapp.com");
+});
 
 test("settings keep the draft and offer reload on conflict, and use the returned version on resave", async () => {
   const settle = queuedTransitions();
@@ -123,13 +141,44 @@ test("settings keep the draft and offer reload on conflict, and use the returned
     getAll(name: keyof typeof settings) { return settings[name]; }
   });
   vi.mocked(updateContentSettingsAction).mockResolvedValueOnce({ version: 8 }).mockResolvedValueOnce({ error: "conflict" });
+  ui.act(() => typeWhatsApp(ui.tree, "10000000000"));
   for (const version of [7, 8]) {
     ui.act(() => submit(ui.tree));
     await settle();
     ui.render();
-    expect(updateContentSettingsAction).toHaveBeenLastCalledWith({ ...settings, version });
+    const request = vi.mocked(updateContentSettingsAction).mock.lastCall?.[0];
+    expect(request).toMatchObject({ version, legalNotice: settings.legalNotice, defaultConditions: settings.defaultConditions });
+    if (version === 7) expect(request).toHaveProperty("whatsapp", "10000000000");
+    else expect(request).not.toHaveProperty("whatsapp");
   }
-  expect(textOf(ui.tree)).toContain("Recargar");
+  ui.act(() => typeWhatsApp(ui.tree, "10000000001"));
+  ui.act(() => click(ui.tree, "Recargar versión actual"));
+  await settle();
+  ui.render({ values: { ...settings, version: 9 } });
+  expect(textOf(ui.tree)).toContain("Revisa el WhatsApp pendiente");
+  expect(whatsappField(ui.tree).props.value).toBe("10000000001");
+});
+
+test("legacy WhatsApp is visible with a correction message and can be left alone or cleared", async () => {
+  const settle = queuedTransitions();
+  const ui = mountHooks(SettingsEditor, { values: { ...settings, whatsapp: "123456789" } });
+  const terms = vi.fn().mockReturnValueOnce("http://example.test").mockReturnValue(null);
+  vi.stubGlobal("FormData", class {
+    get(name: string) { return name === "generalTermsUrl" ? terms() : null; }
+    getAll() { return []; }
+  });
+  vi.mocked(updateContentSettingsAction).mockResolvedValueOnce({ error: "validation" }).mockResolvedValueOnce({ version: 8 });
+  expect(textOf(ui.tree)).toContain("Incluye el código de país");
+  expect(whatsappField(ui.tree).props.value).toBe("123456789");
+  ui.act(() => submit(ui.tree));
+  await settle();
+  expect(updateContentSettingsAction).toHaveBeenLastCalledWith(expect.objectContaining({ generalTermsUrl: "http://example.test" }));
+  expect(vi.mocked(updateContentSettingsAction).mock.lastCall?.[0]).not.toHaveProperty("whatsapp");
+  expect(textOf(ui.render())).toContain("Revisa los demás campos de configuración");
+  ui.act(() => typeWhatsApp(ui.tree, ""));
+  ui.act(() => submit(ui.tree));
+  await settle();
+  expect(updateContentSettingsAction).toHaveBeenLastCalledWith(expect.objectContaining({ whatsapp: "", version: 7 }));
 });
 
 const panel = (user = account) => mountHooks(UsersPanel, { users: [user], currentId: session.userId, now: 0 });

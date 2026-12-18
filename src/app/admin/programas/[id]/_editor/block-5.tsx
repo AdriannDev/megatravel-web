@@ -1,10 +1,10 @@
-import { ArrowDown, ArrowUp, Images, Plus, Save, Sparkles, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Plus, Save, Sparkles, Trash2 } from "lucide-react";
 import { useId, useRef, useState, type ReactNode } from "react";
 import { splitItinerary, type InvalidLine, type PastedDay } from "../../../../../lib/content/paste";
 import { AdminDialog } from "../../../_ui/dialog";
 import { buttonPrimary, buttonSecondary, field } from "../../../_ui/styles";
 import type { BlockEditing } from "./editor";
-import { Placeholder } from "./media";
+import { PhotoSlot, type SlotItem } from "./media-slots";
 
 export const blockInput = field;
 export const requiredText = "Completa este campo";
@@ -122,8 +122,21 @@ export function moveDay<T extends PastedDay>(days: T[], index: number, offset: n
 const dayNumber = (day: number) => String(day).padStart(2, "0");
 const dayBadge = "grid size-8 shrink-0 place-items-center rounded-full bg-mt-blue text-xs font-extrabold text-white";
 
-/** Section 5 «Itinerario día a día» (brechas §1.3): day cards ordered with arrows and «Pegado inteligente»; photos wait for 010. */
-export default function Block5({ itinerary, editing }: { itinerary: PastedDay[]; editing?: BlockEditing }) {
+/** Section 5 «Itinerario día a día». Only the day cards remount when a Word import replaces them. */
+export default function Block5({ itinerary, photos = [], editing, mediaEditing, daysKey }: {
+  itinerary: PastedDay[]; photos?: SlotItem[]; editing?: BlockEditing; mediaEditing?: BlockEditing; daysKey?: number;
+}) {
+  return <div className="grid min-w-0 gap-5">
+    <ItineraryDays key={daysKey} itinerary={itinerary} editing={editing} />
+    <PhotoSlot slot="itineraryPhotos" items={photos} editing={mediaEditing} context="programas"
+      pickerTitle="Elegir fotos del itinerario" title="Fotos del itinerario"
+      hint="Se muestran junto al día a día en la ficha del programa."
+      buttonLabel="Añadir desde Biblioteca" orderLabel="Orden de las fotos del itinerario"
+      empty="Aún no hay fotos del itinerario. Haz clic en «Añadir desde Biblioteca»." />
+  </div>;
+}
+
+function ItineraryDays({ itinerary, editing }: { itinerary: PastedDay[]; editing?: BlockEditing }) {
   const [days, setDays] = useState(() => itinerary.map(({ day, title, body }, key) => ({ day, title, body, key })));
   const nextKey = useRef(days.length);
   const id = useId();
@@ -138,70 +151,66 @@ export default function Block5({ itinerary, editing }: { itinerary: PastedDay[];
   const add = highestDay < 366 ? highestDay + 1 :
     Array.from({ length: 366 }, (_, index) => index + 1).find((day) => !days.some((row) => row.day === day));
   const count = (editing ? days : itinerary).length;
-  return <div className="grid min-w-0 gap-5">
-    <div className={panel}>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div><h3 className={heading}>Días del viaje ({count} {count === 1 ? "día cargado" : "días cargados"})</h3>
-          {editing && <p className={hint}>Pega el itinerario completo desde Word y el sistema lo separará en tarjetas ordenables por día.</p>}</div>
-        {editing && <fieldset disabled={editing.blocked} className="flex flex-wrap gap-2">
-          <PasteDialog label="Pegar y dividir por días" title="Pegado inteligente" reviewLabel="Dividir por días" applyLabel="Usar días"
-            help="Empieza cada día con «Día N» y su título. Los días revisados reemplazarán el itinerario al guardar."
-            parse={reviewItinerary} invalid={(row, index, rows) => !row.title.trim() || !validDay(row.day) ||
-              rows.some((other, otherIndex) => otherIndex !== index && row.day === other.day)}
-            renderRow={(row, change, invalid) => <div className="grid gap-2 sm:grid-cols-[6rem_minmax(0,1fr)]">
-              <BlockField label="Día" value={Number.isNaN(row.day) ? "" : String(row.day)}
-                change={(value) => change({ ...row, day: value.trim() ? Number(value) : NaN })}
-                error={!validDay(row.day) ? "Introduce un día del 1 al 366" : undefined} showError={invalid} />
-              <BlockField label="Título" value={row.title} change={(title) => change({ ...row, title })}
-                error={row.title.trim() ? undefined : requiredText} showError={invalid} />
-              <div className="sm:col-span-2"><BlockField label="Descripción" value={row.body} multiline change={(body) => change({ ...row, body })} /></div>
-            </div>} apply={(rows) => stage(rows.map((row) => ({ ...row, key: nextKey.current++ })).sort((a, b) => a.day - b.day))} />
-          <button type="button" id={`${id}-add`} className={buttonSecondary} disabled={add === undefined} onClick={() => {
-            if (add === undefined) return;
-            const key = nextKey.current++;
-            stage([...days, { day: add, title: "", body: "", key }].sort((a, b) => a.day - b.day)); focus(key);
-          }}><Plus className="size-3.5" aria-hidden="true" />Añadir día</button>
-        </fieldset>}
-      </div>
-      {!editing ? itinerary.length ? <ol className="grid gap-3">{itinerary.map(({ day, title, body }) => <li key={day}
-        className="flex min-w-0 gap-3 rounded-xl border border-mt-border bg-mt-canvas p-4 wrap-anywhere">
-        <span className={dayBadge} aria-hidden="true">{dayNumber(day)}</span>
-        <div className="min-w-0"><h4 className="text-sm font-bold text-mt-ink">Día {day} · {title}</h4>
-          {body && <p className="mt-1 text-sm whitespace-pre-wrap text-mt-secondary">{body}</p>}</div>
-      </li>)}</ol> : <p className="text-sm text-mt-muted">Sin días cargados.</p> :
-        <div data-editor-group="itinerary" tabIndex={-1} className="grid gap-3">
-          {!days.length && <p className="text-sm text-mt-muted">Sin días cargados. Añade un día o pega el itinerario.</p>}
-          {days.map((row, index) => {
-            const change = (field: "title" | "body", value: string) => stage(days.map((day) => day.key === row.key ? { ...day, [field]: value } : day));
-            return <fieldset key={row.key} className="grid min-w-0 gap-2.5 rounded-xl border border-mt-border bg-mt-canvas p-4">
-              <legend className="sr-only">Día {row.day}</legend>
-              <div className="flex min-w-0 flex-wrap items-start gap-2.5 sm:flex-nowrap">
-                <span className={`${dayBadge} mt-1.5`} aria-hidden="true">{dayNumber(row.day)}</span>
-                <div className="min-w-0 flex-1"><BlockField id={`${id}-${row.key}`} label={`Título del día ${row.day}`} hiddenLabel value={row.title}
-                  readOnly={editing.blocked} placeholder="Ej. Estambul - Capadocia" className={`${blockInput} font-bold`}
-                  change={(title) => change("title", title)} error={row.title.trim() ? undefined : requiredText} showError={showError} /></div>
-                <fieldset disabled={editing.blocked} className="flex items-center">
-                  {([-1, 1] as const).map((offset) => {
-                    const Icon = offset < 0 ? ArrowUp : ArrowDown;
-                    return <button type="button" key={offset} className={iconButton} aria-label={`${offset < 0 ? "Subir" : "Bajar"} día ${row.day}`}
-                      disabled={index + offset < 0 || index + offset >= days.length} onClick={() => {
-                        stage(moveDay(days, index, offset)); focus(row.key);
-                      }}><Icon className="size-4" aria-hidden="true" /></button>;
-                  })}
-                  <button type="button" className={`${iconButton} hover:bg-rose-50 hover:text-rose-700`} aria-label={`Quitar día ${row.day}`} onClick={() => {
-                    stage(days.filter((day) => day.key !== row.key)); focus((days[index + 1] ?? days[index - 1])?.key);
-                  }}><Trash2 className="size-4" aria-hidden="true" /></button>
-                </fieldset>
-              </div>
-              <BlockField label={`Descripción del día ${row.day}`} hiddenLabel value={row.body} multiline readOnly={editing.blocked}
-                placeholder="Describe las actividades del día…" change={(body) => change("body", body)} />
-            </fieldset>;
-          })}
-          <div className="flex justify-end"><SaveButton group="itinerary" editing={editing} /></div>
-        </div>}
+  return <div className={panel}>
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div><h3 className={heading}>Días del viaje ({count} {count === 1 ? "día cargado" : "días cargados"})</h3>
+        {editing && <p className={hint}>Pega el itinerario completo desde Word y el sistema lo separará en tarjetas ordenables por día.</p>}</div>
+      {editing && <fieldset disabled={editing.blocked} className="flex flex-wrap gap-2">
+        <PasteDialog label="Pegar y dividir por días" title="Pegado inteligente" reviewLabel="Dividir por días" applyLabel="Usar días"
+          help="Empieza cada día con «Día N» y su título. Los días revisados reemplazarán el itinerario al guardar."
+          parse={reviewItinerary} invalid={(row, index, rows) => !row.title.trim() || !validDay(row.day) ||
+            rows.some((other, otherIndex) => otherIndex !== index && row.day === other.day)}
+          renderRow={(row, change, invalid) => <div className="grid gap-2 sm:grid-cols-[6rem_minmax(0,1fr)]">
+            <BlockField label="Día" value={Number.isNaN(row.day) ? "" : String(row.day)}
+              change={(value) => change({ ...row, day: value.trim() ? Number(value) : NaN })}
+              error={!validDay(row.day) ? "Introduce un día del 1 al 366" : undefined} showError={invalid} />
+            <BlockField label="Título" value={row.title} change={(title) => change({ ...row, title })}
+              error={row.title.trim() ? undefined : requiredText} showError={invalid} />
+            <div className="sm:col-span-2"><BlockField label="Descripción" value={row.body} multiline change={(body) => change({ ...row, body })} /></div>
+          </div>} apply={(rows) => stage(rows.map((row) => ({ ...row, key: nextKey.current++ })).sort((a, b) => a.day - b.day))} />
+        <button type="button" id={`${id}-add`} className={buttonSecondary} disabled={add === undefined} onClick={() => {
+          if (add === undefined) return;
+          const key = nextKey.current++;
+          stage([...days, { day: add, title: "", body: "", key }].sort((a, b) => a.day - b.day)); focus(key);
+        }}><Plus className="size-3.5" aria-hidden="true" />Añadir día</button>
+      </fieldset>}
     </div>
-    <Placeholder icon={<Images className="size-4" aria-hidden="true" />} title="Carrusel de fotos del itinerario"
-      text="Se elige con la Biblioteca Visual (spec 010) y se muestra junto al día a día." />
+    {!editing ? itinerary.length ? <ol className="grid gap-3">{itinerary.map(({ day, title, body }) => <li key={day}
+      className="flex min-w-0 gap-3 rounded-xl border border-mt-border bg-mt-canvas p-4 wrap-anywhere">
+      <span className={dayBadge} aria-hidden="true">{dayNumber(day)}</span>
+      <div className="min-w-0"><h4 className="text-sm font-bold text-mt-ink">Día {day} · {title}</h4>
+        {body && <p className="mt-1 text-sm whitespace-pre-wrap text-mt-secondary">{body}</p>}</div>
+    </li>)}</ol> : <p className="text-sm text-mt-muted">Sin días cargados.</p> :
+      <div data-editor-group="itinerary" tabIndex={-1} className="grid gap-3">
+        {!days.length && <p className="text-sm text-mt-muted">Sin días cargados. Añade un día o pega el itinerario.</p>}
+        {days.map((row, index) => {
+          const change = (field: "title" | "body", value: string) => stage(days.map((day) => day.key === row.key ? { ...day, [field]: value } : day));
+          return <fieldset key={row.key} className="grid min-w-0 gap-2.5 rounded-xl border border-mt-border bg-mt-canvas p-4">
+            <legend className="sr-only">Día {row.day}</legend>
+            <div className="flex min-w-0 flex-wrap items-start gap-2.5 sm:flex-nowrap">
+              <span className={`${dayBadge} mt-1.5`} aria-hidden="true">{dayNumber(row.day)}</span>
+              <div className="min-w-0 flex-1"><BlockField id={`${id}-${row.key}`} label={`Título del día ${row.day}`} hiddenLabel value={row.title}
+                readOnly={editing.blocked} placeholder="Ej. Estambul - Capadocia" className={`${blockInput} font-bold`}
+                change={(title) => change("title", title)} error={row.title.trim() ? undefined : requiredText} showError={showError} /></div>
+              <fieldset disabled={editing.blocked} className="flex items-center">
+                {([-1, 1] as const).map((offset) => {
+                  const Icon = offset < 0 ? ArrowUp : ArrowDown;
+                  return <button type="button" key={offset} className={iconButton} aria-label={`${offset < 0 ? "Subir" : "Bajar"} día ${row.day}`}
+                    disabled={index + offset < 0 || index + offset >= days.length} onClick={() => {
+                      stage(moveDay(days, index, offset)); focus(row.key);
+                    }}><Icon className="size-4" aria-hidden="true" /></button>;
+                })}
+                <button type="button" className={`${iconButton} hover:bg-rose-50 hover:text-rose-700`} aria-label={`Quitar día ${row.day}`} onClick={() => {
+                  stage(days.filter((day) => day.key !== row.key)); focus((days[index + 1] ?? days[index - 1])?.key);
+                }}><Trash2 className="size-4" aria-hidden="true" /></button>
+              </fieldset>
+            </div>
+            <BlockField label={`Descripción del día ${row.day}`} hiddenLabel value={row.body} multiline readOnly={editing.blocked}
+              placeholder="Describe las actividades del día…" change={(body) => change("body", body)} />
+          </fieldset>;
+        })}
+        <div className="flex justify-end"><SaveButton group="itinerary" editing={editing} /></div>
+      </div>}
   </div>;
 }
 

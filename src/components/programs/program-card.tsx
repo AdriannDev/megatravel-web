@@ -5,6 +5,8 @@ import type { ProgramJson } from "../../lib/content/export";
 import { formatShortDate, formatUsd, safeHttpsUrl, whatsappQuoteUrl } from "../../lib/content/format";
 import { formatMtpe } from "../../lib/content/mtpe";
 import type { CatalogView } from "../../lib/content/public-catalog-params";
+import { PromotionLabel } from "../promo/promotion-label";
+import { PromotionRibbon } from "../promo/promotion-ribbon";
 import { CatalogIcon } from "./catalog-icons";
 
 export type ProgramCardImage = {
@@ -162,8 +164,11 @@ function HomeProgramCard({ program, departuresHref, detailHref, image, preload, 
   const { departures, fromPrice } = program;
   const nextDate = departures[0]?.date;
   const previousPrice = lowestDeparture?.pricePrevious ?? null;
-  const flash = departures.some(({ promotion }) => promotion?.style === "flash_sale");
-  const badge = program.cardPromotions[0]?.label ?? (program.newBadge ? program.newBadge.label.trim() || "NUEVO" : null);
+  const { cornerPromotion, newBadge } = program;
+  const flash = cornerPromotion?.style === "flash_sale";
+  const triple = cornerPromotion?.style === "triple_incentivo";
+  const featured = flash || triple;
+  const ribbon = <PromotionRibbon cornerPromotion={cornerPromotion} newBadge={newBadge} />;
   const list = view === "lista";
   const code = demo ? `MTPE DEMO-${String(program.code).padStart(2, "0")}` : formatMtpe(program.code);
   const duration = `${program.days} días / ${program.nights} noches`;
@@ -174,37 +179,49 @@ function HomeProgramCard({ program, departuresHref, detailHref, image, preload, 
     : whatsappQuoteUrl(whatsapp, `Hola, quiero consultar la disponibilidad de ${program.title} (${code}).`);
   const newTab = <span className="sr-only">. Se abre en una pestaña nueva</span>;
   const external = { target: "_blank", rel: "noopener noreferrer" };
-  const tone = (plain: string, featured = "text-white") => (flash ? featured : plain);
+  const tone = (plain: string, highlight = "text-white") => (featured ? highlight : plain);
+  const durationClass = triple ? "bg-promo-mint text-promo-ink shadow-promo-duration"
+    : flash ? "bg-home-flash-highlight text-home-ink" : list ? "bg-home-date-bg text-home-blue" : "bg-home-blue text-white";
 
   const media = (
-    <div className={`relative aspect-square bg-home-media ${list ? "self-start" : ""}`}>
+    <div className={`relative aspect-square bg-home-media ${list ? "self-start" : ""} ${list && (featured || newBadge) ? "@container" : ""}`}>
       {image ? (
         // Next Image enables its alt text on error, which lets CSS reveal the branded fallback.
-        <div className="absolute inset-0 overflow-hidden before:absolute before:inset-0 before:z-10 before:hidden before:place-items-center before:bg-home-navy before:text-white has-[img:not([style*=transparent])]:before:grid has-[img:not([style*=transparent])]:before:content-['Sin_imagen']">
+        <div className="absolute inset-0 overflow-hidden before:absolute before:inset-0 before:z-10 before:hidden before:place-items-center before:bg-home-navy before:text-white has-[img:not([style*=transparent])]:before:grid has-[img:not([style*=transparent])]:before:content-['Sin_imagen'] @max-[175px]:before:pt-16 @max-[175px]:before:pl-8 @max-[175px]:before:text-xs">
           <Image src={image.url} alt={image.alt} fill preload={preload}
             sizes={list ? "(max-width: 530px) 28vw, 240px" : "(min-width: 1281px) 330px, (min-width: 961px) 28vw, (min-width: 531px) 45vw, 100vw"}
             className="object-cover object-[center_38%]" />
         </div>
       ) : (
-        <span className="absolute inset-0 grid place-items-center bg-home-navy text-white">Sin imagen</span>
+        <span className="absolute inset-0 grid place-items-center @max-[175px]:pt-16 @max-[175px]:pl-8 @max-[175px]:text-xs bg-home-navy text-white">Sin imagen</span>
       )}
-      {!list && badge && <span className="absolute top-2.5 left-2.5 z-[2] max-w-[calc(100%-20px)] rounded-[4px] bg-home-badge-bg px-2 py-1 text-[10px] leading-[1.3] font-extrabold text-home-badge-ink uppercase wrap-anywhere max-[480px]:text-[11px]">{badge}</span>}
-      {!list && <p className={`absolute right-[15px] bottom-0 z-[2] max-w-[calc(100%-30px)] translate-y-1/2 truncate rounded-[5px] px-2.5 py-1 text-center text-[10.5px] leading-[1.3] font-[750] tracking-[0.04em] uppercase max-[480px]:right-[18px] max-[480px]:px-[11px] max-[480px]:py-[5px] max-[480px]:text-[11.5px] ${
-        flash ? "bg-home-flash-highlight text-home-ink" : "bg-home-blue text-white"}`}>{duration}</p>}
+      {!featured && newBadge && ribbon}
+      {!list && <p className={`absolute right-[15px] bottom-0 z-[2] max-w-[calc(100%-30px)] translate-y-1/2 truncate rounded-[5px] px-2.5 py-1 text-center text-[10.5px] leading-[1.3] font-[750] tracking-[0.04em] uppercase max-[480px]:right-[18px] max-[480px]:px-[11px] max-[480px]:py-[5px] max-[480px]:text-[11.5px] ${durationClass}`}>{duration}</p>}
     </div>
   );
 
+  const bodyPromotions = program.cardPromotions.filter(({ id }) => id !== cornerPromotion?.id);
+  const labels = bodyPromotions.length > 0 && (
+    <div className="my-1.5 flex flex-wrap items-center gap-[5px]">
+      {bodyPromotions.map(({ id, design, label }) => (
+        <PromotionLabel key={id} design={design} cardStyle={cornerPromotion?.style}>{label}</PromotionLabel>
+      ))}
+    </div>
+  );
   const info = (
-    <div className={`flex min-w-0 flex-1 flex-col ${list ? "max-[530px]:p-2.5" : ""}`}>
+    <div className={`flex min-w-0 flex-1 flex-col ${list
+      ? "max-[530px]:p-2.5"
+      : `justify-between px-3.5 max-[1140px]:px-2.5 max-[1140px]:pt-2.5 max-[530px]:px-[13px] max-[530px]:pt-[13px] ${lastSeats ? "pt-3.5" : "pt-[18px]"}`}`}>
       <div className={`flex items-start gap-[7px] text-[9px] font-[750] tracking-[1.25px] uppercase max-[480px]:text-[10px] max-[480px]:tracking-[1px] ${tone("text-home-muted")} ${
         list ? "flex-wrap items-center justify-start" : "justify-between"}`}>
         <span className="min-w-0">{program.zones.join(" · ") || program.destination}</span>
         <span className={`shrink-0 text-[10px] font-normal tracking-normal max-[480px]:text-[11px] ${tone("text-home-navy")}`}>{code}</span>
-        {list && <span className={`rounded-[4px] px-1.5 py-0.5 text-[10px] tracking-normal ${flash ? "bg-home-flash-highlight text-home-ink" : "bg-home-date-bg text-home-blue"}`}>{duration}</span>}
-        {list && badge && <span className="rounded-[4px] bg-home-badge-bg px-1.5 py-0.5 text-[10px] tracking-normal text-home-badge-ink">{badge}</span>}
+        {list && <span className={`rounded-[4px] px-1.5 py-0.5 text-[10px] tracking-normal ${durationClass}`}>{duration}</span>}
       </div>
-      <h3 className={`mt-1.5 mb-[7px] text-[17px] leading-[1.35] font-[750] tracking-[-0.4px] wrap-anywhere max-[480px]:text-[18px] max-[480px]:tracking-[-0.45px] ${tone("text-home-ink")}`}>{program.title}</h3>
-      <dl className={`mt-auto mb-[9px] flex flex-wrap gap-x-3 gap-y-[3px] text-[11px] max-[480px]:text-[12px] ${list ? "justify-start" : "justify-between"} ${tone("text-home-muted")}`}>
+      {!list && labels}
+      <h3 className={`mt-1.5 mb-[7px] ${triple ? "text-[19px]" : "text-[17px] max-[480px]:text-[18px]"} leading-[1.35] font-[750] tracking-[-0.4px] wrap-anywhere max-[480px]:tracking-[-0.45px] ${tone("text-home-ink")}`}>{program.title}</h3>
+      {list && labels}
+      <dl className={`mb-[9px] flex flex-wrap gap-x-3 gap-y-[3px] text-[11px] max-[480px]:text-[12px] ${list ? "mt-auto justify-start" : "justify-between"} ${tone("text-home-muted")}`}>
         <div className="inline-flex min-w-0 items-center gap-1">
           <dt className="inline-flex"><CatalogIcon name="plane" size={13} /><span className="sr-only">Origen</span></dt><dd>{program.origin || "Por confirmar"}</dd>
         </div>
@@ -213,7 +230,7 @@ function HomeProgramCard({ program, departuresHref, detailHref, image, preload, 
         </div>}
       </dl>
       {nextDate && (
-        <p className={`flex flex-wrap items-center gap-x-1.5 gap-y-1 rounded-[5px] p-2 text-[13px] ${list ? "self-start" : ""} ${flash ? "bg-black/15 text-white" : "bg-home-date-bg text-home-navy"}`}>
+        <p className={`flex flex-wrap items-center gap-x-1.5 gap-y-1 rounded-[5px] text-[13px] ${list ? "self-start" : ""} ${triple ? "bg-promo-tint px-2.5 py-[9px] text-white" : flash ? "bg-black/15 p-2 text-white" : "bg-home-date-bg p-2 text-home-navy"}`}>
           <CatalogIcon name="calendar" size={15} className={tone("text-home-blue")} />
           <span className="font-extrabold tracking-[0.04em]">Próxima salida</span>
           <time dateTime={nextDate}>{formatShortDate(nextDate)}</time>
@@ -222,34 +239,36 @@ function HomeProgramCard({ program, departuresHref, detailHref, image, preload, 
       <p className={`mt-[9px] text-[11px] leading-[1.5] max-[480px]:text-[12px] ${tone("text-home-muted")}`}>
         Consulta disponibilidad {advisorHref ? (
           <a href={advisorHref} {...(demo ? {} : external)}
-            className={`relative underline underline-offset-2 after:absolute after:-inset-x-1 after:-inset-y-[15px] after:content-[''] ${flash ? "text-white hover:text-home-flash-highlight focus-visible:outline-white" : "text-home-ink hover:text-home-blue focus-visible:outline-home-blue"} ${focus}`}>
+            className={`relative underline underline-offset-2 after:absolute after:-inset-x-1 after:-inset-y-[15px] after:content-[''] ${triple ? "text-white hover:text-promo-mint focus-visible:outline-white" : flash ? "text-white hover:text-home-flash-highlight focus-visible:outline-white" : "text-home-ink hover:text-home-blue focus-visible:outline-home-blue"} ${focus}`}>
             con un asesor{!demo && newTab}</a>
         ) : <span className={tone("text-home-ink")}>con un asesor</span>}.
       </p>
     </div>
   );
 
-  const reserveClass = `${button} ${flash ? "bg-home-flash-highlight text-home-ink hover:bg-home-flash-highlight-hover" : "bg-home-orange text-home-reserve-ink hover:bg-home-orange-hover"}`;
-  const departuresClass = `${button} ${flash ? "bg-home-promo-bg text-home-promo-ink hover:bg-home-promo-border" : "bg-home-blue text-white hover:bg-home-blue-hover"}`;
+  const tripleButton = "bg-white text-promo-ink hover:bg-promo-hover hover:shadow-promo-button focus-visible:outline-white active:bg-promo-active";
+  const reserveClass = `${button} ${triple ? tripleButton : flash ? "bg-home-flash-highlight text-home-ink hover:bg-home-flash-highlight-hover" : "bg-home-orange text-home-reserve-ink hover:bg-home-orange-hover"}`;
+  const departuresClass = `${button} ${triple ? tripleButton : flash ? "bg-home-promo-bg text-home-promo-ink hover:bg-home-promo-border" : "bg-home-blue text-white hover:bg-home-blue-hover"}`;
   const descriptionClass = `inline-flex min-h-11 items-center gap-[5px] self-center px-[5px] pt-[9px] pb-px text-[13px] font-[650] hover:underline max-[480px]:text-[14px] ${
-    flash ? "text-white focus-visible:outline-white" : "text-home-blue focus-visible:outline-home-blue"} ${focus}`;
+    triple ? "text-white hover:text-promo-mint focus-visible:outline-white" : flash ? "text-white focus-visible:outline-white" : "text-home-blue focus-visible:outline-home-blue"} ${focus}`;
   const booking = (
     <div className={`flex min-w-0 flex-col ${list
-      ? `border-l pl-3.5 max-[530px]:col-span-full max-[530px]:border-t max-[530px]:border-l-0 max-[530px]:p-2.5 ${flash ? "border-white/35" : "border-home-border"}` : ""}`}>
+      ? `border-l pl-3.5 max-[530px]:col-span-full max-[530px]:border-t max-[530px]:border-l-0 max-[530px]:p-2.5 ${featured ? "border-white/35" : "border-home-border"}`
+      : "px-3.5 pb-3.5 max-[1140px]:px-2.5 max-[1140px]:pb-2.5 max-[530px]:px-[13px] max-[530px]:pb-[13px]"}`}>
       {fromPrice === null || !nextDate ? <p className={`my-2.5 text-sm ${tone("text-home-muted")}`}>Precio no disponible</p> : (
         <div className={`flex flex-wrap items-end justify-between gap-x-[7px] text-[10px] max-[480px]:text-[11px] ${list ? "mb-2.5" : "my-2.5"} ${tone("text-home-muted")}`}>
           <p className="min-w-0">
             <small className="block text-[length:inherit]">Desde</small>
             <strong className={`text-[26px] leading-[1.2] font-[750] tracking-[-0.7px] whitespace-nowrap max-[480px]:text-[29px] ${tone("text-home-ink")}`}>{formatUsd(fromPrice)}</strong>
             {previousPrice !== null && previousPrice > fromPrice && (
-              <del className={`ml-1.5 whitespace-nowrap ${tone("text-home-muted", "text-home-flash-highlight")}`}><span className="sr-only">Precio anterior: </span>{formatUsd(previousPrice)}</del>
+              <del className={`ml-1.5 whitespace-nowrap ${tone("text-home-muted", triple ? "text-promo-mint" : "text-home-flash-highlight")}`}><span className="sr-only">Precio anterior: </span>{formatUsd(previousPrice)}</del>
             )}
           </p>
           <span title={condition} className={previousPrice !== null && previousPrice > fromPrice || list
             ? "mt-0.5 min-w-0 basis-full truncate" : "ml-auto max-w-[105px] text-right"}>{condition}</span>
         </div>
       )}
-      <div className={`grid gap-[7px] ${list ? "grid-cols-1 max-[530px]:grid-cols-2" : "grid-cols-2"}`}>
+      <div className={`grid gap-[7px] ${list ? "grid-cols-1 max-[530px]:grid-cols-2" : "mt-auto grid-cols-2"}`}>
         {bookingExternal ? (
           <a className={reserveClass} href={bookingExternal} {...external}>Reservar{newTab}</a>
         ) : (
@@ -267,12 +286,15 @@ function HomeProgramCard({ program, departuresHref, detailHref, image, preload, 
 
   const surface = flash
     ? "border border-home-flash-to bg-[linear-gradient(125deg,var(--color-home-flash-from)_0%,var(--color-home-flash-from)_65%,var(--color-home-flash-to)_100%)] text-white shadow-(--shadow-home-flash)"
-    : "border border-home-border bg-home-surface text-home-ink";
+    : triple
+      ? "bg-[linear-gradient(130deg,var(--color-promo-blue-from),var(--color-promo-blue)_32%_68%,var(--color-promo-blue-to))] text-white shadow-promo-blue hover:shadow-promo-blue-hover"
+      : "border border-home-border bg-home-surface text-home-ink";
   const article = `relative min-w-0 overflow-clip rounded-(--radius-home-lg) font-home ${surface}`;
 
   if (list) {
     return (
-      <article className={`${article} grid grid-cols-[minmax(105px,24%)_minmax(0,1fr)] max-[530px]:grid-cols-[minmax(72px,28%)_minmax(0,1fr)]`}>
+      <article className={`${article} grid grid-cols-[minmax(105px,24%)_minmax(0,1fr)] ${featured || newBadge ? "max-[530px]:grid-cols-[minmax(106px,28%)_minmax(0,1fr)]" : "max-[530px]:grid-cols-[minmax(72px,28%)_minmax(0,1fr)]"}`}>
+        {featured && ribbon}
         {media}
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(174px,29%)] items-center gap-4 p-[15px] max-[530px]:contents">
           <div className="flex min-w-0 flex-col gap-0">
@@ -286,13 +308,14 @@ function HomeProgramCard({ program, departuresHref, detailHref, image, preload, 
   }
 
   return (
-    <article className={`${article} flex flex-col`}>
-      {media}
-      {lastSeats && <div className="mt-3"><LastSeats flash={flash} /></div>}
-      <div className={`flex min-w-0 flex-1 flex-col p-3.5 max-[1140px]:p-2.5 max-[530px]:p-[13px] ${lastSeats ? "pt-3.5" : "pt-[18px]"}`}>
+    <article className={`${article} row-span-2 grid grid-rows-subgrid gap-y-0 [&>[data-long]]:absolute [&>[data-long]]:top-0`}>
+      {featured && ribbon}
+      <div className="flex min-w-0 flex-col">
+        {media}
+        {lastSeats && <div className="mt-3"><LastSeats flash={flash} /></div>}
         {info}
-        {booking}
       </div>
+      {booking}
     </article>
   );
 }

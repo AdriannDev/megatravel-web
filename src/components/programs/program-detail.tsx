@@ -1,14 +1,16 @@
 import { ChevronLeft, ChevronRight, Globe2, MapPin, Moon, Plane, Sun } from "lucide-react";
-import Image from "next/image";
+import { AirlineName, CountryName } from "./country-airline";
 import Link from "next/link";
+import Image from "next/image";
 import React from "react";
 import type { ProgramJson } from "../../lib/content/export";
 import { formatUsd, safeHttpsUrl } from "../../lib/content/format";
 import { formatMtpe } from "../../lib/content/mtpe";
 import type { PublishedProgramDetail } from "../../lib/content/public-detail";
+import { WhatsAppContact } from "../public/whatsapp-contact";
 import { ProgramActionBar } from "./action-bar";
 import { DepartureDateSummary, DeparturesCalendar } from "./departures-calendar";
-import { buttonOrange, container, eyebrow, focusRing } from "./detail";
+import { buttonOrange, container, eyebrow, focusRing, programQuoteUrl } from "./detail";
 import { ContactDialogButton } from "./detail/detail-dialogs";
 import { Gallery } from "./detail/gallery";
 import { MobileBooking } from "./detail/mobile-booking";
@@ -26,6 +28,7 @@ export type PassengerPhoto = ProgramCardImage & { caption: string };
 
 export type ProgramDetailMedia = {
   heroImage?: ProgramCardImage | null;
+  cardImage?: ProgramCardImage | null;
   gallery?: ProgramCardImage[];
   visualImage?: ProgramCardImage | null;
   itineraryPhotos?: PassengerPhoto[];
@@ -54,20 +57,13 @@ export type ProgramDetailProps = {
 };
 
 const panel = "rounded-home-lg border border-home-border";
-const colorHex = /^#[0-9a-f]{6}$/i;
-
-/** Regional-indicator emoji of an ISO 3166-1 alpha-2 code («TR» → 🇹🇷); null for anything else. */
-function flagEmoji(iso2: string | null) {
-  if (!iso2 || !/^[a-z]{2}$/i.test(iso2)) return null;
-  return String.fromCodePoint(...[...iso2.toUpperCase()].map((letter) => 0x1f1e6 + letter.charCodeAt(0) - 65));
-}
-
 /** The program page (spec 017 §3): presentation, sticky nav, departures, the descriptive sections and the mobile bar. */
 export function ProgramDetail({
   program, contact, shareUrl, downloads, media, passengerPhotos = [], relatedPrograms = [],
   countries, airlines, optionalTours, generalTermsUrl, showPendingActions,
 }: ProgramDetailProps) {
   const { code, title, bookingUrl } = program;
+  const quoteUrl = programQuoteUrl(contact?.whatsapp, title, code);
   const departures = [...program.departures].sort((a, b) => a.date.localeCompare(b.date));
   const tours = optionalTours ?? program.optionalTours.map((tour) => ({ ...tour, city: null, imageUrl: null }));
   const experiencePhotos = passengerPhotos.flatMap((photo) => photoUrl(photo.url) ? [{ ...photo, url: photoUrl(photo.url) ?? "" }] : []);
@@ -78,13 +74,15 @@ export function ProgramDetail({
   const sections = detailSectionIds(sectionData);
 
   return (
-    <article className="min-w-0 bg-home-surface font-home text-base leading-normal text-home-ink-body wrap-break-word
-      [--detail-gutter:clamp(24px,4.167vw,60px)] max-[760px]:[--detail-gutter:20px] max-[370px]:[--detail-gutter:16px] print:[--detail-gutter:15px]">
+    <article className={`min-w-0 bg-home-surface font-home text-base leading-normal text-home-ink-body wrap-break-word
+      ${quoteUrl ? "[--detail-gutter:80px]" : "[--detail-gutter:clamp(24px,4.167vw,60px)]"}
+      max-[761px]:[--detail-gutter:20px] max-[370px]:[--detail-gutter:16px] print:[--detail-gutter:15px]`}>
       <Presentation program={program} departures={departures} contact={contact} shareUrl={shareUrl} downloads={downloads}
         media={media} countries={countries} airlines={airlines} showPendingActions={showPendingActions} />
       <ProgramNav title={title} code={code} bookingUrl={bookingUrl} sections={sections} />
       <DeparturesCalendar code={code} title={title} departures={departures} bookingUrl={bookingUrl} whatsapp={contact?.whatsapp} />
       <DetailSections {...sectionData} whatsapp={contact?.whatsapp} />
+      <WhatsAppContact href={quoteUrl} desktopOnly />
       <MobileBooking title={title} code={code} fromPrice={program.fromPrice} bookingUrl={bookingUrl} whatsapp={contact?.whatsapp} />
     </article>
   );
@@ -94,7 +92,8 @@ type PresentationProps = Pick<ProgramDetailProps, "program" | "contact" | "share
   "airlines" | "showPendingActions"> & { departures: ProgramJson["departures"] };
 
 function Presentation({ program, departures, contact, shareUrl, downloads, media, countries, airlines, showPendingActions }: PresentationProps) {
-  const { code, title, zones, days, nights, cities, fromPrice } = program;
+  const { code, title, zones, days, nights, cities, fromPrice, tier } = program;
+  const tierLabels = { estandar: "Estándar", confort: "Confort", plus: "Plus" };
   const reserveUrl = safeHttpsUrl(program.bookingUrl);
   const places = countries ?? program.countries.map((name) => ({ name, iso2: null, flagUrl: null }));
   const carriers = airlines ?? program.airlines.map((name) => ({ name, iata: null, logoUrl: null, logoBg: null }));
@@ -104,10 +103,10 @@ function Presentation({ program, departures, contact, shareUrl, downloads, media
   const stats = ([[days, "días", Sun], [nights, "noches", Moon], [places.length, "países", Globe2], [cities.length, "ciudades", MapPin]] as const)
     .filter(([value], index) => index < 2 || value > 0);
   const previous = departures.find(({ priceDouble }) => priceDouble === fromPrice)?.pricePrevious ?? null;
-  const flightTitle = program.flightLabel?.trim() || carriers[0]?.name;
+  const flightTitle = program.flightLabel?.trim();
 
   return (
-    <section aria-labelledby="detalle-programa" className={`${container} pb-16 pt-3.5 max-[760px]:pb-9 max-[760px]:pt-0 print:pb-6 print:pt-0`}>
+    <section aria-labelledby="detalle-programa" className={`${container} pb-12 pt-3.5 max-[760px]:pb-8 max-[760px]:pt-0 print:pb-6 print:pt-0`}>
       <Breadcrumbs zone={zones[0]} title={title} />
       <div className="grid grid-cols-[minmax(0,812fr)_minmax(0,476fr)] items-start gap-x-8 gap-y-6
         max-[760px]:flex max-[760px]:flex-col max-[760px]:items-stretch max-[760px]:gap-4 print:block">
@@ -119,7 +118,7 @@ function Presentation({ program, departures, contact, shareUrl, downloads, media
                 {formatMtpe(code)}
               </span>
             </p>
-            <h1 id="detalle-programa" tabIndex={-1} className="mt-[5px] text-balance text-[clamp(38px,3.62vw,52px)] font-normal leading-[1.05] tracking-[-1.8px] text-home-ink-body outline-none
+            <h1 id="detalle-programa" tabIndex={-1} className="mt-[5px] text-balance text-[clamp(38px,3.62vw,52px)] font-semibold leading-[1.05] tracking-[-1.8px] text-home-ink-body outline-none
               max-[760px]:text-[clamp(27px,8.21vw,36px)] max-[760px]:leading-[1.1] max-[760px]:tracking-[-1px]">{title}</h1>
           </div>
           <div className="flex flex-none translate-y-[5px] gap-[22px] max-[960px]:gap-2 max-[760px]:hidden print:hidden">
@@ -133,14 +132,18 @@ function Presentation({ program, departures, contact, shareUrl, downloads, media
           </div>
         </div>
         <div className="grid min-w-0 content-start gap-5 max-[760px]:contents print:my-4 print:block">
-          <div className="min-w-0 max-[760px]:order-0 print:hidden"><Gallery photos={photos} title={title} /></div>
+          <div className="min-w-0 max-[760px]:order-0 print:break-inside-avoid print:mb-4">
+            <Gallery photos={photos} />
+          </div>
           {(places.length > 0 || cities.length > 0) && (
             <div className={`${panel} px-5 pb-[15px] pt-[18px] max-[760px]:order-5 max-[760px]:px-4 max-[760px]:pb-3 max-[760px]:pt-3.5`}>
               {places.length > 0 && (
                 <div className="flex items-center gap-5">
                   <span className={`${eyebrow} tracking-[1.2px] max-[760px]:hidden`}>Países</span>
                   <ul className="flex flex-wrap items-center gap-x-5 gap-y-1.5 max-[760px]:gap-x-4">
-                    {places.map(({ name, iso2, flagUrl }) => <CountryItem key={name} name={name} flag={safeHttpsUrl(flagUrl)} symbol={flagEmoji(iso2)} />)}
+                    {places.map((country) => <li key={country.name} className="text-sm font-semibold text-home-ink-body max-[760px]:text-[13px]">
+                      <CountryName {...country} />
+                    </li>)}
                   </ul>
                 </div>
               )}
@@ -164,7 +167,8 @@ function Presentation({ program, departures, contact, shareUrl, downloads, media
               </li>
             ))}
           </ul>
-          <div className={`${panel} grid min-h-[122px] content-center px-[22px] py-[18px] max-[760px]:order-3 max-[760px]:min-h-[102px] max-[760px]:px-[18px] max-[760px]:py-3`}>
+          <div className={`${panel} grid min-h-[122px] content-center px-[22px] py-[18px] max-[760px]:order-3 max-[760px]:min-h-[102px] max-[760px]:px-[18px] max-[760px]:py-3
+            ${tier ? "grid-cols-[minmax(0,1fr)_min(32%,120px)] gap-x-2" : ""}`}>
             <span className="text-[13px] leading-4 text-home-catalog-muted">
               {fromPrice === null ? "Tarifa" : "Desde"}
               {fromPrice !== null && previous !== null && previous > fromPrice && (
@@ -174,21 +178,25 @@ function Presentation({ program, departures, contact, shareUrl, downloads, media
             <strong className="mb-[5px] text-[40px] leading-[1.1] tracking-[-1.25px] text-home-ink tabular-nums max-[760px]:mb-1 max-[760px]:text-[34px]">
               {fromPrice === null ? "Consultar" : <><span className="sr-only">Precio vigente </span>{formatUsd(fromPrice)}</>}
             </strong>
-            {fromPrice !== null && <span className="text-[13px] leading-4 text-home-catalog-muted">Por persona en habitación doble</span>}
+            {fromPrice !== null && <span className="text-[13px] leading-4 text-home-catalog-muted max-lg:col-span-full">Por persona en habitación doble</span>}
+            {tier && <Image src={`/categorias/${tier}.svg`} alt={`Categoría ${tierLabels[tier]}`} width={120} height={60}
+              className="col-start-2 row-[1/4] h-auto w-full self-center max-lg:row-[1/3]" />}
           </div>
-          {(flightTitle || program.airRoute?.trim()) && (
+          {(flightTitle || program.airRoute?.trim() || carriers.length > 0) && (
             <div className={`${panel} grid min-h-[134px] grid-cols-[40px_minmax(0,1fr)] justify-items-start gap-x-3 gap-y-4 px-[22px] pb-[15px] pt-[18px]
               max-[760px]:order-4 max-[760px]:min-h-[70px] max-[760px]:grid-cols-[40px_minmax(0,1fr)_auto] max-[760px]:items-center max-[760px]:gap-2 max-[760px]:p-3`}>
               <span className="grid size-10 place-items-center rounded-home-card bg-home-outline-hover text-home-navy">
                 <Plane aria-hidden="true" size={20} strokeWidth={1.75} />
               </span>
-              <div className="min-w-0">
+              {(flightTitle || program.airRoute?.trim()) && <div className="min-w-0">
                 {flightTitle && <strong className="text-[15px] text-home-ink">{flightTitle}</strong>}
                 {program.airRoute?.trim() && <p className="mt-[3px] text-xs leading-[15px] text-home-catalog-muted">{program.airRoute}</p>}
-              </div>
+              </div>}
               {carriers.length > 0 && (
-                <div className={`col-start-2 flex flex-wrap gap-2 ${carriers.length > 1 ? "max-[760px]:col-span-2" : "max-[760px]:col-start-auto max-[760px]:justify-end"}`}>
-                  {carriers.map((airline) => <AirlineLogo key={airline.name} {...airline} />)}
+                <div className="col-start-2 flex min-w-0 max-w-full flex-wrap gap-2 max-[760px]:col-span-2">
+                  {carriers.map((airline) => <span key={airline.name} className="inline-flex min-h-[42px] max-w-full items-center rounded-home-md border border-home-outline-border bg-home-bg px-2 text-xs font-bold text-home-navy">
+                    <AirlineName {...airline} />
+                  </span>)}
                 </div>
               )}
             </div>
@@ -216,25 +224,5 @@ function Breadcrumbs({ zone, title }: { zone?: string; title: string }) {
         <li aria-current="page" className="flex items-center font-semibold max-[760px]:hidden">{chevron}{title}</li>
       </ol>
     </nav>
-  );
-}
-
-function CountryItem({ name, flag, symbol }: { name: string; flag: string | null; symbol: string | null }) {
-  return (
-    <li className="flex items-center gap-2 text-sm font-semibold text-home-ink-body max-[760px]:gap-[7px] max-[760px]:text-[13px]">
-      {flag ? <Image src={flag} alt="" width={22} height={16} unoptimized className="h-4 w-[22px] rounded-[2px] object-cover" />
-        : symbol && <span aria-hidden="true" className="text-base leading-none">{symbol}</span>}{name}
-    </li>
-  );
-}
-
-function AirlineLogo({ name, logoUrl, logoBg }: DetailAirline) {
-  const logo = safeHttpsUrl(logoUrl);
-  return (
-    <span style={logoBg && colorHex.test(logoBg) ? { backgroundColor: logoBg } : undefined}
-      className="grid min-h-[42px] place-items-center rounded-home-md border border-home-outline-border bg-home-bg px-[9px] py-[5px] max-[760px]:min-h-[38px] max-[760px]:p-1.5">
-      {logo ? <Image src={logo} alt={name} width={105} height={28} unoptimized className="h-7 w-[105px] object-contain max-[760px]:w-[86px] max-[370px]:w-[73px]" />
-        : <span className="text-xs font-bold text-home-navy">{name}</span>}
-    </span>
   );
 }

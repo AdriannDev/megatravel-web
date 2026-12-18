@@ -21,7 +21,7 @@ vi.mock(import("../auth/session"), async (real) => ({ ...(await real()), validat
 const db = () => getDb();
 const staff: Partial<Record<Role, string>> = {};
 const as = (role: Role) => lookup.mockResolvedValue({ role, userId: staff[role]! });
-const TABLES = [s.countries, s.airlines, s.hotelCategories, s.zones, s.categories, s.destinations, s.origins, s.cruiseLines, s.tourCatalog];
+const TABLES = [s.countries, s.airlines, s.hotelCategories, s.zones, s.origins, s.cruiseLines, s.tourCatalog];
 const sizes = () => Promise.all(TABLES.map((table) => db().$count(table)));
 
 // One valid new entry per kind.
@@ -30,8 +30,6 @@ const NEW = {
   airline: { name: "Iberia", iata: "IB", color: "#D7192D", logoBg: "#f8fafc" },
   hotelCategory: { name: "Primera" },
   zone: { name: "Europa" },
-  category: { name: "Cultural" },
-  destination: { name: "Italia" },
   origin: { name: "CDMX" },
   cruiseLine: { name: "MSC" },
   tour: { name: "Capri", body: "Excursión en barco", amount: "90.50", city: " Nápoles " },
@@ -74,7 +72,17 @@ test("create stores the whitelisted fields, codes upper-case, and the actor", as
   expect(await db().select().from(s.countries)).toMatchObject([{ iso2: "IT", flagKey: null, cities: ["Roma"], createdBy: staff.producto }]);
   expect(await db().select().from(s.airlines)).toMatchObject([{ iata: "IB", color: "#D7192D", logoBg: "#f8fafc" }]);
   expect(await db().select().from(s.tourCatalog)).toMatchObject([{ body: "Excursión en barco", amount: "90.50", city: "Nápoles" }]);
-  expect(await db().select().from(s.destinations)).toMatchObject([{ name: "Italia" }]);
+});
+
+test("021 R7: formats new and edited countries and cities and preserves untouched entries", async () => {
+  const { id } = (await upsert("country", null, { name: "ESTADOS UNIDOS", cities: ["LOS ÁNGELES"] })) as { id: string };
+  const country = async () => (await db().select().from(s.countries).where(eq(s.countries.id, id)))[0];
+  expect(await country()).toMatchObject({ name: "Estados Unidos", cities: ["Los Ángeles"] });
+  await db().update(s.countries).set({ name: "ESTADOS UNIDOS", cities: ["LOS ÁNGELES"] }).where(eq(s.countries.id, id));
+  expect(await upsert("country", id, { name: "ESTADOS UNIDOS", cities: ["LOS ÁNGELES"], iso2: "us" })).toEqual({ id });
+  expect(await country()).toMatchObject({ name: "ESTADOS UNIDOS", cities: ["LOS ÁNGELES"], iso2: "US" });
+  expect(await upsert("country", id, { cities: ["LOS ÁNGELES", "NUEVA YORK"] })).toEqual({ id });
+  expect(await country()).toMatchObject({ name: "ESTADOS UNIDOS", cities: ["Los Ángeles", "Nueva York"] });
 });
 
 test("rename changes only the given fields; an unknown id is a conflict", async () => {
@@ -146,7 +154,7 @@ test("R16: listCatalogItems returns every catalog sorted by name ascending with 
   await upsert("airline", null, { name: "Aeroméxico" });
   await upsert("tour", null, { name: "Toledo", body: "Medio día", amount: 60 });
   await upsert("tour", null, { name: "Alcalá", body: "Incluido", amount: null });
-  for (const kind of ["hotelCategory", "zone", "category", "destination", "origin", "cruiseLine"] as const) {
+  for (const kind of ["hotelCategory", "zone", "origin", "cruiseLine"] as const) {
     await upsert(kind, null, { name: "Zeta" });
     await upsert(kind, null, { name: "Alfa" });
   }
@@ -163,7 +171,7 @@ test("R16: listCatalogItems returns every catalog sorted by name ascending with 
     { id: expect.any(String), name: "Alcalá", body: "Incluido", amount: null, city: null, mediaAssetId: null },
     { id: expect.any(String), name: "Toledo", body: "Medio día", amount: "60.00", city: null, mediaAssetId: null },
   ]);
-  for (const kind of ["hotelCategory", "zone", "category", "destination", "origin", "cruiseLine"] satisfies CatalogKind[]) {
+  for (const kind of ["hotelCategory", "zone", "origin", "cruiseLine"] satisfies CatalogKind[]) {
     expect(await listCatalogItems(kind)).toEqual([
       { id: expect.any(String), name: "Alfa" },
       { id: expect.any(String), name: "Zeta" },

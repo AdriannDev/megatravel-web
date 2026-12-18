@@ -3,12 +3,14 @@ import { formatDepartureDate, whatsappQuoteUrl } from "../../../lib/content/form
 import { formatMtpe } from "../../../lib/content/mtpe";
 
 export const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-home-navy";
+export const galleryArrow = "print:hidden absolute top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full bg-black/30 text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white focus-visible:ring-4 focus-visible:ring-black/60 aria-disabled:opacity-60 [&>svg]:drop-shadow-[0_1px_2px_black]";
 const button = `inline-flex min-h-11 items-center justify-center gap-2 rounded-home-md border px-[18px] py-2.5 text-center text-sm font-bold leading-tight transition-colors motion-reduce:transition-none ${focusRing}`;
 export const buttonOrange = `${button} border-transparent bg-home-orange text-home-reserve-ink hover:bg-home-orange-hover active:bg-home-orange-active`;
 export const buttonBlue = `${button} border-transparent bg-home-blue text-white hover:bg-home-blue-hover`;
 export const buttonOutline = `${button} border-home-navy bg-home-surface text-home-navy hover:bg-home-outline-hover`;
 export const buttonSubtle = `${button} border-home-outline-border bg-home-surface font-semibold text-home-navy hover:border-home-outline-hover-border hover:bg-home-outline-hover`;
-export const iconButton = `inline-grid size-11 flex-none place-items-center rounded-full border border-home-outline-border bg-home-surface text-home-navy transition-colors hover:enabled:bg-home-outline-hover disabled:opacity-60 motion-reduce:transition-none ${focusRing}`;
+export const iconButtonShape = `inline-grid size-11 flex-none place-items-center rounded-full border transition-colors disabled:opacity-60 motion-reduce:transition-none ${focusRing}`;
+export const iconButton = `${iconButtonShape} border-home-outline-border bg-home-surface text-home-navy hover:enabled:bg-home-outline-hover`;
 export const eyebrow = "text-[11px] font-bold uppercase leading-[1.23] tracking-[1.7px] text-home-eyebrow";
 export const photoTag = "inline-flex items-center gap-1 rounded-home-sm bg-home-ink/60 px-[7px] py-1 text-[10px] font-semibold leading-[14px] text-white";
 

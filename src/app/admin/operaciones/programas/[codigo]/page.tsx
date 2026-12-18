@@ -1,6 +1,7 @@
 import { ArrowLeft, Pencil, Plus, UsersRound } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
+import { AirlineName } from "../../../../../components/programs/country-airline";
 import { verifySession } from "../../../../../lib/auth/dal";
 import { formatShortDate } from "../../../../../lib/content/format";
 import { formatMtpe, parseMtpe } from "../../../../../lib/content/mtpe";
@@ -55,15 +56,15 @@ async function ProgramView({ params }: { params: Params }) {
     <main className="grid gap-4 p-4 pb-12 sm:p-6">
       <PageHeader title={program.programName} description={[program.mtpe, program.zone?.name].filter(Boolean).join(" · ")} actions={<>
         <Link href={programPath()} className={buttonSecondary}><ArrowLeft size={15} aria-hidden="true" /> Programas</Link>
-        {can("programs.write", role) && <Link href={cms} className={buttonSecondary}><Pencil size={15} aria-hidden="true" /> Editar en CMS</Link>}
-        {can("departures.write", role) && <Link href={`${cms}?seccion=departures`} className={buttonPrimary}><Plus size={16} aria-hidden="true" /> Nueva salida en CMS</Link>}
+        {can("programs.write", role) && <Link href={cms} className={buttonSecondary}><Pencil size={15} aria-hidden="true" /> Editar en el Panel</Link>}
+        {can("departures.write", role) && <Link href={`${cms}?seccion=departures`} className={buttonPrimary}><Plus size={16} aria-hidden="true" /> Nueva salida en el Panel</Link>}
       </>} />
       <Panel title="Salidas del programa" subtitle={`${departures.length} ${departures.length === 1 ? "fecha registrada" : "fechas registradas"}`}>
         <Sheet label="Tabla de salidas del programa" headers={["Fecha", "Aerolínea", "Tipo", "Disponibles", "Estatus", "Alerta", ...passengers ? ["Pasajeros"] : []]}>
           {departures.map((row) => (
             <tr key={row.departureId} className="mt-excel-data-row bg-white">
               <td className={`${cell} whitespace-nowrap`}><Link href={departurePath(row.departureId, "datos")} className={rowLink}>{formatShortDate(row.date)}</Link></td>
-              <td className={cell}>{row.airline?.name ?? "—"}</td>
+              <td className={cell}>{row.airline ? <AirlineName {...row.airline} /> : "—"}</td>
               <td className={cell}>{TYPE_LABELS[row.type]}</td>
               <td className={`${cell} tabular-nums`}>{row.available}</td>
               <td className={cell}>

@@ -97,7 +97,7 @@ test("stores and reads back one user and one session", async () => {
 
 test("keeps only the allowed columns: no plain password or token", () => {
   expect(Object.keys(getTableColumns(users)).sort()).toEqual(
-    ["active", "createdAt", "displayName", "email", "failedAttempts", "id", "lastLoginAt", "lockedUntil",
+    ["active", "consolidatedColumns", "createdAt", "displayName", "email", "failedAttempts", "id", "lastLoginAt", "lockedUntil",
       "mustChangePassword", "passwordHash", "role", "updatedAt"],
   );
   expect(Object.keys(getTableColumns(sessions)).sort()).toEqual(
@@ -160,14 +160,14 @@ test("deleting a user deletes their sessions", async () => {
 });
 
 const CATALOG_COLUMNS: Record<string, string[]> = {
-  programs: ["id", "mtpe_code", "state", "title", "days", "nights", "destination_id", "category_id", "cities", "flight_label", "air_route", "booking_url", "description_url", "reel_url", "reel_caption", "origin", "hotel_notes", "rate_notes", "supplement_notes", "use_global_conditions", "legal_notice", "related_subtitle", "embed_url", "cruise_line_id", "new_badge_enabled", "new_badge_label", "new_badge_ends_on", "version"],
+  programs: ["id", "mtpe_code", "state", "title", "days", "nights", "destination_id", "destination", "category_id", "tier", "cities", "flight_label", "flight_label_typed", "air_route", "booking_url", "description_url", "reel_url", "reel_caption", "origin", "hotel_notes", "rate_notes", "supplement_notes", "use_global_conditions", "legal_notice", "related_subtitle", "embed_url", "cruise_line_id", "new_badge_enabled", "new_badge_label", "new_badge_ends_on", "version"],
   departures: ["id", "program_id", "date", "retirement_lead_days", "price_condition", "priority", "quota", "quota_visible", "last_seats", "price_double", "price_previous", "state", "promotion_id", "version"],
   program_rates: ["id", "program_id", "label", "amount", "position"],
   supplements: ["id", "program_id", "label", "amount", "position"],
   itinerary_days: ["id", "program_id", "day", "title", "body"],
   program_list_items: ["id", "program_id", "kind", "body", "position"],
   program_hotels: ["id", "program_id", "country", "city", "hotel", "hotel_category", "position"],
-  optional_tours: ["id", "program_id", "name", "body", "amount", "position"],
+  optional_tours: ["id", "program_id", "name", "body", "amount", "position", "media_asset_id"],
   quota_history: ["id", "departure_id", "old_quota", "new_quota", "changed_at", "source", "actor"],
   state_changes: ["id", "entity", "entity_id", "from_state", "to_state", "reason", "source", "actor", "changed_at"],
   settings: ["id", "timezone", "contact_label", "default_conditions", "default_hotel_notes", "default_rate_notes", "default_supplement_notes", "whatsapp", "legal_notice", "general_terms_url", "version"],
@@ -179,7 +179,7 @@ const CATALOG_COLUMNS: Record<string, string[]> = {
   hotel_categories: ["id", "name"],
   program_countries: ["program_id", "country_id"],
   program_airlines: ["program_id", "airline_id"],
-  promotions: ["id", "name", "label", "color", "starts_on", "ends_on", "style", "version"],
+  promotions: ["id", "name", "label", "color", "starts_on", "ends_on", "style", "design", "version"],
   origins: ["id", "name"],
   cruise_lines: ["id", "name"],
   tour_catalog: ["id", "name", "body", "amount", "city", "media_asset_id"],
@@ -193,8 +193,9 @@ const CATALOG_COLUMNS: Record<string, string[]> = {
   departure_operations: ["departure_id", "type", "op_state", "state_reason", "initial_quota", "last_seats_threshold", "internal_price", "air_lead_days", "pt_lead_days", "pt", "pt_qty", "version"],
   quota_movements: ["id", "departure_id", "kind", "delta", "reason", "origin"],
   operation_deadlines: ["id", "departure_id", "label", "due_on", "resolution", "closed_at", "closed_by", "version"],
-  bookings: ["id", "departure_id", "advisor", "agency", "agency_city", "external_id", "booked_on", "status", "reservation_status", "cancel_reason", "cancelled_at", "cancelled_by", "version"],
+  bookings: ["id", "departure_id", "advisor", "agency", "agency_city", "external_id", "booked_on", "status", "kind", "held_seats", "reservation_status", "cancel_reason", "cancelled_at", "cancelled_by", "version"],
   passengers: ["id", "booking_id", "name", "title", "birth_date", "passport", "passport_expires", "passport_status", "room", "assist_card", "document", "observations", "advisor", "status", "cancel_reason", "cancelled_at", "cancelled_by", "version"],
+  passenger_documents: ["id", "passenger_id", "type", "number", "expires_on", "status", "version"],
   operation_notes: ["id", "departure_id", "body"],
   operation_attachments: ["id", "departure_id", "storage_key", "name", "mime", "bytes", "width", "height"],
   operation_audit: ["id", "entity", "entity_id", "action", "actor", "at", "before", "after"],
@@ -213,6 +214,12 @@ async function columnTypes(table: string, db: Pick<ReturnType<typeof getDb>, "ex
 
 test.each(Object.entries(CATALOG_COLUMNS))("creates catalog table %s with its columns", async (table, columns) => {
   expect(Object.keys(await columnTypes(table)).sort()).toEqual([...columns, ...AUDIT_COLUMNS].sort());
+});
+
+test("024 R6: rejects an invalid program tier at the database boundary", async () => {
+  expect(await constraintOf(getDb().execute(sql`
+    INSERT INTO programs (mtpe_code, title, days, nights, tier) VALUES (10016, 'Circuito', 5, 4, 'superior')
+  `))).toBe("programs_tier_valid");
 });
 
 test("uses only the states borrador, publicado and retirado", async () => {
@@ -272,6 +279,70 @@ function ownSchema(migrations: number) {
   };
   return { ...fixture, migrationsFolder, migrateNext, dispose };
 }
+
+test("0015 backfills legacy travel fields once, validates new labels and rolls back without rewriting audit history", async () => {
+  const { db, create, migrate, migrateNext, migrationsFolder, rewriteSql, dispose } = ownSchema(15);
+  try {
+    await create();
+    await migrate(migrationsFolder);
+    await db.execute(sql`
+      INSERT INTO zones (name) VALUES ('Destino compartido');
+      INSERT INTO destinations (name) VALUES ('Destino compartido');
+      INSERT INTO categories (name) VALUES ('Categoría previa');
+      INSERT INTO programs (mtpe_code, state, title, days, nights, destination_id, flight_label, version)
+      SELECT 21001, 'publicado', 'Programa', 2, 1, id, E'  INCLÚYE\t VUELO ', 8 FROM destinations;
+      INSERT INTO programs (mtpe_code, state, title, days, nights, category_id, flight_label)
+      SELECT 21002, 'retirado', 'Retirado', 2, 1, id, 'Sujeto a confirmación' FROM categories;
+      INSERT INTO programs (mtpe_code, title, days, nights) VALUES (21003, 'Borrador', 2, 1)
+    `);
+    await migrateNext();
+
+    const fields = () => db.execute(sql`
+      SELECT p.mtpe_code, p.destination, p.flight_label_typed, p.version, z.name AS zone
+      FROM programs p LEFT JOIN program_zones pz ON pz.program_id = p.id
+      LEFT JOIN zones z ON z.id = pz.zone_id ORDER BY p.mtpe_code
+    `);
+    const eventCount = async () => (await db.execute(sql`
+      SELECT count(*)::int AS count FROM cms_audit_events WHERE actor = 'migration-021'
+    `)).rows[0]?.count;
+    const expanded = [
+      { mtpe_code: 21001, destination: "Destino compartido", flight_label_typed: "Vuelo incluido", version: 9, zone: "Destino compartido" },
+      { mtpe_code: 21002, destination: null, flight_label_typed: null, version: 2, zone: null },
+      { mtpe_code: 21003, destination: null, flight_label_typed: null, version: 1, zone: null },
+    ];
+    expect((await fields()).rows).toEqual(expanded);
+    expect(await eventCount()).toBe(2);
+
+    const migration = readFileSync("drizzle/0015_program_adjustments_expand.sql", "utf8");
+    const backfill = migration.split("--> statement-breakpoint").at(-1)!;
+    await db.execute(sql.raw(rewriteSql(backfill)));
+    expect((await fields()).rows).toEqual(expanded);
+    expect(await eventCount()).toBe(2);
+    expect(await constraintOf(db.execute(sql`
+      UPDATE programs SET flight_label_typed = 'vuelo incluido' WHERE mtpe_code = 21001
+    `))).toBe("programs_flight_label_typed_valid");
+
+    const rollback = readFileSync("drizzle/rollback/0015_program_adjustments_expand.down.sql", "utf8");
+    await db.transaction(async (tx) => {
+      for (const statement of rollback.split("--> statement-breakpoint")) {
+        await tx.execute(sql.raw(rewriteSql(statement)));
+      }
+    });
+    expect(await columnTypes("programs", db)).not.toHaveProperty("flight_label_typed");
+    expect((await db.execute(sql`SELECT * FROM program_zones`)).rows).toEqual([]);
+    expect(await eventCount()).toBe(4);
+
+    await migrateNext();
+    expect((await fields()).rows).toEqual([
+      { ...expanded[0], version: 10 },
+      { ...expanded[1], version: 3 },
+      expanded[2],
+    ]);
+    expect(await eventCount()).toBe(6);
+  } finally {
+    await dispose();
+  }
+}, 60_000);
 
 // Own schema: the rollback changes the schema, and the other test files share TEST_DATABASE_URL.
 test(
@@ -639,6 +710,7 @@ describe("spec 016 R1", () => {
         (table_name) => ({ table_name, column_name: "departure_id", target_table: "departures", target_column: "id", delete_rule: "RESTRICT" }),
       ),
       { table_name: "passengers", column_name: "booking_id", target_table: "bookings", target_column: "id", delete_rule: "RESTRICT" },
+      { table_name: "passenger_documents", column_name: "passenger_id", target_table: "passengers", target_column: "id", delete_rule: "RESTRICT" },
       { table_name: "alert_reads", column_name: "user_id", target_table: "users", target_column: "id", delete_rule: "RESTRICT" },
       { table_name: "operation_deadlines", column_name: "closed_by", target_table: "users", target_column: "id", delete_rule: "RESTRICT" },
       ...["bookings", "passengers"].map(
@@ -814,14 +886,15 @@ describe("spec 013 R1", () => {
   });
 
   test("spec 013 R1: creates the promotion style and popup enums; promotions start as estandar v1", async () => {
-    expect(await enumValues("promotion_style", db)).toEqual(["estandar", "flash_sale", "cinta"]);
+    expect(await enumValues("promotion_style", db)).toEqual(["estandar", "flash_sale", "cinta", "triple_incentivo"]);
+    expect(await enumValues("promotion_design", db)).toEqual(["generica", "fiestas_patrias", "semana_santa", "crucero_mega", "ano_nuevo", "san_valentin"]);
     expect(await enumValues("popup_format", db)).toEqual(["texto", "solo_imagen", "carrusel"]);
     expect(await enumValues("popup_kind", db)).toEqual(["promocion", "noticia"]);
     expect(await enumValues("popup_frequency", db)).toEqual(["sesion", "diaria"]);
     const promotion = { name: "Cyber 2027", label: "Cyber", color: "#ff7420", startsOn: "2027-01-01", endsOn: "2027-01-31" };
     const [created] = await db.insert(promotions).values(promotion).returning();
 
-    expect(created).toMatchObject({ style: "estandar", version: 1 });
+    expect(created).toMatchObject({ style: "estandar", design: "generica", version: 1 });
     await expect(db.insert(promotions).values({ ...promotion, style: "nuevo" } as never)).rejects.toMatchObject({ cause: { code: "22P02" } });
   });
 
@@ -1115,6 +1188,146 @@ test("0014 preserves legacy downloads, constrains automatic resources, and rolls
     await migrateNext();
     await db.execute(sql`insert into program_downloads (program_id, kind, mode) values (${id}, 'pdf', 'auto')`);
     expect((await resources()).rows).toEqual([{ kind: "pdf", mode: "auto", object_key: null, external_url: null }, ...legacy]);
+  } finally {
+    await dispose();
+  }
+});
+
+test("0017 keeps Flash Sale, normalizes cinta without changing its version, and rolls back Triple Incentivo", async () => {
+  const { db, create, migrate, migrationsFolder, migrateNext, dispose, rewriteSql } = ownSchema(17);
+  try {
+    await create();
+    await migrate(migrationsFolder);
+    await db.execute(sql`
+      insert into promotions (name, label, color, style, version) values
+        ('Anterior', 'Anterior', '#112233', 'cinta', 7),
+        ('Flash', 'Flash', '#FF5420', 'flash_sale', 3)
+    `);
+    await migrateNext();
+    expect((await db.execute(sql`select name, style, design, version from promotions order by name`)).rows).toEqual([
+      { name: "Anterior", style: "estandar", design: "generica", version: 7 },
+      { name: "Flash", style: "flash_sale", design: "generica", version: 3 },
+    ]);
+    await db.execute(sql`update promotions set style = 'triple_incentivo', design = 'san_valentin' where name = 'Anterior'`);
+    const down = readFileSync("drizzle/rollback/0017_promotion_design.down.sql", "utf8").split("--> statement-breakpoint");
+    await db.transaction(async (tx) => {
+      for (const statement of down) await tx.execute(sql.raw(rewriteSql(statement)));
+    });
+    expect((await db.execute(sql`select name, style, version from promotions order by name`)).rows).toEqual([
+      { name: "Anterior", style: "estandar", version: 7 },
+      { name: "Flash", style: "flash_sale", version: 3 },
+    ]);
+    await expect(db.execute(sql`select design from promotions`)).rejects.toMatchObject({ cause: { code: "42703" } });
+    expect((await db.execute(sql`select to_regtype('promotion_design') as design`)).rows).toEqual([{ design: null }]);
+    await migrateNext();
+    expect((await db.execute(sql`select distinct design from promotions`)).rows).toEqual([{ design: "generica" }]);
+  } finally {
+    await dispose();
+  }
+});
+
+test("0018 adds optional tour images, preserves tours on rollback and reapplies the migration", async () => {
+  const { db, create, migrate, migrationsFolder, migrateNext, dispose, rewriteSql } = ownSchema(18);
+  try {
+    await create();
+    await migrate(migrationsFolder);
+    const [program] = await db.insert(programs).values({ mtpeCode: 23001, title: "Programa de ejemplo", days: 2, nights: 1 }).returning();
+    const [asset] = await db.insert(mediaAssets).values(R2_IMAGE).returning();
+    await db.execute(sql`insert into optional_tours (program_id, name, body, position) values (${program.id}, 'Excursión de ejemplo', '', 0)`);
+
+    await migrateNext();
+    const tours = () => db.execute(sql`select name, media_asset_id from optional_tours`);
+    expect((await tours()).rows).toEqual([{ name: "Excursión de ejemplo", media_asset_id: null }]);
+    await db.execute(sql`update optional_tours set media_asset_id = ${asset.id}`);
+    await expect(db.delete(mediaAssets).where(eq(mediaAssets.id, asset.id))).rejects.toMatchObject({ cause: { code: "23001" } });
+    expect((await tours()).rows).toEqual([{ name: "Excursión de ejemplo", media_asset_id: asset.id }]);
+
+    const down = readFileSync("drizzle/rollback/0018_optional_tour_image.down.sql", "utf8").split("--> statement-breakpoint");
+    await db.transaction(async (tx) => {
+      for (const statement of down) await tx.execute(sql.raw(rewriteSql(statement)));
+    });
+    await expect(tours()).rejects.toMatchObject({ cause: { code: "42703" } });
+    expect(await db.$count(mediaAssets)).toBe(1);
+    await migrateNext();
+    expect((await tours()).rows).toEqual([{ name: "Excursión de ejemplo", media_asset_id: null }]);
+  } finally {
+    await dispose();
+  }
+});
+
+test("0019 defaults existing accounts to no extra columns and preserves accounts on rollback", async () => {
+  const { db, create, migrate, migrationsFolder, migrateNext, dispose, rewriteSql } = ownSchema(19);
+  try {
+    await create();
+    await migrate(migrationsFolder);
+    const [user] = (await db.execute(sql`insert into users (email, password_hash, role)
+      values ('columns@example.test', ${PASSWORD_HASH}, 'reservas') returning id`)).rows;
+
+    await migrateNext();
+    const preferences = () => db.select({ columns: users.consolidatedColumns }).from(users);
+    expect(await preferences()).toEqual([{ columns: [] }]);
+    await db.update(users).set({ consolidatedColumns: ["duration"] });
+    expect(await preferences()).toEqual([{ columns: ["duration"] }]);
+
+    const down = readFileSync("drizzle/rollback/0019_consolidated_columns.down.sql", "utf8").split("--> statement-breakpoint");
+    await db.transaction(async (tx) => {
+      for (const statement of down) await tx.execute(sql.raw(rewriteSql(statement)));
+    });
+    await expect(preferences()).rejects.toMatchObject({ cause: { code: "42703" } });
+    expect(await db.select({ id: users.id, role: users.role }).from(users)).toEqual([{ id: user.id, role: "reservas" }]);
+    await migrateNext();
+    expect(await preferences()).toEqual([{ columns: [] }]);
+  } finally {
+    await dispose();
+  }
+});
+
+test("0020 migrates legacy passports, validates documents and holds, and rolls back", async () => {
+  const { db, create, migrate, migrationsFolder, migrateNext, dispose, rewriteSql } = ownSchema(20);
+  try {
+    await create();
+    await migrate(migrationsFolder);
+    const [program] = (await db.execute(sql`
+      insert into programs (mtpe_code, title, days, nights) values (22002, 'Prueba de documentos', 2, 1) returning id
+    `)).rows;
+    const [departure] = (await db.execute(sql`
+      insert into departures (program_id, date, quota, quota_visible, price_double) values (${program.id}, '2099-04-01', 9, true, 100) returning id
+    `)).rows;
+    const [booking] = (await db.execute(sql`
+      insert into bookings (departure_id, agency) values (${departure.id}, 'Agencia') returning id
+    `)).rows;
+    const [passenger] = (await db.execute(sql`
+      insert into passengers (booking_id, name, passport, passport_expires, passport_status)
+      values (${booking.id}, 'Viajera A', 'PX000001', '2099-04-30', 'ok'), (${booking.id}, 'Viajero B', null, null, 'pendiente')
+      returning id
+    `)).rows;
+    const readDocuments = () => db.execute(sql`select passenger_id, type, number, expires_on::text, status from passenger_documents`);
+    const legacy = () => db.execute(sql`select name, passport, passport_expires, passport_status from passengers order by name`);
+    const original = (await legacy()).rows;
+    await migrateNext();
+    expect((await readDocuments()).rows).toEqual([{
+      passenger_id: passenger.id, type: "pasaporte", number: "PX000001", expires_on: "2099-04-30", status: "ok",
+    }]);
+    expect((await db.execute(sql`select kind, held_seats from bookings`)).rows).toEqual([{ kind: "reserva", held_seats: null }]);
+    await expect(db.execute(sql`insert into passenger_documents (passenger_id, type) values (${passenger.id}, 'pasaporte')`))
+      .rejects.toMatchObject({ cause: { code: "23505" } });
+    await expect(db.execute(sql`
+      insert into passenger_documents (passenger_id, type, expires_on) values (${passenger.id}, 'dni', '2099-04-30')
+    `)).rejects.toMatchObject({ cause: { code: "23514" } });
+    await expect(db.execute(sql`update bookings set kind = 'separacion' where id = ${booking.id}`))
+      .rejects.toMatchObject({ cause: { code: "23514" } });
+    await expect(db.execute(sql`update bookings set held_seats = 0 where id = ${booking.id}`))
+      .rejects.toMatchObject({ cause: { code: "23514" } });
+
+    const down = readFileSync("drizzle/rollback/0020_passenger_documents_and_holds.down.sql", "utf8").split("--> statement-breakpoint");
+    await db.transaction(async (tx) => {
+      for (const statement of down) await tx.execute(sql.raw(rewriteSql(statement)));
+    });
+    await expect(readDocuments()).rejects.toMatchObject({ cause: { code: "42P01" } });
+    await expect(db.execute(sql`select kind, held_seats from bookings`)).rejects.toMatchObject({ cause: { code: "42703" } });
+    expect((await legacy()).rows).toEqual(original);
+    await migrateNext();
+    expect((await readDocuments()).rows).toHaveLength(1);
   } finally {
     await dispose();
   }

@@ -40,9 +40,12 @@ export const programs = pgTable("programs", {
   days: integer("days").notNull(),
   nights: integer("nights").notNull(),
   destinationId: uuid("destination_id").references(() => destinations.id, { onDelete: "restrict" }),
+  destination: text("destination"),
   categoryId: uuid("category_id").references(() => categories.id, { onDelete: "restrict" }),
+  tier: text("tier", { enum: ["estandar", "confort", "plus"] }),
   cities: text("cities").array().notNull().default(sql`'{}'::text[]`),
   flightLabel: text("flight_label"),
+  flightLabelTyped: text("flight_label_typed", { enum: ["Vuelo incluido", "Vuelo no incluido"] }),
   airRoute: text("air_route"),
   bookingUrl: text("booking_url"),
   descriptionUrl: text("description_url"),
@@ -65,7 +68,10 @@ export const programs = pgTable("programs", {
   // ADR-005: optimistic concurrency.
   version: integer("version").notNull().default(1),
   ...audit(),
-});
+}, (table) => [
+  check("programs_flight_label_typed_valid", sql`${table.flightLabelTyped} IN ('Vuelo incluido', 'Vuelo no incluido')`),
+  check("programs_tier_valid", sql`${table.tier} IN ('estandar', 'confort', 'plus')`),
+]);
 
 export const programZones = pgTable(
   "program_zones",
@@ -161,15 +167,20 @@ export const programHotels = pgTable("program_hotels", {
   ...audit(),
 });
 
-export const optionalTours = pgTable("optional_tours", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  programId: programId(),
-  name: text("name").notNull(),
-  body: text("body").notNull(),
-  amount: money("amount"),
-  position: integer("position").notNull(),
-  ...audit(),
-});
+export const optionalTours = pgTable(
+  "optional_tours",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    programId: programId(),
+    name: text("name").notNull(),
+    body: text("body").notNull(),
+    amount: money("amount"),
+    position: integer("position").notNull(),
+    mediaAssetId: uuid("media_asset_id").references(() => mediaAssets.id, { onDelete: "restrict" }),
+    ...audit(),
+  },
+  (table) => [index("optional_tours_media_asset_id_idx").on(table.mediaAssetId)],
+);
 
 // Spec 009 §6: tours offered in the editor; picking one copies it into optional_tours, so later edits
 // here never change existing programs.

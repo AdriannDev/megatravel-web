@@ -92,7 +92,7 @@ test.each(ROLES)("Movimientos for %s: the history newest first; «Registrar movi
   expect(markup).toMatch(/role="region"[^>]*aria-label="Historial de cupos"[^>]*tabindex="0"/i);
   const headers = [...markup.matchAll(/<th scope="col"[^>]*>(.*?)<\/th>/g)].map(([, text]) => text);
   expect(headers).toEqual(["Fecha", "Movimiento", "Sillas", "Motivo"]);
-  expect(strip(markup)).toMatch(/No devuelto\|Operaciones\|0\|La aerolínea no aceptó.*Devuelto\|Desde el CMS\|-3\|Devolución confirmada.*Ampliación\|Operaciones\|\+2\|Ampliación aprobada/);
+  expect(strip(markup)).toMatch(/No devuelto\|Operaciones\|0\|La aerolínea no aceptó.*Devuelto\|Desde el Panel\|-3\|Devolución confirmada.*Ampliación\|Operaciones\|\+2\|Ampliación aprobada/);
   expect(markup.includes("Registrar movimiento")).toBe(role === "producto" || role === "reservas" || role === "administrador");
 });
 

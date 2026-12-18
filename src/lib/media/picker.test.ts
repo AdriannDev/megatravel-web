@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import sharp from "sharp";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { POST } from "../../app/admin/selector-medios/[contexto]/route";
 import { getDb } from "../../db/client";
 import { mediaAssets, users } from "../../db/schema";
 import { registerTestSchema } from "../../db/test-schema";
@@ -32,13 +33,35 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
-function uploadRequest(bytes = image) {
+function uploadRequest(bytes = image, headers: HeadersInit = { origin: "http://localhost" }) {
   const form = new FormData();
   form.set("file", new File([bytes], "image.png", { type: "image/png" }));
   form.set("title", "Imagen del selector");
   form.set("alt", "Foto de viaje");
-  return new Request("http://localhost/media", { method: "POST", body: form });
+  return new Request("http://localhost/media", { method: "POST", body: form, headers });
 }
+
+test("requires a completed password change to list picker items", async () => {
+  vi.mocked(validateSessionToken).mockResolvedValue({ userId, role: "administrador", mustChangePassword: true });
+  expect(await listPickerMediaAction("banners")).toEqual({ error: "forbidden" });
+});
+
+test("requires a completed password change to upload picker images", async () => {
+  vi.mocked(validateSessionToken).mockResolvedValue({ userId, role: "administrador", mustChangePassword: true });
+  const request = uploadRequest();
+  const response = await POST(request, { params: Promise.resolve({ contexto: "banners" }) });
+  expect(response.status).toBe(403);
+  expect(request.bodyUsed).toBe(false);
+  expect(putMediaObject).not.toHaveBeenCalled();
+});
+
+test("requires origin evidence to upload picker images", async () => {
+  vi.mocked(validateSessionToken).mockResolvedValue({ userId, role: "administrador" });
+  const request = uploadRequest(image, {});
+  expect((await POST(request, { params: Promise.resolve({ contexto: "banners" }) })).status).toBe(403);
+  expect(request.bodyUsed).toBe(false);
+  expect(putMediaObject).not.toHaveBeenCalled();
+});
 
 test.each([
   ["administrador", true, true],
@@ -48,7 +71,7 @@ test.each([
   ["ventas", false, false],
 ] as const)("018 B7: %s can list and upload only in its authorized contexts", async (role, banners, tours) => {
   vi.mocked(validateSessionToken).mockResolvedValue({ userId, role });
-  for (const [context, allowed, folder] of [["banners", banners, "banners"], ["tours", tours, "tours_opcionales"]] as const) {
+  for (const [context, allowed, folder] of [["banners", banners, "banners"], ["tours", tours, "tours_opcionales"], ["aerolineas", tours, "aerolineas"]] as const) {
     const picker: PickerContext = context;
     const page = await listPickerMediaAction(picker, { folder } satisfies PickerFilters);
     const request = uploadRequest();
@@ -67,7 +90,19 @@ test.each([
     expect(saved).toMatchObject({ folder, createdBy: userId, title: "Imagen del selector" });
     expect(putMediaObject).toHaveBeenCalledWith(saved.objectKey, expect.any(Uint8Array), "image/webp");
   }
-  expect(putMediaObject).toHaveBeenCalledTimes(Number(banners) + Number(tours));
+  expect(putMediaObject).toHaveBeenCalledTimes(Number(banners) + 2 * Number(tours));
+});
+
+test("limits airline picker results to airline images on the server", async () => {
+  vi.mocked(validateSessionToken).mockResolvedValue({ userId, role: "producto" });
+  await handlePickerImageUpload("banners", uploadRequest());
+  const { data } = await (await handlePickerImageUpload("aerolineas", uploadRequest())).json();
+  const page = await listPickerMediaAction("aerolineas");
+  expect(page).toMatchObject({ items: expect.arrayContaining([expect.objectContaining({ id: data.id })]) });
+  if ("items" in page) expect(page.items.every((item) => item.folder === "aerolineas" && item.kind === "image")).toBe(true);
+  for (const filters of [{ folder: "banners" }, { kind: "video" }]) {
+    expect(await listPickerMediaAction("aerolineas", filters)).toEqual({ error: "validation" });
+  }
 });
 
 test("018 B7: filters by folder and kind, with stable pages and public URLs", async () => {
@@ -98,7 +133,7 @@ test("018 B7: checks the session before reading and rejects oversized or invalid
   vi.mocked(validateSessionToken).mockResolvedValue({ userId, role: "producto" });
   expect((await handlePickerImageUpload("tours", uploadRequest(new Uint8Array(IMAGE_MAX_BYTES + 1)))).status).toBe(413);
   const oversizedStream: RequestInit & { duplex: "half" } = {
-    method: "POST", duplex: "half", headers: { "Content-Type": "multipart/form-data; boundary=image" },
+    method: "POST", duplex: "half", headers: { "Content-Type": "multipart/form-data; boundary=image", origin: "http://localhost" },
     body: new ReadableStream({ pull: (controller) => controller.enqueue(new Uint8Array(1024 * 1024)) }),
   };
   expect((await handlePickerImageUpload("tours", new Request("http://localhost/media", oversizedStream))).status).toBe(413);

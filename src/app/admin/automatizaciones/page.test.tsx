@@ -11,7 +11,8 @@ vi.mock("../../../lib/content/board", () => ({ automationLog: vi.fn(), listDepar
 const departure: BoardRow = {
   id: "salida", version: 1, date: "2027-03-13", retirementDate: "2027-03-06", retirementLeadDays: 7, state: "publicado",
   priceCondition: "Por persona en habitación doble", priority: 2,
-  quota: 12, quotaVisible: true, initialQuota: 12, guaranteed: 12, lastSeats: false, lastSeatsSource: null, lastSeatsThreshold: 3, opState: null,
+  quota: 12, quotaVisible: true, initialQuota: 12, guaranteed: 12, totalQuota: 12, sold: 0,
+  lastSeats: false, lastSeatsSource: null, lastSeatsThreshold: 3, opState: null,
   priceDouble: 1500, pricePrevious: null, promotion: null,
   program: { id: "programa", mtpeCode: 10038, title: "Circuito", zoneId: "zone", zone: "Perú", destination: null, days: 8, nights: 7 },
 };

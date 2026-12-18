@@ -2,7 +2,7 @@ import { getDb } from "../../db/client";
 import { invalidatePublicCatalog } from "../content/cache";
 import { VALIDATION, type ContentError } from "../content/programs";
 import { CONFLICT, FORBIDDEN, lockOperation, operationActor, validTarget } from "./audit";
-import { addPassengerInTransaction, createBooking, createBookingInTransaction, updateBookingInTransaction, updatePassenger, updatePassengerInTransaction } from "./bookings";
+import { addPassengerInTransaction, createBookingInTransaction, updateBookingInTransaction, updatePassenger, updatePassengerInTransaction, type BookingCreation, type PassengerDetails } from "./bookings";
 import { addDeadlineInTransaction, updateDeadlineInTransaction } from "./deadlines";
 import { setOperationalState, setOperationalStateInTransaction, updateOperation, updateOperationInTransaction } from "./quota";
 
@@ -20,12 +20,11 @@ export type SaveOperationInput = OperationFields & {
   deadlines?: readonly DeadlineEdit[];
 };
 
-type BookingFields = Omit<Parameters<typeof createBooking>[0], "departureId" | "version" | "passengers">;
-type PassengerFields = NonNullable<Parameters<typeof createBooking>[0]["passengers"]>[number];
-type PassengerEdit = (PassengerFields & { passengerId?: never; version?: never }) | Parameters<typeof updatePassenger>[0];
+type BookingFields = Omit<BookingCreation, "departureId" | "version" | "passengers">;
+type PassengerEdit = (PassengerDetails & { passengerId?: never; version?: never }) | Parameters<typeof updatePassenger>[0];
 
 export type SaveBookingInput = BookingFields & { departureId: string } & (
-  | { departureVersion: number; bookingId?: never; bookingVersion?: never; passengers?: readonly PassengerFields[] }
+  | { departureVersion: number; bookingId?: never; bookingVersion?: never; passengers?: readonly PassengerDetails[] }
   | { bookingId: string; bookingVersion: number; departureVersion?: never; passengers?: readonly PassengerEdit[] }
 );
 
@@ -64,7 +63,8 @@ export async function saveOperation(input: SaveOperationInput): Promise<Result> 
       let version = operationVersion;
       let changed = false;
       if (Object.values(fields).some((value) => value !== undefined)) {
-        const updated = saved(await updateOperationInTransaction(tx, actor, { departureId, version, ...fields }));
+        const updated = await updateOperationInTransaction(tx, actor, { departureId, version, ...fields });
+        if ("error" in updated) throw new SaveRejected(updated);
         version = updated.operation.version;
         changed = updated.publishChanged;
       }
@@ -104,7 +104,7 @@ export async function saveBooking(input: SaveBookingInput): Promise<Result> {
     quotaChanged = await getDb().transaction(async (tx) => {
       if (input.bookingId === undefined) {
         const created = saved(await createBookingInTransaction(tx, actor, { ...input, version: input.departureVersion }));
-        return created.passengers.length > 0;
+        return created.booking.kind === "separacion" || created.passengers.length > 0;
       }
 
       const updated = saved(await updateBookingInTransaction(tx, actor, { ...input, version: input.bookingVersion }, departureId));

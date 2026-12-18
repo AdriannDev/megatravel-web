@@ -5,7 +5,7 @@ const full: CompletenessInput = {
   program: { mtpeCode: 10001, title: "Roma clásica", days: 6, cities: ["Roma"], useGlobalConditions: false },
   countries: [{}], departures: [{ state: "publicado" }],
   listItems: ["incluye", "incluye", "incluye", "no_incluye", "no_incluye", "condicion"].map((kind) => ({ kind })) as CompletenessInput["listItems"],
-  itinerary: [{}, {}, {}], hotels: [{}], rates: [{}], supplements: [], optionalTours: [], sharedTours: [{}],
+  itinerary: [{}, {}, {}], hotels: [{ country: "Perú" }], rates: [{}], supplements: [], optionalTours: [], sharedTours: [{}],
 };
 
 test("018 B4: the seven implemented sections can reach complete, for 78%", () => {
@@ -24,6 +24,10 @@ test("018 B4: partially populated sections follow the prototype thresholds", () 
   expect(result.sections).toMatchObject({ general: "partial", departures: "partial", includes: "partial", itinerary: "partial",
     tables: "partial", optionals: "complete", "related-conditions": "partial" });
   expect(result).toMatchObject({ ready: 1, percentage: 11 });
+});
+
+test("023 R12: a hotel without a country keeps the prices section partial", () => {
+  expect(completeness({ ...full, hotels: [...full.hotels, { country: "" }] }).sections.tables).toBe("partial");
 });
 
 test("018 B4: an empty program can inherit global conditions and automatic related programs", () => {

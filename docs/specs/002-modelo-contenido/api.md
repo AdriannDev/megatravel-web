@@ -6,7 +6,7 @@ Estado: implementado (rama `MEG-82-Backend-Engineer`) · Fuente única: este arc
 - **Propósito:** JSON tipado de un programa publicado para las pantallas públicas (003 y 004). R15, RNF-04.
 - **Autenticación y permisos:** público, sin sesión.
 - **Idempotencia / rate limit:** N/A (solo lectura, sin caché).
-- **Compatibilidad:** Nuevo.
+- **Compatibilidad:** La spec 021 cambia el contrato de `data` para destino, categoría de programa y etiqueta de vuelo.
 
 ### Entrada
 | Dónde | Campo | Tipo | Requerido | Reglas |
@@ -17,25 +17,28 @@ Estado: implementado (rama `MEG-82-Backend-Engineer`) · Fuente única: este arc
 ```json
 { "data": {
   "code": 10001, "title": "string", "days": 14, "nights": 13,
-  "zone": "string | null", "countries": ["string"], "categories": ["string"], "airlines": ["string"], "cities": ["string"],
-  "isCruise": false, "flightLabel": null, "airRoute": null, "featuredLabel": null,
-  "meganetUrl": null, "cafeUrl": null, "embedUrl": null,
+  "zones": ["Europa"], "destination": "Roma y Florencia", "origin": "Lima",
+  "countries": ["Italia"], "airlines": ["string"], "cities": ["Roma", "Florencia"],
+  "flightLabel": "Vuelo incluido", "airRoute": null, "cruiseLine": null, "newBadge": null,
+  "bookingUrl": null, "descriptionUrl": null, "embedUrl": null, "reel": null, "cardPromotions": [],
   "fromPrice": 1500,
   "departures": [{ "date": "2027-03-13", "returnDate": "2027-03-26", "priceDouble": 1500, "pricePrevious": null,
-                   "quota": 2, "lastSeats": true, "promotion": { "label": "string", "color": "#FF0000" } }],
+                   "priceCondition": "Por persona", "priority": null, "retirementDate": "2027-03-11",
+                   "quota": 2, "lastSeats": true, "promotion": { "label": "string", "color": "#FF0000", "style": "cinta" } }],
   "rates": [{ "label": "Doble", "amount": 1899.5 }], "supplements": [{ "label": "string", "amount": 0 }],
   "itinerary": [{ "day": 1, "title": "string", "body": "string" }],
   "includes": ["string"], "excludes": ["string"], "requirements": ["string"], "conditions": ["string"],
   "hotels": [{ "country": "string", "city": "string", "hotel": "string", "category": "string" }],
   "optionalTours": [{ "name": "string", "body": "string", "amount": null }],
-  "notes": { "keepInMind": "string", "conditions": "string" } } }
+  "hotelNotes": [], "rateNotes": [], "supplementNotes": [], "legalNotice": null, "relatedSubtitle": null } }
 ```
 - **Tipos:** todo texto es plano: se quitan las etiquetas (`<` o `</` seguido de letra, hasta `>`, incluidos atributos entre comillas aunque contengan `<` o `>`) y los comentarios HTML; un `<` literal se conserva como `＜` (U+FF1C), así que el texto no se pierde y ningún valor contiene `<` (p. ej. `Edad < 12 o > 65` → `Edad ＜ 12 o > 65`). Las fechas son ISO `YYYY-MM-DD` y los importes, números (`numeric(10,2)` → `number`).
-- **Anulables:** `zone`, `flightLabel`, `airRoute`, `featuredLabel`, `meganetUrl`, `cafeUrl`, `embedUrl`, `fromPrice`, y en cada salida `pricePrevious`, `quota` y `promotion`. En `optionalTours`, `amount`. Las listas vacías son `[]`.
+- **Destino y vuelo:** `destination` es texto libre o `null`. `flightLabel` admite `"Vuelo incluido"`, `"Vuelo no incluido"` y `null`. Las `zones` vienen de las relaciones del programa con zonas. La spec 021 retira `data.category`; `hotels[].category` conserva la categoría del hotel.
+- **Anulables:** `destination`, `origin`, `flightLabel`, `airRoute`, `bookingUrl`, `descriptionUrl`, `embedUrl`, `reel`, `fromPrice`, `cruiseLine`, `newBadge`, `legalNotice` y `relatedSubtitle`. En cada salida también `pricePrevious`, `priority`, `quota` y `promotion`. En `optionalTours`, `amount`. Las listas vacías son `[]`.
 - **`departures`:** solo las disponibles hoy según R3 (`publicado`, cupo nulo o > 0 y hoy antes de «fecha − días de anticipación»). Hoy se calcula en `settings.timezone` (R16). Van ordenadas por fecha.
 - **`quota`:** es `null` si no está informado o si la salida tiene `quota_visible = false`. **`lastSeats`:** etiqueta «Últimas plazas» ya calculada (R12). **`returnDate`:** fecha + días − 1 (R17).
 - **`promotion`:** solo si está vigente hoy (R14); si no, `null`. **`fromPrice`:** menor `priceDouble` de las salidas disponibles; `null` si no hay ninguna (R4).
-- **Orden:** `rates`, `supplements`, listas, `hotels` y `optionalTours` van por posición; `itinerary`, por día; las taxonomías, por nombre. No se exportan `origin`, ids, `version` ni datos de auditoría.
+- **Orden:** `rates`, `supplements`, listas, `hotels` y `optionalTours` van por posición; `itinerary`, por día; las zonas, por posición y las demás taxonomías, por nombre. Se omiten los ids internos, `version` y los datos de auditoría.
 
 ### Errores
 | HTTP | `code` | Cuándo |
@@ -52,7 +55,35 @@ GET /api/programas/10002   (borrador)
 → 404 { "error": { "code": "NOT_FOUND", "details": [] } }
 ```
 
+### Ejemplo de transición de la spec 021
+
+Extractos sintéticos de `data` para un programa con alojamiento y naviera.
+
+Antes de la spec 021
+
+```json
+{
+  "destination": "Italia",
+  "category": "Crucero",
+  "flightLabel": "Incluye vuelo",
+  "hotels": [{ "country": "Italia", "city": "Roma", "hotel": "Hotel Ámbar", "category": "Superior" }],
+  "cruiseLine": "Naviera Aurora"
+}
+```
+
+Con la spec 021
+
+```json
+{
+  "destination": "Roma y Florencia",
+  "flightLabel": "Vuelo incluido",
+  "hotels": [{ "country": "Italia", "city": "Roma", "hotel": "Hotel Ámbar", "category": "Superior" }],
+  "cruiseLine": "Naviera Aurora"
+}
+```
+
 ## Cambios
 | Fecha | Endpoint | Cambio | Compatibilidad |
 |---|---|---|---|
 | 2026-12-02 | `GET /api/programas/[codigo]` | Alta (T9, MEG-82) | Nuevo |
+| Spec 021 | `GET /api/programas/[codigo]` | Destino libre, etiqueta de vuelo tipada y retiro de `data.category` | Cambia el contrato de esos campos |

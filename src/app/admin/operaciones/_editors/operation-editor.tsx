@@ -14,6 +14,7 @@
 import { useRouter } from "next/navigation";
 import { ChevronDown, Plus } from "lucide-react";
 import { useState, type ComponentPropsWithoutRef, type FormEvent, type ReactNode } from "react";
+import { AirlineName } from "../../../../components/programs/country-airline";
 import type { SaveOperationInput } from "../../../../lib/operations/composite";
 import type { DeadlineView } from "../../../../lib/operations/detail";
 import type { OperationRow } from "../../../../lib/operations/rows";
@@ -146,8 +147,9 @@ export function OperationEditor({ row, deadlines, canEditState, onClose }: {
     } else setError(result ? errors[result.error] : errors.failure);
   }
 
-  const catalog = [
-    ["MTPE", row.mtpe], ["Zona", zoneName(row)], ["Programa", row.programName], ["Aerolínea", airlineName(row)],
+  const catalog: [string, ReactNode][] = [
+    ["MTPE", row.mtpe], ["Zona", zoneName(row)], ["Programa", row.programName],
+    ["Aerolínea", row.airline ? <AirlineName key="airline" {...row.airline} name={airlineName(row)} compact /> : airlineName(row)],
     ["Salida", formatDate(row.date)], ["Duración", formatDuration(row)],
   ];
   const published = form.type === "tarifa_publicada";
@@ -161,7 +163,7 @@ export function OperationEditor({ row, deadlines, canEditState, onClose }: {
       </>}>
       <form id={FORM_ID} onSubmit={submit} noValidate className="grid gap-3">
         <section aria-labelledby={`${FORM_ID}-cms`} className="rounded-xl border border-mt-border bg-mt-canvas px-3 py-2.5">
-          <h3 id={`${FORM_ID}-cms`} className="text-sm font-bold text-mt-ink">Datos del CMS</h3>
+          <h3 id={`${FORM_ID}-cms`} className="text-sm font-bold text-mt-ink">Datos del Panel</h3>
           <dl className="mt-1.5 grid grid-cols-3 gap-x-2.5 gap-y-1.5">
             {catalog.map(([label, text]) => (
               <div key={label} className="min-w-0">

@@ -1,5 +1,6 @@
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
+import { isSameOrigin } from "../../../../../lib/auth/same-origin";
 import { SESSION_COOKIE, redactDbErrors, validateSessionToken } from "../../../../../lib/auth/session";
 import { can } from "../../../../../lib/content/permissions";
 import { isId, isVersion, type ContentError } from "../../../../../lib/content/programs";
@@ -34,7 +35,7 @@ export async function POST(request: Request) {
   if (!token) return fail(401, "forbidden");
   const session = await validateSessionToken(token);
   if (!session) return fail(401, "forbidden");
-  if (session.mustChangePassword || !can("bookings.write", session.role)) return fail(403, "forbidden");
+  if (session.mustChangePassword || !can("bookings.write", session.role) || !isSameOrigin(request)) return fail(403, "forbidden");
   if (Number(request.headers.get("content-length")) > MAX_BODY) return fail(413, "validation");
 
   const contentType = request.headers.get("content-type") ?? "";

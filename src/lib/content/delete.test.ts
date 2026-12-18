@@ -300,6 +300,15 @@ test("spec 005 R7: 14 concurrent media deletes with R2 held over 3 s all reach R
 const image = (name: string) => ({ folder: "banners" as const, kind: "image" as const, source: "r2" as const, objectKey: `develop/banners/${name}.webp`,
   mimeType: "image/webp", bytes: 1, width: 1, height: 1, sha256: "a".repeat(64), title: name });
 
+test("025 R4: an image assigned to an own tour after preview blocks deletion", async () => {
+  const [asset] = await q().insert(s.mediaAssets).values(image("tour-sample")).returning();
+  const issued = await preview("mediaAsset", asset.id);
+  await q().insert(s.optionalTours).values({ programId: program, name: "Excursión de ejemplo", body: "", position: 0, mediaAssetId: asset.id });
+  expect(await previewDelete("mediaAsset", asset.id)).toEqual({ error: "conflict" });
+  expect(await confirmDelete("mediaAsset", asset.id, issued)).toEqual({ error: "conflict" });
+  expect(deleteMediaObject).not.toHaveBeenCalled();
+});
+
 test("013 R2: a banner goes with its slides and keeps its media; a slide change after the preview is a conflict", async () => {
   const [wide, square] = await q().insert(s.mediaAssets).values([image("wide"), image("square")]).returning();
   const [banner] = await q().insert(s.banners).values({ slot: "popup", alt: "Banner", popupFormat: "carrusel", title: "C" }).returning();

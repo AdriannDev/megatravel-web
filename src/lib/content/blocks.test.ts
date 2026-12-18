@@ -8,6 +8,7 @@ import type { Role } from "../auth/session";
 import { type Block, blockAction, linkOptionalTour, listProgramTours } from "./blocks";
 import { upsertCatalogItem } from "./catalogs";
 import { previewDelete } from "./delete";
+import { getProgramForEditor } from "./editor";
 
 registerTestSchema();
 // Real requireRole, only the session lookup is faked (as batch.test.ts).
@@ -63,7 +64,7 @@ const CASES: Record<Block, () => { first: unknown[]; second: unknown[]; read: ()
 const BLOCKS = Object.keys(CASES) as Block[];
 
 beforeEach(async () => {
-  await pg().execute(sql`truncate ${t.programs}, ${t.countries}, ${t.zones}, ${t.promotions}, ${t.airlines}, ${t.tourCatalog}, ${t.users} cascade`);
+  await pg().execute(sql`truncate ${t.programs}, ${t.countries}, ${t.zones}, ${t.promotions}, ${t.airlines}, ${t.tourCatalog}, ${t.mediaAssets}, ${t.users} cascade`);
   for (const role of ["marketing", "producto", "administrador"] as const) {
     staff[role] = (await pg().insert(t.users).values({ email: `${role}@blocks.test`, passwordHash: HASH, role }).returning())[0].id;
   }
@@ -144,6 +145,41 @@ test("015 R3: edits to a shared tour reach all linked programs and an in-use tou
   expect(await previewDelete("tour", ref.tour, staff.administrador!)).toEqual({ error: "conflict" });
 });
 
+test("025 R4: an image-only edit is versioned, audited and returned to the editor", async () => {
+  const [image] = await pg().insert(t.mediaAssets).values({
+    folder: "tours_opcionales", kind: "image", source: "r2", objectKey: "develop/tours_opcionales/sample.webp",
+    mimeType: "image/webp", bytes: 10, width: 10, height: 10, sha256: "a".repeat(64), title: "Imagen de ejemplo",
+  }).returning();
+  const tour = { name: "Excursión de ejemplo", body: "", amount: null };
+  expect(await saveBlockAction(program, 1, "tours", [tour])).toEqual({ version: 2 });
+  const audit = () => pg().$count(t.cmsAuditEvents, eq(t.cmsAuditEvents.entityId, program));
+  const before = await audit();
+  expect(await saveBlockAction(program, 2, "tours", [{ ...tour, mediaAssetId: image.id.toUpperCase() }])).toEqual({ version: 3 });
+  expect((await getProgramForEditor(program))?.optionalTours).toMatchObject([{ ...tour, mediaAssetId: image.id, shared: false }]);
+  expect(await audit()).toBe(before + 1);
+  expect(await pg().select({ summary: t.cmsAuditEvents.summary }).from(t.cmsAuditEvents).where(eq(t.cmsAuditEvents.entityId, program)))
+    .toEqual([{ summary: { fields: ["tours"] } }, { summary: { fields: ["tours"] } }]);
+  expect(await saveBlockAction(program, 3, "tours", [{ ...tour, mediaAssetId: null }])).toEqual({ version: 4 });
+  expect(await listProgramTours(program)).toMatchObject([{ ...tour, mediaAssetId: null }]);
+});
+
+test("025 R4: missing and video assets abort the save without changing either catalog or program", async () => {
+  const [video] = await pg().insert(t.mediaAssets).values({
+    folder: "banners", kind: "video", source: "external", externalUrl: "https://example.test/video",
+    mimeType: "text/html", bytes: 0, title: "Vídeo de ejemplo",
+  }).returning();
+  const tour = { name: "Excursión de ejemplo", body: "", amount: null };
+  expect(await saveBlockAction(program, 1, "tours", [tour])).toEqual({ version: 2 });
+  const saved = await listProgramTours(program);
+  for (const mediaAssetId of [NOBODY, video.id, "invalid"]) {
+    expect(await saveBlockAction(program, 2, "tours", [{ ...tour, name: "Otra excursión", addToCatalog: true, mediaAssetId }]))
+      .toEqual({ error: "validation" });
+    expect(await version()).toBe(2);
+    expect(await listProgramTours(program)).toEqual(saved);
+    expect(await pg().$count(t.tourCatalog)).toBe(1);
+  }
+});
+
 test("015 R3: a card promotion needs a non-retired departure from its own program", async () => {
   expect(await saveBlockAction(other, 1, "cardPromotions", [ref.promo])).toEqual({ error: "validation" });
   expect(await saveBlockAction(program, 1, "cardPromotions", [ref.promo])).toEqual({ version: 2 });
@@ -173,13 +209,17 @@ test("R10: saving a block only replaces rows of that program", async () => {
 });
 
 test("R17: a new tour is saved in tour_catalog and optional_tours in the same transaction; a taken name or conflict changes nothing", async () => {
+  const [image] = await pg().insert(t.mediaAssets).values({
+    folder: "tours_opcionales", kind: "image", source: "r2", objectKey: "develop/tours_opcionales/catalog-sample.webp",
+    mimeType: "image/webp", bytes: 10, width: 10, height: 10, sha256: "a".repeat(64), title: "Imagen de ejemplo",
+  }).returning();
   const rows = [
-    { name: "Toledo", body: "Medio día", amount: 60, addToCatalog: true },
+    { name: "Toledo", body: "Medio día", amount: 60, addToCatalog: true, mediaAssetId: image.id },
     { name: "Ávila", body: "Del catálogo", amount: null },
   ];
   expect(await saveBlockAction(program, 1, "tours", rows)).toEqual({ version: 2 });
-  expect(await pg().select({ name: t.tourCatalog.name, body: t.tourCatalog.body, amount: t.tourCatalog.amount, by: t.tourCatalog.createdBy }).from(t.tourCatalog).where(eq(t.tourCatalog.name, "Toledo")))
-    .toEqual([{ name: "Toledo", body: "Medio día", amount: "60.00", by: staff.producto }]);
+  expect(await pg().select().from(t.tourCatalog).where(eq(t.tourCatalog.name, "Toledo")))
+    .toMatchObject([{ name: "Toledo", body: "Medio día", amount: "60.00", createdBy: staff.producto, mediaAssetId: image.id }]);
   const tours = () => pg().select({ name: t.optionalTours.name, position: t.optionalTours.position }).from(t.optionalTours).orderBy(asc(t.optionalTours.position));
   expect(await tours()).toEqual([{ name: "Toledo", position: 0 }, { name: "Ávila", position: 1 }]);
   // Repeating the same addToCatalog request with stale version 1 must be conflict, not validation, and write nothing.

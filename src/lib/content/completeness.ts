@@ -13,7 +13,7 @@ export type CompletenessInput = {
   departures: readonly { state: ContentState }[];
   listItems: readonly { kind: ListKind }[];
   itinerary: readonly unknown[];
-  hotels: readonly unknown[];
+  hotels: readonly { country: string }[];
   rates: readonly unknown[];
   supplements: readonly unknown[];
   optionalTours: readonly unknown[];
@@ -38,7 +38,8 @@ export function completeness({ program, media, countries, departures, listItems,
     "media-resources": status(hero && gallery >= 2, hero || Boolean(program.reelUrl?.trim())),
     includes: status(includes >= 3 && excludes >= 2, includes + excludes > 0),
     itinerary: status(itinerary.length >= 3, itinerary.length > 0),
-    tables: status(hotels.length > 0 && rates.length > 0, hotels.length + rates.length + supplements.length > 0),
+    tables: status(hotels.length > 0 && hotels.every(({ country }) => country.trim()) && rates.length > 0,
+      hotels.length + rates.length + supplements.length > 0),
     optionals: optionalTours.length + sharedTours.length > 0 ? "complete" : "empty",
     passengers: status(passengers >= 2, passengers > 0),
     // With no hand-picked related programs, the catalog selects them automatically by zone.

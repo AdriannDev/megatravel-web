@@ -27,7 +27,7 @@ Spec: número del `docs/roadmap.md`. Si hay dos, la primera hace el modelo y la 
 |---|---|---|---|---|
 | RF-01 | THE SYSTEM SHALL mostrar los programas en cards con imagen, título, duración, zona y destino, precio «desde» y etiquetas (promoción, últimas plazas, crucero). [FIG] Captura: `17-vista-previa-card-catalogo.png`. | Must | WEB | 003 |
 | RF-02 | WHEN el cliente escribe en el buscador THE SYSTEM SHALL buscar en todo el contenido del programa: título, países, ciudades, itinerario, hoteles y descripción. | Must | WEB | 003 |
-| RF-03 | THE SYSTEM SHALL ofrecer filtros combinables por destino (país), zona (Europa, Asia, Sudamérica…), fecha de salida, duración, categoría, promociones y cruceros. | Must | WEB | 003 |
+| RF-03 | THE SYSTEM SHALL ofrecer filtros combinables por destino (país), zona (Europa, Asia, Sudamérica…), fecha de salida, duración, categoría, promociones y cruceros. **Ajuste 021 (R5, R6, R9):** rango inclusivo desde/hasta de salidas vigentes en Lima, opcional por extremo y compartible por URL. Se retira la categoría de programa y se mantiene la categoría de hotel. El destino libre carece de filtro propio. | Must | WEB | 003 · 021 |
 | RF-04 | THE SYSTEM SHALL listar solo los programas publicados que tengan al menos una salida disponible (RF-20 a RF-22). | Must | WEB | 003 |
 | RF-05 | THE SYSTEM SHALL mostrar en la portada los banners y videos promocionales publicados desde el CMS. [FIG] | Must | WEB | 005 |
 | RF-52 | THE SYSTEM SHALL ofrecer en cada card tres acciones: «Reservar», que enlaza a Meganet en una pestaña nueva, «Ver salidas» y «Ver descriptivo». Captura: `17-vista-previa-card-catalogo.png`. | Must | WEB | 003 |
@@ -50,7 +50,9 @@ Spec: número del `docs/roadmap.md`. Si hay dos, la primera hace el modelo y la 
 | RF-17 | THE SYSTEM SHALL mostrar en «Condiciones» un resumen y un botón que abre o descarga el documento completo. Captura: `16-programa-editar-09-relacionados-condiciones.png`. | Must | WEB | 006 |
 | RF-54 | THE SYSTEM SHALL mostrar las salidas del detalle en un calendario y en una lista agrupada por mes. Cada salida ofrece «Reservar» (enlace a Meganet) y «Cotizar ahora» (RF-14), y no muestra el origen. Capturas: `19-vista-previa-detalle-salidas-calendario.png`, `detalle-programa.png`. | Must | WEB | 004 |
 | RF-55 | THE SYSTEM SHALL mostrar en el detalle una barra de acciones con descargar Word y PDF (RF-41, RF-42), «Contenido para redes» (RF-40), imprimir, copiar enlace y compartir (RF-16). Captura: `18-vista-previa-detalle-hero.png`. | Must | WEB | 004 |
-| RF-56 | THE SYSTEM SHALL mostrar junto a «Incluye / No incluye» el recurso visual que el editor elija: una publicación de Instagram, TikTok o Facebook incrustada directamente, que solo se reproduce al pulsarla; un video o una imagen subidos; o nada. Los embeds respetan el aviso de cookies (RNF-15). Capturas: `11-programa-editar-04-incluye-multimedia.png`, `20-vista-previa-detalle-incluye-hoteles.png`. | Must | WEB | 004 |
+| RF-56 | THE SYSTEM SHALL mostrar junto a «Incluye / No incluye» el recurso visual que el editor elija: una publicación de Instagram, TikTok o Facebook incrustada directamente, que solo se reproduce al pulsarla; un video o una imagen subidos; o nada. Los embeds respetan el aviso de cookies (RNF-15). **Ajuste 021 (R2):** añadir YouTube y Vimeo a los proveedores admitidos, usar sus integraciones oficiales y validar URL sin iframes de entrada. Hasta 007, la activación dispone de un permiso explícito por recurso. Capturas: `11-programa-editar-04-incluye-multimedia.png`, `20-vista-previa-detalle-incluye-hoteles.png`. | Must | WEB | 004 · 021 |
+| RF-74 | **021 (R1).** THE SYSTEM SHALL ofrecer en el hero anterior/siguiente y miniaturas que seleccionen el medio principal, con control táctil, teclado, lector de pantalla y ampliación. | Must | WEB | 021 |
+| RF-75 | **021 (R3).** THE SYSTEM SHALL abrir documentos y enlaces externos de acción en una pestaña nueva con `rel="noopener noreferrer"`, conservando la navegación interna y las acciones nativas. | Must | WEB | 021 |
 
 ### Vigencia de salidas y programas
 | ID | Requisito | Prioridad | Parte | Spec |
@@ -90,7 +92,9 @@ Spec: número del `docs/roadmap.md`. Si hay dos, la primera hace el modelo y la 
 | RF-64 | THE SYSTEM SHALL permitir acciones en lote sobre salidas: asignar cupo, confirmar cupos, aplicar o quitar promoción, retirar con motivo y eliminar (solo el Administrador). Captura: `01-inicio-salidas-tabla.png`. | Must | CMS | 009 |
 | RF-65 | THE SYSTEM SHALL permitir añadir una salida desde un formulario rápido, con la fecha de retiro calculada (RF-20), y duplicar una salida 14 días después. Captura: `03-inicio-salidas-modal-nueva-salida.png`. | Must | CMS | 009 |
 | RF-66 | THE SYSTEM SHALL permitir pegar el itinerario y dividirlo por días, y pegar desde Excel las tarifas y los hoteles. Capturas: `12-programa-editar-05-itinerario.png`, `13-programa-editar-06-hoteles-tarifas.png`. | Must | CMS | 009 |
-| RF-67 | THE SYSTEM SHALL mantener catálogos maestros: países con bandera, aerolíneas con logo, categorías de hotel, tours opcionales, destinos, orígenes y navieras. Los tours se eligen desde el catálogo o se crean desde el editor. Las banderas y los logos son copias propias, sin hotlinking a flagcdn.com ni a images.kiwi.com. Capturas: `14-programa-editar-07-tours-opcionales.png`, `26-catalogos-paises.png` a `29-catalogos-tours-opcionales.png`. | Must | CMS | 009 |
+| RF-67 | THE SYSTEM SHALL mantener catálogos maestros: países con bandera, aerolíneas con logo, categorías de hotel, tours opcionales, destinos, orígenes y navieras. Los tours se eligen desde el catálogo o se crean desde el editor. Las banderas y los logos son copias propias, sin hotlinking a flagcdn.com ni a images.kiwi.com. **Ajuste 021 (R4, R6, R9):** bandera automática por ISO2 desde SVG locales y logo subido por el editor, visibles junto al nombre donde se muestre. Se retiran los maestros de destino y categoría de programa. Destino queda como texto libre y se conserva la categoría de hotel. Capturas: `14-programa-editar-07-tours-opcionales.png`, `26-catalogos-paises.png` a `29-catalogos-tours-opcionales.png`. | Must | CMS · WEB | 009 · 021 |
+| RF-76 | **021 (R7).** THE SYSTEM SHALL guardar en formato título el título del programa y los nombres de países y ciudades visitadas según R7, con sus reglas para conectores, siglas y marcas, números romanos, códigos entre paréntesis, sufijos y diacríticos. El editor y las importaciones muestran el resultado antes de guardar. | Must | CMS | 021 |
+| RF-77 | **021 (R10).** THE SYSTEM SHALL ofrecer «Vuelo incluido» y «Vuelo no incluido» como únicos valores de etiqueta y preservar la ausencia. Los valores legados dudosos pasan a revisión. | Must | CMS · WEB | 021 |
 
 ### CMS: medios y documentos
 | ID | Requisito | Prioridad | Parte | Spec |
@@ -109,7 +113,7 @@ Spec: número del `docs/roadmap.md`. Si hay dos, la primera hace el modelo y la 
 ### CMS: importación y carga inicial
 | ID | Requisito | Prioridad | Parte | Spec |
 |---|---|---|---|---|
-| RF-43 | THE SYSTEM SHALL permitir importar en lote los datos principales de varios programas, que luego se completan a mano en el CMS. | Must | CMS | 011 |
+| RF-43 | THE SYSTEM SHALL permitir importar en lote los datos principales de varios programas, que luego se completan a mano en el CMS. **Ajuste 021 (R6, R9):** el CSV de programas recibe `destino` como texto opcional y rechaza la cabecera retirada `categoria` con indicación de usar la plantilla actual. | Must | CMS | 011 · 021 |
 | RF-44 | WHEN Producto sube el Word de un programa THE SYSTEM SHALL prellenar con él los campos del detalle, para revisarlos antes de guardar, en un programa nuevo o en uno existente, sin sobrescribir a ciegas. Las muestras reales no se versionan porque el repo es público; si la spec necesita un ejemplo, se crea uno anonimizado. Captura: `06-programas-modal-importar-word.png`. | Must | CMS | 011 |
 | RF-45 | THE SYSTEM SHALL tener cargados y publicados los ~70 programas activos antes del lanzamiento de la v1. | Must | CMS | 011 |
 | RF-71 | THE SYSTEM SHALL permitir importar y exportar salidas en CSV, con una vista previa antes de aplicar la importación. Captura: `04-inicio-salidas-modal-csv.png`. | Must | CMS | 011 |
@@ -128,7 +132,7 @@ Spec: número del `docs/roadmap.md`. Si hay dos, la primera hace el modelo y la 
 ### Administración del CMS
 | ID | Requisito | Prioridad | Parte | Spec |
 |---|---|---|---|---|
-| RF-60 | THE SYSTEM SHALL permitir al Administrador mantener las plantillas globales: condiciones, notas «Ten en cuenta», aviso legal y WhatsApp comercial (RF-14). Cada programa las hereda y puede restaurarlas. Capturas: `30-administracion-configuracion.png`, `13-programa-editar-06-hoteles-tarifas.png`, `16-programa-editar-09-relacionados-condiciones.png`. | Must | CMS | 008 |
+| RF-60 | THE SYSTEM SHALL permitir al Administrador mantener las plantillas globales: condiciones, notas «Ten en cuenta», aviso legal y WhatsApp comercial (RF-14). Cada programa las hereda y puede restaurarlas. **Ajuste 021 (R8):** aceptar un número internacional o un enlace HTTPS de WhatsApp admitido, mostrar antes de guardar los dígitos extraídos y pedir el código de país si quedan nueve o menos. Informar los errores junto al campo y conservar el mensaje público por programa. Capturas: `30-administracion-configuracion.png`, `13-programa-editar-06-hoteles-tarifas.png`, `16-programa-editar-09-relacionados-condiciones.png`. | Must | CMS | 008 · 021 |
 | RF-72 | THE SYSTEM SHALL mostrar al Administrador el historial de auditoría del CMS: quién cambió qué y cuándo (RNF-06). Captura: `32-administracion-historial.png`. | Must | CMS | 008 |
 
 ### Descartado con el prototipo (MEG-56)
