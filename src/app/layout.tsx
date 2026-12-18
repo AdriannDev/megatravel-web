@@ -15,7 +15,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="es" className={inter.variable}>
+    <html lang="es-PE" className={inter.variable}>
       <body>{children}</body>
     </html>
   );

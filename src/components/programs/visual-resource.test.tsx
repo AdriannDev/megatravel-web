@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, test, vi } from "vitest";
 import { VisualResource } from "./visual-resource";
 import { homeCopy } from "../../lib/content/home-copy";
+import { savePreferences } from "../public/privacy-state";
 
 vi.mock("react", { spy: true });
 afterEach(() => vi.resetAllMocks());
@@ -110,6 +111,71 @@ test("distinguishes Instagram posts from reels", () => {
   expect(html).not.toMatch(/<img|<iframe|Ver video|▶/);
 });
 
+test("shows the consent notice and plays only the Instagram post that was selected", () => {
+  const first = mountHooks(VisualResource, { embedUrl: "https://www.instagram.com/p/first/", fitSection: true }, undefined, ["SocialPost"]);
+  const second = mountHooks(VisualResource, { embedUrl: "https://www.instagram.com/p/second/" }, undefined, ["SocialPost"]);
+  const frames = (view: typeof first) => findAll(view.tree, (element) => element.type === "iframe");
+  expect(frames(first)).toHaveLength(0);
+  expect(frames(second)).toHaveLength(0);
+  const notice = (view: typeof first) => byName(view.tree, "Al reproducir te conectas con Instagram, que puede usar cookies.", "p");
+  expect(notice(first).props.className).toContain("text-sm text-home-ink-body");
+  expect(notice(first).props.className).not.toMatch(/\bsr-only\b|\binvisible\b/);
+  expect(first.tree.props.className).toContain("min-[761px]:[contain-intrinsic-height:640px]");
+
+  first.install();
+  first.act(byName(first.tree, "Ver publicación de Instagram", "button").props.onClick as () => void);
+  expect(notice(first).props.className).toMatch(/\binvisible\b/);
+  expect(first.tree.props.className).toContain("min-[761px]:[contain-intrinsic-height:640px]");
+  first.act(frames(first)[0].props.onLoad as () => void);
+  expect(notice(first).props.className).toMatch(/\binvisible\b/);
+  second.install();
+  second.render();
+  expect(frames(first).map((frame) => frame.props.src)).toEqual(["https://www.instagram.com/p/first/embed/"]);
+  expect(frames(second)).toHaveLength(0);
+  expect(notice(second).props.className).not.toMatch(/\binvisible\b/);
+  first.unmount();
+  second.unmount();
+});
+
+test.each([
+  ["https://www.instagram.com/p/first/", "Instagram", 584, 640],
+  [embedUrl, "YouTube", 512, 568],
+])("reserves the notice only without social consent for %s", (embedUrl, provider, cardHeight, reservedHeight) => {
+  vi.useFakeTimers();
+  try {
+    savePreferences({ analytics: false, social: true });
+    const ui = mountHooks(VisualResource, { embedUrl, fitSection: true }, undefined, ["SocialPost"]);
+    const frames = () => findAll(ui.tree, (element) => element.type === "iframe");
+    const notice = `Al reproducir te conectas con ${provider}, que puede usar cookies.`;
+    const play = new RegExp(`Ver (publicación|video) de ${provider}`);
+    expect(frames()).toHaveLength(0);
+    expect(ui.tree.props.className).toContain(`min-[761px]:[contain-intrinsic-height:${cardHeight}px]`);
+    expect(textOf(ui.tree)).not.toContain(notice);
+    ui.act(byName(ui.tree, play, "button").props.onClick as () => void);
+    expect(frames()).toHaveLength(1);
+    expect(textOf(ui.tree)).not.toContain(notice);
+
+    savePreferences({ analytics: false, social: false });
+    ui.render();
+    expect(frames()).toHaveLength(0);
+    expect(byName(ui.tree, play, "button")).toBeDefined();
+    expect(ui.tree.props.className).toContain(`min-[761px]:[contain-intrinsic-height:${reservedHeight}px]`);
+    expect(byName(ui.tree, notice, "p").props.className).not.toMatch(/\binvisible\b/);
+    ui.unmount();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("keeps the local Facebook cover and an external link before playing", () => {
+  const url = "https://www.facebook.com/reel/123";
+  const html = renderToStaticMarkup(<VisualResource embedUrl={url} visualImage={photo} />);
+  expect(html).toContain(encodeURIComponent(photo.url));
+  expect(html).toContain(`href="${url}"`);
+  expect(html).toContain("Al reproducir te conectas con Facebook, que puede usar cookies.");
+  expect(html).not.toMatch(/<iframe|plugins\/post/);
+});
+
 test.each([
   [embedUrl, "YouTube", "https://www.youtube-nocookie.com/embed/abc", "9 / 16"],
   ["https://youtube.com/shorts/abc", "YouTube", "https://www.youtube-nocookie.com/embed/abc", "9 / 16"],
@@ -154,6 +220,7 @@ test("retains the alternative on failure and forgets consent across sources and 
   expect(byName(ui.tree, /Ver en YouTube/, "a").props.href).toBe(embedUrl);
   expect(frame()).toBeUndefined();
   start();
+  expect(frame()).toBeDefined();
   ui.render({ embedsAllowed: false });
   expect(frame()).toBeUndefined();
   expect(textOf(ui.tree)).toContain("acepta las cookies");

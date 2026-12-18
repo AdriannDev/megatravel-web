@@ -26,6 +26,7 @@ const r2PathSuffixes = r2Url?.pathname === "/" ? ["/*", "/**/*"] : ["/**/*"];
 const nextConfig: NextConfig = {
   agentRules: false,
   cacheComponents: true,
+  htmlLimitedBots: /.*/,
   // Preserve the router origin so unavailable-program rewrites stay internal behind TLS termination.
   skipProxyUrlNormalize: true,
   images: {

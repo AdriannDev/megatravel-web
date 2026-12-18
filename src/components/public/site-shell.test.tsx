@@ -4,6 +4,12 @@ import { expect, test } from "vitest";
 import { HeroBenefits } from "./hero-benefits";
 import { PublicShell } from "./site-shell";
 
+test.each(["home", "detail", "default"] as const)("keeps privacy settings available in the %s footer without GA", (variant) => {
+  const html = renderToStaticMarkup(<PublicShell variant={variant}><p>Viajes</p></PublicShell>);
+  expect(html).toMatch(/<footer.*Preferencias de cookies.*<\/footer>/);
+  expect(html).not.toMatch(/googletagmanager|Configurar/);
+});
+
 test("017 R2: detail shares the home chrome and gives the program a full-width skip target", () => {
   const html = renderToStaticMarkup(<PublicShell variant="detail"><h1>Viajes</h1></PublicShell>);
   expect(html).toMatch(/font-home.*href="#detalle"[^>]*>Saltar al programa/);

@@ -11,9 +11,12 @@ import { listProgramTours } from "./blocks";
 import { PUBLIC_CATALOG_TAG, programTag } from "./cache";
 import { getPublishedProgramWithDownloads, type ProgramJson } from "./export";
 import { plain, safeHttpsUrl } from "./format";
-import { parseMtpe } from "./mtpe";
 import { type CatalogEntry, loadPublishedCatalogSnapshot } from "./public-catalog";
 import type { AirlineDisplay, CountryDisplay } from "./public-catalog-params";
+import { getPublicSiteOrigin } from "./public-origin";
+import { buildPublicProgramPath } from "./public-program-url";
+
+export { parsePublicProgramCode } from "./public-program-url";
 
 // Server-only. Spec 004 Parte 2 §6 (Board P5–P7 option a): data of the public route /programas/[codigo].
 
@@ -34,6 +37,7 @@ export type PublishedProgramDetail = {
   generalTermsUrl: string | null;
   agency: PublicAgencyConfig;
   shareUrl: string | null;
+  lastModified?: Date;
   relatedPrograms: ProgramCardProps[];
   /** 005 R14: images of the program, always set; empty slots hide their block in ProgramDetail (RF-09). */
   media: ProgramDetailMedia;
@@ -42,9 +46,6 @@ export type PublishedProgramDetail = {
 };
 
 const RELATED_LIMIT = 8;
-
-/** R15: same rule as GET /api/programas/[codigo], but strict: no prefix, spaces, sign, decimals or leading zero. */
-export const parsePublicProgramCode = (raw: string): number | null => (/^[1-9]\d{0,9}$/.test(raw) ? parseMtpe(raw) : null);
 
 const text = (value: string | null | undefined) => value?.trim() || null;
 // R22: values that could break out of a mailto:/tel: link are dropped, never escaped into one.
@@ -57,14 +58,6 @@ const phone = (value: string | undefined) => {
   const trimmed = value && /[\u0000-\u001f\u007f]/.test(value) ? null : text(value);
   return trimmed && /^\+?[\d ().-]{6,20}$/.test(trimmed) && /\d{6}/.test(trimmed.replace(/\D/g, "")) ? trimmed : null;
 };
-
-/** R17, R22: an https origin (optionally with a path), without credentials, query, fragment or trailing slash. */
-function siteUrl(value: string | undefined): string | null {
-  const href = safeHttpsUrl(text(value));
-  if (!href) return null;
-  const url = new URL(href);
-  return url.search || url.hash ? null : `${url.origin}${url.pathname}`.replace(/\/+$/, "");
-}
 
 /** R17: WhatsApp and legal notice from the settings row; email, phone and public URL from optional env (P7 a). */
 export async function getAgencyConfig(): Promise<PublicAgencyConfig> {
@@ -80,15 +73,16 @@ export async function getAgencyConfig(): Promise<PublicAgencyConfig> {
       phone: phone(process.env.AGENCY_CONTACT_PHONE),
     },
     legalNotice: text(row?.legalNotice),
-    siteUrl: siteUrl(process.env.NEXT_PUBLIC_SITE_URL),
+    siteUrl: getPublicSiteOrigin(),
     timezone: row?.timezone ?? "America/Lima",
   };
 }
 
 const nextDeparture = (program: ProgramJson) => program.departures[0].date;
-const toCard = ({ program, cardImage }: CatalogEntry): PublishedProgramDetail["relatedPrograms"][number] => ({
-  program, departuresHref: `/programas/${program.code}#salidas`, detailHref: `/programas/${program.code}`, image: cardImage ?? null,
-});
+const toCard = ({ program, cardImage }: CatalogEntry): PublishedProgramDetail["relatedPrograms"][number] => {
+  const detailHref = buildPublicProgramPath(program.code, program.title);
+  return { program, departuresHref: `${detailHref}#salidas`, detailHref, image: cardImage ?? null };
+};
 
 /**
  * R16, R18: the program (available today in settings.timezone), the codes of its candidate related programs and, 005 R14,
@@ -159,7 +153,8 @@ export async function getPublishedProgramDetail(code: number): Promise<Published
   return {
     ...detail,
     agency,
-    shareUrl: agency.siteUrl ? `${agency.siteUrl}/programas/${program.code}` : null,
+    shareUrl: agency.siteUrl ? `${agency.siteUrl}${buildPublicProgramPath(code, program.title)}` : null,
+    lastModified: available.get(code)?.lastModified,
     relatedPrograms: related.slice(0, RELATED_LIMIT).map(toCard),
   };
 }

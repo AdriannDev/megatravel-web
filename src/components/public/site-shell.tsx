@@ -3,6 +3,8 @@ import Link from "next/link";
 import React, { type ReactNode } from "react";
 import { whatsappQuoteUrl } from "../../lib/content/format";
 import { homeCopy } from "../../lib/content/home-copy";
+import type { PublicPageAnalytics } from "../../lib/content/public-metadata";
+import { PrivacyControls } from "./privacy-controls";
 import type { AgencyContact } from "../programs/program-detail";
 import { HomeIcon, SocialIcon } from "./home-icons";
 import { WhatsAppContact } from "./whatsapp-contact";
@@ -16,13 +18,14 @@ const DEFAULT_TEAM_CONTACT = "https://api.whatsapp.com/send?phone=5114800033&tex
 const footerLink = "inline-flex min-h-6 items-center focus-visible:outline-2 focus-visible:outline-offset-2";
 
 type PublicShellProps = {
+  analytics?: PublicPageAnalytics | null;
   children: ReactNode;
   contact?: AgencyContact | null;
   legalNotice?: string | null;
   variant?: "default" | "home" | "detail";
 };
 
-export function PublicShell({ children, contact, legalNotice, variant = "default" }: PublicShellProps) {
+export function PublicShell({ children, contact, legalNotice, analytics, variant = "default" }: PublicShellProps) {
   const email = contact?.email?.trim();
   const phone = contact?.phone?.trim().replace(/[\s().-]/g, "");
   const whatsapp = contact?.whatsapp?.trim().replace(/[\s().-]/g, "");
@@ -49,7 +52,7 @@ export function PublicShell({ children, contact, legalNotice, variant = "default
       <div className={`flex min-h-screen min-w-0 flex-col bg-home-surface font-home text-home-ink wrap-anywhere${detail ? " max-[760px]:pb-[calc(83px+env(safe-area-inset-bottom))] print:pb-0" : ""}`}>
         <a href={detail ? "#detalle" : "#catalogo"} className={`${chrome} sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-home-md focus:bg-home-surface focus:p-3 focus:text-home-navy focus:outline-2`}>{detail ? "Saltar al programa" : homeCopy.skip}</a>
         <div className={`bg-home-blue text-white${chrome}`}>
-          <div className={`${homeWidth} flex h-7 items-center justify-center gap-4 text-[8px] tracking-[0.035em] min-[761px]:h-[31px] min-[761px]:justify-between min-[761px]:text-[10px]`}>
+          <div role="region" aria-label="Información para agencias" className={`${homeWidth} flex h-7 items-center justify-center gap-4 text-[8px] tracking-[0.035em] min-[761px]:h-[31px] min-[761px]:justify-between min-[761px]:text-[10px]`}>
             <span className="hidden items-center gap-2 min-[761px]:flex">
               <HomeIcon name="plane" className="size-3 shrink-0" strokeWidth={2} />
               {homeCopy.utility[0]}
@@ -86,8 +89,10 @@ export function PublicShell({ children, contact, legalNotice, variant = "default
           {children}
           {!detail && <AgencyHelp whatsappHref={whatsappHref} />}
         </main>
-        <SiteFooter contacts={footerContacts} legalNotice={legalNotice} className={chrome} />
-        {!detail && <WhatsAppContact href={whatsappHref} />}
+        <SiteFooter contacts={footerContacts} legalNotice={legalNotice} className={chrome}>
+          <PrivacyControls analytics={analytics} detail={detail} />
+        </SiteFooter>
+        {!detail && whatsappHref && <aside aria-label="Contacto por WhatsApp"><WhatsAppContact href={whatsappHref} /></aside>}
       </div>
     );
   }
@@ -101,7 +106,7 @@ export function PublicShell({ children, contact, legalNotice, variant = "default
         </div>
       </header>
       <main className={`${container} min-w-0 flex-1 py-4`}>{children}</main>
-      <footer className="border-t border-web-border">
+      <footer className="border-t border-web-border pb-[var(--cookie-notice-height,0px)]">
         <div className={`${container} grid gap-4 py-4`}>
           {channels.some(([, href]) => href) && <section aria-labelledby="footer-contact">
             <h2 id="footer-contact" className="text-xl font-semibold">Contacto comercial</h2>
@@ -110,6 +115,7 @@ export function PublicShell({ children, contact, legalNotice, variant = "default
             ))}</ul>
           </section>}
           {legalNotice?.trim() && <p className="text-sm text-web-muted">{legalNotice}</p>}
+          <PrivacyControls analytics={analytics} />
         </div>
       </footer>
     </div>
@@ -136,7 +142,7 @@ function AgencyHelp({ whatsappHref }: { whatsappHref: string | null }) {
       <div className="w-[calc(100%-65px)] min-[761px]:w-auto">
         <p className="flex items-center text-[6.5px] font-[750] tracking-[1.2px] text-home-eyebrow min-[761px]:text-[9px]">{eyebrow}</p>
         <h2 id="agency-help" className="my-[7px] text-base leading-normal font-[650] tracking-[-0.4px] text-home-ink min-[761px]:mt-[9px] min-[761px]:text-xl">{title}</h2>
-        <p className="text-xs leading-[1.7] text-home-help-muted min-[761px]:leading-normal">{description}</p>
+        <p className="text-xs leading-[1.7] text-home-muted min-[761px]:leading-normal">{description}</p>
       </div>
       {whatsappHref && <a href={whatsappHref} target="_blank" rel="noopener noreferrer"
         className="mt-1 ml-[63px] inline-flex min-h-11 items-center justify-center gap-[9px] rounded-home-md border border-home-outline-border bg-home-surface px-[18px] py-2.5 text-[11px] leading-[1.4] font-semibold whitespace-nowrap text-home-navy hover:border-home-outline-hover-border hover:bg-home-outline-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-home-navy min-[761px]:mt-0 min-[761px]:ml-auto min-[761px]:text-xs">
@@ -147,14 +153,14 @@ function AgencyHelp({ whatsappHref }: { whatsappHref: string | null }) {
   );
 }
 
-function SiteFooter({ contacts, legalNotice, className = "" }: { contacts: FooterContacts; legalNotice?: string | null; className?: string }) {
+function SiteFooter({ contacts, legalNotice, className = "", children }: { contacts: FooterContacts; legalNotice?: string | null; className?: string; children: ReactNode }) {
   const { tagline, social, socialLabel, groups, contact, address, website, legal, copyright } = homeCopy.footer;
   const navLink = `${footerLink} gap-[5px] text-[12.5px] leading-[1.45] hover:text-home-footer-hover focus-visible:text-home-footer-hover`;
   const contactLink = "rounded-sm hover:text-home-footer-hover hover:underline hover:underline-offset-3 focus-visible:outline-2 focus-visible:outline-offset-2";
   const contactIcon = "mt-0.5 size-4 shrink-0 text-home-orange";
   const [whatsappLabel, whatsappHref] = contacts.whatsapp;
   return (
-    <footer className={`bg-home-blue text-white${className}`}>
+    <footer className={`bg-home-blue pb-[var(--cookie-notice-height,0px)] text-white${className}`}>
       <div className={`${homeWidth} grid grid-cols-1 gap-7 pt-[34px] pb-7 min-[601px]:grid-cols-2 min-[601px]:gap-x-7 min-[601px]:gap-y-8 min-[601px]:pt-10 min-[601px]:pb-8 min-[1001px]:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.25fr)] min-[1001px]:gap-9 min-[1001px]:pt-12 min-[1001px]:pb-10`}>
         <div className="flex flex-col items-start gap-4">
           <Link href="/" className={footerLink}>
@@ -201,10 +207,11 @@ function SiteFooter({ contacts, legalNotice, className = "" }: { contacts: Foote
       <div className={`${homeWidth} flex flex-wrap items-center justify-between gap-[14px] border-t border-white/18 py-5 text-[11.5px] max-[600px]:flex-col max-[600px]:items-start max-[600px]:gap-2.5 max-[600px]:text-[11px] max-[760px]:pb-20`}>
         {legalNotice?.trim() && <p className="w-full">{legalNotice}</p>}
         <p>{copyright(new Date().getFullYear())}</p>
-        <ul className="flex flex-wrap items-center gap-5">
+        <ul className="flex flex-wrap items-center gap-x-5 gap-y-1">
+          <li>{children}</li>
           {legal.map(([label, href]) => <li key={label}>{href.startsWith("/")
-            ? <Link href={href} className={`${footerLink} hover:underline hover:underline-offset-3 hover:opacity-85`}>{label}</Link>
-            : <a href={href} target="_blank" rel="noopener noreferrer" className={`${footerLink} hover:underline hover:underline-offset-3 hover:opacity-85`}>{label}<NewTab /></a>}</li>)}
+            ? <Link href={href} className={`${homeLink} hover:underline hover:underline-offset-3 hover:opacity-85`}>{label}</Link>
+            : <a href={href} target="_blank" rel="noopener noreferrer" className={`${homeLink} hover:underline hover:underline-offset-3 hover:opacity-85`}>{label}<NewTab /></a>}</li>)}
         </ul>
       </div>
     </footer>

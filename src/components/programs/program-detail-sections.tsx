@@ -414,7 +414,7 @@ function Conditions({ items, notice, terms, href, mode }: NonNullable<SectionDat
         </p>
       )}
       {href && (
-        <a href={href} target="_blank" rel="noopener noreferrer"
+        <a href={href} target="_blank" rel="noopener noreferrer" data-download={mode === "link" ? undefined : "pdf"}
           className={`${buttonOutline} mt-6 min-h-[46px] max-[760px]:w-full print:hidden`}>
           {mode === "auto" ? <Download aria-hidden="true" size={17} className="shrink-0" /> : <ExternalLink aria-hidden="true" size={17} className="shrink-0" />}
           {mode === "link" ? "Ver documento completo de condiciones" : "Ver documento completo de condiciones (PDF)"}

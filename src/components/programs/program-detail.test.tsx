@@ -22,6 +22,14 @@ const departure = { date: "2027-01-14", returnDate: "2027-01-21", priceDouble: 1
   priceCondition: "Por persona en habitación doble", priority: null, retirementDate: "2026-12-15", quota: 4, lastSeats: true, promotion: null };
 const photo = { url: "https://media.example/egeo.jpg", alt: "Casas frente al mar" };
 const booking = "https://reservas.example/egeo";
+
+test("offers contextual consent on a social reel without contacting Instagram", () => {
+  const html = markup(<ProgramDetail program={{ ...minimal, embedUrl: "https://www.instagram.com/reel/abc/" }} />);
+  expect(html).toContain("Ver video de Instagram");
+  expect(html).toContain("Se conectará con Instagram");
+  expect(html).toContain("Ver más en Instagram");
+  expect(html).not.toMatch(/<iframe|src="https:\/\/www.instagram.com/);
+});
 const days = Array.from({ length: 6 }, (_, index) => ({ day: index + 1, title: `Día ${index + 1} en ruta`, body: `Visita número ${index + 1}` }));
 const card = (code: number) => ({
   program: { ...minimal, code, title: `Relacionado ${code}`, cities: ["Atenas", "Rodas"], fromPrice: 999 },
@@ -375,6 +383,7 @@ test.each(["upload", "link"] as const)("keeps a standalone conditions %s and its
   const html = markup(<ProgramDetail program={minimal} downloads={{ conditionsMode, conditionsUrl }} />);
   expect(html).toMatch(/href="#condiciones".*Condiciones del programa.*href="https:\/\/docs.example\/documento"[^>]*target="_blank".*Ver documento completo de condiciones.*pestaña nueva/);
   expect(html.includes("condiciones (PDF)")).toBe(conditionsMode === "upload");
+  expect(html.includes('data-download="pdf"')).toBe(conditionsMode === "upload");
   expect(html).not.toContain("Ver términos");
 });
 
