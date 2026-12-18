@@ -7,11 +7,14 @@ import { login } from "./actions";
 import LoginForm from "./login-form";
 import LoginPage from "./page";
 
+vi.mock("next/font/google", () => ({ DM_Sans: () => ({ variable: "" }), Manrope: () => ({ variable: "" }) }));
+
 const getCookie = vi.fn();
 
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: getCookie }) }));
 vi.mock("@/lib/auth/session", () => ({
   SESSION_COOKIE: "__Host-session",
+  PASSWORD_CHANGE_PATH: "/admin/cambiar-contrasena",
   validateSessionToken: vi.fn(),
 }));
 vi.mock("./actions", () => ({ login: vi.fn() }));
@@ -34,12 +37,22 @@ test("renders the public noindex login with labeled fields and the login action"
   expect(getCookie).toHaveBeenCalledWith(SESSION_COOKIE);
   expect(validateSessionToken).not.toHaveBeenCalled();
   expect(metadata.robots.index).toBe(false);
-  expect(html).toContain("<h1>Iniciar sesión</h1>");
-  expect(html).toContain('<label for="email">Email</label>');
+  expect(html).toContain('aria-labelledby="login-title"');
+  expect(html).toMatch(/<img(?=[^>]*src="\/megatravel-logo.png")[^>]*alt="Megatravel"/);
+  expect(html).toMatch(/<img[^>]*class="[^"]*\bmx-auto w-full max-w-\[240px\] h-auto\b/);
+  expect(html).toMatch(/<h1[^>]*id="login-title"[^>]*class="[^"]*\btext-center\b/);
+  expect(html).toMatch(/<h1[^>]*id="login-title"[^>]*>Bienvenido<\/h1>/);
+  expect(html).not.toContain("Iniciar sesión");
+  expect(html).not.toContain("Entra con tu email y tu contraseña.");
+  expect(html).toMatch(/<label[^>]*for="email"[^>]*>Email<\/label>/);
   expect(html).toMatch(/<input[^>]+id="email"[^>]+autocomplete="username"[^>]+required/i);
-  expect(html).toContain('<label for="password">Contraseña</label>');
+  expect(html).toMatch(/<label[^>]*for="password"[^>]*>Contraseña<\/label>/);
   expect(html).toMatch(/<input[^>]+id="password"[^>]+autocomplete="current-password"[^>]+required/i);
   expect(html).not.toContain('role="alert"');
+  expect(html).not.toContain('aria-describedby="login-error"');
+  expect(html).toMatch(/<button[^>]*>Ingresar<\/button>/);
+  expect(html).toMatch(/<button[^>]*class="[^"]*\bmin-h-12\b[^"]*\btext-base\b/);
+  expect(html).not.toMatch(/<button[^>]*class="[^"]*\b(text-xs|min-h-11)\b/);
   expect(useLoginActionState).toHaveBeenCalledWith(login, undefined);
 });
 
@@ -51,11 +64,21 @@ test("redirects an authenticated visitor to the CMS", async () => {
   expect(validateSessionToken).toHaveBeenCalledWith("valid-token");
 });
 
+test("redirects a visitor with a temporary login straight to password change", async () => {
+  getCookie.mockReturnValue({ value: "temp-token" });
+  const restricted = { userId: "user", role: "marketing", mustChangePassword: true } as const;
+  vi.mocked(validateSessionToken).mockResolvedValue(restricted);
+
+  await expect(LoginPage()).rejects.toMatchObject({
+    digest: expect.stringContaining(";/admin/cambiar-contrasena;"),
+  });
+});
+
 test("renders the login when the session cookie is invalid", async () => {
   getCookie.mockReturnValue({ value: "invalid-token" });
   vi.mocked(validateSessionToken).mockResolvedValue(null);
 
-  expect(renderToStaticMarkup(await LoginPage())).toContain("<h1>Iniciar sesión</h1>");
+  expect(renderToStaticMarkup(await LoginPage())).toMatch(/<h1[^>]*>Bienvenido<\/h1>/);
   expect(validateSessionToken).toHaveBeenCalledWith("invalid-token");
 });
 
@@ -67,17 +90,24 @@ test("propagates unexpected session errors", async () => {
   await expect(LoginPage()).rejects.toBe(error);
 });
 
-test.each([
-  ["VALIDATION_ERROR", "Escribe un email y una contraseña válidos."],
-  ["INVALID_CREDENTIALS", "El email o la contraseña no son correctos."],
-] as const)("announces %s with the contracted message", (error, message) => {
-  useLoginActionState.mockReturnValue([{ error }, vi.fn(), false]);
+test("announces the validation error with the contracted message", () => {
+  useLoginActionState.mockReturnValue([{ error: "VALIDATION_ERROR" }, vi.fn(), false]);
 
-  expect(renderToStaticMarkup(<LoginForm />)).toContain(`<p role="alert">${message}</p>`);
+  expect(renderToStaticMarkup(<LoginForm />)).toMatch(
+    /<p[^>]*role="alert"[^>]*>Escribe un email y una contraseña válidos\.<\/p>/,
+  );
 });
 
-test("disables the submit button while the action is pending", () => {
+test("shows the credentials error linked to both fields", () => {
+  useLoginActionState.mockReturnValue([{ error: "INVALID_CREDENTIALS" }, vi.fn(), false]);
+
+  const html = renderToStaticMarkup(<LoginForm />);
+  expect(html).toMatch(/<p[^>]*id="login-error"[^>]*role="alert"[^>]*>El email o la contraseña no son correctos\.<\/p>/);
+  expect(html.match(/<input[^>]*aria-invalid="true"[^>]*aria-describedby="login-error"/g)).toHaveLength(2);
+});
+
+test("disables the button while signing in", () => {
   useLoginActionState.mockReturnValue([undefined, vi.fn(), true]);
 
-  expect(renderToStaticMarkup(<LoginForm />)).toMatch(/<button[^>]+disabled/);
+  expect(renderToStaticMarkup(<LoginForm />)).toMatch(/<button[^>]+disabled[^>]*>Ingresando…<\/button>/);
 });

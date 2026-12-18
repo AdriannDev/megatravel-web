@@ -1,6 +1,6 @@
 # Constitución
 
-Reglas no negociables. Toda spec, plan y línea de código las respeta. El Arquitecto la mantiene; el Auditor y el Arquitecto la usan como criterio al revisar. Máximo ~30 artículos. Una excepción solo con ADR y fecha de revisión.
+Reglas no negociables. Toda spec, plan y línea de código las respeta. Se usa como criterio al revisar. Máximo ~30 artículos. Una excepción solo con ADR y fecha de revisión.
 
 ## I. Simplicidad
 1. Se implementa lo mínimo que cumple la spec. Nada de "future-proofing".
@@ -12,7 +12,7 @@ Reglas no negociables. Toda spec, plan y línea de código las respeta. El Arqui
 5. Un solo modelo por concepto: no hay DTOs, mappers ni repositorios duplicando la misma forma sin motivo escrito.
 
 ## III. Reutilización
-6. Antes de crear código se consulta el grafo (`graphify query`) y el mapa de código; el plan incluye el inventario de reutilización.
+6. Antes de crear código se consulta el grafo de codebase-memory (`search_graph`) y el mapa de código; el plan incluye el inventario de reutilización.
 7. Ninguna dependencia nueva sin ADR.
 
 ## IV. Calidad
@@ -28,7 +28,7 @@ Reglas no negociables. Toda spec, plan y línea de código las respeta. El Arqui
 ## VI. Proceso
 14. No se implementa lo que no está en una spec aprobada (o en la ruta corta del roadmap).
 15. Quien escribe un artefacto no lo aprueba.
-16. `main` solo lo actualiza el Board tras el dictamen pre-merge del Auditor; `develop` solo DevOps.
+16. `main` solo lo actualiza el Board. Quién integra en `develop` lo define el flujo de trabajo de `AGENTS.md`.
 
 ## VII. Experiencia de usuario (si hay UI)
 17. Todos los valores visuales vienen de los tokens de diseño.

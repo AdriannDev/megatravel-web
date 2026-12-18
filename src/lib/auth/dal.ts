@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { type Role, type Session, SESSION_COOKIE, validateSessionToken } from "./session";
+import { PASSWORD_CHANGE_PATH, type Role, type Session, SESSION_COOKIE, validateSessionToken } from "./session";
 
 // Server-only by convention (spec 001b §6): never import from a "use client" module.
 
@@ -12,10 +12,15 @@ export class ForbiddenError extends Error {
   override name = "ForbiddenError";
 }
 
-export async function verifySession(): Promise<Session> {
+export async function verifySession(options?: { passwordChangeOnly: true }): Promise<Session> {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const session = token ? await validateSessionToken(token) : null;
   if (!session) redirect(LOGIN_PATH);
+  if (options?.passwordChangeOnly) {
+    if (!session.mustChangePassword) redirect("/admin");
+  } else if (session.mustChangePassword) {
+    redirect(PASSWORD_CHANGE_PATH);
+  }
   return session;
 }
 

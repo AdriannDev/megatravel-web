@@ -3,7 +3,6 @@
 Lo que imprime se añade al contexto. Si la sesión viene de una compactación
 (source == "compact"), pide escribir el handoff y cerrar el run.
 """
-import os
 import subprocess
 
 from _common import PROJECT_DIR, load_config, ok, read_event
@@ -25,15 +24,11 @@ try:
 except (OSError, subprocess.SubprocessError):
     pass
 
-task = os.environ.get("PAPERCLIP_TASK_ID")
-if task:
-    lines.append(f"Issue de Paperclip: {task}. Su descripción es tu contrato.")
-
 if event.get("source") == "compact":
     lines.append(
         "ATENCIÓN: esta sesión se acaba de compactar (superaste el 50 % de la ventana de trabajo). "
-        "No sigas implementando: escribe el handoff con la skill handoff, indica 'Contexto: compactado' "
-        "y termina el run. El Orquestador partirá lo pendiente en un issue nuevo."
+        "No sigas implementando: escribe el handoff indicando 'Contexto: compactado' "
+        "y termina el run; lo pendiente irá en una tarea nueva."
     )
 
 if lines:

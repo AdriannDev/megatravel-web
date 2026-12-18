@@ -1,0 +1,3 @@
+ALTER TABLE "optional_tours" ADD COLUMN "media_asset_id" uuid;--> statement-breakpoint
+ALTER TABLE "optional_tours" ADD CONSTRAINT "optional_tours_media_asset_id_media_assets_id_fk" FOREIGN KEY ("media_asset_id") REFERENCES "public"."media_assets"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "optional_tours_media_asset_id_idx" ON "optional_tours" USING btree ("media_asset_id");

@@ -1,0 +1,150 @@
+import { eq } from "drizzle-orm";
+import { updateTag } from "next/cache";
+import { beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { getDb } from "../../db/client";
+import { bookings, departureOperations, departures, operationAudit, operationDeadlines, passengers, programs, quotaHistory, stateChanges, users } from "../../db/schema";
+import { registerTestSchema } from "../../db/test-schema";
+import type { Role } from "../auth/session";
+import { listBookings } from "./bookings";
+import { saveBooking, saveOperation } from "./composite";
+
+registerTestSchema();
+const session = vi.hoisted(() => ({ role: "administrador" as Role, userId: crypto.randomUUID() }));
+vi.mock(import("../auth/dal"), async (original) => {
+  const dal = await original();
+  return { ...dal, requireRole: async (...allowed: Role[]) => {
+    if (!allowed.includes(session.role)) throw new dal.ForbiddenError();
+    return session;
+  } };
+});
+vi.mock("next/cache", () => ({ updateTag: vi.fn() }));
+
+let programId: string;
+beforeAll(async () => {
+  await getDb().insert(users).values({
+    id: session.userId, role: "administrador", email: "composite@ops.test",
+    passwordHash: "$argon2id$v=19$m=19456,t=2,p=1$" + "Q".repeat(21) + "A$" + "Q".repeat(42) + "A",
+  });
+  [{ id: programId }] = await getDb().insert(programs).values({
+    mtpeCode: 19001, title: "Andes", days: 5, nights: 4, state: "publicado",
+  }).returning();
+});
+beforeEach(() => {
+  session.role = "administrador";
+  vi.mocked(updateTag).mockClear();
+});
+
+async function publishedDeparture() {
+  const db = getDb();
+  const [departure] = await db.insert(departures).values({
+    programId, date: "2099-04-10", quota: 5, quotaVisible: true, priceDouble: "1000", state: "publicado",
+  }).returning();
+  await db.insert(departureOperations).values({ departureId: departure.id, initialQuota: 5, opState: "abierta", type: "bloqueo" });
+  return departure.id;
+}
+
+test("a stale deadline rolls back the operation, quota, public state and audit", async () => {
+  const db = getDb();
+  const departureId = await publishedDeparture();
+  const [deadline] = await db.insert(operationDeadlines).values({
+    departureId, label: "Hotel", dueOn: "2099-03-01", version: 2,
+  }).returning();
+  expect(await saveOperation({
+    departureId, operationVersion: 1, initialQuota: 7, opState: "cerrada", reason: "Fin de ventas",
+    deadlines: [{ label: "Transporte", dueOn: "2099-03-02" }, { deadlineId: deadline.id, version: 1, label: "Hotel nuevo", dueOn: "2099-03-02" }],
+  })).toEqual({ error: "conflict" });
+  expect(await db.select().from(departures).where(eq(departures.id, departureId))).toMatchObject([{ state: "publicado", quota: 5, version: 1 }]);
+  expect(await db.select().from(departureOperations).where(eq(departureOperations.departureId, departureId)))
+    .toMatchObject([{ initialQuota: 5, opState: "abierta", version: 1 }]);
+  expect(await db.select().from(operationDeadlines).where(eq(operationDeadlines.departureId, departureId))).toEqual([deadline]);
+  expect(await db.$count(operationAudit, eq(operationAudit.entityId, departureId))).toBe(0);
+  expect(await db.$count(quotaHistory, eq(quotaHistory.departureId, departureId))).toBe(0);
+  expect(await db.$count(stateChanges, eq(stateChanges.entityId, departureId))).toBe(0);
+  expect(updateTag).not.toHaveBeenCalled();
+});
+
+test("closing retires and reopening republishes in the CMS", async () => {
+  const db = getDb();
+  const departureId = await publishedDeparture();
+  expect(await saveOperation({ departureId, operationVersion: 1, opState: "cerrada", reason: "Fin de ventas", internalPrice: 500 }))
+    .toEqual({ ok: true });
+  expect(await db.select().from(departures).where(eq(departures.id, departureId))).toMatchObject([{ state: "retirado" }]);
+  const [operation] = await db.select().from(departureOperations).where(eq(departureOperations.departureId, departureId));
+  expect(operation).toMatchObject({ internalPrice: "500.00", stateReason: "Fin de ventas" });
+  expect(await saveOperation({ departureId, operationVersion: operation.version, opState: "abierta" })).toEqual({ ok: true });
+  expect(await db.select().from(departures).where(eq(departures.id, departureId))).toMatchObject([{ state: "publicado" }]);
+});
+
+test("appends passengers in the order supplied in a single booking edit", async () => {
+  const departureId = await publishedDeparture();
+  const first = { name: "Ada" };
+  expect(await saveBooking({ departureId, departureVersion: 1, agency: "Agencia", passengers: [first] })).toEqual({ ok: true });
+  const [booking] = await getDb().select().from(bookings).where(eq(bookings.departureId, departureId));
+
+  const added = [{ name: "Luis" }, { name: "Carla" }, { name: "Beatriz" }];
+  expect(await saveBooking({
+    departureId, bookingId: booking.id, bookingVersion: booking.version, agency: "Agencia", passengers: added,
+  })).toEqual({ ok: true });
+  expect(await listBookings(departureId)).toMatchObject({
+    bookings: [{ id: booking.id, passengers: [first, ...added] }],
+  });
+});
+
+test("a stale passenger rolls back booking edits, passenger additions and available quota", async () => {
+  const db = getDb();
+  const departureId = await publishedDeparture();
+  expect(await saveBooking({ departureId, departureVersion: 1, agency: "Agencia", passengers: [{ name: "Ada" }] })).toEqual({ ok: true });
+  const [booking] = await db.select().from(bookings).where(eq(bookings.departureId, departureId));
+  const [passenger] = await db.select().from(passengers).where(eq(passengers.bookingId, booking.id));
+  expect(await saveBooking({
+    departureId, bookingId: booking.id, bookingVersion: booking.version, agency: "Otra",
+    passengers: [{ name: "Luis" }, { passengerId: passenger.id, version: passenger.version + 1, name: "Ana" }],
+  })).toEqual({ error: "conflict" });
+  expect(await db.select().from(bookings).where(eq(bookings.id, booking.id))).toEqual([booking]);
+  expect(await db.select().from(passengers).where(eq(passengers.bookingId, booking.id))).toEqual([passenger]);
+  expect(await db.select().from(departures).where(eq(departures.id, departureId))).toMatchObject([{ quota: 4, version: 2 }]);
+
+  expect(await saveBooking({
+    departureId, bookingId: booking.id, bookingVersion: booking.version, agency: "Otra",
+    passengers: [{ name: "Luis" }, { passengerId: passenger.id, version: passenger.version, name: "Ana" }],
+  })).toEqual({ ok: true });
+  expect(await db.select({ name: passengers.name }).from(passengers).where(eq(passengers.bookingId, booking.id)).orderBy(passengers.name))
+    .toEqual([{ name: "Ana" }, { name: "Luis" }]);
+});
+
+test("checks that edited deadlines, bookings and passengers belong to the selected parent", async () => {
+  const db = getDb();
+  const departureId = await publishedDeparture();
+  const otherDepartureId = await publishedDeparture();
+  const [deadline] = await db.insert(operationDeadlines).values({
+    departureId: otherDepartureId, label: "Hotel", dueOn: "2099-03-01",
+  }).returning();
+  const [booking, otherBooking] = await db.insert(bookings).values([
+    { departureId, agency: "Agencia" }, { departureId: otherDepartureId, agency: "Privada" },
+  ]).returning();
+  const [passenger] = await db.insert(passengers).values({ bookingId: otherBooking.id, name: "Ada" }).returning();
+
+  expect(await saveOperation({ departureId, operationVersion: 1, initialQuota: 6, deadlines: [
+    { deadlineId: deadline.id, version: deadline.version, label: "Transporte", dueOn: "2099-03-05" },
+  ] })).toEqual({ error: "conflict" });
+  expect(await saveBooking({ departureId, bookingId: otherBooking.id, bookingVersion: otherBooking.version, agency: "Otra" }))
+    .toEqual({ error: "conflict" });
+  expect(await saveBooking({ departureId, bookingId: booking.id, bookingVersion: booking.version, agency: "Otra", passengers: [
+    { passengerId: passenger.id, version: passenger.version, name: "Ana" },
+  ] })).toEqual({ error: "conflict" });
+  expect(await db.select().from(operationDeadlines).where(eq(operationDeadlines.id, deadline.id))).toEqual([deadline]);
+  expect(await db.select().from(bookings).where(eq(bookings.id, booking.id))).toEqual([booking]);
+  expect(await db.select().from(passengers).where(eq(passengers.id, passenger.id))).toEqual([passenger]);
+  expect(updateTag).not.toHaveBeenCalled();
+});
+
+test.each([
+  ["producto", true, false], ["marketing", false, false], ["reservas", false, true], ["ventas", false, false],
+] as const)("%s can perform only the allowed composite saves", async (role, operation, booking) => {
+  const departureId = await publishedDeparture();
+  session.role = role;
+  expect(await saveOperation({ departureId, operationVersion: 1, internalPrice: 600 }))
+    .toEqual(operation ? { ok: true } : { error: "forbidden" });
+  expect(await saveBooking({ departureId, departureVersion: 1, agency: "Agencia" }))
+    .toEqual(booking ? { ok: true } : { error: "forbidden" });
+});
