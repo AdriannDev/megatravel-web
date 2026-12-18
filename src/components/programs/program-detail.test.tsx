@@ -81,6 +81,20 @@ test("023 R12: omits the country column when empty and labels the dash in a mixe
   expect(mixed).toContain("· Grecia");
 });
 
+test("026 R1–R2: only the four long sections start collapsed with their full HTML", () => {
+  const html = render();
+  expect(html.match(/<details\b/g)).toHaveLength(4);
+  for (const [id, content] of [["incluye", "Desayuno"], ["itinerario", "Visita número 6"], ["tarifas", "Hotel Ática"], ["opcionales", "Visita guiada"]]) {
+    const section = between(html, `id="${id}"`, "</details>");
+    expect(section).toMatch(/<details(?![^>]*\b(?:open|name)=)[^>]*><summary[^>]*cursor-pointer/);
+    expect(between(section, "<summary", "</summary>")).toContain(`<h2 id="${id}-titulo"`);
+    expect(section.slice(section.indexOf("</summary>"))).toContain(content);
+  }
+  for (const id of ["experiencias", "relacionados", "condiciones", "salidas"]) {
+    expect(between(html, `id="${id}"`, "</section>")).not.toContain("<details");
+  }
+});
+
 test("renders the spec §3 sections in the prototype order", () => {
   const html = render();
   const marks = ['aria-label="Ruta de navegación"', 'id="detalle-programa"', 'aria-label="Secciones del programa"', 'id="salidas"',
