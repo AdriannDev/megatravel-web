@@ -127,6 +127,7 @@ Spec: número del `docs/roadmap.md`. Si hay dos, la primera hace el modelo y la 
 | RF-49 | WHEN se ejecuta la sincronización THE SYSTEM SHALL leer el archivo de cupos de cada programa en Google Drive y actualizar los cupos por salida. El estado de la sincronización y sus errores se ven en el punto de control. En la misma versión llega la conciliación de cupos por correo, con la lista de correos observados. Captura: `33-administracion-correos.png`. | Won't (v1) · v1.1 | AUTO | 012 |
 | RF-50 | THE SYSTEM SHALL responder consultas de clientes con un chatbot basado en el contenido de la web. | Won't (v1) · futuro | AUTO | — |
 | RF-51 | WHERE el editor activa el modo umbral en una salida THE SYSTEM SHALL marcar «Últimas plazas» cuando el cupo baja del umbral configurado. La marca manual de RF-13 sigue siendo el modo por defecto. | Could | CMS | 002 |
+| RF-73 | THE SYSTEM SHALL ofrecer al servidor de otra web de Megatravel una API versionada y autenticada de solo lectura para listar y sincronizar programas visibles por MTPE y obtener su ficha con los datos públicos. | Could | AUTO | 020 |
 
 ### Administración del CMS
 | ID | Requisito | Prioridad | Parte | Spec |

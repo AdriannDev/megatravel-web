@@ -84,6 +84,8 @@ Las variables `*_ENDPOINT` de R2 apuntan a la raíz HTTPS del servicio S3 de la 
 | Variables del servicio web | Configuración |
 |---|---|
 | `NEXT_PUBLIC_SITE_URL` | Origen público HTTPS, sin ruta, parámetros ni barra final. Se usa para compartir enlaces, generar las URLs canónicas, el sitemap y `robots.txt`. |
+| `PROGRAMS_API_TOKEN` | Credencial de servidor para activar `/api/v1/programas`. Genera 32 bytes aleatorios en el gestor de secretos y codifícalos en base64url sin relleno (43 caracteres). |
+| `PROGRAMS_API_TOKEN_PREVIOUS` | Slot opcional para rotación. Usa el mismo formato y déjalo vacío fuera de la ventana de rotación. |
 | `SEO_INDEXABLE` | Indexación desactivada por defecto (`0`). Configura `SEO_INDEXABLE=1` solo en el servicio del dominio público de producción. La vista previa de Railway conserva `noindex`. |
 | `ANALYTICS_PROVIDER` | `off` por defecto y hasta que se apruebe el texto de `/privacidad`. Después se puede activar `ga4` en el dominio de producción con indexación habilitada. |
 | `ANALYTICS_SITE_ID` | ID de medición requerido con `ga4`. Usa `G-` seguido de 10 letras mayúsculas o dígitos. Déjalo vacío mientras el proveedor esté apagado. |
@@ -92,6 +94,39 @@ Las variables `*_ENDPOINT` de R2 apuntan a la raíz HTTPS del servicio S3 de la 
 | `R2_PRIVATE_ACCESS_KEY_ID`, `R2_PRIVATE_SECRET_ACCESS_KEY` | Credencial **Object Read & Write** limitada al bucket de adjuntos |
 
 La cobertura del bucket de adjuntos por `media-backup` queda pendiente.
+
+## API de programas para terceros (020)
+
+### Activación y rotación
+
+1. Configura `NEXT_PUBLIC_SITE_URL` con el origen HTTPS del entorno antes de compilar y desplegar la web. Inyecta `PROGRAMS_API_TOKEN` como secreto del servicio de la web y mantén una instancia. Configura el consumidor con la misma credencial en su servidor. Valida primero en un entorno autorizado. Para producción, espera la aprobación de release del Board.
+2. Tras desplegar, comprueba ambas rutas y el drenaje de logs. Las rutas v1 devuelven `503` si la credencial activa o el origen faltan, o si un valor configurado es inválido. Revisa la tasa de `5xx` y `429` con los registros de ruta parametrizada, estado, duración y resultado.
+3. Para rotación normal, mueve el secreto vigente a `PROGRAMS_API_TOKEN_PREVIOUS`, configura uno nuevo como activo y despliega. Comprueba que ambos obtienen `200` desde servidor. Cambia el consumidor, comprueba su siguiente sincronización y elimina el slot anterior dentro de 24 h. Confirma `401` con el anterior y `200` con el nuevo tras desplegar.
+4. Si sospechas una filtración, reemplaza la credencial activa y elimina la anterior en el mismo despliegue. Actualiza el consumidor y comprueba `401` para la credencial revocada y `200` para la nueva.
+
+### Verificación desde servidor
+
+Sustituye el origen y el MTPE de ejemplo por valores del entorno autorizado. Carga el valor de `<token-del-entorno>` en `API_TOKEN` desde el gestor de secretos en un shell sin trazas. Pasa la cabecera por la entrada estándar de `curl`.
+
+```bash
+API_ORIGIN=https://catalog.example
+API_CODE=12345
+programs_get() {
+  printf 'header = "Authorization: Bearer %s"\n' "$API_TOKEN" | curl --silent --show-error --config - "$@"
+}
+programs_get --dump-header - --output /dev/null "$API_ORIGIN/api/v1/programas?limite=1"
+programs_get --dump-header - --output /dev/null "$API_ORIGIN/api/v1/programas/$API_CODE?secciones=general"
+```
+
+- Espera `200` en ambas consultas con `Cache-Control: private, no-cache`, `Vary: Authorization, Origin` y `ETag`. Repite una consulta idéntica con `--header 'If-None-Match: <etag-capturado>'` usando el valor completo, incluido `W/` y las comillas. Espera `304` sin cuerpo y con los mismos encabezados.
+- Consulta sin Bearer y espera `401` con `WWW-Authenticate: Bearer realm="programas"`. Con Bearer vigente y `--header 'Origin: https://consumer.example'`, espera `403` sin encabezados CORS. Consulta un MTPE positivo sin asignar y espera `404`.
+- Verifica que el registro de las consultas incluye el estado esperado y omite credenciales, cabeceras, URLs entrantes, parámetros, cuerpos e IDs. Limita las pruebas de carga a entornos autorizados.
+
+### Conciliación del consumidor
+
+1. Al iniciar y cada día, recorre todas las páginas sin `modificadosDesde`. Repite con el mismo límite y filtro si recibes `409`, comenzando sin cursor. Conserva la vista completa anterior hasta terminar y retira después los MTPE ausentes. Revalida todas las fichas con sus ETags, incluidas las de resumen idéntico, y retira las que devuelvan `404`.
+2. Entre conciliaciones, toma el `Date` de la primera página. Guarda esa marca solo al completar las páginas y resolver las fichas. En el siguiente recorrido envía `modificadosDesde` con la marca previa menos al menos dos minutos y deduplica por MTPE. Si falta una marca válida, concilia el catálogo completo. Para `429`, respeta `Retry-After`.
+3. Mantén la conciliación diaria y la revalidación de fichas para detectar bajas, vencimientos y cambios en medios, plantillas o documentos fuera del filtro incremental. [Contrato de sincronización](../specs/020-api-programas/api.md#sincronización)
 
 ## Base de datos de pruebas (develop)
 
