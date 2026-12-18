@@ -1,7 +1,8 @@
 import { inflateRawSync } from "node:zlib";
 import PDFDocument from "pdfkit";
+import sharp from "sharp";
 import { afterEach, expect, test, vi } from "vitest";
-import { projectProgramDocument } from "./program";
+import { MAX_DOCUMENT_BYTES, projectProgramDocument } from "./program";
 import { sampleProgram } from "./program-fixture";
 import { renderProgramDocument } from "./render";
 
@@ -49,8 +50,84 @@ function pdfTextCalls() {
 
 const noDeadline = () => {};
 const privateText = /mega\s*travel|logo\.png|\/admin\/|#fa6620|retirementDate|quota/i;
+const galleryPhoto = { url: "https://media.example/galeria.jpg", alt: "Vista de la cordillera" };
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+test("los descriptivos incrustan una sola foto de la galería y cuatro tablas accesibles", async () => {
+  const jpeg = await sharp({ create: { width: 2400, height: 1400, channels: 3, background: "#46677c" } }).jpeg().toBuffer();
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(new Uint8Array(jpeg))));
+  const document = projectProgramDocument(sampleProgram, "word");
+  const word = await renderProgramDocument(document, "word", noDeadline, galleryPhoto);
+  const pdf = await renderProgramDocument(document, "pdf", noDeadline, galleryPhoto);
+
+  expect(word.byteLength).toBeLessThan(MAX_DOCUMENT_BYTES);
+  expect(pdf.byteLength).toBeLessThan(MAX_DOCUMENT_BYTES);
+  const xml = entry(word, "word/document.xml");
+  expect(xml.match(/<w:tbl>/g)).toHaveLength(4);
+  expect(xml.match(/<w:tblHeader\b/g)).toHaveLength(4);
+  expect(xml.match(/<w:drawing>/g)).toHaveLength(1);
+  expect(xml).toContain('descr="Vista de la cordillera"');
+  expectOrdered(xml, ["Cusco · Andes · Perú · Pisac", "<w:drawing>", "Itinerario", "<w:tbl>", "Precio doble", "Estado", "Antes: USD 1,450"]);
+  expect(xml).not.toMatch(privateText);
+
+  const bytes = pdf.toString("latin1");
+  expect(bytes.match(/\/Subtype \/Image\n/g)).toHaveLength(1);
+  expect(bytes).toContain("/Width 1200");
+  expect(bytes).toContain("/S /Figure\n");
+  expect(bytes).toContain("/Alt (Vista de la cordillera)");
+  expect(bytes.match(/\/S \/Table\n/g)).toHaveLength(4);
+  expect(bytes.match(/\/S \/TH\n/g)).toHaveLength(11);
+  expect(bytes.match(/\/S \/TD\n/g)).toHaveLength(11);
+  expect(bytes).toContain("/Scope /Column");
+});
+
+test("un error de almacenamiento conserva el Word y la tabla", async () => {
+  const fetch = vi.fn().mockRejectedValue(new Error("Almacenamiento no disponible"));
+  vi.stubGlobal("fetch", fetch);
+  const document = projectProgramDocument(sampleProgram, "word");
+  const xml = entry(await renderProgramDocument(document, "word", noDeadline, galleryPhoto), "word/document.xml");
+  expect(fetch).toHaveBeenCalledOnce();
+  expect(xml).not.toContain("<w:drawing>");
+  expect(xml).toContain("<w:tbl>");
+});
+
+test("una descarga de imagen lenta se cancela a los 1,5 s y el PDF sale sin foto", async () => {
+  vi.useFakeTimers();
+  const fetch = vi.fn<typeof globalThis.fetch>(() => new Promise<Response>(() => {}));
+  vi.stubGlobal("fetch", fetch);
+  const document = projectProgramDocument(sampleProgram, "pdf");
+  const render = renderProgramDocument(document, "pdf", noDeadline, galleryPhoto);
+  await vi.advanceTimersByTimeAsync(1500);
+  expect(fetch.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+  const pdf = (await render).toString("latin1");
+  expect(pdf).not.toContain("/Subtype /Image");
+  expect(pdf).toContain("/S /Table\n");
+});
+
+test("las tablas multipágina repiten sus cabeceras y conservan las celdas largas", async () => {
+  const pdfText = pdfTextCalls();
+  const lastHotel = `${"Nombre extenso del hotel en la montaña ".repeat(2)} 24`;
+  const program = {
+    ...sampleProgram,
+    departures: Array.from({ length: 25 }, (_, index) => ({ ...sampleProgram.departures[0], priceCondition: `Condición ${index + 1}` })),
+    hotels: Array.from({ length: 24 }, () => ({ ...sampleProgram.hotels[0], hotel: lastHotel })),
+    rates: [{ ...sampleProgram.rates[0], label: `${"Descripción de la habitación familiar.\n".repeat(90)}Fin de la descripción.` }],
+  };
+  const document = projectProgramDocument(program, "pdf");
+  const pdf = (await renderProgramDocument(document, "pdf", noDeadline)).toString("latin1");
+  expect(pdf).toMatch(/\/Count [2-9]\d*/);
+  expect((pdfText().match(/Precio doble/g) ?? []).length).toBeGreaterThan(1);
+  expect((pdfText().match(/^Categoría$/gm) ?? []).length).toBeGreaterThan(1);
+  expect(pdfText()).toContain("Condición 25");
+  expect(pdfText()).toContain(lastHotel);
+  expect((pdfText().match(/^Precio$/gm) ?? []).length).toBeGreaterThan(2);
+  expect(pdfText()).toContain("Fin de la descripción.");
+});
 
 test("DOCX y PDF comparten el descriptivo público en el orden de D1", async () => {
   const renderedPdfText = pdfTextCalls();
@@ -104,10 +181,13 @@ test("DOCX y PDF comparten el descriptivo público en el orden de D1", async () 
 });
 
 test("PDF de condiciones completo y multipágina, con aviso y acentos", async () => {
+  const fetch = vi.fn();
+  vi.stubGlobal("fetch", fetch);
   const renderedPdfText = pdfTextCalls();
   const long = `Sección extensa. ${"La información se confirmará según la disponibilidad de la excursión. ".repeat(200)} Última línea.`;
   const conditions = projectProgramDocument({ ...sampleProgram, conditions: [...sampleProgram.conditions, long] }, "conditions");
-  const pdf = (await renderProgramDocument(conditions, "conditions", noDeadline)).toString("latin1");
+  const pdf = (await renderProgramDocument(conditions, "conditions", noDeadline, galleryPhoto)).toString("latin1");
+  expect(fetch).not.toHaveBeenCalled();
   expect(pdf).toMatch(/\/Count [2-9]\d*/);
   expect(pdf).toContain("(Condiciones del programa)");
   expect(pdf.match(/\/S \/LI\n/g)).toHaveLength(5);
