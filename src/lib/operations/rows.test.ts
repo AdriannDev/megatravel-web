@@ -50,13 +50,15 @@ test("derives quota, sales and status using active passengers and signed movemen
     mtpeCode: 19002, title: "Selva", days: 8, nights: 7, destinationId: destination.id, destination: "Valle Ámbar", tier: "confort",
   }).returning();
   const [departure] = await db.insert(departures).values({
-    programId: program.id, date: "2099-01-20", quota: 1, quotaVisible: true, priceDouble: "1000",
+    programId: program.id, date: "2099-01-20", quota: 0, quotaVisible: true, priceDouble: "1000",
   }).returning();
-  await db.insert(departureOperations).values({ departureId: departure.id, initialQuota: 4, opState: "reduccion", type: "bloqueo" });
+  await db.insert(departureOperations).values({ departureId: departure.id, initialQuota: 5, opState: "reduccion", type: "bloqueo" });
   await db.insert(quotaMovements).values({ departureId: departure.id, kind: "devuelto", delta: -3, reason: "Prueba", origin: "operaciones" });
   const [active, cancelled] = await db.insert(bookings).values([
     { departureId: departure.id, agency: "Primera" },
     { departureId: departure.id, agency: "Segunda", status: "anulada" },
+    { departureId: departure.id, agency: "Separada", kind: "separacion", heldSeats: 1 },
+    { departureId: departure.id, agency: "Devuelta", kind: "separacion", heldSeats: 3, status: "anulada" },
   ]).returning();
   await db.insert(passengers).values([
     { bookingId: active.id, name: "Viajera" },
@@ -64,6 +66,6 @@ test("derives quota, sales and status using active passengers and signed movemen
     { bookingId: cancelled.id, name: "Reserva anulada" },
   ]);
   expect(await operationRowByDeparture(departure.id)).toMatchObject({
-    initialQuota: 4, guaranteed: 1, sold: 1, available: 0, status: "vendido", alertLevel: null, zone: null, airline: null, tier: "confort",
+    initialQuota: 5, guaranteed: 2, sold: 1, held: 1, available: 0, status: "vendido", alertLevel: null, zone: null, airline: null, tier: "confort",
   });
 });

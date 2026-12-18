@@ -29,9 +29,16 @@ export async function quotaBalance(tx: OperationsTx, departureId: string, initia
     .from(quotaMovements).where(eq(quotaMovements.departureId, departureId)).as("movement_totals");
   const seats = tx.select({ sold: sql<number>`count(*)`.mapWith(Number).as("sold") })
     .from(passengers).innerJoin(bookings, eq(passengers.bookingId, bookings.id))
-    .where(and(eq(bookings.departureId, departureId), eq(bookings.status, "activa"), eq(passengers.status, "activo"))).as("booking_totals");
-  const [totals] = await tx.select({ delta: movements.delta, sold: seats.sold }).from(movements).crossJoin(seats);
-  return { current: initialQuota + totals.delta, sold: totals.sold };
+    .where(and(eq(bookings.departureId, departureId), eq(bookings.status, "activa"), eq(bookings.kind, "reserva"), eq(passengers.status, "activo"))).as("sales");
+  const holds = tx.select({ held: sql<number>`coalesce(sum(${bookings.heldSeats}), 0)`.mapWith(Number).as("held") })
+    .from(bookings).where(and(eq(bookings.departureId, departureId), eq(bookings.status, "activa"), eq(bookings.kind, "separacion"))).as("holds");
+  const [{ delta, sold, held }] = await tx.select({ delta: movements.delta, sold: seats.sold, held: holds.held })
+    .from(movements).crossJoin(seats).crossJoin(holds);
+  return { current: initialQuota + delta, sold, held };
+}
+
+export function minimumQuotaMessage(occupied: number) {
+  return `El cupo total no puede ser menor que los vendidos y separados (${occupied})`;
 }
 
 /** The caller owns the transaction and invalidates the public catalog after it commits. */
@@ -39,13 +46,15 @@ export async function recalculateQuota(tx: OperationsTx, departureId: string, ac
   const locked = await lockOperation(tx, departureId);
   if (!locked) throw new Error("Cannot recalculate quota without an operation");
   const { departure, operation } = locked;
-  const { current, sold } = await quotaBalance(tx, departureId, operation.initialQuota);
-  if (current < sold || current > MAX_QUOTA) throw new RangeError("Available quota is out of range");
-  const quota = current - sold;
+  const { current, sold, held } = await quotaBalance(tx, departureId, operation.initialQuota);
+  const quota = current - sold - held;
+  if (quota < 0 || current > MAX_QUOTA) throw new RangeError("Available quota is out of range");
   await tx.update(departures).set({ quota, ...versionedBy(actorId, departure.version) }).where(eq(departures.id, departureId));
-  await tx.insert(quotaHistory).values({
-    departureId, oldQuota: departure.quota, newQuota: quota, actor: actorId, source: "operaciones", ...stamps(actorId),
-  });
+  if (quota !== departure.quota) {
+    await tx.insert(quotaHistory).values({
+      departureId, oldQuota: departure.quota, newQuota: quota, actor: actorId, source: "operaciones", ...stamps(actorId),
+    });
+  }
   return quota;
 }
 
@@ -62,8 +71,10 @@ export async function addMovement(input: MovementInput, transaction?: Operations
   async function write(tx: OperationsTx, actorId: string) {
     const locked = await lockOperation(tx, departureId);
     if (!locked || locked.departure.version !== version) return CONFLICT;
-    const { current, sold } = await quotaBalance(tx, departureId, locked.operation.initialQuota);
-    if (current + delta < sold || current + delta > MAX_QUOTA) return VALIDATION;
+    const { current, sold, held } = await quotaBalance(tx, departureId, locked.operation.initialQuota);
+    const total = current + delta;
+    if (total < 0 || total > MAX_QUOTA) return VALIDATION;
+    if (total < sold + held) return { ...VALIDATION, message: minimumQuotaMessage(sold + held) };
 
     const [movement] = await tx.insert(quotaMovements)
       .values({ departureId, kind, delta, reason: reason.trim(), origin, ...stamps(actorId) }).returning();
@@ -111,8 +122,9 @@ export async function updateOperationInTransaction(tx: OperationsTx, actor: stri
   const { operation: before, departure } = locked;
   const changedQuota = changes.initialQuota !== undefined && changes.initialQuota !== before.initialQuota;
   if (changedQuota) {
-    const { current, sold } = await quotaBalance(tx, departureId, changes.initialQuota!);
-    if (current < sold || current > MAX_QUOTA) return VALIDATION;
+    const { current, sold, held } = await quotaBalance(tx, departureId, changes.initialQuota!);
+    if (current < 0 || current > MAX_QUOTA) return VALIDATION;
+    if (current < sold + held) return { ...VALIDATION, message: minimumQuotaMessage(sold + held) };
   }
   const [operation] = await tx.update(departureOperations).set({ ...changes, ...versionedBy(actor, version) })
     .where(eq(departureOperations.departureId, departureId)).returning();

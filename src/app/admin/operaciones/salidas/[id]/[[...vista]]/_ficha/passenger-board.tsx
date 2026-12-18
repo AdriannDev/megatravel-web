@@ -74,6 +74,8 @@ export function PassengerBoard({ detail, canWrite }: { detail: DepartureDetail; 
           <div className={sheetFrame}><Sheet label="Lista de pasajeros" headers={HEADERS}>
             {entries.map(({ booking, passenger, editable }, index) => {
               const cancelled = booking.status === "anulada" || passenger.status === "anulado";
+              const passport = passenger.documents.find(({ type }) => type === "pasaporte");
+              const passportStatus = passport?.status ?? "pendiente";
               return (
                 <tr key={passenger.id} className={`mt-excel-data-row whitespace-nowrap ${cancelled ? "text-mt-muted" : ""}`}>
                   <td className={`${cell} text-center font-bold text-mt-secondary`}>{index + 1}</td>
@@ -93,9 +95,9 @@ export function PassengerBoard({ detail, canWrite }: { detail: DepartureDetail; 
                   <td className={cell}>{dash(passenger.title)}</td>
                   <td className={cell}>{formatDate(passenger.birthDate)}</td>
                   <td className={`${cell} text-center`}>{ageOn(passenger.birthDate, today) ?? "—"}</td>
-                  <td className={cell}>{dash(passenger.passport)}</td>
-                  <td className={cell}>{formatDate(passenger.passportExpires)}</td>
-                  <td className={cell}><span className={`${badge} ${PASSPORT_TONES[passenger.passportStatus]}`}>{PASSPORT_LABELS[passenger.passportStatus]}</span></td>
+                  <td className={cell}>{dash(passport?.number ?? null)}</td>
+                  <td className={cell}>{formatDate(passport?.expiresOn ?? null)}</td>
+                  <td className={cell}><span className={`${badge} ${PASSPORT_TONES[passportStatus]}`}>{PASSPORT_LABELS[passportStatus]}</span></td>
                   <td className={cell}>{dash(passenger.room)}</td>
                   <td className={cell}>{dash(booking.agency)}</td>
                   <td className={cell}>{dash(booking.agencyCity)}</td>

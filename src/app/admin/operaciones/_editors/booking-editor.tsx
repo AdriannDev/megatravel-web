@@ -18,6 +18,7 @@ import { useRouter } from "next/navigation";
 import { Ban, Plus, Trash2 } from "lucide-react";
 import { useState, type ComponentPropsWithoutRef, type FormEvent, type ReactNode } from "react";
 import { todayIn } from "../../../../lib/content/time";
+import type { PassengerDocument } from "../../../../lib/operations/bookings";
 import type { SaveBookingInput } from "../../../../lib/operations/composite";
 import type { DepartureDetail } from "../../../../lib/operations/detail";
 import type { OperationRow } from "../../../../lib/operations/rows";
@@ -30,10 +31,11 @@ import { BOOKING_ERRORS, CancelDialog, CONFLICT_TOAST, type CancelTarget } from 
 
 export type BookingView = NonNullable<DepartureDetail["bookings"]>[number];
 type PassengerView = BookingView["passengers"][number];
+type PassportStatus = PassengerDocument["status"];
 
 /** Prototype `passengerTitles`, `passportStatusLabels` and `assistCardLabels` over the 016 enums. */
 const PASSENGER_TITLES = ["MR", "MRS", "CHD", "INF"] as const satisfies readonly NonNullable<PassengerView["title"]>[];
-export const PASSPORT_LABELS = { pendiente: "Pendiente", ok: "OK", vencido: "Vencido" } as const satisfies Record<PassengerView["passportStatus"], string>;
+export const PASSPORT_LABELS = { pendiente: "Pendiente", ok: "OK", vencido: "Vencido" } as const satisfies Record<PassportStatus, string>;
 export const ASSIST_CARD_LABELS = { pendiente: "Pendiente", emitida: "Emitido" } as const satisfies Record<PassengerView["assistCard"], string>;
 
 /** Whole years on `on` (prototype `passengerAge`); null for a missing date or one after `on`. */
@@ -42,31 +44,40 @@ export function ageOn(birth: string | null, on: string): number | null {
   return Number(on.slice(0, 4)) - Number(birth.slice(0, 4)) - (on.slice(5) < birth.slice(5) ? 1 : 0);
 }
 
-const PASSENGER_FIELDS = ["name", "title", "birthDate", "passport", "passportExpires", "passportStatus", "room", "assistCard"] as const;
-type PassengerDraft = Record<(typeof PASSENGER_FIELDS)[number], string> & { key: string; saved: PassengerView | null };
+const PASSENGER_FIELDS = ["name", "title", "birthDate", "room", "assistCard"] as const;
+type PassengerDraft = Record<(typeof PASSENGER_FIELDS)[number] | "passport" | "passportExpires" | "passportStatus", string> &
+  { key: string; saved: PassengerView | null };
 type BookingDraft = Record<"advisor" | "agency" | "agencyCity" | "externalId" | "bookedOn" | "reservationStatus", string>;
 
 const FORM_ID = "booking-editor";
 const labelClass = "grid min-w-0 content-start gap-1 text-xs font-bold text-mt-secondary";
 const text = (value: string) => value.trim() || null;
 
-const draftOf = (passenger: PassengerView | null): PassengerDraft => ({
-  key: passenger?.id ?? `new-${crypto.randomUUID()}`, saved: passenger,
-  name: passenger?.name ?? "", title: passenger?.title ?? "", birthDate: passenger?.birthDate ?? "", passport: passenger?.passport ?? "",
-  passportExpires: passenger?.passportExpires ?? "", passportStatus: passenger?.passportStatus ?? "pendiente", room: passenger?.room ?? "",
-  assistCard: passenger?.assistCard ?? "pendiente",
-});
+const draftOf = (passenger: PassengerView | null): PassengerDraft => {
+  const passport = passenger?.documents.find(({ type }) => type === "pasaporte");
+  return {
+    key: passenger?.id ?? `new-${crypto.randomUUID()}`, saved: passenger,
+    name: passenger?.name ?? "", title: passenger?.title ?? "", birthDate: passenger?.birthDate ?? "", passport: passport?.number ?? "",
+    passportExpires: passport?.expiresOn ?? "", passportStatus: passport?.status ?? "pendiente", room: passenger?.room ?? "",
+    assistCard: passenger?.assistCard ?? "pendiente",
+  };
+};
 
 function passengerFields(draft: PassengerDraft) {
+  const existing = draft.saved?.documents ?? [];
+  const previous = existing.find(({ type }) => type === "pasaporte");
+  const passport = {
+    type: "pasaporte" as const, number: text(draft.passport), expiresOn: draft.passportExpires || null,
+    status: draft.passportStatus as PassportStatus,
+  };
+  const changed = passport.number !== (previous?.number ?? null) || passport.expiresOn !== (previous?.expiresOn ?? null) ||
+    passport.status !== (previous?.status ?? "pendiente");
   return {
     name: draft.name.trim(), title: (draft.title || null) as PassengerView["title"], birthDate: draft.birthDate || null,
-    passport: text(draft.passport), passportExpires: draft.passportExpires || null,
-    passportStatus: draft.passportStatus as PassengerView["passportStatus"], room: text(draft.room),
-    assistCard: draft.assistCard as PassengerView["assistCard"],
+    room: text(draft.room), assistCard: draft.assistCard as PassengerView["assistCard"],
+    ...(changed && { documents: [...existing.filter(({ type }) => type !== "pasaporte"), passport] }),
   };
 }
-const unchanged = (fields: ReturnType<typeof passengerFields>, saved: PassengerView) =>
-  PASSENGER_FIELDS.every((key) => fields[key] === saved[key]);
 
 /** A labelled `<input>`, or the labelled control passed as children (`<select>`, `<textarea>`). */
 function Field(props: ComponentPropsWithoutRef<"input"> & { label: string; children?: ReactNode }) {
@@ -175,7 +186,8 @@ export function BookingEditor({ row, booking, advisors = [], onClose }: {
       departureId: row.departureId, bookingId: booking.id, bookingVersion: booking.version, ...fields,
       passengers: passengers.flatMap(({ draft: { saved }, values }) => {
         if (!saved) return [values];
-        return unchanged(values, saved) ? [] : [{ passengerId: saved.id, version: saved.version, ...values }];
+        const unchanged = !values.documents && PASSENGER_FIELDS.every((key) => values[key] === saved[key]);
+        return unchanged ? [] : [{ passengerId: saved.id, version: saved.version, ...values }];
       }),
     };
   }

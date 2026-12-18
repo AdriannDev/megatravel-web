@@ -9,7 +9,7 @@ export const operationRow = (overrides: Partial<OperationRow> = {}): OperationRo
   tier: null,
   zone: { id: "z", name: "Europa" }, airline: { iata: "TK", name: "Turkish" }, route: "LIM-IST",
   date: "2027-03-10", days: 10, nights: 9, type: "bloqueo", opState: "abierta", stateReason: null,
-  initialQuota: 20, guaranteed: 20, sold: 5, available: 15, status: "abierta", alertLevel: "amber",
+  initialQuota: 20, guaranteed: 20, sold: 5, held: 0, available: 15, status: "abierta", alertLevel: "amber",
   airDeadline: "2027-01-10", ptDeadline: null, internalPrice: null, pt: null, ptQty: null, threshold: 3,
   webVisible: true, webLabel: "Visible en web", notesCount: 0, attachmentsCount: 0, departureVersion: 1, operationVersion: 1,
   ...overrides,

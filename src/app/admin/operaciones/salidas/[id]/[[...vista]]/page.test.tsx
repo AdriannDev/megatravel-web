@@ -19,12 +19,18 @@ vi.mock("./actions", () => ({ saveBookingAction: vi.fn(), cancelBookingAction: v
 const ID = "00000000-0000-4000-8000-000000000001";
 const at = new Date("2026-12-01T15:00:00Z");
 const stamps = { createdAt: at, updatedAt: at, createdBy: "user-1", updatedBy: "user-1" };
-const booking = (id: string, overrides: object, passengers: object[]) => ({
+type Booking = NonNullable<DepartureDetail["bookings"]>[number];
+type Passenger = Booking["passengers"][number];
+const booking = (id: string, overrides: Partial<Booking>, passengers: (Partial<Passenger> & {
+  passportStatus?: Passenger["documents"][number]["status"];
+})[]): Booking => ({
   id, departureId: ID, advisor: "Carla Ruiz", agency: "Viajes Sol", agencyCity: "Lima", externalId: "R-77", bookedOn: "2026-11-20",
-  status: "activa", reservationStatus: "Pago confirmado", version: 2, cancelReason: null, cancelledAt: null, cancelledBy: null, ...stamps, ...overrides,
-  passengers: passengers.map((passenger, index) => ({
-    id: `${id}-p${index}`, bookingId: id, name: "Pasajero", title: "MR", birthDate: "1980-05-04", passport: "PA123", passportExpires: "2030-01-01",
-    passportStatus: "ok", room: "Doble", assistCard: "emitida", document: null, observations: null, advisor: null, status: "activo", version: 1,
+  status: "activa", kind: "reserva", heldSeats: null, reservationStatus: "Pago confirmado", version: 2,
+  cancelReason: null, cancelledAt: null, cancelledBy: null, ...stamps, ...overrides,
+  passengers: passengers.map(({ passportStatus = "ok", ...passenger }, index) => ({
+    id: `${id}-p${index}`, bookingId: id, name: "Pasajero", title: "MR", birthDate: "1980-05-04",
+    documents: [{ type: "pasaporte", number: "PA123", expiresOn: "2030-01-01", status: passportStatus }],
+    room: "Doble", assistCard: "emitida", document: null, observations: null, advisor: null, status: "activo", version: 1,
     cancelReason: null, cancelledAt: null, cancelledBy: null, ...stamps, ...passenger,
   })),
 });
@@ -44,7 +50,7 @@ const detail = (overrides: Partial<DepartureDetail> = {}): DepartureDetail => ({
     booking("b-4", { agency: "Andes Travel" }, [{ name: "Sofía Quispe", status: "anulado", cancelReason: "Prueba" }]),
   ],
   ...overrides,
-} as DepartureDetail);
+});
 const withoutBookings = () => {
   const rest = detail({ notes: [], attachments: [] });
   delete rest.bookings;

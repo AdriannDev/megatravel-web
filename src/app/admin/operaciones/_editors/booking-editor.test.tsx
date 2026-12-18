@@ -22,13 +22,14 @@ const row = operationRow({ departureId: DEPARTURE, departureVersion: 7, programN
 const at = new Date("2026-12-01T15:00:00Z");
 const stamps = { createdAt: at, updatedAt: at, createdBy: "u", updatedBy: "u", cancelReason: null, cancelledAt: null, cancelledBy: null };
 const passenger = (id: string, overrides: object = {}) => ({
-  id, bookingId: "b-1", name: "Ana Pérez", title: "MRS", birthDate: "1980-05-04", passport: "PA123", passportExpires: "2030-01-01",
-  passportStatus: "ok", room: "Doble", assistCard: "emitida", document: null, observations: null, advisor: null, status: "activo", version: 3,
+  id, bookingId: "b-1", name: "Ana Pérez", title: "MRS", birthDate: "1980-05-04",
+  documents: [{ type: "pasaporte", number: "PA123", expiresOn: "2030-01-01", status: "ok" }],
+  room: "Doble", assistCard: "emitida", document: null, observations: null, advisor: null, status: "activo", version: 3,
   ...stamps, ...overrides,
 });
 const booking = {
   id: "b-1", departureId: DEPARTURE, advisor: "Carla Ruiz", agency: "Viajes Sol", agencyCity: "Lima", externalId: "R-77", bookedOn: "2026-11-20",
-  status: "activa", reservationStatus: "Pago confirmado", version: 2, ...stamps,
+  status: "activa", kind: "reserva", heldSeats: null, reservationStatus: "Pago confirmado", version: 2, ...stamps,
   passengers: [passenger("p-1"), passenger("p-2", { name: "Luis Pérez", status: "anulado" }), passenger("p-3", { name: "Rosa Vega", version: 5 })],
 } as BookingView;
 
@@ -108,8 +109,8 @@ test("D9 a new booking is saved with its passengers in one call against the depa
     departureId: DEPARTURE, departureVersion: 7,
     advisor: "Carla Ruiz", agency: "Mundo Tours", agencyCity: null, externalId: null, bookedOn: "2026-12-13", reservationStatus: null,
     passengers: [
-      { name: "Ana Pérez", title: "MRS", birthDate: null, passport: null, passportExpires: null, passportStatus: "ok", room: null, assistCard: "pendiente" },
-      { name: "Luis Pérez", title: null, birthDate: "2018-03-01", passport: null, passportExpires: null, passportStatus: "pendiente", room: null, assistCard: "pendiente" },
+      { name: "Ana Pérez", title: "MRS", birthDate: null, documents: [{ type: "pasaporte", number: null, expiresOn: null, status: "ok" }], room: null, assistCard: "pendiente" },
+      { name: "Luis Pérez", title: null, birthDate: "2018-03-01", room: null, assistCard: "pendiente" },
     ],
   });
   expect(toast).toHaveBeenCalledWith("Reserva guardada.");
@@ -132,8 +133,8 @@ test("editing sends the booking version, only changed or new passengers, and nev
     departureId: DEPARTURE, bookingId: "b-1", bookingVersion: 2,
     advisor: "Carla Ruiz", agency: "Viajes Sol", agencyCity: "Lima", externalId: "R-77", bookedOn: "2026-11-20", reservationStatus: "Pago confirmado",
     passengers: [
-      { passengerId: "p-3", version: 5, name: "Rosa Vega Díaz", title: "MRS", birthDate: "1980-05-04", passport: "PA123", passportExpires: "2030-01-01", passportStatus: "ok", room: "Doble", assistCard: "emitida" },
-      { name: "Marco Díaz", title: null, birthDate: null, passport: null, passportExpires: null, passportStatus: "pendiente", room: null, assistCard: "pendiente" },
+      { passengerId: "p-3", version: 5, name: "Rosa Vega Díaz", title: "MRS", birthDate: "1980-05-04", room: "Doble", assistCard: "emitida" },
+      { name: "Marco Díaz", title: null, birthDate: null, room: null, assistCard: "pendiente" },
     ],
   });
 });
