@@ -38,7 +38,7 @@ const counts = { programs: 2, publishedPrograms: 1, published: 1, retiringSoon: 
   tabCounts: { publicadas: 1, proximas: 1, borradores: 3, retiradas: 0, agotadas: 1, todas: 4 } };
 const row: BoardRow = {
   id: "departure", version: 1, date: "2027-03-13", retirementDate: "2027-03-06", retirementLeadDays: 7, state: "publicado",
-  priceCondition: "Por persona en habitación doble", priority: 2, guaranteed: 14,
+  priceCondition: "Por persona en habitación doble", priority: 2, guaranteed: 14, totalQuota: 14, sold: 2,
   quota: 0, quotaVisible: true, initialQuota: 12, lastSeats: false, lastSeatsSource: null, lastSeatsThreshold: 3, opState: null,
   priceDouble: 1595, pricePrevious: null, promotion: null,
   program: { id: "program", mtpeCode: 10038, title: "Europa clásica", zoneId: "zone", zone: "Europa",
@@ -87,7 +87,7 @@ test("R2: Reservas edits only quotas, with checkboxes and no departure, promotio
   vi.mocked(verifySession).mockResolvedValue({ userId: "user", role: "reservas" });
   const markup = await html();
   expect(markup).not.toContain("Solo lectura");
-  expect(markup).toContain(`aria-label="Editar Cupos, ${NAME}"`);
+  expect(markup).toContain(`aria-label="Editar Disponibles, ${NAME}"`);
   expect(markup).toContain(`aria-label="Seleccionar ${NAME}"`);
   expect(markup).not.toMatch(/Editar Precio desde|Editar Promoción|Editar Estado|Añadir salida rápida|Duplicar/u);
 });
@@ -96,7 +96,7 @@ test.each(["producto", "administrador"] as const)("R2/R9: %s gets real button ce
   vi.mocked(verifySession).mockResolvedValue({ userId: "user", role });
   const markup = await html();
   expect(markup).not.toContain("Solo lectura");
-  for (const label of ["Precio desde", "Precio anterior", "Cupos", "Promoción", "Estado"]) {
+  for (const label of ["Precio desde", "Precio anterior", "Disponibles", "Promoción", "Estado"]) {
     expect(markup).toMatch(new RegExp(`<button[^>]*class="mt-excel-cell"[^>]*aria-label="Editar ${label}, ${NAME}"`, "u"));
   }
   expect(markup).toMatch(/aria-label="Forzar Últimos cupos, MTPE-10038, 13 mar. 2027"[^>]*disabled/u);
@@ -173,12 +173,26 @@ test("an invalid price stays in the cell with an inline error and is not sent", 
   expect(textOf(findAll(view.tree, (element) => element.props.role === "alert")[0])).toContain("Introduce un importe en USD");
 });
 
-test("R3/UX4: the quota cell asks for available seats and a reason, shows guaranteed seats and saves a movement", async () => {
-  vi.mocked(updateQuota).mockResolvedValue({ version: 2 });
-  const view = cell("quota", { version: 3 });
+test("R8: a total below sold keeps the dialog open with the server message", async () => {
+  const message = "El cupo total no puede ser menor que los vendidos (2)";
+  vi.mocked(updateQuota).mockResolvedValue({ error: "quota_below_sold", sold: 2, message });
+  const view = cell("quota", { totalQuota: 9, quota: 7 });
   view.act(() => $(byName(view.tree, /^Editar Precio desde/)).onClick());
-  expect(textOf(view.tree)).toContain("Garantizadas: 14");
-  view.act(() => $(inLabel(view.tree, "Cupos disponibles")).onChange(typed("8")));
+  view.act(() => $(inLabel(view.tree, "Cupo total")).onChange(typed("1")));
+  view.act(() => $(inLabel(view.tree, "Motivo")).onChange(typed("Ajuste")));
+  view.act(() => $(findAll(view.tree, (element) => element.type === "form")[0]).onSubmit({ preventDefault: vi.fn() }));
+  await settle();
+  expect(textOf(view.render())).toContain(message);
+  expect(inLabel(view.tree, "Motivo").props.value).toBe("Ajuste");
+});
+
+test("R8: the quota cell submits the entered total quota with a reason", async () => {
+  vi.mocked(updateQuota).mockResolvedValue({ version: 2 });
+  const view = cell("quota", { version: 3, totalQuota: 9, quota: 7 });
+  view.act(() => $(byName(view.tree, /^Editar Precio desde/)).onClick());
+  expect(textOf(view.tree)).toContain("Vendidos: 2 · Disponibles: 7 · Garantizadas: 14");
+  expect(inLabel(view.tree, "Cupo total").props.value).toBe("9");
+  view.act(() => $(inLabel(view.tree, "Cupo total")).onChange(typed("16")));
   const submit = () => $(findAll(view.tree, (element) => element.type === "form")[0]).onSubmit({ preventDefault: vi.fn() });
   view.act(submit);
   expect(updateQuota).not.toHaveBeenCalled();
@@ -186,7 +200,7 @@ test("R3/UX4: the quota cell asks for available seats and a reason, shows guaran
   view.act(() => $(inLabel(view.tree, "Motivo")).onChange(typed("  Amplía la aerolínea ")));
   view.act(submit);
   await settle();
-  expect(updateQuota).toHaveBeenCalledExactlyOnceWith("departure", 3, 8, "Amplía la aerolínea");
+  expect(updateQuota).toHaveBeenCalledExactlyOnceWith("departure", 3, 16, "Amplía la aerolínea");
   expect(toast).toHaveBeenCalledWith("Cupo actualizado");
 });
 
@@ -237,7 +251,7 @@ test("R3/R4: batch quotas send every shown version with the reason; a conflict w
   vi.mocked(salidas.updateQuotasAction).mockResolvedValue({ error: "conflict" });
   const { view, clear } = bar([row, { ...row, id: "second", version: 4 }]);
   view.act(() => $(byName(view.tree, "Asignar cupos", "button")).onClick());
-  view.act(() => $(inLabel(view.tree, "Nueva cantidad de cupos")).onChange(typed("6")));
+  view.act(() => $(inLabel(view.tree, "Nuevo cupo total (2 salidas)")).onChange(typed("6")));
   view.act(() => $(inLabel(view.tree, "Motivo")).onChange(typed("Bloqueo nuevo")));
   view.act(() => $(inLabel(view.tree, "Activar también")).onChange({ currentTarget: { checked: true } }));
   view.act(() => $(findAll(view.tree, (element) => element.type === "form")[0]).onSubmit({ preventDefault: vi.fn() }));

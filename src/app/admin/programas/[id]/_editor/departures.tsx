@@ -56,7 +56,7 @@ function Row({ row, days, can, promotions }: { row: BoardRow; days: number; can:
       <strong className="text-mt-ink">{formatUsd(row.priceDouble)}</strong></Cell>
     <Cell allowed={can.edit} row={row} name={name} field="pricePrevious" label="Precio anterior">
       {row.pricePrevious === null ? muted("—") : <span className="text-xs text-mt-secondary line-through">{formatUsd(row.pricePrevious)}</span>}</Cell>
-    <Cell allowed={can.quota} row={row} name={name} field="quota" label="Cupos">
+    <Cell allowed={can.quota} row={row} name={name} field="quota" label="Disponibles">
       {row.quota === 0 ? row.state === "borrador" ?
         <span className="text-xs font-bold text-mt-orange-ink">Sin cupo asignado</span> : <StatePill state="agotada" />
         : <span className={`text-xs font-bold ${low ? "text-mt-orange-ink" : "text-emerald-800"}`}>{row.quota} cupos</span>}</Cell>
@@ -84,7 +84,7 @@ function Row({ row, days, can, promotions }: { row: BoardRow; days: number; can:
 export default function Departures({ rows, program, can, promotions }: {
   rows: BoardRow[]; program: { days: number; mtpeCode: number }; can: DepartureCan; promotions: [string, string][];
 }) {
-  const columns = ["Precio USD", "Anterior", "Cupos", "Últ. cupos", "Promoción", "Condición", "Prioridad", "Días ret.", "Retiro auto.", "Estado"];
+  const columns = ["Precio USD", "Anterior", "Disponibles", "Últ. cupos", "Promoción", "Condición", "Prioridad", "Días ret.", "Retiro auto.", "Estado"];
   return <div className="grid min-w-0 gap-4">
     {can.edit && <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-orange-200 bg-mt-orange-soft p-4">
       <p className="max-w-prose text-xs text-mt-secondary">Añade una o varias fechas con precio, cupos, promoción, condición, prioridad y días de retiro por fecha.</p>

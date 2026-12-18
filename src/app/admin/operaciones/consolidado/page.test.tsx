@@ -1,5 +1,8 @@
 import { renderToReadableStream } from "react-dom/server";
+import { PgDialect } from "drizzle-orm/pg-core";
+import type { SQL } from "drizzle-orm";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { getDb } from "../../../../db/client";
 import { verifySession } from "../../../../lib/auth/dal";
 import { todayIn } from "../../../../lib/content/time";
 import { listOperationRows } from "../../../../lib/operations/rows";
@@ -7,6 +10,7 @@ import { operationRow } from "./_consolidado/test-row";
 import ConsolidadoPage from "./page";
 
 vi.mock("../../../../lib/auth/dal", () => ({ verifySession: vi.fn() }));
+vi.mock("../../../../db/client", () => ({ getDb: vi.fn() }));
 vi.mock("../../../../lib/operations/rows", () => ({ listOperationRows: vi.fn() }));
 vi.mock("../../../../lib/content/time", () => ({ todayIn: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), replace: vi.fn() }) }));
@@ -20,6 +24,13 @@ const rows = [
 beforeEach(() => {
   vi.mocked(listOperationRows).mockResolvedValue(rows);
   vi.mocked(todayIn).mockReturnValue("2026-12-13");
+  vi.mocked(getDb).mockReturnValue({
+    select: () => ({ from: () => ({ where: async (filter: SQL) =>
+      new PgDialect().sqlToQuery(filter).params[0] === "with-columns"
+        ? [{ consolidatedColumns: ["duration", "initial", "public", "unknown"] }]
+        : [{ consolidatedColumns: [] }],
+    }) }),
+  } as unknown as ReturnType<typeof getDb>);
 });
 afterEach(() => {
   vi.resetAllMocks();
@@ -75,4 +86,13 @@ test("a failed read shows an alert with «Reintentar»", async () => {
   const html = await render();
   expect(html).toContain("No se pudo cargar esta sección.");
   expect(html).toContain("Reintentar");
+});
+
+test("R7 renders only the current user's valid saved optional columns", async () => {
+  vi.mocked(verifySession).mockResolvedValueOnce({ userId: "with-columns", role: "ventas" })
+    .mockResolvedValueOnce({ userId: "another-user", role: "ventas" });
+  const html = await render();
+  expect(html.match(/<th\b[^]*?<\/th>/g)?.some((heading) => heading.includes("Duración"))).toBe(true);
+  expect(html).not.toMatch(/Cupo inicial|Vista web/);
+  expect((await render()).match(/<th\b[^]*?<\/th>/g)?.some((heading) => heading.includes("Duración"))).toBe(false);
 });

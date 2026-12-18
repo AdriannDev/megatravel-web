@@ -12,6 +12,7 @@ import { proxy } from "../../proxy";
 import { changeRequiredPasswordAction } from "./cambiar-contrasena/actions";
 import { searchProgramsAction, updateQuota } from "./programas/actions";
 import { markAlertsReadAction } from "./operaciones/actions";
+import { saveConsolidatedColumnsAction } from "./operaciones/consolidado/actions";
 import { listLibraryAction, mediaUsageAction } from "./medios/actions";
 import {
   addMovementAction, addNoteAction, cancelBookingAction, cancelPassengerAction, closeDeadlineAction, saveBookingAction,
@@ -97,10 +98,12 @@ test.each(writeActions)("$name checks the role before accepting writes", async (
     const canMoveQuota = role === "reservas" && (action === updateQuota || action === updateQuotasAction);
     const canWriteBookings = role === "reservas" && BOOKING_WRITE_ACTIONS.includes(action);
     const canMoveOperationsQuota = role === "reservas" && MOVEMENT_ACTIONS.includes(action);
-    await expect(action()).resolves.toEqual({ error: canMoveQuota || canWriteBookings || canMoveOperationsQuota ? "validation" : "forbidden" });
+    const canSaveColumns = action === saveConsolidatedColumnsAction;
+    await expect(action()).resolves.toEqual({ error: canMoveQuota || canWriteBookings || canMoveOperationsQuota || canSaveColumns ? "validation" : "forbidden" });
     expect(requireRole).toHaveBeenCalled();
     if (BOOKING_WRITE_ACTIONS.includes(action)) expect(requireRole).toHaveBeenCalledWith(...PERMISSIONS["bookings.write"]);
     if (MOVEMENT_ACTIONS.includes(action)) expect(requireRole).toHaveBeenCalledWith(...PERMISSIONS["operations.movements"]);
+    if (canSaveColumns) expect(requireRole).toHaveBeenCalledWith(...PERMISSIONS["operations.view"]);
   }
 });
 

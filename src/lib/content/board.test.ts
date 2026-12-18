@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeEach, expect, test, vi } from "vitest";
 import { getDb } from "../../db/client";
 import { registerTestSchema } from "../../db/test-schema";
-import { departureOperations, departures, programs, promotions, programZones, quotaHistory, quotaMovements, settings, stateChanges, users, zones } from "../../db/schema";
+import { bookings, departureOperations, departures, passengers, programs, promotions, programZones, quotaHistory, quotaMovements, settings, stateChanges, users, zones } from "../../db/schema";
 import { automationLog, indicators, listDepartures, listPromotions, TABS, type Tab, userEmail } from "./board";
 
 registerTestSchema();
@@ -95,9 +95,14 @@ test("018 UX4: guaranteed seats are the initial quota plus every quota movement 
     { departureId: ids.a, kind: "devuelto", delta: -1, reason: "Devolución", origin: "cms" },
     { departureId: ids.a, kind: "no_devuelto", delta: 0, reason: "Sin cambio", origin: "cms" },
   ]);
+  const [booking] = await conn().insert(bookings).values({ departureId: ids.a, agency: "Agencia de prueba" }).returning();
+  await conn().insert(passengers).values([
+    { bookingId: booking.id, name: "Pasajero A" },
+    { bookingId: booking.id, name: "Pasajero B", status: "anulado" },
+  ]);
   const rows = await listDepartures({ tab: "todas" });
-  expect(rows.find((row) => row.id === ids.a)).toMatchObject({ initialQuota: 20, guaranteed: 23 });
-  expect(rows.find((row) => row.id === ids.b)).toMatchObject({ initialQuota: 10, guaranteed: 10 });
+  expect(rows.find((row) => row.id === ids.a)).toMatchObject({ initialQuota: 20, guaranteed: 23, totalQuota: 23, sold: 1 });
+  expect(rows.find((row) => row.id === ids.b)).toMatchObject({ initialQuota: 10, guaranteed: 10, totalQuota: 10, sold: 0 });
 });
 
 test("R18: the «Próximas a retirarse» tab follows the agency day", async () => {

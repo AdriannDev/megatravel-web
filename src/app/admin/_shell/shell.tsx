@@ -32,7 +32,8 @@ export default function CmsShell({
   const pathname = usePathname();
   const previousPathname = useRef(pathname);
   const operations = isOperationsPath(pathname);
-  const { trail, page } = operations ? operationsTrail(pathname) : cmsTrail(pathname);
+  const showPanel = user.role !== "reservas" && user.role !== "ventas";
+  const { trail, page } = operations ? operationsTrail(pathname, showPanel) : cmsTrail(pathname);
 
   useEffect(() => {
     if (previousPathname.current === pathname) return;
@@ -57,7 +58,7 @@ export default function CmsShell({
       {operations ? (
         <Sidebar
           groups={navigationFor(OPERATIONS_NAVIGATION, allowed)}
-          footerLinks={OPERATIONS_FOOTER_LINKS}
+          footerLinks={showPanel ? OPERATIONS_FOOTER_LINKS : []}
           user={user}
           alerts={notices}
           label="Operaciones"

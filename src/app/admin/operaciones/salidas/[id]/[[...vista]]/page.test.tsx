@@ -91,6 +91,7 @@ test.each([
 ] as const)("R2 %s opens Pasajeros by default with its tabs; booking controls only with bookings.write", async (role, expected, writes) => {
   const html = (await render(role)).replace(/<!-- -->/g, "");
   expect(tabs(html)).toEqual(expected);
+  expect(html.includes('href="/admin/programas/')).toBe(role !== "reservas" && role !== "ventas");
   expect(html).toMatch(/<a [^>]*aria-current="page"[^>]*href="[^"]*\/pasajeros"|<a [^>]*href="[^"]*\/pasajeros"[^>]*aria-current="page"/);
   expect(html).toContain("Registro de pasajeros");
   expect(html).toContain("3 reservas · 3 PAX vendidos");

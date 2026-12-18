@@ -14,8 +14,8 @@
  * - `options?` ([value, label][]): promotions for "promotion", states for "state".
  *
  * The cell is a real `<button class="mt-excel-cell">`. Text, number and select fields open inside the cell:
- * Enter or leaving the field saves, Escape cancels. "quota" opens «Cupos disponibles» + «Motivo» (≤ 380) with the
- * help «Garantizadas: N» and saves an Operations movement (`updateQuota`, R3). Choosing «Retirado» asks for a reason.
+ * Enter or leaving the field saves, Escape cancels. "quota" opens «Cupo total» + «Motivo» (≤ 380) and saves
+ * an Operations movement (`updateQuota`, R3). Choosing «Retirado» asks for a reason.
  * "lastSeats" is the «Últimos cupos» flame toggle (forced). Results go to toasts; a `conflict` refreshes the data (R4).
  * `report`, `parseCell`, `QuotaDialog`, `RetireDialog` and `MESSAGES` are shared with the batch bar and the quick add.
  */
@@ -95,10 +95,16 @@ export function InlineEdit({ row, field, label, name, children, options = [] }: 
     : field === "lastSeats" ? String(row.lastSeatsSource === "forced") : String(row[field] ?? "");
   const target = [{ id: row.id, version: row.version }];
 
-  async function run(write: () => Promise<unknown>, success: string) {
+  async function run(write: () => Promise<unknown>, success: string, validation?: (message: string) => void) {
     setBusy(true);
     try {
-      return report(await write(), () => router.refresh(), success);
+      const result = await write();
+      if (validation && result && typeof result === "object" && "error" in result && result.error === "quota_below_sold"
+        && "message" in result && typeof result.message === "string") {
+        validation(result.message);
+        return false;
+      }
+      return report(result, () => router.refresh(), success);
     } catch {
       toasts().toast(MESSAGES.connection, "error");
       router.refresh();
@@ -187,10 +193,10 @@ export function InlineEdit({ row, field, label, name, children, options = [] }: 
         {children}
       </button>
     )}
-    {dialog === "quota" && <QuotaDialog title="Editar cupos" description={name} initial={String(row.quota)} guaranteed={row.guaranteed}
+    {dialog === "quota" && <QuotaDialog title="Editar cupos" description={name} row={row}
       busy={busy} close={() => setDialog(null)}
-      save={async (quota, reason) => {
-        if (await run(() => updateQuota(row.id, row.version, quota, reason), "Cupo actualizado")) setDialog(null);
+      save={async (quota, reason, showProblem) => {
+        if (await run(() => updateQuota(row.id, row.version, quota, reason), "Cupo actualizado", showProblem)) setDialog(null);
       }} />}
     {dialog === "retire" && <RetireDialog title="Retirar salida" description={name} busy={busy} close={() => setDialog(null)}
       save={async (reason) => {
@@ -200,16 +206,15 @@ export function InlineEdit({ row, field, label, name, children, options = [] }: 
   </>;
 }
 
-/**
- * Quota form shared by the cell and the batch bar (UX4, R3): «Cupos disponibles» (or the batch amount), «Motivo» (≤ 380),
- * the help «Garantizadas: N» for one departure and, in batch, «Activar también etiqueta Últimos cupos».
- */
-export function QuotaDialog({ title, description, initial = "", guaranteed, batch = false, busy, close, save }: {
-  title: string; description: string; initial?: string; guaranteed?: number; batch?: boolean; busy: boolean;
-  close: () => void; save: (quota: number, reason: string, lastSeats?: true) => void;
-}) {
+/** The grid shows available seats, but both editors set the total quota. */
+export function QuotaDialog({ title, description, row, batch, busy, close, save }: {
+  title: string; description: string; busy: boolean; close: () => void;
+} & (
+  | { batch?: false; row: BoardRow; save: (quota: number, reason: string, showProblem: (message: string) => void) => void }
+  | { batch: true; row?: never; save: (quota: number, reason: string, lastSeats?: true) => void }
+)) {
   const form = useId();
-  const [quota, setQuota] = useState(initial);
+  const [quota, setQuota] = useState(row ? String(row.totalQuota) : "");
   const [reason, setReason] = useState("");
   const [lastSeats, setLastSeats] = useState(false);
   const [problem, setProblem] = useState("");
@@ -224,16 +229,17 @@ export function QuotaDialog({ title, description, initial = "", guaranteed, batc
       const parsed = parseCell("quota", quota);
       if ("problem" in parsed) return setProblem(parsed.problem);
       if (!reason.trim()) return setProblem("Escribe el motivo del cambio de cupo");
-      save(Number(parsed.value), reason.trim(), lastSeats && parsed.value !== 0 ? true : undefined);
+      if (batch) save(Number(parsed.value), reason.trim(), lastSeats && parsed.value !== 0 ? true : undefined);
+      else save(Number(parsed.value), reason.trim(), setProblem);
     }}>
       <label className={label}>
-        {batch ? `Nueva cantidad de cupos (${description})` : "Cupos disponibles"}
+        {batch ? `Nuevo cupo total (${description})` : "Cupo total"}
         <input data-initial-focus className={fieldClass} inputMode="numeric" value={quota} aria-describedby={`${form}-help`}
           onChange={(event) => { setQuota(event.currentTarget.value); setProblem(""); }} />
       </label>
       <p id={`${form}-help`} className="-mt-2 text-xs text-mt-muted">
-        {guaranteed !== undefined && <>Garantizadas: <strong className="text-mt-ink">{guaranteed}</strong> · </>}
-        Cada cambio queda como movimiento de Operaciones con este motivo.
+        {row ? `Vendidos: ${row.sold} · Disponibles: ${row.quota} · Garantizadas: ${row.guaranteed}`
+          : "Cada cambio queda como movimiento de Operaciones con este motivo."}
       </p>
       <label className={label}>
         Motivo

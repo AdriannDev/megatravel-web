@@ -134,6 +134,13 @@
       "when": 1797611769582,
       "tag": "0018_optional_tour_image",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797613819103,
+      "tag": "0019_consolidated_columns",
+      "breakpoints": true
     }
   ]
 }

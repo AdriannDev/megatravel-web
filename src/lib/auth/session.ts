@@ -14,6 +14,10 @@ export type Role = (typeof users.$inferSelect)["role"];
 export type Session = { userId: string; role: Role; mustChangePassword?: true };
 type Db = Pick<ReturnType<typeof getDb>, "insert">;
 
+export function adminLandingPath(role: Role) {
+  return role === "reservas" || role === "ventas" ? "/admin/operaciones" : "/admin";
+}
+
 // The row id is the SHA-256 of the token, so a database leak does not yield usable cookies (ADR-003).
 export const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 

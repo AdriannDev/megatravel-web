@@ -105,9 +105,11 @@ export function cmsTrail(pathname: string): { trail: Crumb[]; page: string } {
 }
 
 /** D2: `CMS › Operaciones › current page`. */
-export function operationsTrail(pathname: string): { trail: Crumb[]; page: string } {
+export function operationsTrail(pathname: string, showPanel = true): { trail: Crumb[]; page: string } {
   const item = OPERATIONS_NAVIGATION.flatMap(({ items }) => items).find((entry) => isActive(entry, pathname));
-  return { trail: [{ label: "Panel", href: "/admin" }, { label: "Operaciones", href: OPERATIONS }], page: item?.label ?? "Dashboard" };
+  const trail = [{ label: "Operaciones", href: OPERATIONS }];
+  if (showPanel) trail.unshift({ label: "Panel", href: "/admin" });
+  return { trail, page: item?.label ?? "Dashboard" };
 }
 
 /** Moves focus to the page heading (or the content) after navigation and from the skip link. */

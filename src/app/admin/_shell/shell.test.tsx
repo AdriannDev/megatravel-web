@@ -335,6 +335,13 @@ test.each<[Role, boolean]>([
   expect(html).toContain('href="/admin/operaciones/alertas"');
 });
 
+test.each(["reservas", "ventas"] as const)("R9: %s has no Panel link in the sidebar or breadcrumb", (role) => {
+  vi.mocked(usePathname).mockReturnValue("/admin/operaciones/consolidado");
+  const html = renderToStaticMarkup(<CmsShell user={{ ...user, role }} allowed={allowedFor(role)} />);
+  expect(html).not.toMatch(/Volver al Panel|href="\/admin"|href="\/admin\/programas/);
+  expect(html).toContain('href="/admin/operaciones"');
+});
+
 test("D2 the CMS menu offers «Operaciones» before the public site", () => {
   const html = renderToStaticMarkup(sidebar());
   expect(CMS_FOOTER_LINKS.map(({ label, href }) => [label, href])).toEqual([["Operaciones", "/admin/operaciones"], ["Ver sitio público", "/"]]);

@@ -6,6 +6,7 @@ export const ROLES = ["producto", "administrador", "marketing", "reservas", "ven
 
 export const operationRow = (overrides: Partial<OperationRow> = {}): OperationRow => ({
   departureId: "dep-1", programId: "prog-1", mtpe: "MTPE-10038", programName: "Turquía Clásica",
+  tier: null,
   zone: { id: "z", name: "Europa" }, airline: { iata: "TK", name: "Turkish" }, route: "LIM-IST",
   date: "2027-03-10", days: 10, nights: 9, type: "bloqueo", opState: "abierta", stateReason: null,
   initialQuota: 20, guaranteed: 20, sold: 5, available: 15, status: "abierta", alertLevel: "amber",

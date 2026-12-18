@@ -2,7 +2,8 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { byName, findAll, mountHooks, queryByName, textOf, type Element } from "../../../../../components/programs/detail/hook-harness";
 import { useToast } from "../../../_ui/toast";
 import { OperationEditor } from "../../_editors/operation-editor";
-import { operationDeadlinesAction } from "../actions";
+import { operationDeadlinesAction, saveConsolidatedColumnsAction } from "../actions";
+import { Plane } from "lucide-react";
 import { Consolidated } from "./consolidated";
 import { operationRow } from "./test-row";
 
@@ -10,7 +11,7 @@ vi.mock("react", { spy: true });
 const replace = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), replace }) }));
 vi.mock("../../../_ui/toast", () => ({ useToast: vi.fn() }));
-vi.mock("../actions", () => ({ saveOperationAction: vi.fn(), operationDeadlinesAction: vi.fn() }));
+vi.mock("../actions", () => ({ saveOperationAction: vi.fn(), operationDeadlinesAction: vi.fn(), saveConsolidatedColumnsAction: vi.fn() }));
 
 const toast = vi.fn();
 const rows = [
@@ -22,13 +23,14 @@ const props = { rows, today: "2026-12-13", range: {}, canEdit: true, canEditStat
 
 beforeEach(() => {
   vi.mocked(useToast).mockReturnValue({ toast, dismiss: vi.fn() });
+  vi.mocked(saveConsolidatedColumnsAction).mockResolvedValue({ ok: true });
 });
 afterEach(() => {
   vi.resetAllMocks();
   vi.unstubAllGlobals();
 });
 
-const mount = (overrides: Partial<typeof props> = {}) => mountHooks(Consolidated, { ...props, ...overrides }, undefined, ["StockSummary"]);
+const mount = (overrides: Partial<Parameters<typeof Consolidated>[0]> = {}) => mountHooks(Consolidated, { ...props, ...overrides }, undefined, ["StockSummary"]);
 const select = (tree: Element, label: string) => {
   const [found] = findAll(tree, (element) => element.props.label === label);
   if (!found) throw new Error(`No select ${label}`);
@@ -71,19 +73,62 @@ test("sorting toggles direction and month separators show only when sorted by da
   expect(findAll(harness.tree, (element) => element.props["aria-sort"] === "descending")).toHaveLength(1);
 });
 
+test("R5/R6: stock has no plane and category stays in the grid outside the optional columns", () => {
+  const { tree } = mount({ rows: [operationRow({ tier: "estandar" })] });
+  const [stock] = findAll(tree, (element) => element.props["aria-label"] === "Estadísticas de bloqueos");
+  expect(findAll(stock, (element) => element.type === Plane)).toHaveLength(0);
+  expect(textOf(tree)).toContain("Categoría");
+  expect(textOf(tree)).toContain("Estándar");
+  expect(findAll(tree, (element) => element.type === "input" && element.props.type === "checkbox")
+    .map((element) => element.props.name)).toEqual(["column:duration", "column:pt", "column:ptQty", "column:ptDue"]);
+});
+
+test.each(["Más filtros", "Columnas"])("R5: %s closes on outside click or Escape and restores focus", (label) => {
+  const doc = new EventTarget();
+  vi.stubGlobal("document", doc);
+  const harness = mount();
+  const focus = vi.fn();
+  const menu = { open: true, contains: (target: unknown) => target !== doc, querySelector: () => ({ focus }) };
+  const [details] = findAll(harness.tree, (element) => element.type === "details" && textOf(element).includes(label));
+  const toggle = () => harness.act(() => (details.props.onToggle as (event: unknown) => void)({ currentTarget: menu }));
+  toggle();
+  doc.dispatchEvent(new Event("click"));
+  expect(menu.open).toBe(false);
+  toggle();
+  menu.open = true;
+  toggle();
+  doc.dispatchEvent(Object.assign(new Event("keydown"), { key: "Escape" }));
+  expect(menu.open).toBe(false);
+  expect(focus).toHaveBeenCalled();
+});
+
+test.each(["forbidden", "validation"] as const)("R7: %s restores the user's previous columns and announces the problem", async (error) => {
+  vi.mocked(saveConsolidatedColumnsAction).mockResolvedValue({ error });
+  const harness = mount({ initialColumns: ["duration"] });
+  const duration = () => findAll(harness.tree, (element) => element.props.name === "column:duration")[0];
+  expect(duration().props.checked).toBe(true);
+  harness.act(() => (duration().props.onChange as (event: unknown) => void)({ target: { checked: false } }));
+  expect(duration().props.checked).toBe(false);
+  expect(saveConsolidatedColumnsAction).toHaveBeenCalledWith([]);
+  await vi.waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringContaining("columnas"), "warning"));
+  harness.render();
+  expect(duration().props.checked).toBe(true);
+});
+
 test("«Columnas» adds the optional columns to the grid and to the CSV", async () => {
   const blobs: Blob[] = [];
   const click = vi.fn();
   vi.stubGlobal("URL", { createObjectURL: (blob: Blob) => { blobs.push(blob); return "blob:x"; }, revokeObjectURL: vi.fn() });
   vi.stubGlobal("document", { createElement: () => ({ click, remove: vi.fn(), set href(_: string) {}, set download(value: string) { expect(value).toBe("Consolidado de salidas.csv"); } }), body: { append: vi.fn() } });
   const harness = mount();
-  const checkbox = findAll(harness.tree, (element) => element.type === "input" && element.props.name === "column:public")[0];
+  const checkbox = findAll(harness.tree, (element) => element.type === "input" && element.props.name === "column:duration")[0];
   harness.act(() => (checkbox.props.onChange as (event: unknown) => void)({ target: { checked: true } }));
-  expect(findAll(harness.tree, (element) => element.type === "th" && textOf(element).startsWith("Vista web"))).toHaveLength(1);
+  expect(saveConsolidatedColumnsAction).toHaveBeenCalledExactlyOnceWith(["duration"]);
+  expect(findAll(harness.tree, (element) => element.type === "th" && textOf(element).startsWith("Duración"))).toHaveLength(1);
   harness.act(() => (byName(harness.tree, "Exportar CSV", "button").props.onClick as () => void)());
   expect(click).toHaveBeenCalledOnce();
   const text = new TextDecoder().decode(await blobs[0].arrayBuffer());
-  expect(text.split("\r\n")[0]).toMatch(/"Alerta";"Vista web"$/);
+  expect(text.split("\r\n")[0]).toMatch(/"Alerta";"Duración"$/);
   expect(text.split("\r\n")).toHaveLength(4);
 });
 

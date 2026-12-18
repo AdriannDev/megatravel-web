@@ -23,6 +23,7 @@ export const users = pgTable(
     passwordHash: text("password_hash").notNull(),
     role: userRole("role").notNull(),
     displayName: text("display_name"),
+    consolidatedColumns: text("consolidated_columns").array().notNull().default(sql`'{}'::text[]`),
     lastLoginAt: timestamptz("last_login_at"),
     active: boolean("active").notNull().default(true),
     mustChangePassword: boolean("must_change_password").notNull().default(false),

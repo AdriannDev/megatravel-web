@@ -1,7 +1,7 @@
 import { ArrowLeft, CalendarDays, Plane, Ticket, UsersRound } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import type { Role } from "../../../../../../../lib/auth/session";
+import { adminLandingPath, type Role } from "../../../../../../../lib/auth/session";
 import { can } from "../../../../../../../lib/content/permissions";
 import type { DepartureDetail } from "../../../../../../../lib/operations/detail";
 import type { OperationRow } from "../../../../../../../lib/operations/rows";
@@ -34,7 +34,9 @@ export function DepartureFrame({ detail: { row }, view, role, children }: FichaV
       <PageHeader title={row.programName} description={[row.mtpe, formatDate(row.date), row.airline && airlineName(row), row.route].filter(Boolean).join(" · ")}
         actions={<>
           <span className={`inline-flex min-h-[21px] items-center rounded-[5px] px-1.5 py-0.5 text-xs/tight font-bold ${STATUS_TONES[row.status]}`}>{STATUS_LABELS[row.status]}</span>
-          <Link href={`/admin/programas/${encodeURIComponent(row.programId)}?seccion=departures`} className={buttonSecondary}>Ver salidas en el Panel</Link>
+          {adminLandingPath(role) === "/admin" && (
+            <Link href={`/admin/programas/${encodeURIComponent(row.programId)}?seccion=departures`} className={buttonSecondary}>Ver salidas en el Panel</Link>
+          )}
           <Link href="/admin/operaciones/consolidado" className={buttonSecondary}><ArrowLeft size={16} aria-hidden="true" /> Consolidado</Link>
         </>} />
       <div className="grid grid-cols-4 gap-[11px]">

@@ -12,6 +12,7 @@ import {
   PASSWORD_CHANGE_PATH,
   SESSION_COOKIE,
   SESSION_COOKIE_OPTIONS,
+  adminLandingPath,
   createSession,
   deleteSession,
   redactDbErrors,
@@ -40,7 +41,7 @@ export async function login(_prevState: LoginState, formData: FormData): Promise
   if (!session) return { error: "INVALID_CREDENTIALS" };
 
   (await cookies()).set(SESSION_COOKIE, session.token, { ...SESSION_COOKIE_OPTIONS, expires: session.expiresAt });
-  redirect(session.mustChangePassword ? PASSWORD_CHANGE_PATH : "/admin");
+  redirect(session.mustChangePassword ? PASSWORD_CHANGE_PATH : adminLandingPath(session.role));
 }
 
 async function authenticate(email: string, password: string) {
@@ -79,9 +80,9 @@ async function authenticate(email: string, password: string) {
         lastLoginAt: sql`case when ${users.mustChangePassword} then ${users.lastLoginAt} else ${new Date(now).toISOString()}::timestamptz end`,
       })
       .where(unlocked)
-      .returning({ id: users.id, mustChangePassword: users.mustChangePassword });
+      .returning({ id: users.id, role: users.role, mustChangePassword: users.mustChangePassword });
     if (!reset) return null;
-    return { ...await createSession(reset.id, tx), mustChangePassword: reset.mustChangePassword };
+    return { ...await createSession(reset.id, tx), role: reset.role, mustChangePassword: reset.mustChangePassword };
   });
 }
 

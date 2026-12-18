@@ -78,6 +78,13 @@ test("R4: correct credentials create an 8 h session, set the __Host- cookie and 
   expect(user.lastLoginAt?.getTime()).toBeGreaterThanOrEqual(start);
 });
 
+test.each(["reservas", "ventas"] as const)("%s lands in Operations after login", async (role) => {
+  await getDb().update(users).set({ role }).where(eq(users.email, EMAIL));
+  await expect(attempt(EMAIL, PASSWORD)).rejects.toMatchObject({ digest: expect.stringContaining(";/admin/operaciones;") });
+  await getDb().update(users).set({ mustChangePassword: true }).where(eq(users.email, EMAIL));
+  await expect(attempt(EMAIL, PASSWORD)).rejects.toMatchObject(toPasswordChange);
+});
+
 test("disabled accounts deny login without creating a session or incrementing failures", async () => {
   const { token } = await signIn("marketing");
   await getDb().update(users).set({ active: false });
