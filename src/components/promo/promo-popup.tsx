@@ -170,7 +170,6 @@ function PopupDialog({ banner, storageKey, embedsAllowed }: {
   banner: PopupBanner; storageKey: string; embedsAllowed?: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const close = useRef<HTMLButtonElement>(null);
   const [state, setState] = useState<"pending" | "open" | "dismissed">("pending");
   const dismissed = state === "dismissed";
   const { title, alt, subtitle, linkUrl, media, popupFormat, popupKind, popupFrequency, popupDelaySeconds, slides = [] } = banner;
@@ -194,7 +193,7 @@ function PopupDialog({ banner, storageKey, embedsAllowed }: {
       previous = document.activeElement;
       modal.showModal();
       setState("open");
-      close.current?.focus();
+      modal.focus();
       try { (daily ? window.localStorage : window.sessionStorage).setItem(storageKey, String(now)); } catch { /* Storage may be disabled. */ }
     }
     const timer = setTimeout(() => { ready = true; openWhenAvailable(); }, (popupDelaySeconds ?? 0) * 1000);
@@ -234,8 +233,8 @@ function PopupDialog({ banner, storageKey, embedsAllowed }: {
   );
   const href = imageOnly ? promoHref(linkUrl) : null;
   return (
-    <dialog ref={dialog} role="dialog" aria-modal="true" aria-label={name}
-      className={`m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] rounded-[var(--radius-home-xl)] text-home-ink shadow-[var(--shadow-home-modal)] wrap-anywhere backdrop:bg-home-backdrop/67 backdrop:backdrop-blur-xs
+    <dialog ref={dialog} role="dialog" aria-modal="true" aria-label={name} tabIndex={-1}
+      className={`m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] rounded-[var(--radius-home-xl)] text-home-ink outline-none shadow-[var(--shadow-home-modal)] wrap-anywhere backdrop:bg-home-backdrop/67 backdrop:backdrop-blur-xs
         ${cover ? "overflow-hidden bg-transparent" : `overflow-y-auto bg-home-surface ${media ? "max-w-[920px]" : "max-w-[520px]"}`}`}
       style={cover ? { maxWidth: `min(680px, (100dvh - 2rem) * ${ratio})` } : undefined}
       onCancel={(event) => { event.preventDefault(); dismiss(); }}
@@ -245,14 +244,16 @@ function PopupDialog({ banner, storageKey, embedsAllowed }: {
         const first = controls[0];
         const last = controls[controls.length - 1];
         const current = document.activeElement;
-        if (event.shiftKey ? current === first : current === last) {
+        if (current === event.currentTarget || current === (event.shiftKey ? first : last)) {
           event.preventDefault();
           (event.shiftKey ? last : first).focus();
         }
       }}>
       <div className={cover ? "contents" : "sticky top-0 z-10 h-[60px] bg-home-surface"}>
-        <button ref={close} type="button" aria-label="Cerrar" title="Cerrar promoción" onClick={dismiss}
-          className="absolute right-2 top-2 z-10 grid size-11 place-items-center rounded-full text-white drop-shadow-[0_1px_2px_black] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white focus-visible:ring-4 focus-visible:ring-black/60">
+        <button type="button" aria-label="Cerrar" title="Cerrar promoción" onClick={dismiss}
+          className={`absolute right-2 top-2 z-10 grid size-11 place-items-center rounded-full
+            ${cover ? "text-white drop-shadow-[0_1px_2px_black]" : "text-home-ink"}
+            focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white focus-visible:ring-4 focus-visible:ring-black/60`}>
           <OverlayIcon d="M6 6l12 12M18 6 6 18" size={26} />
         </button>
       </div>

@@ -193,18 +193,20 @@ test.each(["solo_imagen", "carrusel"] as const)("fills the %s popup with a linke
   expect(html).toMatch(/<a [^>]*>[^]*<img [^]*<\/a>/);
 });
 
-test("keeps the text popup content and changes its close button", () => {
+test("keeps the text popup content and a dark close icon on the white bar", () => {
   const html = renderToStaticMarkup(<PromoPopup banners={[{ ...first, popupFormat: "texto", media: null }]} />);
   expect(html).toContain(first.title);
   expect(html).toContain(first.subtitle);
   expect(html).toContain(`href="${first.linkUrl}"`);
-  expect(html).toMatch(/<button[^>]*aria-label="Cerrar"[^>]*text-white[^>]*drop-shadow/);
+  const close = html.match(/<button[^>]*aria-label="Cerrar"[^>]*>/)?.[0];
+  expect(close).toMatch(/size-11[^>]*text-home-ink[^>]*focus-visible/);
+  expect(close).not.toMatch(/text-white|drop-shadow|bg-/);
 });
 
 test.each([false, true])("rotates the popup every two seconds unless hovered, focused or reduced motion (%s)", (matches) => {
   vi.useFakeTimers();
   const popup = PromoPopup({ banners: [{ ...first, popupFormat: "carrusel", slides: popupSlides }] })!;
-  vi.mocked(useRef).mockReturnValueOnce({ current: null }).mockReturnValueOnce({ current: null });
+  vi.mocked(useRef).mockReturnValueOnce({ current: null });
   vi.mocked(useState).mockReturnValueOnce(["open", vi.fn()]);
   vi.mocked(useEffect).mockImplementationOnce(() => {});
   const dialog = popup.type(popup.props);
@@ -231,6 +233,32 @@ test.each([false, true])("rotates the popup every two seconds unless hovered, fo
   expect(update).toHaveBeenCalledTimes(matches ? 0 : 1);
 });
 
+test("focuses the dialog on opening and keeps Tab navigation inside it", () => {
+  vi.useFakeTimers();
+  const dom = { activeElement: null as object | null, visibilityState: "visible", querySelector: () => null, addEventListener: vi.fn() };
+  vi.stubGlobal("document", dom);
+  function focus(this: object) { dom.activeElement = this; }
+  const close = { focus };
+  const link = { focus };
+  const modal = { showModal: vi.fn(), focus, querySelectorAll: () => [close, link] };
+  const popup = PromoPopup({ banners: [first] })!;
+  vi.mocked(useRef).mockReturnValueOnce({ current: modal });
+  vi.mocked(useState).mockReturnValueOnce(["pending", vi.fn()]);
+  vi.mocked(useEffect).mockImplementationOnce((effect) => { effect(); });
+  const dialog = popup.type(popup.props);
+  vi.advanceTimersByTime(0);
+  expect(document.activeElement).toBe(modal);
+  expect(dialog.props.tabIndex).toBe(-1);
+  expect(dialog.props.className).toContain("outline-none");
+  const tab = { key: "Tab", currentTarget: modal, preventDefault: vi.fn() };
+  dialog.props.onKeyDown(tab);
+  expect(document.activeElement).toBe(close);
+  dialog.props.onKeyDown({ ...tab, shiftKey: true });
+  expect(document.activeElement).toBe(link);
+  dialog.props.onKeyDown(tab);
+  expect(document.activeElement).toBe(close);
+});
+
 test("delays opening, handles Escape and suppresses the same revision in the session", () => {
   vi.useFakeTimers();
   const showModal = vi.fn();
@@ -240,7 +268,7 @@ test("delays opening, handles Escape and suppresses the same revision in the ses
   vi.stubGlobal("document", { visibilityState: "visible", querySelector: () => null, addEventListener: vi.fn() });
   const mount = (banner = first) => {
     const popup = PromoPopup({ banners: [{ ...banner, popupDelaySeconds: 2 }] })!;
-    vi.mocked(useRef).mockReturnValueOnce({ current: { showModal } }).mockReturnValueOnce({ current: { focus: vi.fn() } });
+    vi.mocked(useRef).mockReturnValueOnce({ current: { showModal, focus: vi.fn() } });
     vi.mocked(useState).mockReturnValueOnce(["pending", setState]);
     vi.mocked(useEffect).mockImplementationOnce((effect) => { effect(); });
     return popup.type(popup.props);
