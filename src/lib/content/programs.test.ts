@@ -1,4 +1,5 @@
 import { eq, sql } from "drizzle-orm";
+import { NodePgSession } from "drizzle-orm/node-postgres";
 import { updateTag } from "next/cache";
 import { beforeEach, expect, test, vi } from "vitest";
 import { createProgram, restoreProgramTemplateAction, setProgramState, updateProgram } from "../../app/admin/programas/actions";
@@ -6,9 +7,11 @@ import { updateContentSettingsAction } from "../../app/admin/catalogos/actions";
 import { programQuoteUrl } from "../../components/programs/detail";
 import { getDb } from "../../db/client";
 import { registerTestSchema } from "../../db/test-schema";
-import { categories, cruiseLines, destinations, programListItems, programs, settings, stateChanges, users } from "../../db/schema";
+import { cruiseLines, programListItems, programs, settings, stateChanges, users } from "../../db/schema";
+import { listAdminAudit } from "../admin/audit";
 import type { Role } from "../auth/session";
 import { formatDepartureDate } from "./format";
+import { parseProgramInput } from "./programs";
 import { getContentSettings, updateContentSettings } from "./settings";
 
 registerTestSchema();
@@ -46,6 +49,16 @@ beforeEach(async () => {
     ids[role] = user.id;
   }
   signInAs("producto");
+});
+
+test("021 R7: formats new and edited titles and cities and preserves values an editor resubmits unchanged", async () => {
+  const { id } = await created({ ...PERU, title: "  RUTA   POR EL PERÚ ", cities: ["LIMA", "SAN JOSÉ DE MAYO"] });
+  expect((await allPrograms())[0]).toMatchObject({ title: "Ruta por el Perú", cities: ["Lima", "San José de Mayo"] });
+  await db().update(programs).set({ title: "  RUTA ANTIGUA ", cities: [" LIMA ", ""] }).where(eq(programs.id, id));
+  expect(await updateProgram(id, 1, { days: 9, title: "RUTA ANTIGUA", cities: ["LIMA"] })).toEqual({ version: 2 });
+  expect((await allPrograms())[0]).toMatchObject({ days: 9, title: "  RUTA ANTIGUA ", cities: [" LIMA ", ""] });
+  expect(await updateProgram(id, 2, { title: "NUEVA RUTA", cities: ["LOS ÁNGELES"] })).toEqual({ version: 3 });
+  expect((await allPrograms())[0]).toMatchObject({ title: "Nueva Ruta", cities: ["Los Ángeles"] });
 });
 
 test("017 R9: only administrators can set or clear an absolute HTTPS terms URL", async () => {
@@ -147,7 +160,7 @@ test("R13: a code already in use is DUPLICATE_CODE and nothing is written", asyn
 
   expect(await createProgram({ ...PERU, title: "Turquía" })).toEqual({ error: "DUPLICATE_CODE" });
 
-  expect(await allPrograms()).toMatchObject([{ mtpeCode: 10038, title: PERU.title }]);
+  expect(await allPrograms()).toMatchObject([{ mtpeCode: 10038, title: "Perú Mágico" }]);
 });
 
 test.each([
@@ -178,12 +191,47 @@ test("R9: of two saves from the same version the first wins and the second is a 
   expect(await allPrograms()).toMatchObject([{ title: "Primero", days: 9, nights: 7, version: 2 }]);
 });
 
-test("015 R2: create and edit accept the new program fields and validate catalog references", async () => {
-  const [destination] = await db().insert(destinations).values({ name: "Perú" }).returning();
-  const [category] = await db().insert(categories).values({ name: "Circuitos" }).returning();
+test.each([
+  ["estandar", { tier: "estandar" }], ["confort", { tier: "confort" }], ["plus", { tier: "plus" }],
+  ["", { tier: null }], ["  ", { tier: null }], [null, { tier: null }], ["premium", null], [1, null],
+])("024 R6: validates program tier %j", (tier, expected) => {
+  expect(parseProgramInput({ tier }, "update")).toEqual(expected);
+});
+
+test("024 R6: saves and clears the optional tier with versioning and an audit entry", async () => {
+  const { id } = await created();
+  expect(await allPrograms()).toMatchObject([{ tier: null, version: 1 }]);
+  expect(await updateProgram(id, 1, { tier: "confort" })).toEqual({ version: 2 });
+  expect(await allPrograms()).toMatchObject([{ tier: "confort", version: 2 }]);
+  const actor = { userId: ids.producto!, role: "producto" } as const;
+  const { items } = await listAdminAudit(actor, { actor: actor.userId, record: "MTPE-10038", action: "cambio" });
+  expect(items).toMatchObject([{ summary: "Categoría" }]);
+  expect(await updateProgram(id, 1, { tier: "plus" })).toEqual({ error: "conflict" });
+  expect(await updateProgram(id, 2, { tier: "" })).toEqual({ version: 3 });
+  expect(await allPrograms()).toMatchObject([{ tier: null, version: 3 }]);
+});
+
+test.each(["borrador", "publicado", "retirado"] as const)("021 edits the new fields and rejects a stale edit in %s", async (state) => {
+  const queries = vi.spyOn(NodePgSession.prototype, "prepareQuery");
+  const { id } = await created({ ...PERU, destination: "  Valle Azul  ", flightLabel: "Vuelo incluido" });
+  const insert = queries.mock.calls.map(([query]) => query.sql).find((statement) => statement.includes('insert into "programs"'));
+  queries.mockRestore();
+  expect(insert).toContain('"flight_label_typed"');
+  expect(insert).not.toMatch(/"destination_id"|"category_id"|"flight_label"/);
+
+  await db().update(programs).set({ state }).where(eq(programs.id, id));
+  expect(await allPrograms()).toMatchObject([{ state, destination: "Valle Azul", flightLabelTyped: "Vuelo incluido" }]);
+  expect(await updateProgram(id, 1, { flightLabel: "vuelo incluido" })).toEqual({ error: "validation" });
+
+  expect(await updateProgram(id, 1, { destination: "   ", flightLabel: null })).toEqual({ version: 2 });
+  expect(await updateProgram(id, 1, { destination: "Valle Verde", flightLabel: "Vuelo no incluido" })).toEqual({ error: "conflict" });
+  expect(await allPrograms()).toMatchObject([{ state, destination: null, flightLabelTyped: null, version: 2 }]);
+  expect(await updateProgram(id, 2, { destination: "  Valle Verde ", flightLabel: "Vuelo no incluido" })).toEqual({ version: 3 });
+  expect(await allPrograms()).toMatchObject([{ state, destination: "Valle Verde", flightLabelTyped: "Vuelo no incluido", version: 3 }]);
+});
+
+test("015 R2: create and edit preserve the optional program details", async () => {
   const fields = {
-    destinationId: destination.id,
-    categoryId: category.id,
     bookingUrl: "https://example.com/book",
     descriptionUrl: "https://example.com/description",
     reelUrl: "https://example.com/reel",
@@ -201,7 +249,7 @@ test("015 R2: create and edit accept the new program fields and validate catalog
   expect(await updateProgram(id, 1, { destinationId: missing })).toEqual({ error: "validation" });
   expect(await updateProgram(id, 1, { categoryId: missing })).toEqual({ error: "validation" });
   expect(await updateProgram(id, 1, { bookingUrl: "javascript:void(0)" })).toEqual({ error: "validation" });
-  const cleared = { categoryId: null, destinationId: null, bookingUrl: null, useGlobalConditions: true };
+  const cleared = { bookingUrl: null, useGlobalConditions: true };
   expect(await updateProgram(id, 1, cleared)).toEqual({ version: 2 });
   expect(await allPrograms()).toMatchObject([{ ...cleared, version: 2 }]);
 });
@@ -241,7 +289,7 @@ test("updateProgram rejects bad ids, versions and data with validation", async (
     expect(await updateProgram(badId, version, data)).toEqual({ error: "validation" });
   }
   expect(await createProgram({ ...PERU, nights: 2_147_483_648 })).toEqual({ error: "validation" });
-  expect(await allPrograms()).toMatchObject([{ title: PERU.title, version: 1 }]);
+  expect(await allPrograms()).toMatchObject([{ title: "Perú Mágico", version: 1 }]);
 });
 
 test("013 R2: «Nuevo» badge are saved on create and update, and cleared to null", async () => {
@@ -316,7 +364,7 @@ test("R7: Marketing is rejected on the server and nothing is written", async () 
   expect(await updateProgram(id, 1, { title: "Marketing" })).toEqual({ error: "forbidden" });
   expect(await setProgramState(id, "publicado", "Motivo")).toEqual({ error: "forbidden" });
 
-  expect(await allPrograms()).toMatchObject([{ title: PERU.title, state: "borrador", version: 1 }]);
+  expect(await allPrograms()).toMatchObject([{ title: "Perú Mágico", state: "borrador", version: 1 }]);
   expect(await db().$count(stateChanges)).toBe(0);
 });
 

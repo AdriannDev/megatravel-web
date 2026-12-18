@@ -14,16 +14,17 @@ import * as remove from "../../../lib/content/delete";
 import * as departures from "../../../lib/content/departures";
 import { searchPrograms } from "../../../lib/content/editor";
 import * as programs from "../../../lib/content/programs";
+import { saveVisualResource } from "../../../lib/media/program-media";
 
 // Errors carry a code. Spec 016 R4 adds a message for publication blocked by Operations.
 // DB errors keep only operation + SQLSTATE: Drizzle embeds catalog text and account ids in them (A-01, art. 13).
 const FORBIDDEN: programs.ContentError = { error: "forbidden" };
 
 // Same check as assertCan; the call stays literal here because guard.test.ts looks for requireRole in action files.
-async function actor(action: Action, extra?: Action) {
+async function actor(action: Action, ...extra: Action[]) {
   try {
     const { userId, role } = await requireRole(...PERMISSIONS[action]);
-    return !extra || can(extra, role) ? userId : null;
+    return extra.every((permission) => can(permission, role)) ? userId : null;
   } catch (error) {
     if (error instanceof ForbiddenError) return null;
     throw error;
@@ -46,31 +47,34 @@ export async function createProgram(data: unknown): Promise<Awaited<ReturnType<t
 
 /** Spec 011 R5: saves the first draft and its selected Word blocks in one transaction. */
 export async function createProgramFromWordAction(data: unknown, selection: unknown) {
-  const userId = await actor("programs.write", blocks.wordRatesPermission(selection));
+  const userId = await actor("programs.write", ...blocks.wordPermissions(selection));
   if (!userId) return FORBIDDEN;
   return invalidateOnSuccess(redactDbErrors("createProgramFromWord", () => blocks.saveWordDraft(data, selection, userId)));
 }
 
 /** Spec 011 R4: returns editor changes to stage, preserving unselected local list kinds. */
 export async function prepareWordBlocksAction(selection: unknown, currentLists: unknown = []) {
-  const userId = await actor("programs.write", blocks.wordRatesPermission(selection));
+  const userId = await actor("programs.write", ...blocks.wordPermissions(selection));
   if (!userId) return FORBIDDEN;
   const changes = blocks.prepareWordBlocks(selection, currentLists);
-  return changes && (Object.keys(changes.general).length || Object.keys(changes.groups).length) ? changes : programs.VALIDATION;
+  return changes && (Object.keys(changes.general).length || Object.keys(changes.groups).length || changes.notes || changes.departures)
+    ? changes : programs.VALIDATION;
 }
 
 /** Spec 011 R4: saves an editor group after explicitly confirming any public effect. */
 export async function saveWordProgramGroupAction(id: unknown, version: unknown, group: unknown, data: unknown, confirmPublicEffect: unknown = false) {
   const known = blocks.isWordGroup(group) ? group : null;
-  const extra = known === "hotels" || known === "rates" ? blocks.blockAction(known) : undefined;
-  const userId = await actor("programs.write", extra);
+  const note = group === "rateNotes" || group === "supplementNotes";
+  const general = group === "general" ? programs.parseProgramInput(data, "update") : null;
+  const hasPriceNotes = general && ["hotelNotes", "rateNotes", "supplementNotes"].some((key) => Object.hasOwn(general, key));
+  const userId = await actor("programs.write", note || hasPriceNotes ? "rates.write" : known ? blocks.blockAction(known) : "programs.write");
   if (!userId) return FORBIDDEN;
   if (!programs.isId(id) || !programs.isVersion(version) || typeof confirmPublicEffect !== "boolean") return programs.VALIDATION;
 
   const programId = id.toLowerCase();
-  const general = group === "general" ? programs.parseProgramInput(data, "update") : null;
+  const fields = note ? programs.parseProgramInput({ [group]: data }, "update") : general;
   const rows = known ? blocks.parseWordGroupRows(known, data) : null;
-  const write = general ? () => programs.updateProgram(programId, version, general, userId)
+  const write = fields ? () => programs.updateProgram(programId, version, fields, userId)
     : known && rows ? () => blocks.saveBlock(programId, version, known, rows, userId) : null;
   if (!write) return programs.VALIDATION;
 
@@ -84,12 +88,28 @@ export async function saveWordProgramGroupAction(id: unknown, version: unknown, 
   }));
 }
 
+/** Word departures start as drafts, outside the published catalog. */
+export async function saveWordDeparturesAction(id: unknown, version: unknown, data: unknown) {
+  const userId = await actor("programs.write", "departures.write");
+  if (!userId) return FORBIDDEN;
+  const rows = departures.parseWordDepartures(data);
+  if (!programs.isId(id) || !programs.isVersion(version) || !rows) return programs.VALIDATION;
+  return redactDbErrors("saveWordDepartures", () => departures.saveWordDepartures(id.toLowerCase(), version, rows, userId));
+}
+
 export async function updateProgram(id: unknown, version: unknown, data: unknown) {
   const userId = await actor("programs.write");
   if (!userId) return FORBIDDEN;
   const input = programs.parseProgramInput(data, "update");
   if (!programs.isId(id) || !programs.isVersion(version) || !input) return programs.VALIDATION;
   return invalidateOnSuccess(redactDbErrors("updateProgram", () => programs.updateProgram(id, version, input, userId)));
+}
+
+export async function saveVisualResourceAction(id: unknown, version: unknown, data: unknown) {
+  const userId = await actor("programs.write", "program_media.write");
+  if (!userId) return FORBIDDEN;
+  if (!programs.isId(id) || !programs.isVersion(version)) return programs.VALIDATION;
+  return invalidateOnSuccess(redactDbErrors("saveVisualResource", () => saveVisualResource(id, version, data, userId)));
 }
 
 export async function restoreProgramTemplateAction(id: unknown, version: unknown, target: unknown) {
@@ -148,7 +168,7 @@ export async function updateDeparture(id: unknown, version: unknown, data: unkno
   return invalidateOnSuccess(redactDbErrors("updateDeparture", () => departures.updateDeparture(id, version, input, userId)));
 }
 
-/** Spec 016 R4: adjust available quota and record the reason in Operations. */
+/** Spec 025 R8: set total quota and record the reason in Operations. */
 export async function updateQuota(id: unknown, version: unknown, quota: unknown, reason: unknown) {
   const userId = await actor("operations.movements");
   if (!userId) return FORBIDDEN;

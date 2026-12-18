@@ -6,7 +6,7 @@ import { getDb } from "../../db/client";
 import { registerTestSchema } from "../../db/test-schema";
 import { cmsAuditEvents, departures, programs, promotions, users } from "../../db/schema";
 import type { Role } from "../auth/session";
-import { listPromotions } from "./promotions";
+import { listPromotions, parsePromotionInput } from "./promotions";
 import { isPromotionActive } from "./rules";
 
 registerTestSchema();
@@ -38,22 +38,37 @@ beforeEach(async () => {
   login("marketing");
 });
 
-test("upsertPromotion creates at version 1, then replaces fields and style only with the current version (ADR-005)", async () => {
-  const id = await promotion();
-  expect(await upsertPromotion(id, { ...SUMMER, label: " Invierno ", endsOn: "2027-02-28", style: "flash_sale" }, 1)).toEqual({ id, version: 2 });
-  const replaced = { label: "Invierno", color: "#FF6600", startsOn: "2027-01-01", endsOn: "2027-02-28", style: "flash_sale", version: 2, createdBy: people.marketing };
+test("024 R9: saves the campaign design and style with versioning and keeps the design on rename", async () => {
+  const campaign = { ...SUMMER, design: "san_valentin", style: "triple_incentivo" };
+  const created = await upsertPromotion(null, campaign);
+  expect(created).toEqual({ id: expect.any(String), version: 1 });
+  const { id } = created as { id: string };
+  expect(await upsertPromotion(id, { ...campaign, design: "ano_nuevo" }, 1)).toEqual({ id, version: 2 });
+  expect(await upsertPromotion(id, { ...SUMMER, name: "Invierno", label: " Invierno ", style: campaign.style }, 2)).toEqual({ id, version: 3 });
+  const replaced = { ...SUMMER, name: "Invierno", label: "Invierno", design: "ano_nuevo", style: campaign.style, version: 3, createdBy: people.marketing };
   expect(await conn().select().from(promotions)).toMatchObject([replaced]);
   // A second editor still holding version 1 changes nothing; a missing id is also a conflict.
-  expect(await upsertPromotion(id, { ...SUMMER, style: "cinta" }, 1)).toEqual({ error: "conflict" });
+  expect(await upsertPromotion(id, campaign, 1)).toEqual({ error: "conflict" });
   expect(await upsertPromotion(MISSING, SUMMER, 1)).toEqual({ error: "conflict" });
   expect(await conn().select().from(promotions)).toMatchObject([replaced]);
   const events = await conn().select().from(cmsAuditEvents).where(eq(cmsAuditEvents.entityId, id));
-  expect(events.map(({ action }) => action).sort()).toEqual(["alta", "cambio"]);
-  expect(events).toContainEqual(expect.objectContaining({ entity: "promotion", actor: people.marketing, action: "cambio" }));
+  expect(events.map(({ action }) => action).sort()).toEqual(["alta", "cambio", "cambio"]);
+  for (const action of ["alta", "cambio"]) {
+    expect(events).toContainEqual(expect.objectContaining({ entity: "promotion", actor: people.marketing, action,
+      summary: { fields: expect.arrayContaining(["style", "design"]) } }));
+  }
+});
+
+test("024 R9: accepts each label design and rejects the retired card style", () => {
+  for (const design of ["generica", "fiestas_patrias", "semana_santa", "crucero_mega", "ano_nuevo", "san_valentin"]) {
+    expect(parsePromotionInput({ ...SUMMER, design, style: "triple_incentivo" })).toMatchObject({ design, style: "triple_incentivo" });
+  }
+  expect(parsePromotionInput({ ...SUMMER, style: "cinta" })).toBeNull();
 });
 
 test("upsertPromotion rejects bad fields, unknown style, and an edit without a valid version (or a create with one); writes nothing", async () => {
-  const bad = [{ name: " " }, { color: "#F60" }, { label: undefined }, { endsOn: "2027-02-30" }, { startsOn: "2027-02-01" }, { extra: 1 }, { style: "oferta" }, { style: null }];
+  const bad = [{ name: " " }, { color: "#F60" }, { label: undefined }, { endsOn: "2027-02-30" }, { startsOn: "2027-02-01" }, { extra: 1 },
+    { style: "oferta" }, { style: "cinta" }, { style: null }, { design: "verano" }, { design: null }];
   for (const change of bad) expect(await upsertPromotion(null, { ...SUMMER, ...change })).toEqual({ error: "validation" });
   expect(await upsertPromotion(null, SUMMER, 1)).toEqual({ error: "validation" });
   expect(await conn().$count(promotions)).toBe(0);
@@ -69,9 +84,9 @@ test("listPromotions returns every promotion with style and version, latest star
   await conn().update(departures).set({ promotionId: featured.id }).where(eq(departures.id, trips[1]));
   const rows = await listPromotions();
   expect(rows.map((row) => row.label)).toEqual(["C", "A", "B"]);
-  expect(Object.keys(rows[0]).sort()).toEqual(["color", "endsOn", "id", "label", "linkedDepartures", "name", "startsOn", "style", "updatedAt", "version"]);
+  expect(Object.keys(rows[0]).sort()).toEqual(["color", "design", "endsOn", "id", "label", "linkedDepartures", "name", "startsOn", "style", "updatedAt", "version"]);
   expect(rows.map((row) => row.linkedDepartures)).toEqual([2, 0, 0]);
-  expect(rows[0]).toMatchObject({ style: "estandar", version: 1 });
+  expect(rows[0]).toMatchObject({ design: "generica", style: "estandar", version: 1 });
 });
 
 test("upsertPromotion rejects a reserved label of the catalog filter (013 api.md §2), in any case and with spaces", async () => {

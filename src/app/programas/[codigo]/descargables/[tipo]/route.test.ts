@@ -2,14 +2,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sampleProgram } from "../../../../../lib/documents/program-fixture";
 import { GET } from "./route";
 
-const { source, published, render } = vi.hoisted(() => ({
-  source: vi.fn(), published: vi.fn(), render: vi.fn(),
+const { source, published, render, where, media } = vi.hoisted(() => ({
+  source: vi.fn(), published: vi.fn(), render: vi.fn(), where: vi.fn(), media: vi.fn(),
 }));
 
 vi.mock("../../../../../lib/content/export", () => ({
   getAutomaticDocumentSource: source, getPublishedProgramJson: published,
 }));
 vi.mock("../../../../../lib/documents/render", () => ({ renderProgramDocument: render }));
+vi.mock("../../../../../db/client", () => ({ getDb: () => ({ select: () => ({ from: () => ({ where }) }) }) }));
+vi.mock("../../../../../lib/media/program-media", () => ({ getProgramMedia: media }));
+
+const galleryPhoto = { url: "https://media.example/primera.jpg", alt: "Vista de prueba" };
 
 function get(tipo = "pdf", codigo = "1234") {
   return GET(new Request("https://programas.example/"), { params: Promise.resolve({ codigo, tipo }) });
@@ -35,6 +39,8 @@ beforeEach(() => {
   vi.spyOn(console, "info").mockImplementation(() => {});
   source.mockResolvedValue({ program: sampleProgram, programVersion: 3 });
   render.mockResolvedValue(Buffer.from("complete attachment"));
+  where.mockResolvedValue([{ id: "programa-de-prueba" }]);
+  media.mockResolvedValue({ media: { gallery: [] } });
 });
 
 afterEach(() => {
@@ -43,6 +49,24 @@ afterEach(() => {
 });
 
 describe("descarga automática", () => {
+  it("usa la primera foto de galería y omite los medios en condiciones", async () => {
+    media.mockResolvedValue({ media: {
+      heroImage: { url: "https://media.example/portada.jpg", alt: "Portada" },
+      gallery: [galleryPhoto, { url: "https://media.example/segunda.jpg", alt: "Segunda" }],
+    } });
+    expect((await get()).status).toBe(200);
+    expect(render).toHaveBeenLastCalledWith(expect.any(Object), "pdf", expect.any(Function), galleryPhoto);
+    media.mockClear();
+    expect((await get("condiciones")).status).toBe(200);
+    expect(media).not.toHaveBeenCalled();
+  });
+
+  it("devuelve 409 cuando cambia la imagen principal durante el render", async () => {
+    media.mockResolvedValueOnce({ media: { gallery: [galleryPhoto] } })
+      .mockResolvedValueOnce({ media: { gallery: [{ ...galleryPhoto, alt: "Descripción actualizada" }] } });
+    await expectError(await get(), 409, "/programas/1234");
+  });
+
   it.each([
     ["word", "word", "descriptivo.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
     ["pdf", "pdf", "descriptivo.pdf", "application/pdf"],

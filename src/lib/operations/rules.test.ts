@@ -17,6 +17,14 @@ test("counts guaranteed, sold and available seats from movements and active pass
   expect(availableSeats({ ...row, initialQuota: 0 })).toBe(0);
 });
 
+test("subtracts only active holds from available seats", () => {
+  expect(availableSeats({ ...row, bookings: [
+    ...row.bookings,
+    { kind: "separacion", heldSeats: 3, status: "activa", passengers: [] },
+    { kind: "separacion", heldSeats: 4, status: "anulada", passengers: [] },
+  ] })).toBe(5);
+});
+
 test.each([
   ["cerrada", 0, "cerrada"], ["anulada", 2, "anulada"], ["abierta", 1, "sin_cupo"],
   ["reduccion", 2, "vendido"], ["reduccion", 3, "reduccion"], ["abierta", 3, "abierta"],

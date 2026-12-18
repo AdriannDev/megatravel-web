@@ -3,7 +3,7 @@ import { getDb } from "../../db/client";
 import { settings } from "../../db/schema";
 import { recordCmsAudit } from "../admin/audit";
 import { ForbiddenError } from "../auth/dal";
-import { safeHttpsUrl } from "./format";
+import { normalizeWhatsApp, safeHttpsUrl } from "./format";
 import { assertCan } from "./permissions";
 import { CONFLICT, isVersion, textList, VALIDATION } from "./programs";
 
@@ -44,11 +44,11 @@ export async function updateContentSettings(raw: unknown) {
       const url = value?.trim();
       input.generalTermsUrl = safeHttpsUrl(url);
       if (url && !input.generalTermsUrl) return VALIDATION;
-    } else if (key === "whatsapp" && typeof value === "string") {
-      const phone = value.trim();
-      const digits = phone.replace(/[+ ().-]/g, "");
-      if (phone && (!/^\+?[\d ().-]+$/.test(phone) || !/^[1-9]\d{6,14}$/.test(digits))) return VALIDATION;
-      input.whatsapp = digits;
+    } else if (key === "whatsapp") {
+      if (typeof value !== "string") return { error: "whatsapp_number" } as const;
+      const phone = normalizeWhatsApp(value);
+      if (phone.error) return phone;
+      input.whatsapp = phone.digits;
     } else return VALIDATION;
   }
   const fields = Object.keys(input);

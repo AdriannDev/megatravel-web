@@ -2,10 +2,15 @@ import { expect, test } from "vitest";
 import { CSV_HEADERS, encodeCsv, parseCsv } from "./csv";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
-const programHeader = "mtpe;titulo;dias;noches;destino;categoria";
+const programHeader = "mtpe;titulo;dias;noches;destino";
+
+test("021 R6: even an empty category column requires a new program template", () => {
+  expect(parseCsv("programs", bytes("mtpe;titulo;dias;noches;destino;categoria\n1;Valle Ámbar;2;1;;")))
+    .toMatchObject({ error: { code: "INVALID_HEADER", line: 1, message: expect.stringMatching(/categoria.*plantilla/i) } });
+});
 
 test("accepts a BOM, CRLF, quotes, tildes, multiline fields and a trailing empty record", () => {
-  const csv = '\ufeff' + programHeader + '\r\n1;"Perú; ""Cusco""\r\ny Puno";3;2;;\r\n;;;;;\r\n';
+  const csv = '\ufeff' + programHeader + '\r\n1;"Perú; ""Cusco""\r\ny Puno";3;2;\r\n;;;;\r\n';
   expect(parseCsv("programs", bytes(csv))).toMatchObject({
     rows: [{ line: 2, cells: { mtpe: "1", titulo: 'Perú; "Cusco"\r\ny Puno' } }],
   });
@@ -30,7 +35,7 @@ test.each([
 });
 
 test("reports the first physical line of a wrong-width record and the next record", () => {
-  expect(parseCsv("programs", bytes(programHeader + '\n1;"Dos\nlíneas";2\n2;Otro;5;4;;'))).toMatchObject({
+  expect(parseCsv("programs", bytes(programHeader + '\n1;"Dos\nlíneas";2\n2;Otro;5;4;'))).toMatchObject({
     rows: [{ line: 2, cells: null }, { line: 4, cells: { mtpe: "2" } }],
   });
 });
@@ -49,7 +54,7 @@ test.each([["departures", 500], ["programs", 100]] as const)("enforces the %s ro
 });
 
 test("accepts exactly 1 MiB and rejects one byte over", () => {
-  const row = programHeader + "\n1;T;1;0;;";
+  const row = programHeader + "\n1;T;1;0;";
   const csv = row.padEnd(1024 * 1024, "x");
   expect(parseCsv("programs", bytes(csv))).toHaveProperty("rows");
   expect(parseCsv("programs", bytes(csv + "x"))).toMatchObject({ error: { code: "PAYLOAD_TOO_LARGE" } });

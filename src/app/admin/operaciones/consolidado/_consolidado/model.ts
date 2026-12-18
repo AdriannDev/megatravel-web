@@ -51,8 +51,8 @@ export function dateBefore(date: string, days: number | null): string | undefine
 export const inOperation = (row: OperationRow, today: string) => row.opState !== "cerrada" && row.opState !== "anulada" && row.date >= today;
 
 export type ColumnId =
-  | "code" | "zone" | "name" | "airline" | "date" | "type" | "fare" | "airDue" | "current" | "sold" | "free" | "status" | "urgency"
-  | "initial" | "duration" | "pt" | "ptQty" | "ptDue" | "public";
+  | "code" | "zone" | "name" | "tier" | "airline" | "date" | "type" | "fare" | "airDue" | "current" | "sold" | "free" | "status" | "urgency"
+  | "duration" | "pt" | "ptQty" | "ptDue";
 export type Column = {
   id: ColumnId;
   label: string;
@@ -63,10 +63,13 @@ export type Column = {
   value: (row: OperationRow) => number | string;
 };
 
+const tierLabels = { estandar: "Estándar", confort: "Confort", plus: "Plus" } satisfies Record<NonNullable<OperationRow["tier"]>, string>;
+
 export const COLUMNS: readonly Column[] = [
   { id: "code", label: "MTPE", width: 112, value: (row) => row.mtpe },
   { id: "zone", label: "Zona", width: 92, value: zoneName },
   { id: "name", label: "Programa", width: 184, value: (row) => row.programName },
+  { id: "tier", label: "Categoría", width: 96, value: (row) => row.tier ? tierLabels[row.tier] : "—" },
   { id: "airline", label: "Aerolínea", width: 96, value: airlineName },
   { id: "date", label: "Salida", width: 100, sort: (row) => row.date, value: (row) => formatDate(row.date) },
   { id: "type", label: "Tipo", width: 104, sort: (row) => row.type, value: (row) => TYPE_LABELS[row.type] },
@@ -77,13 +80,15 @@ export const COLUMNS: readonly Column[] = [
   { id: "free", label: "Disp.", width: 64, value: (row) => row.available },
   { id: "status", label: "Estatus", width: 92, value: (row) => STATUS_LABELS[row.status] },
   { id: "urgency", label: "Alerta", width: 96, value: (row) => row.alertLevel ? alertLevels[row.alertLevel].label : "—" },
-  { id: "initial", label: "Cupo inicial", width: 96, optional: true, value: (row) => row.initialQuota },
   { id: "duration", label: "Duración", width: 120, optional: true, value: formatDuration },
   { id: "pt", label: "PT", width: 96, optional: true, value: (row) => row.pt || "—" },
   { id: "ptQty", label: "Cantidad PT", width: 96, optional: true, value: (row) => row.ptQty ?? "—" },
   { id: "ptDue", label: "T/L PT", width: 104, optional: true, sort: (row) => row.ptDeadline ?? "9999", value: (row) => formatDate(row.ptDeadline) },
-  { id: "public", label: "Vista web", width: 136, optional: true, value: (row) => row.webLabel },
 ];
+
+export function optionalColumnIds(columns: readonly string[]): ColumnId[] {
+  return COLUMNS.filter(({ id, optional }) => optional && columns.includes(id)).map(({ id }) => id);
+}
 
 export const EMPTY_FILTERS = { search: "", zone: "", airline: "", month: "", status: "", type: "", urgency: "", from: "", to: "", public: "" };
 export type Filters = typeof EMPTY_FILTERS;

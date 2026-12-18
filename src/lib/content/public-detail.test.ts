@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vit
 import { cacheLife, cacheTag } from "next/cache";
 import { readFileSync } from "node:fs";
 import { eq, sql } from "drizzle-orm";
-import { airlines, countries, departures, mediaAssets, optionalTours, programAirlines, programCountries, programDownloads, programMedia, programOptionalTours, programRelated, programs, programZones, settings, tourCatalog, zones } from "../../db/schema";
+import { airlines, countries, departures, mediaAssets, optionalTours, programAirlines, programCountries, programDownloads, programMedia, programOptionalTours, programRelated, programs, programZones, promotions, settings, tourCatalog, zones } from "../../db/schema";
 import { getDb } from "../../db/client";
 import { registerTestSchema } from "../../db/test-schema";
 import { getAgencyConfig, getPublishedProgramDetail, parsePublicProgramCode } from "./public-detail";
@@ -49,7 +49,7 @@ const codesOf = async (code: number) => (await getPublishedProgramDetail(code))?
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: NOW });
   env();
-  await conn().execute(sql`truncate ${programs}, ${zones}, ${mediaAssets}, ${countries}, ${airlines}, ${tourCatalog} cascade`);
+  await conn().execute(sql`truncate ${programs}, ${zones}, ${mediaAssets}, ${countries}, ${airlines}, ${tourCatalog}, ${promotions} cascade`);
   await conn().update(settings).set({ timezone: "America/Lima", whatsapp: "+51 999 888 777", defaultConditions: [], legalNotice: "  ", generalTermsUrl: null });
   const [orient, asia, med] = await conn().insert(zones).values([{ name: "Medio Oriente" }, { name: "Asia" }, { name: "Mediterráneo" }]).returning();
   const common = { state: "publicado", days: 8, nights: 7 } as const;
@@ -109,6 +109,16 @@ beforeEach(async () => {
 const img = (key: string) => ({ url: `https://media.test/develop/programas/${key}.webp`, alt: `Alt ${key}` });
 
 describe("getPublishedProgramDetail against PostgreSQL (R16, R18, R20, R22)", () => {
+  test("024 R12: departures carry their promotion's identity and design", async () => {
+    const db = conn();
+    const [program] = await db.select({ id: programs.id }).from(programs).where(eq(programs.mtpeCode, 10038));
+    const campaign = { name: "Campaña", label: "Escapadas", color: "#FF5420", style: "triple_incentivo", design: "san_valentin" } as const;
+    const [{ id }] = await db.insert(promotions).values(campaign).returning();
+    await db.update(departures).set({ promotionId: id }).where(eq(departures.programId, program.id));
+    const detail = await getPublishedProgramDetail(10038);
+    expect(detail?.program.departures[0].promotion).toEqual({ id, label: campaign.label, color: campaign.color,
+      style: campaign.style, design: campaign.design });
+  });
   test("006 B3: an effective conditions template enables the same automatic download in the editor and public detail", async () => {
     const db = conn();
     const [program] = await db.update(programs).set({ useGlobalConditions: true, legalNotice: "<p>Aviso propio</p>" })
@@ -205,12 +215,13 @@ describe("getPublishedProgramDetail against PostgreSQL (R16, R18, R20, R22)", ()
     expect(await codesOf(10038)).toEqual(codes.toReversed().slice(0, 8));
   });
 
-  test("017 R8 and R9: detail adds linked flags, logos, tours and terms while retaining the legacy program", async () => {
+  test("021 and 025 R4: detail resolves images for shared and own tours in order", async () => {
     const db = conn();
     const [{ id: programId }] = await db.select({ id: programs.id }).from(programs).where(eq(programs.mtpeCode, 10038));
     const flagKey = "develop/paises_banderas/tr.webp";
     const logoKey = "develop/aerolineas/tk.webp";
     const tourKey = "develop/tours_opcionales/bosforo.webp";
+    const ownTourKey = "develop/tours_opcionales/sample.webp";
     const [grecia, turquia] = await db.insert(countries).values([
       { name: "Grecia", iso2: "GR" }, { name: "Turquía", iso2: "TR", flagKey },
     ]).returning();
@@ -219,26 +230,36 @@ describe("getPublishedProgramDetail against PostgreSQL (R16, R18, R20, R22)", ()
     ]).returning();
     const [photo] = await db.insert(mediaAssets).values({ folder: "tours_opcionales", kind: "image", source: "r2", objectKey: tourKey,
       mimeType: "image/webp", bytes: 10, width: 10, height: 10, sha256: "b".repeat(64), title: "Tour", alt: "Bósforo" }).returning();
+    const [ownPhoto] = await db.insert(mediaAssets).values({ folder: "tours_opcionales", kind: "image", source: "r2", objectKey: ownTourKey,
+      mimeType: "image/webp", bytes: 10, width: 10, height: 10, sha256: "c".repeat(64), title: "Imagen de ejemplo" }).returning();
     const [tour] = await db.insert(tourCatalog).values({ name: "Bósforo", body: "Paseo <b>en barco</b>", amount: "49.50", city: "Estambul", mediaAssetId: photo.id }).returning();
     await db.insert(programCountries).values([turquia, grecia].map(({ id: targetId }) => ({ programId, targetId })));
     await db.insert(programAirlines).values([turkish, iberia].map(({ id: targetId }) => ({ programId, targetId })));
     await db.insert(programOptionalTours).values({ programId, tourId: tour.id, position: 1 });
-    await db.insert(optionalTours).values({ programId, name: "Visita guiada", body: "Casco antiguo", position: 2 });
+    await db.insert(optionalTours).values([
+      { programId, name: "Visita guiada", body: "Casco antiguo", position: 2, mediaAssetId: ownPhoto.id },
+      { programId, name: "Visita libre", body: "Museo", position: 3 },
+    ]);
     const generalTermsUrl = "https://example.com/terminos";
     await db.update(settings).set({ generalTermsUrl });
 
     const detail = await getPublishedProgramDetail(10038);
     expect(detail?.countries).toStrictEqual([
-      { name: "Grecia", iso2: "GR", flagUrl: null }, { name: "Turquía", iso2: "TR", flagUrl: `https://media.test/${flagKey}` },
+      { name: "Grecia", iso2: "GR", flagUrl: null }, { name: "Turquía", iso2: "TR", flagUrl: null },
     ]);
     expect(detail?.airlines).toStrictEqual([
       { name: "Iberia", iata: "IB", logoUrl: null, logoBg: null },
       { name: "Turkish Airlines", iata: "TK", logoUrl: `https://media.test/${logoKey}`, logoBg: "#f8fafc" },
     ]);
-    const legacyTours = [{ name: "Bósforo", body: "Paseo en barco", amount: 49.5 }, { name: "Visita guiada", body: "Casco antiguo", amount: null }];
+    const legacyTours = [
+      { name: "Bósforo", body: "Paseo en barco", amount: 49.5 },
+      { name: "Visita guiada", body: "Casco antiguo", amount: null },
+      { name: "Visita libre", body: "Museo", amount: null },
+    ];
     expect(detail?.optionalTours).toStrictEqual([
       { ...legacyTours[0], city: "Estambul", imageUrl: `https://media.test/${tourKey}` },
-      { ...legacyTours[1], city: null, imageUrl: null },
+      { ...legacyTours[1], city: null, imageUrl: `https://media.test/${ownTourKey}` },
+      { ...legacyTours[2], city: null, imageUrl: null },
     ]);
     expect(detail?.generalTermsUrl).toBe(generalTermsUrl);
     expect(detail?.program).toMatchObject({ countries: ["Grecia", "Turquía"], airlines: ["Iberia", "Turkish Airlines"], optionalTours: legacyTours });
@@ -249,6 +270,7 @@ describe("getPublishedProgramDetail against PostgreSQL (R16, R18, R20, R22)", ()
   test("R13: related cards carry their real card image from the snapshot, or null for the brand fallback", async () => {
     const cards = (await getPublishedProgramDetail(10038))?.relatedPrograms;
     expect(cards?.map((card) => [card.program.code, card.image])).toEqual([[10040, null], [10041, img("card")], [10039, null], [10042, null], [10043, null]]);
+    expect(cards?.[0]).not.toHaveProperty("display");
   });
 
   test("R14: a published program loads its media by slot and order, without internal ids", async () => {
@@ -259,6 +281,10 @@ describe("getPublishedProgramDetail against PostgreSQL (R16, R18, R20, R22)", ()
     });
     expect(detail?.passengerPhotos).toEqual([{ ...img("pax"), caption: "Grupo de marzo" }]);
     expect(JSON.stringify(detail)).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/);
+  });
+
+  test("R2: passes the card to the detail as a last resort for the video cover", async () => {
+    expect((await getPublishedProgramDetail(10041))?.media.cardImage).toEqual(img("card"));
   });
 
   test("R14, RF-09: a program without media gets empty slots, so ProgramDetail hides those blocks", async () => {

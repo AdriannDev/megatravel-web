@@ -186,10 +186,10 @@ test("links accept only HTTPS, social content offers only Enlace and documents e
     { onChange: (event: { currentTarget: { value: string } }) => void };
 
   for (const kind of ["word", "pdf"]) {
-    expect(card(kind)).toMatch(/<button(?![^>]*disabled)[^>]*>Auto CMS/);
+    expect(card(kind)).toMatch(/<button(?![^>]*disabled)[^>]*>Automático/);
     expect(card(kind)).toContain(">Subir archivo");
   }
-  expect(card("social")).not.toContain("Auto CMS");
+  expect(card("social")).not.toContain("Automático");
   expect(card("social")).not.toContain(">Subir");
 
   link().onChange({ currentTarget: { value: "http://drive.example.test/kit" } });
@@ -240,7 +240,7 @@ test("read-only roles see the images, captions and downloads without controls", 
   const media = { hero: [photo("h1")], card: [], gallery: [photo("g1"), photo("g2")], passenger: [photo("p1", "Pie de pasajero")] };
   const downloads = { social: { kind: "social" as const, mode: "link" as const, url: "https://drive.example.test/kit", fileName: null, bytes: null } };
   const markup = renderToStaticMarkup(<>
-    <Media data={general} media={media} downloads={downloads} programId={general.id} />
+    <Media media={media} downloads={downloads} programId={general.id} />
     <Block8 items={media.passenger} />
   </>);
 
@@ -255,20 +255,20 @@ test("Auto CMS keeps the saved link until confirmation and preserves the selecti
   const { tree, named, commit } = harness((editing) => <Downloads programId={general.id} editing={editing}
     items={{ word: { kind: "word", mode: "link", url: "https://example.test/viaje", fileName: null, bytes: null } }} />);
   const card = () => renderToStaticMarkup(<>{tree().find(({ props }) => props["data-download"] === "word")}</>);
-  named("Auto CMS").onClick?.();
+  named("Automático").onClick?.();
   expect(card()).toContain("Se genera al descargar con los datos publicados del programa");
   expect(card()).toContain("Guardado: Enlace");
-  named("Volver a Auto CMS").onClick?.();
+  named("Volver a automático").onClick?.();
   expect(commit).not.toHaveBeenCalled();
   named("Cancelar").onClick?.();
-  named("Volver a Auto CMS").onClick?.();
+  named("Volver a automático").onClick?.();
   named("Confirmar sustitución").onClick?.();
   expect(card()).toContain("Guardando…");
   await vi.waitFor(() => expect(commit).toHaveResolved());
   expect(setProgramDownloadAutoAction).toHaveBeenCalledExactlyOnceWith(general.id, 7, "word");
   expect(card()).toContain("Los datos cambiaron");
   expect(card()).toContain("Guardado: Enlace");
-  expect(card()).toContain("Volver a Auto CMS");
+  expect(card()).toContain("Volver a automático");
 });
 
 test("Marketing edits sections 1, 3 and 8 media while the rest of the editor stays read-only", () => {

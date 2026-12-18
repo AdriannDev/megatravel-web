@@ -1,6 +1,9 @@
 import { createHmac } from "node:crypto";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { signCsvPreview, verifyCsvPreview } from "./csv-preview";
+
+const signingKey = vi.hoisted(() => Buffer.alloc(32, 19));
+vi.mock("node:crypto", async (original) => ({ ...await original<typeof import("node:crypto")>(), randomBytes: () => signingKey }));
 
 const file = new Uint8Array([0xef, 0xbb, 0xbf, 0x31]);
 const scope = { dataset: "departures", actor: "operator-1", file } as const;
@@ -16,6 +19,20 @@ test("recovers the reviewed plan only for the exact file, operator, dataset and 
     { ...scope, file: file.subarray(1) },
   ]) expect(verifyCsvPreview("session-1", changed, token, start + 1)).toBeNull();
   expect(verifyCsvPreview("session-2", scope, token, start + 1)).toBeNull();
+});
+
+test("021 R6 invalidates previous program proofs and preserves the departure format", () => {
+  const programScope = { ...scope, dataset: "programs" } as const;
+  const session = "session-1";
+  const oldProof = (token: string) => {
+    const [payload] = token.split(".");
+    const signature = createHmac("sha256", signingKey).update("cms:csv-preview:v1\0").update(session).update("\0").update(payload).digest("base64url");
+    return `${payload}.${signature}`;
+  };
+  const token = signCsvPreview(session, programScope, reviewed, start);
+  expect(verifyCsvPreview(session, programScope, token, start)).toBe(reviewed);
+  expect(verifyCsvPreview(session, programScope, oldProof(token), start)).toBeNull();
+  expect(signCsvPreview(session, scope, reviewed, start)).toBe(oldProof(signCsvPreview(session, scope, reviewed, start)));
 });
 
 test("rejects proofs at and after expiry", () => {

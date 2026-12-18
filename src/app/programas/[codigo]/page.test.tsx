@@ -25,13 +25,13 @@ const program: PublishedProgramDetail["program"] = {
   nights: 4,
   countries: ["Perú"],
   cities: ["Cusco"],
-  category: "Circuito",
   airlines: [],
   itinerary: [],
   hotels: [],
   rates: [],
   supplements: [],
   optionalTours: [],
+  tier: null,
   flightLabel: null,
   airRoute: null,
   bookingUrl: null,
@@ -41,6 +41,7 @@ const program: PublishedProgramDetail["program"] = {
   fromPrice: 620,
   cruiseLine: null,
   newBadge: null,
+  cornerPromotion: null,
   cardPromotions: [],
   departures: [{
     date: "2027-06-12", returnDate: "2027-06-16", priceDouble: 620,
@@ -216,7 +217,7 @@ test("renders the public breadcrumb, anchor targets and configured actions", asy
   expect(markup).toMatch(/<button(?![^>]* disabled="")[^>]*>(<svg[^]*?<\/svg>)?Copiar enlace<\/button>/);
   expect(markup).toContain('href="/programas/10039"');
   expect(markup).toContain('aria-label="Ver detalles de Descubre Arequipa"');
-  expect(markup).toMatch(/<li[^>]*><span aria-hidden="true"[^>]*>🇵🇪<\/span>Perú<\/li>/);
+  expect(markup).toMatch(/<img[^>]*alt=""[^>]*src="\/flags\/pe\.svg"[^>]*\/><\/span><span>Perú<\/span>/);
   expect(markup).toMatch(/href="https:\/\/agencia\.pe\/terminos\.pdf"[^>]*>.*Ver términos y condiciones generales/);
   expect(markup).toMatch(/Machu Picchu.*USD 120.*por persona/);
   expect(markup).toContain('aria-label="Tarifa y reserva"');
@@ -262,9 +263,21 @@ test("006 R5–R6: serves all three automatic links in the initial HTML in their
   });
   const markup = (await renderPage()).replace(/\s*\n\s*/g, " ");
   const actions = markup.split('aria-label="Material del programa"')[1].split("</div>")[0];
-  expect(actions).toMatch(/href="\/programas\/10038\/descargables\/word">.*Descargar Word.*href="\/programas\/10038\/descargables\/pdf">.*Descargar PDF.*Imprimir.*Copiar enlace.*Compartir/);
+  const hint = '<span class="sr-only"> (se abre en una pestaña nueva)</span>';
+  const links = actions.match(/<a [^>]+>.*?<\/a>/g) ?? [];
+  expect(links).toHaveLength(2);
+  for (const [index, label] of ["Word", "PDF"].entries()) {
+    expect(links[index]).toContain(`href="${base}/${label.toLowerCase()}" target="_blank" rel="noopener noreferrer"`);
+    expect(links[index]).toContain(`Descargar ${label}${hint}</a>`);
+  }
+  expect(actions).not.toContain("Imprimir");
+  expect(actions).toMatch(/Descargar Word.*Descargar PDF.*Copiar enlace.*Compartir/);
   expect(actions).not.toContain("condiciones");
-  expect(markup).toMatch(/href="#condiciones".*id="condiciones".*Aviso propio del programa.*href="\/programas\/10038\/descargables\/condiciones".*Ver documento completo de condiciones \(PDF\).*descarga/);
+  expect(markup).toMatch(/href="#condiciones".*<section id="condiciones"/);
+  const conditions = markup.split('id="condiciones"')[1].split("</section>")[0];
+  expect(conditions).toMatch(/Aviso propio del programa.*<a href=.*lucide-download.*Ver documento completo de condiciones/);
+  expect(conditions).toContain(`href="${base}/condiciones" target="_blank" rel="noopener noreferrer"`);
+  expect(conditions).toContain(`Ver documento completo de condiciones (PDF)${hint}</a>`);
 });
 
 test("renders the published hero, gallery, visual, itinerary and passenger photos", async () => {
@@ -286,10 +299,12 @@ test("renders the published hero, gallery, visual, itinerary and passenger photo
   const markup = (await renderPage()).replace(/\s*\n\s*/g, " ");
 
   expect(markup.match(/<link rel="preload"[^>]*>/g)).toEqual([expect.stringContaining("cusco-hero.webp")]);
-  expect(markup).toMatch(/<img[^>]*alt="Vista de Cusco".*aria-label="Ampliar Plaza de Armas".*san-blas\.webp/);
+  expect(markup).toMatch(/<img[^>]*alt="Vista de Cusco".*aria-label="Miniaturas del programa".*aria-label="Ver Plaza de Armas".*san-blas\.webp/);
   expect(markup).toMatch(/<img[^>]*alt="Mapa del viaje a Cusco"/);
   expect(markup).toMatch(/<figure>.*<img[^>]*alt="Mercado de San Pedro".*<figcaption[^>]*>Mercado del primer día<\/figcaption><\/figure>/);
-  expect(markup).toMatch(/id="experiencias".*viajeros\.webp.*Foto de pasajero · (<!-- -->)?El grupo en Cusco/);
+  const experiences = markup.match(/<section id="experiencias"[^>]*>(.*?)<\/section>/)?.[1];
+  expect(experiences).toMatch(/<img[^>]*alt="Viajeros en Cusco"[^>]*viajeros\.webp/);
+  expect(experiences?.replace(/<[^>]*>/g, "")).not.toMatch(/Foto de pasajero|El grupo en Cusco/);
 });
 
 test.each(["abc", "MTPE-10038", "010038", "+10038", "-5", "10038.5", "10038 ", "0", "2147483648", "9999999999"])(

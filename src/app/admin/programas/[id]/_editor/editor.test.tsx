@@ -23,29 +23,29 @@ vi.mock("../../../../../lib/media/downloads", () => ({ getProgramDownloads: vi.f
 vi.mock("../../../../../lib/content/settings", () => ({ getContentSettings: async () => ({ defaultHotelNotes: ["Hoteles similares"],
   defaultRateNotes: [], defaultSupplementNotes: [] }) }));
 vi.mock("../../../../../lib/media/banners", () => ({ listBannerMediaOptions: async () => [] }));
-vi.mock("../../../../../lib/media/program-media", () => ({ getProgramMediaForEditor: vi.fn(async () => ({ hero: [], card: [], gallery: [], passenger: [] })) }));
+vi.mock("../../../../../lib/media/program-media", () => ({ getProgramMediaForEditor: vi.fn(async () => ({ hero: [], card: [], gallery: [], passenger: [], itinerary: [] })) }));
 vi.mock("../../../catalogos/actions", () => ({ upsertCatalogItemAction: vi.fn() }));
 vi.mock("../../actions", () => ({ cloneProgramAction: vi.fn(),
   saveBlockAction: vi.fn(), setProgramState: vi.fn(), updateProgram: vi.fn() }));
 const program = { id: "peru", title: "Circuito Perú", mtpeCode: 10038, version: 7, state: "borrador" as const,
-  days: 2, nights: 1, cities: ["Cusco"], origin: null, cruiseLineId: null, destinationId: null, categoryId: null,
-  airRoute: null, flightLabel: null, bookingUrl: null, descriptionUrl: null, reelUrl: null, reelCaption: null,
+  days: 2, nights: 1, cities: ["Cusco"], origin: null, cruiseLineId: null, destination: "Perú", tier: null,
+  airRoute: null, flightLabelTyped: null, bookingUrl: null, descriptionUrl: null, reelUrl: null, reelCaption: null,
   legalNotice: null, relatedSubtitle: null, hotelNotes: [], rateNotes: [], supplementNotes: [], useGlobalConditions: false, embedUrl: null,
   createdAt: new Date(0), updatedAt: new Date(0), createdBy: null, updatedBy: null };
 const badge = { newBadgeEnabled: true, newBadgeLabel: "Recién llegado", newBadgeEndsOn: "2028-02-29" };
-const general = { ...program, ...badge, destination: "Perú", category: null, cruiseLine: null,
+const general = { ...program, ...badge, flightLabel: null, cruiseLine: null,
   countries: [{ id: "pe", name: "Perú" }], zones: [], cardPromotions: [], airlines: [] };
 const progress = completeness({ program: { ...program, ...badge, useGlobalConditions: false }, countries: general.countries,
   departures: [], rates: [], listItems: [], itinerary: [], hotels: [], supplements: [], optionalTours: [], sharedTours: [] });
 
 const departure: BoardRow = {
   id: "salida", version: 3, date: "2027-03-13", retirementDate: "2027-02-11", retirementLeadDays: 30, state: "publicado",
-  priceCondition: "Por persona en habitación doble", priority: 2, quota: 12, quotaVisible: true, initialQuota: 12, guaranteed: 10,
+  priceCondition: "Por persona en habitación doble", priority: 2, quota: 12, quotaVisible: true, initialQuota: 12, guaranteed: 10, totalQuota: 10, sold: 0,
   lastSeats: false, lastSeatsSource: null, lastSeatsThreshold: 3, opState: null, priceDouble: 1500, pricePrevious: 1700, promotion: null,
   program: { id: program.id, mtpeCode: 10038, title: program.title, zoneId: null, zone: null, destination: null, days: 2, nights: 1 },
 };
 const loaded = (state: "borrador" | "publicado" = "borrador", useGlobalConditions = false) => ({
-  program: { ...program, ...badge, state, useGlobalConditions }, zone: "Perú", destination: general.destination, category: general.category, cruiseLine: general.cruiseLine, countries: general.countries,
+  program: { ...program, ...badge, state, useGlobalConditions }, zone: "Perú", cruiseLine: general.cruiseLine, countries: general.countries,
   zones: [], cardPromotions: [], defaultConditions: [], sharedTours: [], airlines: [], departures: [], rates: [], supplements: [], itinerary: [], listItems: [], hotels: [], optionalTours: [], related: [],
 });
 async function renderPage(role: "administrador" | "producto" | "marketing" | "reservas" | "ventas", seccion?: string, state?: "borrador" | "publicado") {
@@ -58,6 +58,29 @@ async function renderPage(role: "administrador" | "producto" | "marketing" | "re
   return new Response(stream).text();
 }
 const section = (html: string, key: string) => html.match(new RegExp(`<section[^>]*data-section="${key}"[^>]*>`))?.[0] ?? "";
+
+test("distinguishes an unassigned draft quota from a sold-out published departure", async () => {
+  vi.mocked(listDepartures).mockResolvedValueOnce([{ ...departure, quota: 0, state: "borrador" },
+    { ...departure, id: "publicada", quota: 0 }]);
+  const html = await renderPage("producto", "departures");
+  expect(html.match(/Sin cupo asignado/g)).toHaveLength(1);
+  expect(html).toMatch(/Sin cupo asignado.*salida-publicada.*Agotada/);
+});
+
+test.each([["marketing", true], ["ventas", false]] as const)("shows read-only itinerary days for %s and gates photo edits", async (role, canEditPhotos) => {
+  vi.mocked(getProgramMediaForEditor).mockResolvedValueOnce({
+    hero: [], card: [], gallery: [], passenger: [],
+    itinerary: [{ mediaAssetId: "foto", url: null, alt: "", title: "Cusco", caption: "Valle Sagrado", position: 0 }],
+  });
+  const html = await renderPage(role, "itinerary");
+  const block = html.match(/data-section="itinerary"[^>]*>[^]*?<\/section>/)?.[0] ?? "";
+  expect(block).toContain("Fotos del itinerario");
+  expect(block).toContain("Valle Sagrado");
+  expect(block).not.toMatch(/<(textarea|select)\b/);
+  expect(block).not.toContain("Guardar itinerario");
+  expect(block.includes("Añadir desde Biblioteca")).toBe(canEditPhotos);
+  expect(block.includes('aria-label="Pie de la foto 1"')).toBe(canEditPhotos);
+});
 
 test.each([
   ["administrador", true], ["producto", true], ["marketing", false], ["ventas", false], ["reservas", false],
@@ -72,7 +95,7 @@ test.each([
   expect(html.includes('id="editor-general" noValidate=""')).toBe(canEdit);
   // Marketing edits the program media (spec 010 R2), so only Ventas and Reservas are read only.
   expect(html.includes("Solo lectura")).toBe(!canEdit && role !== "marketing");
-  expect(html).toContain("Se usa también para el enlace «Ver descriptivo» en la portada pública.");
+  expect(html).not.toMatch(/Enlace al descriptivo|Reel del programa|name="(?:descriptionUrl|reelUrl|reelCaption)"/);
   expect(html).not.toContain("Ver ficha pública");
   if (!canEdit) {
     expect(html).toMatch(/Activar distintivo Nuevo<\/dt><dd[^>]*>Sí/);
@@ -86,8 +109,6 @@ test.each([
     expect(html).toMatch(/<input[^>]*\bmaxLength="30"[^>]*\bplaceholder="NUEVO"[^>]*\bname="newBadgeLabel"[^>]*\bvalue="Recién llegado"/);
     expect(html).toMatch(/<input[^>]*\btype="date"[^>]*\bname="newBadgeEndsOn"[^>]*\bvalue="2028-02-29"/);
     expect(html).toMatch(/<input[^>]*\btype="checkbox"[^>]*\bname="useGlobalConditions"/);
-    expect(html).toMatch(/<input[^>]*\baria-describedby="help-descriptionUrl"[^>]*\bname="descriptionUrl"/);
-    expect(html).toMatch(/<input[^>]*\bform="editor-general"[^>]*\bname="reelUrl"/);
   }
 });
 
@@ -148,7 +169,7 @@ test.each([
   expect(html).toContain('aria-label="Tabla de salidas del programa"');
   for (const column of ["Condición", "Prioridad", "Días ret."]) expect(html).toContain(`>${column}</th>`);
   expect(html).not.toContain(">Origen</th>");
-  expect(html.includes(`aria-label="Editar Cupos, ${name}"`)).toBe(allowed.quota);
+  expect(html.includes(`aria-label="Editar Disponibles, ${name}"`)).toBe(allowed.quota);
   expect(html.includes(`aria-label="Editar Precio USD, ${name}"`)).toBe(allowed.edit);
   expect(html.includes(`aria-label="Editar Condición, ${name}"`)).toBe(allowed.edit);
   expect(html.includes("Añadir salida rápida")).toBe(allowed.edit);
@@ -168,22 +189,30 @@ test("opens the section of ?seccion=, falls back to general and links the public
   for (const group of ["Datos comerciales", "Contenido del viaje", "Contenido complementario"]) expect(unknown).toContain(`label="${group}"`);
 });
 
+test("offers an empty program tier by default and selects the saved tier in the editor", async () => {
+  const empty = await renderPage("producto");
+  expect(empty).toMatch(/Categoría<select[^>]*name="tier"[^>]*><option value="" selected="">Sin categoría<\/option>/);
+  const data = loaded();
+  vi.mocked(getProgramForEditor).mockResolvedValueOnce({ ...data, program: { ...data.program, tier: "confort" } });
+  const html = await renderPage("producto");
+  expect(html).toContain('<option value="estandar">Estándar</option><option value="confort" selected="">Confort</option><option value="plus">Plus</option>');
+});
+
 test("shows the default badge label for an enabled badge without a saved label", () => {
   const html = renderToStaticMarkup(<General data={{ ...general, newBadgeLabel: null }} />);
   expect(html).toMatch(/Texto del distintivo<\/dt><dd[^>]*>NUEVO/);
 });
 
-test("saves prototype program links and the conditions override", async () => {
+test("saves the booking link and conditions without touching legacy links", async () => {
   const data = new FormData();
   const fields = { title: program.title, days: "2", nights: "1", bookingUrl: "https://example.org/reserva",
-    descriptionUrl: "https://example.org/descriptivo", reelUrl: "https://example.org/reel", reelCaption: "Viaja a Cusco",
-    destinationId: "", categoryId: "", legalNotice: "Aviso local",
+    destination: "", flightLabel: "", tier: "", legalNotice: "Aviso local",
     relatedSubtitle: "Más viajes por Perú", useGlobalConditions: "off" };
   for (const [key, value] of Object.entries(fields)) data.set(key, value);
   vi.mocked(updateProgram).mockClear().mockResolvedValueOnce({ version: 8 });
   await saveEditor(program.id, 7, data, ["general"], false);
   expect(updateProgram).toHaveBeenCalledWith(program.id, 7, { ...fields, days: 2, nights: 1, cities: [],
-    destinationId: null, categoryId: null, useGlobalConditions: false });
+    destination: null, flightLabel: null, tier: null, useGlobalConditions: false });
 });
 
 test("publishes after updating the pending blocks with consecutive versions and stops on conflict", async () => {
@@ -209,7 +238,7 @@ test("publishes after updating the pending blocks with consecutive versions and 
   expect(saveBlockAction).toHaveBeenNthCalledWith(2, program.id, 9, "cardPromotions", ["promo"]);
   expect(updateProgram).toHaveBeenCalledBefore(vi.mocked(saveBlockAction));
   expect(saveBlockAction).toHaveBeenCalledBefore(vi.mocked(setProgramState));
-  expect(setProgramState).toHaveBeenCalledExactlyOnceWith(program.id, "publicado", "Publicación desde el CMS");
+  expect(setProgramState).toHaveBeenCalledExactlyOnceWith(program.id, "publicado", "Publicación desde el Panel");
   const result = await saveEditor(program.id, 9, data, ["countries", "airlines"], true);
   expect(result).toEqual({ version: 9, saved: [], error: "conflict" });
   expect(errors[result.error!]).toBe("Los datos cambiaron. Revisa la versión actual antes de guardar");
@@ -220,25 +249,25 @@ test("publishes after updating the pending blocks with consecutive versions and 
 test("clears optional fields and preserves the current version when the general update conflicts", async () => {
   const data = new FormData();
   for (const [key, value] of Object.entries({ title: program.title, days: "2", nights: "1",
-    newBadgeEnabled: "off", newBadgeLabel: " ", newBadgeEndsOn: "", reelCaption: "" })) data.set(key, value);
+    newBadgeEnabled: "off", newBadgeLabel: " ", newBadgeEndsOn: "" })) data.set(key, value);
   vi.mocked(updateProgram).mockClear().mockResolvedValueOnce({ error: "conflict" });
   expect(await saveEditor(program.id, program.version, data, ["general"], false))
     .toMatchObject({ version: program.version, saved: [], error: "conflict" });
   expect(updateProgram).toHaveBeenCalledExactlyOnceWith(program.id, program.version, {
     title: program.title, days: 2, nights: 1, cities: [], newBadgeEnabled: false,
-    newBadgeLabel: null, newBadgeEndsOn: null, reelCaption: null,
+    newBadgeLabel: null, newBadgeEndsOn: null,
   });
 });
 
-test("validates the badge and reel URL before saving", async () => {
+test("validates the badge and booking URL before saving", async () => {
   const data = new FormData();
   for (const [key, value] of Object.entries({ title: program.title, days: "2", nights: "1",
-    newBadgeLabel: "A".repeat(31), newBadgeEndsOn: "2100-02-29", reelUrl: "http://unsafe.example.org" })) data.set(key, value);
+    newBadgeLabel: "A".repeat(31), newBadgeEndsOn: "2100-02-29", bookingUrl: "http://unsafe.example.org" })) data.set(key, value);
   vi.mocked(updateProgram).mockClear();
   const result = await saveEditor(program.id, program.version, data, ["general"], false);
   expect(result).toMatchObject({ error: "validation", fieldErrors: {
     newBadgeLabel: "Usa como máximo 30 caracteres", newBadgeEndsOn: "Introduce una fecha válida entre 2000 y 2100",
-    reelUrl: "Introduce un enlace HTTPS válido",
+    bookingUrl: "Introduce un enlace HTTPS válido",
   } });
   expect(validateGeneralField("newBadgeEndsOn", "2101-01-01")).toBeDefined();
   expect(validateGeneralField("bookingUrl", "javascript:alert(1)")).toBeDefined();
@@ -303,7 +332,7 @@ test("validates both spellings of the clone code and keeps duplicates in place",
 
 test("measures sections 3 and 8 in the header with the hero, gallery and passenger photos (spec 010 B6)", async () => {
   const photo = (id: string) => ({ mediaAssetId: id, url: null, alt: id, title: id, caption: id, position: 0 });
-  vi.mocked(getProgramMediaForEditor).mockResolvedValueOnce({ hero: [photo("h")], card: [], gallery: [photo("g1"), photo("g2")], passenger: [photo("p")] });
+  vi.mocked(getProgramMediaForEditor).mockResolvedValueOnce({ hero: [photo("h")], card: [], gallery: [photo("g1"), photo("g2")], passenger: [photo("p")], itinerary: [] });
   const html = await renderPage("marketing", "media-resources");
 
   expect(html).toMatch(/Galería, video y archivos<span class="sr-only">, <!-- -->completa/);

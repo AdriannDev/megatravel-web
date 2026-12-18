@@ -14,7 +14,7 @@ import { changeAdminUserRoleAction, createAdminUserAction, resetAdminUserPasswor
 const roles: Role[] = ["administrador", "producto", "marketing", "ventas", "reservas"];
 const operations = {
   role: { label: "Cambiar rol", icon: UserCog, effect: "Se cerrarán todas sus sesiones y se aplicarán los permisos del nuevo rol." },
-  disable: { label: "Desactivar", icon: UserMinus, effect: "Se cerrarán todas sus sesiones y perderá el acceso al CMS." },
+  disable: { label: "Desactivar", icon: UserMinus, effect: "Se cerrarán todas sus sesiones y perderá el acceso al Panel." },
   enable: { label: "Reactivar", icon: UserCheck, effect: "La cuenta volverá a estar activa. Las sesiones cerradas no se recuperarán." },
   reset: { label: "Restablecer contraseña", icon: KeyRound, effect: "Se cerrarán todas sus sesiones y recibirá una contraseña temporal que deberá cambiar." },
   unlock: { label: "Desbloquear", icon: LockOpen, effect: "Se borrarán los intentos fallidos y podrá volver a iniciar sesión." },
@@ -92,7 +92,7 @@ export function UsersPanel({ users, currentId, now }: Props) {
     </div>
     <div className="overflow-hidden rounded-2xl border border-mt-border bg-white">
       <table className="w-full table-fixed text-left text-xs wrap-anywhere text-mt-ink [&_td]:px-3 [&_td]:py-2 [&_th]:px-3 [&_th]:py-3">
-        <caption className="sr-only">Usuarios del CMS</caption>
+        <caption className="sr-only">Usuarios del Panel</caption>
         <thead className="border-b border-mt-border bg-mt-canvas text-mt-secondary uppercase">
           <tr><th>Nombre</th><th className="w-1/5">Correo</th><th className="w-32">Rol</th><th className="w-36">Último acceso</th>
             <th className="w-40">Estado</th><th className="w-52 text-right">Acciones</th></tr>

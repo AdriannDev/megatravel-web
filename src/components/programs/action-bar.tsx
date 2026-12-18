@@ -13,7 +13,7 @@
  * «Copiar enlace» copies the address and shows the «Enlace copiado» toast for 3.2 s; if the clipboard fails it opens a
  * dialog with the address selected. «Compartir» uses `navigator.share` and falls back to copying.
  */
-import { Clapperboard, FileText, FileType, Link2, Printer, Share2 } from "lucide-react";
+import { Clapperboard, FileText, FileType, Link2, Share2 } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { safeHttpsUrl } from "../../lib/content/format";
 import { trackPublicEvent } from "../public/ga4-analytics";
@@ -85,12 +85,14 @@ export function ProgramActionBar({ code, title, shareUrl, downloads, showPending
       <div data-program-actions role="group" aria-label="Material del programa" className="flex flex-wrap gap-2 max-[760px]:grid max-[760px]:grid-cols-2">
         {downloadActions.map(([label, href, Icon, type]) => {
           // Generated routes set Content-Disposition on success and can return a readable error page.
-          if (href) return <a key={label} className={action} data-download={type} href={href} download={!href.startsWith("/")}><Icon aria-hidden="true" size={16} className="shrink-0" />{label}</a>;
+          if (href) return <a key={label} className={action} href={href} target="_blank" rel="noopener noreferrer" data-download={type}
+            download={label !== "Contenido para redes" && !href.startsWith("/")}>
+            <Icon aria-hidden="true" size={16} className="shrink-0" />{label}<span className="sr-only"> (se abre en una pestaña nueva)</span>
+          </a>;
           return showPendingActions
             ? <button key={label} className={action} type="button" disabled aria-describedby={pendingId}><Icon aria-hidden="true" size={16} className="shrink-0" />{label}</button>
             : null;
         })}
-        <button className={action} type="button" onClick={() => window.print()}><Printer aria-hidden="true" size={16} />Imprimir</button>
         <button className={action} type="button" onClick={() => {
           trackPublicEvent({ name: "share_click", method: "copy" });
           return copyLink();

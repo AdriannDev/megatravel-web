@@ -1,9 +1,9 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
 import type { ProgramCardProps } from "../../components/programs/program-card";
 import type { AgencyContact, PassengerPhoto, ProgramDetailMedia } from "../../components/programs/program-detail";
 import { getDb } from "../../db/client";
-import { airlines, countries, mediaAssets, programAirlines, programCountries, programOptionalTours, programRelated, programs, settings, tourCatalog } from "../../db/schema";
+import { airlines, countries, mediaAssets, programAirlines, programCountries, programRelated, programs, settings } from "../../db/schema";
 import { getPublicProgramDownloads } from "../media/downloads";
 import { getProgramMedia } from "../media/program-media";
 import { publicMediaUrl } from "../media/storage";
@@ -12,6 +12,7 @@ import { PUBLIC_CATALOG_TAG, programTag } from "./cache";
 import { getPublishedProgramWithDownloads, type ProgramJson } from "./export";
 import { plain, safeHttpsUrl } from "./format";
 import { type CatalogEntry, loadPublishedCatalogSnapshot } from "./public-catalog";
+import type { AirlineDisplay, CountryDisplay } from "./public-catalog-params";
 import { getPublicSiteOrigin } from "./public-origin";
 import { buildPublicProgramPath } from "./public-program-url";
 
@@ -30,8 +31,8 @@ export type PublicAgencyConfig = {
 
 export type PublishedProgramDetail = {
   program: ProgramJson;
-  countries: { name: string; iso2: string | null; flagUrl: string | null }[];
-  airlines: { name: string; iata: string | null; logoUrl: string | null; logoBg: string | null }[];
+  countries: (CountryDisplay & { flagUrl: string | null })[];
+  airlines: AirlineDisplay[];
   optionalTours: (ProgramJson["optionalTours"][number] & { city: string | null; imageUrl: string | null })[];
   generalTermsUrl: string | null;
   agency: PublicAgencyConfig;
@@ -78,7 +79,7 @@ export async function getAgencyConfig(): Promise<PublicAgencyConfig> {
 }
 
 const nextDeparture = (program: ProgramJson) => program.departures[0].date;
-const toCard = ({ program, cardImage }: CatalogEntry): ProgramCardProps => {
+const toCard = ({ program, cardImage }: CatalogEntry): PublishedProgramDetail["relatedPrograms"][number] => {
   const detailHref = buildPublicProgramPath(program.code, program.title);
   return { program, departuresHref: `${detailHref}#salidas`, detailHref, image: cardImage ?? null };
 };
@@ -95,25 +96,29 @@ async function getProgramDetailRecord(code: number) {
   if (!own) return null;
   const { program, downloads } = own;
   const db = getDb();
-  const [{ media, passengerPhotos }, manual, countryRows, airlineRows, tours, images, [config]] = await Promise.all([
+  const toursWithImages = listProgramTours(own.id).then(async (tours) => {
+    const imageIds = [...new Set(tours.flatMap(({ mediaAssetId }) => mediaAssetId ? [mediaAssetId] : []))];
+    const images = imageIds.length > 0
+      ? await db.select({ id: mediaAssets.id, key: mediaAssets.objectKey }).from(mediaAssets)
+        .where(and(inArray(mediaAssets.id, imageIds), eq(mediaAssets.kind, "image")))
+      : [];
+    return { tours, images };
+  });
+  const [{ media, cardImage, passengerPhotos }, manual, countryRows, airlineRows, { tours, images }, [config]] = await Promise.all([
     getProgramMedia(own.id),
     db.select({ code: programs.mtpeCode }).from(programRelated).innerJoin(programs, eq(programRelated.relatedId, programs.id))
       .where(eq(programRelated.programId, own.id)).orderBy(asc(programRelated.position)),
-    db.select({ name: countries.name, iso2: countries.iso2, flagKey: countries.flagKey }).from(programCountries)
+    db.select({ name: countries.name, iso2: countries.iso2 }).from(programCountries)
       .innerJoin(countries, eq(programCountries.targetId, countries.id)).where(eq(programCountries.programId, own.id)).orderBy(asc(countries.name)),
     db.select({ name: airlines.name, iata: airlines.iata, logoKey: airlines.logoKey, logoBg: airlines.logoBg }).from(programAirlines)
       .innerJoin(airlines, eq(programAirlines.targetId, airlines.id)).where(eq(programAirlines.programId, own.id)).orderBy(asc(airlines.name)),
-    listProgramTours(own.id),
-    db.select({ id: mediaAssets.id, key: mediaAssets.objectKey }).from(programOptionalTours)
-      .innerJoin(tourCatalog, eq(programOptionalTours.tourId, tourCatalog.id))
-      .innerJoin(mediaAssets, eq(tourCatalog.mediaAssetId, mediaAssets.id))
-      .where(and(eq(programOptionalTours.programId, own.id), eq(mediaAssets.kind, "image"))),
+    toursWithImages,
     db.select({ generalTermsUrl: settings.generalTermsUrl }).from(settings),
   ]);
   const imageUrls = new Map(images.map(({ id, key }) => [id, key ? publicMediaUrl(key) : null]));
   return {
-    program, manualCodes: manual.map((row) => row.code), media, passengerPhotos, downloads,
-    countries: countryRows.map(({ name, iso2, flagKey }) => ({ name: plain(name), iso2, flagUrl: flagKey ? publicMediaUrl(flagKey) : null })),
+    program, manualCodes: manual.map((row) => row.code), media: cardImage ? { ...media, cardImage } : media, passengerPhotos, downloads,
+    countries: countryRows.map(({ name, iso2 }) => ({ name: plain(name), iso2, flagUrl: null })),
     airlines: airlineRows.map(({ name, iata, logoKey, logoBg }) => ({ name: plain(name), iata, logoUrl: logoKey ? publicMediaUrl(logoKey) : null, logoBg })),
     optionalTours: tours.map(({ name, body, amount, city, mediaAssetId }) => ({
       name: plain(name), body: plain(body), amount: amount === null ? null : Number(amount),

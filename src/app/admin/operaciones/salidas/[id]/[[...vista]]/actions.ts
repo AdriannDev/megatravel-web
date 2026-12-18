@@ -5,14 +5,14 @@ import { ForbiddenError, requireRole } from "../../../../../../lib/auth/dal";
 import { redactDbErrors } from "../../../../../../lib/auth/session";
 import { PERMISSIONS } from "../../../../../../lib/content/permissions";
 import { VALIDATION, type ContentError } from "../../../../../../lib/content/programs";
-import { cancelBooking, cancelPassenger } from "../../../../../../lib/operations/bookings";
+import { cancelBooking, cancelPassenger, completeSeparation, updateSeparation } from "../../../../../../lib/operations/bookings";
 import { saveBooking, type SaveBookingInput } from "../../../../../../lib/operations/composite";
 import { closeAirDeadline, closeDeadline } from "../../../../../../lib/operations/deadlines";
 import { addNote } from "../../../../../../lib/operations/notes";
 import { addMovement } from "../../../../../../lib/operations/quota";
 
-// Spec 019 B5/B6 for the departure detail. Errors are codes, never UI text; DB errors keep only operation + SQLSTATE (A-01).
-type Result = { ok: true } | ContentError;
+// Spec 019 B5/B6 for the departure detail. DB errors keep only operation + SQLSTATE (A-01).
+type Result = { ok: true } | (ContentError & { message?: string });
 /** Versioned writes return the next `departure_operations.version`. */
 type VersionedResult = { ok: true; operationVersion: number } | ContentError;
 const FORBIDDEN: ContentError = { error: "forbidden" };
@@ -52,6 +52,18 @@ export async function saveBookingAction(input: SaveBookingInput): Promise<Result
   if (!await bookingsWriter()) return FORBIDDEN;
   if (!isObject(input)) return VALIDATION;
   return run("saveBooking", () => saveBooking(input));
+}
+
+export async function updateSeparationAction(input: Parameters<typeof updateSeparation>[0]): Promise<Result> {
+  if (!await bookingsWriter()) return FORBIDDEN;
+  if (!isObject(input)) return VALIDATION;
+  return run("updateSeparation", () => updateSeparation(input));
+}
+
+export async function completeSeparationAction(input: Parameters<typeof completeSeparation>[0]): Promise<Result> {
+  if (!await bookingsWriter()) return FORBIDDEN;
+  if (!isObject(input)) return VALIDATION;
+  return run("completeSeparation", () => completeSeparation(input));
 }
 
 /** R5: cancels (never deletes) a booking with its reason; its passengers stop counting. */

@@ -25,13 +25,14 @@ vi.mock("../lib/media/blog", () => ({ getPublicMegaBlogPosts: vi.fn() }));
 
 const snapshot = Array.from({ length: 25 }, (_, index) => indexProgram({
   code: 10001 + index, title: `Crucero por Perú ${index + 1}`, days: 10, nights: 9,
-  zones: ["Sudamérica"], countries: ["Perú"], category: "Turismo", destination: null, origin: null, cities: ["Lima"], airlines: [],
-  flightLabel: null, airRoute: null, reel: null,
+  zones: ["Sudamérica"], countries: ["Perú"], destination: null, origin: null, cities: ["Lima"], airlines: [],
+  tier: null, flightLabel: null, airRoute: null, reel: null,
   bookingUrl: "https://reservas.example/viaje", descriptionUrl: index ? "https://cafe.example/viaje" : null, embedUrl: null, fromPrice: 800,
-  cruiseLine: "MSC", newBadge: null, cardPromotions: [],
+  cruiseLine: "MSC", newBadge: null, cardPromotions: [], cornerPromotion: null,
   departures: [{
     date: "2027-03-02", returnDate: "2027-03-11", priceDouble: 800, pricePrevious: null,
-    priceCondition: "Por persona en habitación doble", priority: null, retirementDate: "2027-01-31", quota: null, lastSeats: false, promotion: { label: "FLASH SALE", color: "#004488", style: "estandar" },
+    priceCondition: "Por persona en habitación doble", priority: null, retirementDate: "2027-01-31", quota: null, lastSeats: false,
+    promotion: { id: "flash", label: "FLASH SALE", color: "#004488", style: "estandar", design: "generica" },
   }],
   rates: [], supplements: [], itinerary: [], includes: [], excludes: [], requirements: [], conditions: [],
   hotels: [], optionalTours: [], hotelNotes: [], rateNotes: [], supplementNotes: [], legalNotice: null, relatedSubtitle: null,
@@ -211,6 +212,15 @@ test.each(["empty", "video"])("only preloads the first card with a %s hero", asy
   expect((await render()).match(/<link rel="preload"[^>]*>/g)).toEqual([expect.stringContaining("card.webp")]);
 });
 
+test("preloads the first mobile hero image when the desktop hero starts with video", async () => {
+  useSnapshot([{ ...snapshot[0], cardImage }]);
+  const video = { ...heroBanner, id: "video", media: { ...heroBanner.media, kind: "video" as const, url: "/hero.webm" } };
+  const mobileMedia = { ...heroBanner.media, url: "/phone.webp" };
+  vi.mocked(getPublicActiveBanners).mockResolvedValue({ ...activeBanners, hero: [video, { ...heroBanner, mobileMedia }] });
+  const links = (await render()).match(/<link rel="preload"[^>]*>/g);
+  expect(links).toContainEqual(expect.stringMatching(/media="\(max-width: 760px\)".*phone.webp/));
+});
+
 test.each(["banners", "blog", "both"])("keeps catalog results when reading %s fails", async (failure) => {
   vi.mocked(getPublicActiveBanners).mockResolvedValue(activeBanners);
   vi.mocked(getPublicMegaBlogPosts).mockResolvedValue(posts);
@@ -239,14 +249,23 @@ test.each(["unavailable", "empty"])("omits both result promotions when the catal
   expect(html).not.toMatch(/Oferta en el catálogo|Oferta con contador|Promoción entre resultados/);
 });
 
-test("keeps the end-of-catalog banners and the legal note without matching programs", async () => {
+test.each([
+  { q: "Perú" }, { zona: "Sudamérica" }, { pais: "Perú" }, { mes: "2027-03" }, { aerolinea: "Aire" },
+  { categoria: "confort" }, { promocion: "FLASH SALE" }, { naviera: "MSC" }, { crucero: "1" },
+  { desde: "2027-03-02" }, { hasta: "2027-03-02" }, { pais: "Japón" },
+])("hides both catalog placements while filtering by %j", async (query) => {
   vi.mocked(getPublicActiveBanners).mockResolvedValue(activeBanners);
-  const html = await render({ pais: "Japón" });
+  const html = await render(query);
 
-  expect(html).toContain("Oferta en el catálogo");
-  expect(html).toContain("Oferta con contador");
+  expect(html).not.toMatch(/Oferta en el catálogo|Oferta con contador|Promoción entre resultados/);
+  expect(html).toContain(`alt="${heroBanner.media.alt}"`);
   expect(html).toContain("Tarifas sujetas");
-  expect(html).not.toContain("Promoción entre resultados");
+});
+
+test("keeps both placements when only sorting, paging or changing view", async () => {
+  vi.mocked(getPublicActiveBanners).mockResolvedValue(activeBanners);
+  const html = await render({ orden: "precio_asc", vista: "lista", pagina: "2", mes: "2027-13" });
+  expect(html).toMatch(/Oferta en el catálogo.*Oferta con contador.*Promoción entre resultados/);
 });
 
 test("normalizes malformed parameters before rendering their values and escapes search text", async () => {
@@ -365,7 +384,7 @@ test.each(["empty", "unavailable"])("fills a %s catalog with the demo when HOME_
 
   expect(html.match(/<article\b(?=[^>]*font-home)[^>]*rounded-\(--radius-home-lg\)/g)).toHaveLength(9);
   for (const state of ["Origen</span></dt><dd>Lima</dd>", "Origen</span></dt><dd>Por confirmar</dd>", "Destino</span></dt><dd>Estambul</dd>",
-    "Por persona en habitación triple", "bg-home-badge-bg", ">Semana Santa</span>", ">NUEVO</span>", "¡Últimos cupos!", "<del", "--color-home-flash-from"]) {
+    "Por persona en habitación triple", "bg-promo-red", ">Semana Santa</span>", ">NUEVO</span>", "¡Últimos cupos!", "<del", "--color-home-flash-from"]) {
     expect(html).toContain(state);
   }
   expect(html).toContain("MTPE DEMO-01");
@@ -378,4 +397,14 @@ test.each(["empty", "unavailable"])("fills a %s catalog with the demo when HOME_
   expect(html).toContain("Banner cuadrado de muestra");
   expect(html).not.toMatch(/href="\/programas\/|target="_blank"[^>]*>(?:<span>)?Reservar/);
   expect(html).toContain('href="#catalogo">Ver salidas');
+});
+
+test("offers a date-only recovery for an empty range and preserves errors for correction", async () => {
+  const html = await render({ pais: "Perú", hasta: "2000-01-01" });
+  expect(html).toContain("No hay salidas vigentes en esas fechas");
+  expect(html).toContain('href="/?pais=Per%C3%BA">Limpiar fechas');
+  const invalid = await render({ desde: "2027-02-30" });
+  expect(invalid).toContain('aria-describedby="desde-error"');
+  expect(invalid).toContain('value="2027-02-30"');
+  expect(invalid).not.toContain("No hay salidas vigentes en esas fechas");
 });

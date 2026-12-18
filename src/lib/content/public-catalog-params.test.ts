@@ -1,7 +1,16 @@
 import { describe, expect, test } from "vitest";
-import { buildCatalogHref, type CatalogQuery, parseCatalogParams, type RawCatalogParams } from "./public-catalog-params";
+import { buildCatalogHref, type CatalogQuery, hasCatalogFilters, parseCatalogParams, type RawCatalogParams } from "./public-catalog-params";
 
 const DEFAULT = parseCatalogParams({});
+
+test("counts invalid dates and promotion tabs as filters but ignores discarded months", () => {
+  expect(hasCatalogFilters(parseCatalogParams({ desde: "2027-02-30" }))).toBe(true);
+  expect(hasCatalogFilters(parseCatalogParams({ hasta: "invalid" }))).toBe(true);
+  expect(hasCatalogFilters(parseCatalogParams({ promocion: "activas" }))).toBe(true);
+  expect(hasCatalogFilters(parseCatalogParams({ promocion: "nuevo" }))).toBe(true);
+  expect(hasCatalogFilters(parseCatalogParams({ mes: "2027-13" }))).toBe(false);
+});
+
 const roundTrip = (query: CatalogQuery) => {
   const params = new URL(buildCatalogHref(query), "http://x").searchParams;
   const raw: Record<string, string[]> = {};
@@ -12,7 +21,7 @@ const roundTrip = (query: CatalogQuery) => {
 describe("parseCatalogParams and buildCatalogHref (003 R12, R13, R18; 013 R4)", () => {
   test("no parameters give the neutral query and the bare URL", () => {
     expect(DEFAULT).toEqual({
-      q: "", zona: [], pais: [], mes: [], aerolinea: [], categoria_hotel: [], promocion: [], naviera: [],
+      q: "", zona: [], pais: [], mes: [], aerolinea: [], categoria: [], promocion: [], naviera: [],
       crucero: false, orden: "destacados", vista: "tarjetas",
       pagina: 1,
     });
@@ -22,19 +31,20 @@ describe("parseCatalogParams and buildCatalogHref (003 R12, R13, R18; 013 R4)", 
   test("valid values of every group survive a round trip in a fixed order", () => {
     const raw = {
       pagina: "3", vista: "lista", orden: "precio_desc", crucero: "1", destino: ["Roma", "París"], naviera: "MSC",
-      aerolinea: "Iberia", categoria_hotel: "Superior", promocion: ["nuevo", "FLASH SALE"], categoria: "Clásico",
+      aerolinea: "Iberia", categoria: ["confort", "plus"], promocion: ["nuevo", "FLASH SALE"],
       duracion: ["15+", "1-7"], mes: "2027-01", zona: "Medio Oriente", pais: ["Italia", "Francia"], hasta: "2027-05-31",
       desde: "2027-05-01", q: "  estambul crucero ",
     };
     const query = parseCatalogParams(raw);
     expect(query).toEqual({
       q: "estambul crucero", zona: ["Medio Oriente"], pais: ["Italia", "Francia"], mes: ["2027-01"], aerolinea: ["Iberia"],
-      categoria_hotel: ["Superior"], promocion: ["nuevo", "FLASH SALE"], naviera: ["MSC"], crucero: true,
+      desde: "2027-05-01", hasta: "2027-05-31",
+      categoria: ["confort", "plus"], promocion: ["nuevo", "FLASH SALE"], naviera: ["MSC"], crucero: true,
       orden: "precio_desc", vista: "lista", pagina: 3,
     });
     expect(buildCatalogHref(query)).toBe("/?q=estambul+crucero&zona=Medio+Oriente&pais=Italia&pais=Francia&mes=2027-01" +
-      "&aerolinea=Iberia&categoria_hotel=Superior&promocion=nuevo&promocion=FLASH+SALE&naviera=MSC&crucero=1&orden=precio_desc" +
-      "&vista=lista&pagina=3");
+      "&aerolinea=Iberia&categoria=confort&categoria=plus&promocion=nuevo&promocion=FLASH+SALE&naviera=MSC" +
+      "&desde=2027-05-01&hasta=2027-05-31&crucero=1&orden=precio_desc&vista=lista&pagina=3");
     expect(roundTrip(query)).toEqual(query);
   });
 
@@ -70,11 +80,18 @@ describe("parseCatalogParams and buildCatalogHref (003 R12, R13, R18; 013 R4)", 
     expect(query.pais).toHaveLength(20);
   });
 
-  test.each([["desde", "2027-06-01"], ["hasta", "2027-05-01"], ["duracion", "1-7"], ["destino", "Roma"], ["categoria", "Clásico"]])(
+  test.each([["duracion", "1-7"], ["destino", "Roma"], ["categoria", "Clásico"]])(
     "ignores legacy %s=%s and keeps the supported sort", (key, value) => {
       const query = parseCatalogParams({ [key]: value, orden: "duracion_asc" });
       expect(query).toEqual({ ...DEFAULT, orden: "duracion_asc" });
       expect(buildCatalogHref(query)).toBe("/?orden=duracion_asc");
+  });
+
+  test("024 R7: accepts supported tiers, discards unknown values and ignores the old hotel filter", () => {
+    const query = parseCatalogParams({ categoria: ["estandar", "Clásico", "confort", "plus", "confort"], categoria_hotel: "Superior" });
+    expect(query.categoria).toEqual(["estandar", "confort", "plus"]);
+    expect(buildCatalogHref(query)).toBe("/?categoria=estandar&categoria=confort&categoria=plus");
+    expect(hasCatalogFilters(parseCatalogParams({ categoria_hotel: "Superior" }))).toBe(false);
   });
 
   test.each(["0", "-3", "abc", "1.5", ""])("pagina=%j normalizes to 1", (pagina) => {
@@ -109,5 +126,13 @@ describe("parseCatalogParams and buildCatalogHref (003 R12, R13, R18; 013 R4)", 
     expect(buildCatalogHref(query, { pagina: 4 })).toBe("/?q=roma&pais=Italia&pais=Francia&orden=precio_asc&pagina=4");
     expect(buildCatalogHref(query, { vista: "lista" })).toBe("/?q=roma&pais=Italia&pais=Francia&orden=precio_asc&vista=lista&pagina=3");
     expect(buildCatalogHref(query, { pagina: 1 })).toBe("/?q=roma&pais=Italia&pais=Francia&orden=precio_asc");
+  });
+
+  test("R5: dates round-trip, and changing either bound resets pagination", () => {
+    const query = parseCatalogParams({ mes: "2028-02", desde: "2028-02-29", hasta: " 2028-03-01 ", pagina: "3" });
+    expect(query).toMatchObject({ desde: "2028-02-29", hasta: " 2028-03-01 ", pagina: 3 });
+    expect(roundTrip(query)).toEqual(query);
+    expect(buildCatalogHref(query, { hasta: "2028-03-02" })).toBe("/?mes=2028-02&desde=2028-02-29&hasta=2028-03-02");
+    expect(buildCatalogHref(query, { desde: undefined, hasta: undefined })).toBe("/?mes=2028-02");
   });
 });

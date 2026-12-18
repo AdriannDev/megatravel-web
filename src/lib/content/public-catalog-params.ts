@@ -1,5 +1,5 @@
 import type { ProgramCardImage } from "../../components/programs/program-card";
-import type { ProgramJson, PromotionStyle } from "./export";
+import type { ProgramJson, PublicPromotion } from "./export";
 
 // Spec 003 Parte 2 §6 and spec 013 R4 (api.md §2): URL contract of the public catalog `/`. Pure, no database: Client
 // Components may import it.
@@ -11,6 +11,9 @@ export type CatalogSort = (typeof SORTS)[number];
 
 const VIEWS = ["tarjetas", "lista"] as const;
 export type CatalogView = (typeof VIEWS)[number];
+
+type ProgramTier = NonNullable<ProgramJson["tier"]>;
+export const PROGRAM_TIERS = ["estandar", "confort", "plus"] as const satisfies readonly ProgramTier[];
 
 /** `promocion` value for programs with a current «Nuevo» badge (013 R4). */
 export const NEW_PROMOTION = "nuevo";
@@ -29,9 +32,13 @@ export const isReservedPromotion = (value: string) =>
  * URL (017 D1).
  */
 const CATALOG_LISTS = [
-  "zona", "pais", "mes", "aerolinea", "categoria_hotel", "promocion", "naviera",
+  "zona", "pais", "mes", "aerolinea", "categoria", "promocion", "naviera",
 ] as const;
 export type CatalogListKey = (typeof CATALOG_LISTS)[number];
+
+export function hasCatalogFilters(query: CatalogQuery): boolean {
+  return Boolean(query.q || query.crucero || query.desde || query.hasta || CATALOG_LISTS.some((key) => query[key].length));
+}
 
 export type CatalogQuery = {
   q: string;
@@ -39,10 +46,12 @@ export type CatalogQuery = {
   pais: string[];
   /** "YYYY-MM" */
   mes: string[];
+  /** Entered civil dates, including invalid values for correction. */
+  desde?: string;
+  hasta?: string;
   aerolinea: string[];
-  /** `program.hotels[].category`. */
-  categoria_hotel: string[];
-  /** "nuevo", "activas" (003) or the exact label of a promotion active today. */
+  categoria: ProgramTier[];
+  /** "nuevo", "activas" (003), or the id or exact label of a promotion active today. */
   promocion: string[];
   naviera: string[];
   /** 003 URL compatibility only: matches programs with a cruise line. */
@@ -59,11 +68,15 @@ export type CatalogFacetOptions = {
   /** "YYYY-MM", ascending. */
   months: string[];
   airlines: string[];
-  hotelCategories: string[];
-  /** Starts with `{ value: "nuevo", label: "Nuevo producto", style: "nuevo" }` when a program has a current «Nuevo» badge. */
-  promotions: { value: string; label: string; style: PromotionStyle | "nuevo" }[];
+  tiers: ProgramTier[];
+  /** «Nuevo producto», when present, comes first and has no promotion id or design. */
+  promotions: ((Pick<PublicPromotion, "id" | "label" | "style" | "design"> & { value: string })
+    | { id: null; value: typeof NEW_PROMOTION; label: string; style: "nuevo"; design: null })[];
   cruiseLines: string[];
 };
+
+export type CountryDisplay = { name: string; iso2: string | null };
+export type AirlineDisplay = { name: string; iata: string | null; logoUrl: string | null; logoBg: string | null };
 
 export type CatalogPageResult = {
   /** Current page, at most CATALOG_PAGE_SIZE programs. */
@@ -79,7 +92,24 @@ export type CatalogPageResult = {
   facets: CatalogFacetOptions;
   /** Spec 005 §11.2 (R13): card image of each program of `items` that has one, by MTPE code; never internal UUIDs. */
   cardImages?: Record<number, ProgramCardImage>;
+  rangeErrors?: CatalogRangeErrors;
 };
+
+export type CatalogRangeErrors = { desde?: "invalid_date"; hasta?: "invalid_date" | "reversed_range" };
+
+const isCivilDate = (value: string) => {
+  if (value.length !== 10 || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith("0000")) return false;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+};
+
+export function catalogRangeErrors({ desde, hasta }: Pick<CatalogQuery, "desde" | "hasta">): CatalogRangeErrors | undefined {
+  const errors: CatalogRangeErrors = {};
+  if (desde && !isCivilDate(desde)) errors.desde = "invalid_date";
+  if (hasta && !isCivilDate(hasta)) errors.hasta = "invalid_date";
+  if (errors.desde || errors.hasta) return errors;
+  if (desde && hasta && desde > hasta) return { hasta: "reversed_range" };
+}
 
 /** Shape of Next.js `searchParams`. */
 export type RawCatalogParams = Record<string, string | string[] | undefined>;
@@ -107,14 +137,18 @@ export function parseCatalogParams(raw: RawCatalogParams): CatalogQuery {
   const orden = read("orden");
   const vista = read("vista");
   const pagina = read("pagina");
+  const desde = (Array.isArray(raw.desde) ? raw.desde[0] : raw.desde)?.toWellFormed();
+  const hasta = (Array.isArray(raw.hasta) ? raw.hasta[0] : raw.hasta)?.toWellFormed();
   return {
     // Cut by code points and drop lone surrogates, so the same q comes back after URL encoding.
     q: [...read("q").toWellFormed()].slice(0, Q_MAX).join("").trim(),
     zona: list("zona"),
     pais: list("pais"),
     mes: list("mes"),
+    ...(desde ? { desde } : {}),
+    ...(hasta ? { hasta } : {}),
     aerolinea: list("aerolinea"),
-    categoria_hotel: list("categoria_hotel"),
+    categoria: [...new Set(all("categoria").filter((value) => isOneOf(PROGRAM_TIERS, value)))],
     promocion: list("promocion"),
     naviera: list("naviera"),
     crucero: ["1", "true"].includes(read("crucero")),
@@ -139,6 +173,8 @@ export function buildCatalogHref(query: CatalogQuery, changes: Partial<CatalogQu
   for (const key of CATALOG_LISTS) {
     for (const value of next[key]) params.append(key, value);
   }
+  put("desde", next.desde ?? null);
+  put("hasta", next.hasta ?? null);
   put("crucero", next.crucero && "1");
   put("orden", next.orden !== "destacados" && next.orden);
   put("vista", next.vista !== "tarjetas" && next.vista);

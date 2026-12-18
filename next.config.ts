@@ -27,16 +27,19 @@ const nextConfig: NextConfig = {
   agentRules: false,
   cacheComponents: true,
   htmlLimitedBots: /.*/,
-  // Keep Proxy rewrites on the same origin as the router's original request URL.
+  // Preserve the router origin so unavailable-program rewrites stay internal behind TLS termination.
   skipProxyUrlNormalize: true,
   images: {
-    remotePatterns: r2Url ? r2PathSuffixes.map((suffix) => ({
-      protocol: "https" as const,
-      hostname: escapePatternLiteral(r2Url.hostname),
-      port: r2Url.port,
-      pathname: escapePatternLiteral(r2Url.pathname).replace(/\/$/, "") + suffix,
-      search: "",
-    })) : [],
+    remotePatterns: [
+      { protocol: "https", hostname: "i.ytimg.com", port: "", pathname: "/vi/**", search: "" },
+      ...(r2Url ? r2PathSuffixes.map((suffix) => ({
+        protocol: "https" as const,
+        hostname: escapePatternLiteral(r2Url.hostname),
+        port: r2Url.port,
+        pathname: escapePatternLiteral(r2Url.pathname).replace(/\/$/, "") + suffix,
+        search: "",
+      })) : []),
+    ],
   },
   partialPrefetching: true,
   turbopack: {

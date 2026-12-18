@@ -1,5 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server";
-import { PASSWORD_CHANGE_PATH, SESSION_COOKIE, validateSessionToken } from "./lib/auth/session";
+import { PASSWORD_CHANGE_PATH, SESSION_COOKIE, adminLandingPath, validateSessionToken } from "./lib/auth/session";
 import { getPublicSiteOrigin, isIndexableHost } from "./lib/content/public-origin";
 import { parsePublicProgramSegment } from "./lib/content/public-program-url";
 
@@ -77,11 +77,16 @@ export async function proxy(request: NextRequest) {
     if (!session.mustChangePassword && pathname === PASSWORD_CHANGE_PATH) {
       return NextResponse.redirect(new URL("/admin", request.url), { headers });
     }
+    const landing = adminLandingPath(session.role);
+    if (landing !== "/admin" && pathname !== PASSWORD_CHANGE_PATH && pathname !== "/admin/logout" &&
+        pathname !== landing && !pathname.startsWith(`${landing}/`)) {
+      return NextResponse.redirect(new URL(landing, request.url), { headers });
+    }
   }
 
   return NextResponse.next({ headers });
 }
 
 export const config = {
-  matcher: "/:path*",
+  matcher: "/((?!_next/static/).*)",
 };

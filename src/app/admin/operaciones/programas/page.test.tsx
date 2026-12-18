@@ -13,7 +13,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("../../../../lib/auth/dal", () => ({ verifySession: vi.fn() }));
 vi.mock("../../../../lib/operations/rows", () => ({ listOperationRows: vi.fn() }));
 
-const turkey = operationRow();
+const turkey = operationRow({ airline: { iata: "TK", name: "Turkish Airlines", logoUrl: "https://media.example.org/tk.png" } });
 const turkeyLater = operationRow({ departureId: "dep-2", date: "2027-05-02", alertLevel: "amber", airline: null, status: "vendido", available: 0 });
 const turkeyGray = operationRow({ departureId: "dep-3", date: "2027-08-20", alertLevel: "gray" });
 const peru = operationRow({
@@ -56,7 +56,7 @@ test("the catalog search matches Programa, MTPE or zona, ignoring case and accen
 test("Programas lists the catalog with the prototype columns, links and alert counts", async () => {
   const markup = await html(<ProgramsPage />);
   expect(markup).toContain("<h1");
-  expect(markup).toContain("Consulta el catálogo del CMS y sus fechas de viaje.");
+  expect(markup).toContain("Consulta el catálogo del Panel y sus fechas de viaje.");
   expect(markup).toMatch(/Catálogo de programas/);
   expect(markup).toMatch(/placeholder="Programa, MTPE o zona"/);
   expect(headers(markup)).toEqual(["MTPE", "Programa", "Zona", "Duración", "Salidas", "Alerta negra", "Alerta roja", "Alerta ámbar", "Alerta gris"]);
@@ -68,9 +68,9 @@ test("Programas lists the catalog with the prototype columns, links and alert co
 });
 
 test("Programas shows CMS links only to roles that edit the CMS (UX5)", async () => {
-  expect(await html(<ProgramsPage />, "producto")).toMatch(/href="\/admin\/programas"[^>]*>.*Nuevo programa en CMS/);
+  expect(await html(<ProgramsPage />, "producto")).toMatch(/href="\/admin\/programas"[^>]*>.*Nuevo programa en el Panel/);
   const sales = await html(<ProgramsPage />, "ventas");
-  expect(sales).not.toContain("en CMS");
+  expect(sales).not.toContain("en el Panel");
 });
 
 test("Programas shows a retry message when the read fails", async () => {
@@ -89,10 +89,12 @@ test("the program detail lists its departures with the prototype columns and CMS
   expect(markup).toMatch(/href="\/admin\/operaciones\/salidas\/dep-1\/datos"[^>]*>10 mar\. 2027<\/a>/);
   expect(markup).toMatch(/href="\/admin\/operaciones\/salidas\/dep-1\/pasajeros"[^>]*>.*Ver lista/);
   expect(markup).toMatch(/Turkish Airlines.*Bloqueo.*>16<.*Abierto.*Roja/);
+  expect(markup).toMatch(/<img [^>]*tk\.png[^>]*>.*?Turkish Airlines/);
+  expect(markup).toMatch(/<td[^>]*>—<\/td>/);
   expect(markup).toMatch(/Vendido/);
   expect(markup).toMatch(/href="\/admin\/operaciones\/programas"[^>]*>.*Programas/);
-  expect(markup).toMatch(/href="\/admin\/programas\/prog-1"[^>]*>.*Editar en CMS/);
-  expect(markup).toMatch(/href="\/admin\/programas\/prog-1\?seccion=departures"[^>]*>.*Nueva salida en CMS/);
+  expect(markup).toMatch(/href="\/admin\/programas\/prog-1"[^>]*>.*Editar en el Panel/);
+  expect(markup).toMatch(/href="\/admin\/programas\/prog-1\?seccion=departures"[^>]*>.*Nueva salida en el Panel/);
   expect(markup).not.toMatch(/Simular salida|Editar programa/);
 });
 
@@ -103,7 +105,7 @@ test("a departure without an alert reads «Sin alerta»", async () => {
 test("Marketing sees the program detail without the Pasajeros column nor CMS links (R2, UX5)", async () => {
   const markup = await detail("MTPE-101", "marketing");
   expect(headers(markup)).toEqual(["Fecha", "Aerolínea", "Tipo", "Disponibles", "Estatus", "Alerta"]);
-  expect(markup).not.toMatch(/Ver lista|pasajeros|en CMS/);
+  expect(markup).not.toMatch(/Ver lista|pasajeros|en el Panel/);
 });
 
 test("an unknown program reads «Programa sin resultados» with a way back", async () => {

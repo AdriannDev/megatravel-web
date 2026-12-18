@@ -1,7 +1,7 @@
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { beforeAll, expect, test, vi } from "vitest";
 import { getDb } from "../../db/client";
-import { bookings, departureOperations, departures, operationAttachments, operationDeadlines as storedDeadlines, operationNotes, passengers, programs, quotaMovements } from "../../db/schema";
+import { bookings, departureOperations, departures, operationAttachments, operationDeadlines as storedDeadlines, operationNotes, passengerDocuments, passengers, programs, quotaMovements } from "../../db/schema";
 import { registerTestSchema } from "../../db/test-schema";
 import type { Role } from "../auth/session";
 import { departureDetail, operationDeadlines, type DeadlineView } from "./detail";
@@ -34,7 +34,8 @@ beforeAll(async () => {
     departureId, initialQuota: 5, opState: "abierta", type: "bloqueo", airLeadDays: 10, ptLeadDays: 15,
   });
   const [booking] = await db.insert(bookings).values({ departureId, agency: "Privada" }).returning();
-  await db.insert(passengers).values({ bookingId: booking.id, name: "Ada", passport: "TEST98", birthDate: "2001-01-01" });
+  const [passenger] = await db.insert(passengers).values({ bookingId: booking.id, name: "Ada", birthDate: "2001-01-01" }).returning({ id: passengers.id });
+  await db.insert(passengerDocuments).values({ passengerId: passenger.id, type: "pasaporte", number: "TEST98" });
   await db.insert(operationNotes).values({ departureId, body: "Nota privada" });
   await db.insert(operationAttachments).values({
     departureId, name: "Documento.jpg", mime: "image/jpeg", storageKey: "private-document.jpg", bytes: 100, width: 15, height: 15,
@@ -64,7 +65,7 @@ test.each(operationsRoles)(
       expect(JSON.stringify(detail)).not.toMatch(/TEST98|2001-01-01|Nota privada|private-document/);
     } else {
       expect(detail).toMatchObject({
-        bookings: [{ passengers: [{ passport: "TEST98", birthDate: "2001-01-01" }] }],
+        bookings: [{ passengers: [{ documents: [{ type: "pasaporte", number: "TEST98" }], birthDate: "2001-01-01" }] }],
         notes: [{ body: "Nota privada" }], attachments: [{ url: expect.stringContaining("X-Amz-Expires=300") }],
       });
     }

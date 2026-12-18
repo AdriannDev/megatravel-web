@@ -1,12 +1,14 @@
 "use client";
 
+import { Check, Heart } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import React, { useEffect, useOptimistic, useRef, useState, useSyncExternalStore, useTransition, type FormEvent, type ReactNode } from "react";
-import { formatMonthYear } from "../../lib/content/format";
+import { formatMonthYear, formatShortDate } from "../../lib/content/format";
 import { homeCopy } from "../../lib/content/home-copy";
-import { buildCatalogHref, CATALOG_PAGE_SIZE, parseCatalogParams, type CatalogListKey, type CatalogPageResult,
+import { buildCatalogHref, catalogRangeErrors, CATALOG_PAGE_SIZE, parseCatalogParams, type CatalogListKey, type CatalogPageResult,
   type CatalogQuery, type CatalogSort, type CatalogView } from "../../lib/content/public-catalog-params";
+import { CatalogDate } from "./catalog-date";
 import { CatalogIcon } from "./catalog-icons";
 
 const sorts: Record<CatalogSort, string> = {
@@ -25,8 +27,12 @@ const subscribe = () => () => {};
 
 type Option = { value: string; label: string; count?: number };
 
-export function CatalogFilters({ query, facets, total, catalogTotal, page, totalPages, banner, loading, children }:
-  Pick<CatalogPageResult, "facets" | "total" | "catalogTotal" | "page" | "totalPages"> &
+function incompleteDate(field: HTMLInputElement | HTMLSelectElement) {
+  return field.type === "date" && (field.value ? !/^[2-9]\d{3}-\d{2}-\d{2}$/.test(field.value) : field.validity.badInput);
+}
+
+export function CatalogFilters({ query, rangeErrors, facets, total, catalogTotal, page, totalPages, banner, loading, children }:
+  Pick<CatalogPageResult, "rangeErrors" | "facets" | "total" | "catalogTotal" | "page" | "totalPages"> &
   { query: CatalogQuery; banner?: ReactNode; loading?: ReactNode; children: ReactNode }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -58,12 +64,24 @@ export function CatalogFilters({ query, facets, total, catalogTotal, page, total
     const raw: Record<string, string[]> = {};
     for (const [key, value] of new FormData(form)) (raw[key] ??= []).push(String(value));
     const next = parseCatalogParams(raw);
+    // Another filter can submit a partially typed year that the browser pads with zeros.
+    for (const name of ["desde", "hasta"] as const) {
+      const field = form.elements.namedItem(name);
+      if (field instanceof HTMLInputElement && incompleteDate(field)) next[name] = query[name];
+    }
+    const errors = catalogRangeErrors(next);
+    if (errors && form.querySelector("#desde")) id = errors.desde ? "desde" : "hasta";
+    if (!errors && (event.nativeEvent as SubmitEvent).submitter?.hasAttribute("data-show-results")) {
+      form.closest("dialog")?.close();
+    }
     const href = buildCatalogHref(next);
     if (id && href === appliedHref) document.getElementById(id)?.focus();
     navigate(href, id, next);
   }
 
-  function changeFilter({ currentTarget: { form } }: { currentTarget: HTMLInputElement | HTMLSelectElement }) { form?.requestSubmit(); }
+  function changeFilter({ currentTarget }: { currentTarget: HTMLInputElement | HTMLSelectElement }) {
+    if (!incompleteDate(currentTarget)) currentTarget.form?.requestSubmit();
+  }
 
   function follow(event: { preventDefault(): void }, href: string, id?: string) {
     event.preventDefault();
@@ -72,17 +90,26 @@ export function CatalogFilters({ query, facets, total, catalogTotal, page, total
 
   const month = (value: string) => formatMonthYear(`${value}-01`).replace(/ (\d+)$/, " de $1");
   const named = (values: string[]): Option[] => values.map((value) => ({ value, label: value }));
+  const tierLabel = (value: string) => value === "estandar" ? "Estándar" : value === "confort" ? "Confort" : "Plus";
   const fields: { key: CatalogListKey; label: string; options: Option[]; format?: (value: string) => string }[] = [
     { key: "zona", label: "Zona", options: facets.zones.map(({ name, count }) => ({ value: name, label: name, count })) },
     { key: "pais", label: "País", options: named(facets.countries) },
     { key: "mes", label: "Mes de salida", options: facets.months.map((value) => ({ value, label: month(value) })), format: month },
     { key: "aerolinea", label: "Aerolínea", options: named(facets.airlines) },
-    { key: "categoria_hotel", label: "Categoría", options: named(facets.hotelCategories) },
+    { key: "categoria", label: "Categoría", options: facets.tiers.map((value) => ({ value, label: tierLabel(value) })), format: tierLabel },
     { key: "promocion", label: "Promoción", options: facets.promotions.map(({ value, label }) => ({ value, label })),
       format: (value) => (value === "activas" ? "Cualquier promoción vigente" : value === "nuevo" ? "Nuevo producto" : value) },
     { key: "naviera", label: "Naviera", options: named(facets.cruiseLines) },
   ];
+  const hasDates = query.desde || query.hasta;
+  const clearDates = { desde: undefined, hasta: undefined };
+  const clearHref = buildCatalogHref(query, clearDates);
+  const rangeText = rangeErrors ? "" : [
+    query.desde && `desde ${formatShortDate(query.desde)}`,
+    query.hasta && `hasta ${formatShortDate(query.hasta)}`,
+  ].filter(Boolean).join(" ");
   const chips = [
+    ...(hasDates && !rangeErrors ? [{ key: "fechas", text: `Salidas ${rangeText}`, changes: clearDates }] : []),
     ...(query.q ? [{ key: "q", text: `Búsqueda: ${query.q}`, changes: { q: "" } }] : []),
     ...fields.flatMap(({ key, label, format }) =>
       query[key].map((value) => ({
@@ -108,9 +135,17 @@ export function CatalogFilters({ query, facets, total, catalogTotal, page, total
     <form action="/" method="get" noValidate onSubmit={(event) => submit(event)} className="min-w-0 text-home-ink-body">
       <div className="flex min-h-[59px] items-center justify-between gap-[7px] border-b border-home-border-subtle px-4 py-2.5">
         <h3 className="flex items-center gap-[7px] text-[12px] font-bold max-[760px]:text-[13px]"><CatalogIcon name="sliders" size={16} />Afina tu búsqueda</h3>
-        <Link href="/" className={`-my-3 inline-flex min-h-11 items-center px-[3px] text-[12px] font-[580] text-home-navy hover:underline ${focus}`}
+        <Link href="/" className={`-my-3 inline-flex min-h-11 shrink-0 items-center px-[3px] text-[12px] font-[580] text-home-navy hover:underline ${focus}`}
           onNavigate={(event) => follow(event, "/")}>Limpiar</Link>
       </div>
+      <fieldset className="grid min-w-0 gap-2.5 border-b border-home-border-subtle px-4 pb-4 text-xs max-[760px]:text-[13px]">
+        <legend className="mb-2.5 pt-4 font-bold">Fecha de salida</legend>
+        <CatalogDate name="desde" value={query.desde} error={rangeErrors?.desde} onChange={changeFilter} />
+        <CatalogDate name="hasta" value={query.hasta} min={query.desde} error={rangeErrors?.hasta} onChange={changeFilter} />
+        <p className="leading-normal text-home-muted">Selecciona las fechas en el calendario. Para una fecha exacta, elige el mismo día.</p>
+        {hasDates && <Link href={clearHref} className={`${link} text-home-navy underline`}
+          onNavigate={(event) => follow(event, clearHref, "desde")}>Limpiar fechas</Link>}
+      </fieldset>
       {fields.map(({ key, label, options }) => {
         const values: string[] = selected[key];
         return <React.Fragment key={key}>
@@ -134,13 +169,16 @@ export function CatalogFilters({ query, facets, total, catalogTotal, page, total
       })}
       {hidden(buildCatalogHref({ ...parseCatalogParams({}), q: query.q,
         crucero: query.crucero, vista: query.vista, orden: query.orden }))}
-      {modal ? <div className="sticky bottom-0 bg-home-surface pt-3"><button type="button" className={button}
-        onClick={(event) => event.currentTarget.closest("dialog")?.close()}>Ver {total} resultados</button></div>
+      {modal ? <div className="sticky bottom-0 bg-home-surface pt-3"><button type="submit" data-show-results className={button}>
+        Ver <span role="status">{total} resultados</span>
+      </button></div>
         : !hydrated && <div className="border-t border-home-border-subtle p-[17px]"><button type="submit" className={button}>Aplicar filtros</button></div>}
     </form>
   );
   const results = (
     <>
+      {rangeErrors && hydrated && !modal && <button type="button" className={`${outline} mb-3 min-[761px]:hidden`}
+        onClick={() => setModal(true)}>Corregir fechas de salida</button>}
       {chips.length > 0 && (
         <div aria-label="Filtros activos" className="flex min-w-0 flex-wrap items-center gap-1.5 pb-[15px]">
           {chips.map(({ key, text, changes }, index) => {
@@ -204,14 +242,25 @@ export function CatalogFilters({ query, facets, total, catalogTotal, page, total
           </p>
         </div>
         {facets.promotions.length > 0 && <nav aria-label="Promociones" className="flex min-w-0 gap-[9px] overflow-x-auto pb-[23px] max-[760px]:gap-[7px] max-[760px]:pb-[21px]">
-          {[{ value: "", label: catalog.allTab }, ...facets.promotions].map(({ value, label }) => {
+          {[{ value: "", label: catalog.allTab, design: null }, ...facets.promotions].map(({ value, label, design }) => {
             const active = value ? query.promocion.includes(value) : !query.promocion.length;
+            const valentine = design === "san_valentin";
             const href = buildCatalogHref(query, { promocion: !value ? [] : active
               ? query.promocion.filter((promotion) => promotion !== value) : [...query.promocion, value] });
-            return <Link key={value} href={href} aria-current={active || undefined}
-              className={`inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-[6px] border px-[17px] py-[11px] text-[12px] font-[550] whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-home-accent max-[760px]:px-3.5 max-[760px]:py-2.5 max-[760px]:text-[11px] ${active
-                ? "border-home-blue bg-home-blue text-white" : "border-home-tab-border bg-home-surface text-home-tab-ink hover:border-home-navy hover:text-home-navy"}`}
-              onNavigate={(event) => follow(event, href)}>{label}</Link>;
+            const colors = valentine
+              ? "border-promo-heart bg-promo-heart font-bold text-white hover:border-promo-heart-active hover:bg-promo-heart-active aria-pressed:border-promo-heart-active aria-pressed:bg-promo-heart-active focus-visible:outline-white"
+              : `font-[550] focus-visible:outline-home-accent ${active ? "border-home-blue bg-home-blue text-white" : "border-home-tab-border bg-home-surface text-home-tab-ink hover:border-home-navy hover:text-home-navy"}`;
+            // Reserve the check and gap equally on both sides so the last tab stays in view.
+            const padding = valentine && !active ? "px-[27.5px] max-[760px]:px-[24.5px]" : "px-[17px] max-[760px]:px-3.5";
+            return <Link key={value} href={href} aria-current={(active && !valentine) || undefined}
+              role={valentine ? "button" : undefined} aria-pressed={valentine ? active : undefined}
+              onKeyDown={valentine ? (event) => { if (event.key === " " && !event.repeat) follow(event, href); } : undefined}
+              className={`inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-[6px] border py-[11px] text-[12px] whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:-outline-offset-4 max-[760px]:py-2.5 max-[760px]:text-[11px] ${padding} ${colors}`}
+              onNavigate={(event) => follow(event, href)}>
+              {valentine && <Heart size={15} fill="currentColor" aria-hidden="true" />}
+              {label}
+              {valentine && active && <Check size={15} strokeWidth={3} aria-hidden="true" />}
+            </Link>;
           })}
         </nav>}
         <div className="grid min-w-0 items-start gap-5 max-[760px]:block min-[761px]:grid-cols-[220px_minmax(0,1fr)] min-[761px]:gap-[17px] min-[1141px]:grid-cols-[270px_minmax(0,1fr)] min-[1141px]:gap-[26px]">
@@ -225,7 +274,7 @@ export function CatalogFilters({ query, facets, total, catalogTotal, page, total
               </div>
               <p className="mb-3 text-home-muted">Combina los filtros para afinar tu búsqueda.</p>
               {filters}
-            </dialog> : <details className={`min-w-0 max-[760px]:mb-4 max-[760px]:rounded-home-lg max-[760px]:border max-[760px]:border-home-panel-border max-[760px]:bg-home-surface min-[761px]:[&::details-content]:[content-visibility:visible] ${hydrated ? "hidden min-[761px]:block" : ""}`}>
+            </dialog> : <details open={hydrated || !!rangeErrors || undefined} className={`min-w-0 max-[760px]:mb-4 max-[760px]:rounded-home-lg max-[760px]:border max-[760px]:border-home-panel-border max-[760px]:bg-home-surface min-[761px]:[&::details-content]:[content-visibility:visible] ${hydrated ? "hidden min-[761px]:block" : ""}`}>
               <summary className={`flex min-h-11 cursor-pointer list-none items-center gap-[9px] px-4 py-3 text-[11px] font-semibold text-home-navy min-[761px]:hidden ${focus}`}>Filtros</summary>
               {filters}
             </details>}

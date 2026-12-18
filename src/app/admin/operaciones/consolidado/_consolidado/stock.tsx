@@ -1,4 +1,5 @@
-import { Plane } from "lucide-react";
+import { AirlineName } from "../../../../../components/programs/country-airline";
+import type { OperationRow } from "../../../../../lib/operations/rows";
 import { useId } from "react";
 import type { StatusFilter, StockTotal, stockStats } from "./model";
 
@@ -15,12 +16,9 @@ export function StockSummary({ totals, status, onStatus }: {
   return (
     <section className={card} aria-label="Estadísticas de bloqueos">
       <div className="flex items-center justify-between gap-2 bg-mt-canvas px-3 py-2.5">
-        <div className="flex min-w-0 items-center gap-3">
-          <span className="grid size-[42px] shrink-0 place-items-center rounded-[11px] bg-mt-blue text-white"><Plane size={23} aria-hidden="true" /></span>
-          <div className="min-w-0">
-            <h2 className="font-heading text-base font-[740] tracking-[-0.025em] text-mt-ink">Bloqueos disponibles</h2>
-            <p className="text-xs text-mt-secondary">Incluye salidas de bloqueo y tarifa publicada</p>
-          </div>
+        <div className="min-w-0">
+          <h2 className="font-heading text-base font-[740] tracking-[-0.025em] text-mt-ink">Bloqueos disponibles</h2>
+          <p className="text-xs text-mt-secondary">Incluye salidas de bloqueo y tarifa publicada</p>
         </div>
         <button type="button" aria-pressed={status === "available"} onClick={() => select("available")}
           aria-label={`Filtrar ${totals.available} bloqueos disponibles`}
@@ -46,7 +44,9 @@ export function StockSummary({ totals, status, onStatus }: {
   );
 }
 
-export function StockDetail({ title, dimension, count, breakdown }: { title: string; dimension: string; count: string; breakdown: StockTotal[] }) {
+export function StockDetail({ title, dimension, count, breakdown, carriers }: {
+  title: string; dimension: string; count: string; breakdown: StockTotal[]; carriers?: Map<string, OperationRow["airline"]>;
+}) {
   const titleId = useId();
   const tableLabel = `Salidas y cupos por ${dimension.toLowerCase()}`;
   return (
@@ -58,7 +58,7 @@ export function StockDetail({ title, dimension, count, breakdown }: { title: str
       {breakdown.length > 0 ? (
         <div className="max-h-[143px] flex-1 overflow-auto focus-visible:-outline-offset-2" role="region" aria-label={tableLabel} tabIndex={0}>
           <table className="w-full border-separate border-spacing-0 text-xs tabular-nums" aria-label={tableLabel} aria-describedby="stock-available-note">
-            <thead>
+            <thead className={carriers ? "text-[11px] tracking-tight [&>tr>th]:px-1" : undefined}>
               <tr className="[&>th]:sticky [&>th]:top-0 [&>th]:border-b [&>th]:border-mt-border [&>th]:bg-white [&>th]:px-1.5 [&>th]:py-1 [&>th]:text-end [&>th]:font-bold [&>th]:text-mt-secondary">
                 <th scope="col" className="ps-2.5 !text-start">{dimension}</th><th scope="col">Salidas</th><th scope="col">Vendidas</th><th scope="col" className="pe-2.5">Disponibles</th>
               </tr>
@@ -66,7 +66,9 @@ export function StockDetail({ title, dimension, count, breakdown }: { title: str
             <tbody>
               {breakdown.map(({ key, name, departures, sold, available }) => (
                 <tr key={key} className="[&>*]:border-b [&>*]:border-mt-border [&>*]:px-1.5 [&>*]:py-1 [&>td]:text-end">
-                  <th scope="row" className="ps-2.5 text-start font-semibold wrap-anywhere">{name}</th>
+                  <th scope="row" className="ps-2.5 text-start font-semibold wrap-anywhere">
+                    {carriers?.get(name) ? <AirlineName {...carriers.get(name)} name={name} compact /> : name}
+                  </th>
                   <td>{departures}</td><td>{sold}</td><td className="pe-2.5 font-bold text-mt-blue-dark">{available}</td>
                 </tr>
               ))}

@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, date, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
+import { check, date, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, text, timestamp, unique, uuid, varchar } from "drizzle-orm/pg-core";
 import { users } from "../schema.ts";
 import { audit, departures } from "./catalog.ts";
 
@@ -10,8 +10,10 @@ export const operationState = pgEnum("operation_state", ["abierta", "reduccion",
 export const quotaMovementKind = pgEnum("quota_movement_kind", ["ampliacion", "devuelto", "no_devuelto"]);
 export const quotaMovementOrigin = pgEnum("quota_movement_origin", ["operaciones", "cms"]);
 export const bookingStatus = pgEnum("booking_status", ["activa", "anulada"]);
+export const bookingKind = pgEnum("booking_kind", ["reserva", "separacion"]);
 export const passengerTitle = pgEnum("passenger_title", ["MR", "MRS", "CHD", "INF"]);
 export const passportStatus = pgEnum("passport_status", ["pendiente", "ok", "vencido"]);
+export const documentType = pgEnum("document_type", ["dni", "pasaporte", "carnet_extranjeria"]);
 export const assistCardStatus = pgEnum("assist_card_status", ["pendiente", "emitida"]);
 export const passengerStatus = pgEnum("passenger_status", ["activo", "anulado"]);
 export const operationAuditEntity = pgEnum("operation_audit_entity", ["booking", "passenger", "movement", "deadline", "note", "attachment", "operation"]);
@@ -76,13 +78,19 @@ export const bookings = pgTable("bookings", {
   externalId: varchar("external_id", { length: 50 }),
   bookedOn: date("booked_on"),
   status: bookingStatus("status").notNull().default("activa"),
+  kind: bookingKind("kind").notNull().default("reserva"),
+  heldSeats: integer("held_seats"),
   reservationStatus: varchar("reservation_status", { length: 500 }),
   version: integer("version").notNull().default(1),
   cancelReason: text("cancel_reason"),
   cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
   cancelledBy: uuid("cancelled_by").references(() => users.id, { onDelete: "restrict" }),
   ...audit(),
-}, (table) => [check("bookings_agency_required", sql`btrim(${table.agency}) <> ''`)]);
+}, (table) => [
+  check("bookings_agency_required", sql`btrim(${table.agency}) <> ''`),
+  check("bookings_held_seats_by_kind", sql`(${table.kind} = 'separacion' AND ${table.heldSeats} IS NOT NULL AND ${table.heldSeats} > 0)
+    OR (${table.kind} = 'reserva' AND ${table.heldSeats} IS NULL)`),
+]);
 
 export const passengers = pgTable("passengers", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -105,6 +113,20 @@ export const passengers = pgTable("passengers", {
   version: integer("version").notNull().default(1),
   ...audit(),
 }, (table) => [check("passengers_name_required", sql`btrim(${table.name}) <> ''`)]);
+
+export const passengerDocuments = pgTable("passenger_documents", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  passengerId: uuid("passenger_id").notNull().references(() => passengers.id, { onDelete: "restrict" }),
+  type: documentType("type").notNull(),
+  number: varchar("number", { length: 35 }),
+  expiresOn: date("expires_on"),
+  status: passportStatus("status").notNull().default("pendiente"),
+  version: integer("version").notNull().default(1),
+  ...audit(),
+}, (table) => [
+  unique("passenger_documents_passenger_type_unique").on(table.passengerId, table.type),
+  check("passenger_documents_passport_expiry", sql`${table.type} = 'pasaporte' OR ${table.expiresOn} IS NULL`),
+]);
 
 export const operationNotes = pgTable("operation_notes", {
   id: uuid("id").primaryKey().defaultRandom(),

@@ -1,12 +1,16 @@
 "use server";
 
+import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { getDb } from "../../../../db/client";
+import { users } from "../../../../db/schema";
 import { ForbiddenError, requireRole } from "../../../../lib/auth/dal";
-import { redactDbErrors, type Role } from "../../../../lib/auth/session";
+import { redactDbErrors, type Role, type Session } from "../../../../lib/auth/session";
 import { PERMISSIONS } from "../../../../lib/content/permissions";
 import { VALIDATION, isId, type ContentError } from "../../../../lib/content/programs";
 import { saveOperation, type SaveOperationInput } from "../../../../lib/operations/composite";
 import { operationDeadlines, type DeadlineView } from "../../../../lib/operations/detail";
+import { optionalColumnIds } from "./_consolidado/model";
 
 // Spec 019 B5/B6. Errors are codes, never UI text; DB errors keep only operation + SQLSTATE (A-01).
 const FORBIDDEN: ContentError = { error: "forbidden" };
@@ -42,4 +46,20 @@ export async function operationDeadlinesAction(departureId: string): Promise<{ d
   if (!await mayRun(PERMISSIONS["operations.write"])) return FORBIDDEN;
   if (!isId(departureId)) return VALIDATION;
   return { deadlines: await operationDeadlines(departureId) };
+}
+
+export async function saveConsolidatedColumnsAction(columns: string[]): Promise<{ ok: true } | ContentError> {
+  let session: Session;
+  try {
+    session = await requireRole(...PERMISSIONS["operations.view"]);
+  } catch (error) {
+    if (error instanceof ForbiddenError) return FORBIDDEN;
+    throw error;
+  }
+  if (!Array.isArray(columns)) return VALIDATION;
+  const selection = optionalColumnIds(columns);
+  if (selection.length !== new Set(columns).size) return VALIDATION;
+  await redactDbErrors("saveConsolidatedColumns", () =>
+    getDb().update(users).set({ consolidatedColumns: selection }).where(eq(users.id, session.userId)));
+  return { ok: true };
 }

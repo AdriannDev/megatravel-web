@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { verifySession } from "../../../lib/auth/dal";
 import { listAlerts } from "../../../lib/operations/alert-list";
+import { bookingStats } from "../../../lib/operations/booking-stats";
 import { listOperationRows } from "../../../lib/operations/rows";
 import { alertItem, operationRow, pct, ROLES } from "./_dashboard/fixtures";
 import DashboardPage from "./page";
@@ -9,6 +10,7 @@ import DashboardPage from "./page";
 vi.mock("../../../lib/auth/dal", () => ({ verifySession: vi.fn() }));
 vi.mock("../../../lib/operations/rows", () => ({ listOperationRows: vi.fn() }));
 vi.mock("../../../lib/operations/alert-list", () => ({ listAlerts: vi.fn() }));
+vi.mock("../../../lib/operations/booking-stats", () => ({ bookingStats: vi.fn() }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn() }), usePathname: () => "/admin/operaciones", redirect: vi.fn(),
 }));
@@ -28,16 +30,21 @@ const alerts = levels.map((level, index) => alertItem({
 
 const render = async (params: Record<string, string> = {}) =>
   renderToStaticMarkup(await DashboardPage({ searchParams: Promise.resolve(params) }));
-const dataRows = (html: string) => html.match(/class="mt-excel-data-row/g)?.length ?? 0;
+const dataRows = (html: string) => html.split("Prioridades comerciales").at(-1)?.match(/class="mt-excel-data-row/g)?.length ?? 0;
 
 beforeEach(() => {
   vi.mocked(verifySession).mockResolvedValue({ userId: "user-1", role: "producto" } as Awaited<ReturnType<typeof verifySession>>);
   vi.mocked(listOperationRows).mockResolvedValue(rows);
   vi.mocked(listAlerts).mockResolvedValue(alerts);
+  vi.mocked(bookingStats).mockResolvedValue({
+    activeBookings: 4, documentsToReview: 3, heldSeats: 2,
+    advisors: [{ key: "a", label: "Asesor A", sold: 2, held: 2, bookings: 4 }],
+    agencies: [{ key: "b", label: "Agencia B", sold: 2, held: 2, bookings: 4 }],
+  });
 });
 afterEach(() => vi.resetAllMocks());
 
-test.each(ROLES)("R1 %s sees the 4 KPIs computed with seatStats over active blocks", async (role) => {
+test.each(ROLES)("R1 R14 %s sees the eight KPIs and only bookings.view can follow the documents link", async (role) => {
   vi.mocked(verifySession).mockResolvedValue({ userId: "user-1", role } as Awaited<ReturnType<typeof verifySession>>);
   const html = await render();
   expect(html).toContain("Dashboard de operaciones");
@@ -46,7 +53,27 @@ test.each(ROLES)("R1 %s sees the 4 KPIs computed with seatStats over active bloc
   expect(html).toMatch(/Salidas prioritarias.*>2<\/strong>.*Alertas negras o rojas/);
   expect(html).toMatch(/Sillas por gestionar.*>10<\/strong>.*Disponibles en salidas prioritarias/);
   expect(listAlerts).toHaveBeenCalledWith("user-1");
+  expect(html).toMatch(/Sillas vendidas<.*?>17<\/strong>/);
+  expect(html).toMatch(/Reservas activas<.*?>4<\/strong>/);
+  expect(html).toMatch(/Pasajeros con documentos por revisar<.*?>3<\/strong>/);
+  expect(html.includes('href="/admin/operaciones/reservas"')).toBe(role !== "marketing");
 });
+
+test("R13 R14 the selected month scopes the booking query, seats and default airline table", async () => {
+  vi.mocked(listOperationRows).mockResolvedValue([...rows, operationRow({ date: "2027-04-18", held: 2, available: 13 })]);
+  const html = await render({ mes: "2027-04", ver: "desconocida" });
+  expect(bookingStats).toHaveBeenCalledWith({ month: "2027-04" });
+  expect(html).toMatch(/Sillas vendidas<.*?>7<\/strong>/);
+  expect(html).toMatch(/Sillas separadas<.*?>2<\/strong>/);
+  expect(html).toMatch(/aria-current="page"[^>]*>Aerolínea/);
+  expect(html).toMatch(/>Turkish<.*?>32<.*?>7<.*?>2<.*?>23</);
+});
+
+test.each([["asesor", "Asesor A"], ["agencia", "Agencia B"], ["categoria", "Sin categoría"], ["zona", "Europa"]])(
+  "R13 ver=%s selects the matching groups", async (ver, name) => {
+    expect(await render({ ver })).toContain(">" + name + "<");
+  },
+);
 
 test("R1 the month filter lists every departure month and scopes KPIs, charts and priorities", async () => {
   const html = await render({ mes: "2027-04" });
@@ -81,7 +108,7 @@ test("UX4 R10 each chart panel carries a textual summary and a same-height place
   expect(html).toContain("Marzo de 2027: 15 sillas vendidas y 15 disponibles. Abril de 2027: 2 sillas vendidas y 10 disponibles.");
   expect(html).toMatch(/Distribución de salidas.*Bloqueos y tarifa publicada/);
   expect(html).toContain("5 salidas: Disponibles 2, Vendidos 1, Cerrados y anulados 1, Sin cupo 1.");
-  expect(html.match(/data-chart-placeholder/g)).toHaveLength(2);
+  expect(html.match(/data-chart-placeholder/g)).toHaveLength(3);
 });
 
 test("R1 empty states for charts and priorities", async () => {

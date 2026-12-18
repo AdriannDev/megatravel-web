@@ -1,16 +1,18 @@
-import { and, asc, eq, gte, lte, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, gte, lte, notInArray, sql, type SQL } from "drizzle-orm";
+import { cache } from "react";
 import { getDb } from "../../db/client";
 import {
-  airlines, bookings, departureOperations, departures, destinations, operationAttachments, operationDeadlines, operationNotes,
+  airlines, bookings, departureOperations, departures, operationAttachments, operationDeadlines, operationNotes,
   passengers, programAirlines, programs, programZones, quotaMovements, settings, zones,
 } from "../../db/schema";
 import { formatMtpe } from "../content/mtpe";
 import { isDate, isId } from "../content/programs";
 import { isDepartureAvailable } from "../content/rules";
 import { todayIn } from "../content/time";
+import { publicMediaUrl } from "../media/storage";
 import { operationActor } from "./audit";
 import {
-  airDeadline, alertsFor, availableSeats, currentQuota, derivedStatus, ptDeadline, showsLastSeats, soldSeats,
+  airDeadline, alertsFor, availableSeats, currentQuota, derivedStatus, heldSeats, ptDeadline, showsLastSeats, soldSeats,
   type AlertLevel, type DerivedStatus,
 } from "./rules";
 
@@ -19,8 +21,9 @@ export type OperationRow = {
   programId: string;
   mtpe: string;
   programName: string;
+  tier: (typeof programs.$inferSelect)["tier"];
   zone: { id: string; name: string } | null;
-  airline: { iata: string; name: string } | null;
+  airline: { iata: string; name: string; logoUrl?: string | null; logoBg?: string | null } | null;
   route: string;
   date: string;
   days: number;
@@ -31,6 +34,7 @@ export type OperationRow = {
   initialQuota: number;
   guaranteed: number;
   sold: number;
+  held: number;
   available: number;
   status: DerivedStatus;
   alertLevel: AlertLevel | null;
@@ -52,13 +56,42 @@ type RulesInput = Parameters<typeof alertsFor>[0];
 type DateRange = { from?: string; to?: string };
 
 const lima = "America/Lima";
+const rowActor = cache(() => operationActor("operations.view"));
+const rowsRequest = cache(() => {
+  const now = new Date();
+  return { now, today: todayIn(lima, now), upcomingRows: undefined as ReturnType<typeof queryOperationRows> | undefined };
+});
+
+const alertInputs = {
+  movements: sql<RulesInput["movements"]>`(
+    select coalesce(jsonb_agg(jsonb_build_object('delta', ${quotaMovements.delta})), '[]'::jsonb)
+    from ${quotaMovements} where ${quotaMovements.departureId} = ${departures.id}
+  )`,
+  activeSeats: sql<RulesInput["bookings"][number]["passengers"]>`(
+    select coalesce(jsonb_agg(jsonb_build_object('status', ${passengers.status})), '[]'::jsonb)
+    from ${passengers} inner join ${bookings} on ${passengers.bookingId} = ${bookings.id}
+    where ${bookings.departureId} = ${departures.id} and ${bookings.status} = 'activa'
+      and ${bookings.kind} = 'reserva' and ${passengers.status} = 'activo'
+  )`,
+  activeHolds: sql<RulesInput["bookings"]>`(
+    select coalesce(jsonb_agg(jsonb_build_object(
+      'status', ${bookings.status}, 'kind', ${bookings.kind}, 'heldSeats', ${bookings.heldSeats}, 'passengers', '[]'::jsonb
+    )), '[]'::jsonb)
+    from ${bookings} where ${bookings.departureId} = ${departures.id} and ${bookings.status} = 'activa' and ${bookings.kind} = 'separacion'
+  )`,
+  deadlines: sql<RulesInput["deadlines"]>`(
+    select coalesce(jsonb_agg(jsonb_build_object('id', ${operationDeadlines.id}, 'label', ${operationDeadlines.label},
+      'dueOn', ${operationDeadlines.dueOn}, 'closedAt', ${operationDeadlines.closedAt})), '[]'::jsonb)
+    from ${operationDeadlines} where ${operationDeadlines.departureId} = ${departures.id}
+  )`,
+};
 
 async function queryOperationRows(now: Date, today: string, scope: SQL | undefined) {
   const db = getDb();
   const primaryZone = db.select({ id: zones.id, name: zones.name }).from(programZones)
     .innerJoin(zones, eq(programZones.zoneId, zones.id)).where(eq(programZones.programId, programs.id))
     .orderBy(programZones.position, zones.id).limit(1).as("primary_zone");
-  const primaryAirline = db.select({ iata: airlines.iata, name: airlines.name }).from(programAirlines)
+  const primaryAirline = db.select({ iata: airlines.iata, name: airlines.name, logoKey: airlines.logoKey, logoBg: airlines.logoBg }).from(programAirlines)
     .innerJoin(airlines, eq(programAirlines.targetId, airlines.id))
     .where(and(eq(programAirlines.programId, programs.id), sql`${airlines.iata} is not null`))
     .orderBy(airlines.name, airlines.id).limit(1).as("primary_airline");
@@ -67,41 +100,26 @@ async function queryOperationRows(now: Date, today: string, scope: SQL | undefin
   const rows = await db.select({
     departure: departures, operation: departureOperations, program: {
       mtpe: programs.mtpeCode, name: programs.title, state: programs.state, route: programs.airRoute,
-      days: programs.days, nights: programs.nights,
+      days: programs.days, nights: programs.nights, tier: programs.tier,
     },
     zone: { id: primaryZone.id, name: primaryZone.name },
-    destinationZone: { id: zones.id, name: zones.name },
-    airline: { iata: primaryAirline.iata, name: primaryAirline.name },
+    airline: { iata: primaryAirline.iata, name: primaryAirline.name, logoKey: primaryAirline.logoKey, logoBg: primaryAirline.logoBg },
     timezone: settings.timezone,
     notesCount: db.$count(operationNotes, eq(operationNotes.departureId, departures.id)),
     attachmentsCount: db.$count(operationAttachments, eq(operationAttachments.departureId, departures.id)),
-    movements: sql<RulesInput["movements"]>`(
-      select coalesce(jsonb_agg(jsonb_build_object('delta', ${quotaMovements.delta})), '[]'::jsonb)
-      from ${quotaMovements} where ${quotaMovements.departureId} = ${departures.id}
-    )`,
-    activeSeats: sql<RulesInput["bookings"][number]["passengers"]>`(
-      select coalesce(jsonb_agg(jsonb_build_object('status', ${passengers.status})), '[]'::jsonb)
-      from ${passengers} inner join ${bookings} on ${passengers.bookingId} = ${bookings.id}
-      where ${bookings.departureId} = ${departures.id} and ${bookings.status} = 'activa' and ${passengers.status} = 'activo'
-    )`,
-    deadlines: sql<RulesInput["deadlines"]>`(
-      select coalesce(jsonb_agg(jsonb_build_object('id', ${operationDeadlines.id}, 'label', ${operationDeadlines.label},
-        'dueOn', ${operationDeadlines.dueOn}, 'closedAt', ${operationDeadlines.closedAt})), '[]'::jsonb)
-      from ${operationDeadlines} where ${operationDeadlines.departureId} = ${departures.id}
-    )`,
+    ...alertInputs,
   }).from(departures)
     .innerJoin(departureOperations, eq(departureOperations.departureId, departures.id))
     .innerJoin(programs, eq(departures.programId, programs.id))
-    .leftJoin(destinations, eq(programs.destinationId, destinations.id))
-    .leftJoin(zones, eq(destinations.name, zones.name))
     .leftJoinLateral(primaryZone, sql`true`)
     .leftJoinLateral(primaryAirline, sql`true`)
     .leftJoin(settings, eq(settings.id, 1))
     .where(scope).orderBy(asc(departures.date), asc(programs.mtpeCode), asc(departures.id));
 
-  return rows.map(({ departure, operation, program, zone, destinationZone, airline, timezone, movements, activeSeats, deadlines, notesCount, attachmentsCount }) => {
+  return rows.map(({ departure, operation, program, zone, airline, timezone, movements, activeSeats, activeHolds, deadlines, notesCount, attachmentsCount }) => {
     const data = {
-      ...operation, id: departure.id, date: departure.date, movements, bookings: [{ status: "activa" as const, passengers: activeSeats }], deadlines,
+      ...operation, id: departure.id, date: departure.date, movements, deadlines,
+      bookings: [{ status: "activa" as const, passengers: activeSeats }, ...activeHolds],
     };
     const available = availableSeats(data);
     const air = airDeadline(data);
@@ -114,11 +132,13 @@ async function queryOperationRows(now: Date, today: string, scope: SQL | undefin
       ? `${available} ${operation.type === "tarifa_publicada" ? "referenciales" : "disponibles"}` : "Visible en web";
 
     const row: OperationRow = {
-      departureId: departure.id, programId: departure.programId, mtpe: formatMtpe(program.mtpe), programName: program.name,
-      zone: zone ?? destinationZone, airline: airline?.iata ? { iata: airline.iata, name: airline.name } : null,
+      departureId: departure.id, programId: departure.programId, mtpe: formatMtpe(program.mtpe), programName: program.name, tier: program.tier,
+      zone, airline: airline?.iata ? {
+        iata: airline.iata, name: airline.name, logoUrl: airline.logoKey ? publicMediaUrl(airline.logoKey) : null, logoBg: airline.logoBg,
+      } : null,
       route: program.route ?? "", date: departure.date, days: program.days, nights: program.nights,
       type: operation.type, opState: operation.opState, stateReason: operation.stateReason, initialQuota: operation.initialQuota,
-      guaranteed: currentQuota(data), sold: soldSeats(data), available, status: derivedStatus(data), alertLevel,
+      guaranteed: currentQuota(data), sold: soldSeats(data), held: heldSeats(data), available, status: derivedStatus(data), alertLevel,
       airDeadline: air?.dueOn ?? null, ptDeadline: ptDeadline(data) ?? null, internalPrice: operation.internalPrice === null ? null : Number(operation.internalPrice),
       pt: operation.pt, ptQty: operation.ptQty, threshold: operation.lastSeatsThreshold, webVisible, webLabel,
       notesCount, attachmentsCount,
@@ -128,14 +148,42 @@ async function queryOperationRows(now: Date, today: string, scope: SQL | undefin
   });
 }
 
+const rowsForRange = cache((from: string, to: string | undefined) => {
+  const request = rowsRequest();
+  const rows = queryOperationRows(request.now, request.today, and(gte(departures.date, from), to ? lte(departures.date, to) : undefined));
+  if (from === request.today && to === undefined) request.upcomingRows = rows;
+  return rows;
+});
+
 /** Shared read for the row and alert views. */
 export async function operationRowsWithAlerts({ from, to }: DateRange = {}) {
-  if (!await operationActor("operations.view")) return [];
+  if (!await rowActor()) return [];
   if ((from !== undefined && !isDate(from)) || (to !== undefined && !isDate(to))) return [];
-  const now = new Date();
-  const today = todayIn(lima, now);
-  return queryOperationRows(now, today, and(gte(departures.date, from ?? today), to ? lte(departures.date, to) : undefined));
+  return rowsForRange(from ?? rowsRequest().today, to);
 }
+
+export const upcomingOperationAlerts = cache(async () => {
+  if (!await rowActor()) return [];
+  const { today, upcomingRows } = rowsRequest();
+  // Reuse the upcoming rows when the page has already requested them.
+  if (upcomingRows) return (await upcomingRows).map(({ row, alerts }) => ({ programName: row.programName, alerts }));
+
+  const rows = await getDb().select({
+    id: departures.id, date: departures.date, programName: programs.title,
+    type: departureOperations.type, opState: departureOperations.opState,
+    initialQuota: departureOperations.initialQuota, airLeadDays: departureOperations.airLeadDays,
+    ...alertInputs,
+  }).from(departures)
+    .innerJoin(departureOperations, eq(departureOperations.departureId, departures.id))
+    .innerJoin(programs, eq(departures.programId, programs.id))
+    .where(and(gte(departures.date, today), eq(departureOperations.type, "bloqueo"),
+      notInArray(departureOperations.opState, ["cerrada", "anulada"])));
+
+  return rows.map(({ programName, activeSeats, activeHolds, ...row }) => ({
+    programName,
+    alerts: alertsFor({ ...row, bookings: [{ status: "activa", passengers: activeSeats }, ...activeHolds] }, today),
+  }));
+});
 
 export async function listOperationRows(opts?: DateRange): Promise<OperationRow[]> {
   return (await operationRowsWithAlerts(opts)).map(({ row }) => row);

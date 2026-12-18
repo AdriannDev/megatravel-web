@@ -3,13 +3,15 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { type Role, validateSessionToken } from "../../../lib/auth/session";
 import { setProgramDownloadAuto } from "../../../lib/media/downloads";
 import { deleteMediaAsset, listLibrary, mediaUsage } from "../../../lib/media/library";
-import { deleteMediaAssetAction, listLibraryAction, mediaUsageAction, setProgramDownloadAutoAction } from "./actions";
+import { saveProgramMediaSlot } from "../../../lib/media/program-media";
+import { deleteMediaAssetAction, listLibraryAction, mediaUsageAction, saveProgramMediaSlotAction, setProgramDownloadAutoAction } from "./actions";
 
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => ({ value: "token" }) }) }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn(() => { throw new Error("NEXT_REDIRECT"); }) }));
 vi.mock("next/cache", () => ({ updateTag: vi.fn() }));
 vi.mock(import("../../../lib/auth/session"), async (load) => ({ ...await load(), validateSessionToken: vi.fn() }));
 vi.mock(import("../../../lib/media/downloads"), async (load) => ({ ...await load(), setProgramDownloadAuto: vi.fn() }));
+vi.mock(import("../../../lib/media/program-media"), async (load) => ({ ...await load(), saveProgramMediaSlot: vi.fn() }));
 vi.mock(import("../../../lib/media/library"), async (load) => ({
   ...await load(), listLibrary: vi.fn(), mediaUsage: vi.fn(), deleteMediaAsset: vi.fn(),
 }));
@@ -19,6 +21,23 @@ const USAGE = { programs: [], banners: [], tours: [] };
 const ROLES: Role[] = ["administrador", "marketing", "producto", "ventas", "reservas"];
 
 beforeEach(() => vi.resetAllMocks());
+
+test.each(ROLES)("R15: itinerary photos follow program media permissions for %s", async (role) => {
+  vi.mocked(validateSessionToken).mockResolvedValue({ role, userId: "user-id" });
+  vi.mocked(saveProgramMediaSlot).mockResolvedValue({ version: 3 });
+  const items = [{ mediaAssetId: ASSET, caption: "Llegada" }];
+  const result = await saveProgramMediaSlotAction({ programId: ASSET, version: 2, slot: "itinerary", items });
+
+  if (role === "ventas" || role === "reservas") {
+    expect(result).toEqual({ error: "forbidden" });
+    expect(saveProgramMediaSlot).not.toHaveBeenCalled();
+    expect(updateTag).not.toHaveBeenCalled();
+  } else {
+    expect(result).toEqual({ version: 3 });
+    expect(saveProgramMediaSlot).toHaveBeenCalledExactlyOnceWith(ASSET, 2, "itinerary", items, "user-id");
+    expect(updateTag).toHaveBeenCalledExactlyOnceWith("public-catalog");
+  }
+});
 
 test.each(ROLES)("010 A1/A3: %s can browse and read usage, admins alone can delete", async (role) => {
   const session = { role, userId: "user-id" };

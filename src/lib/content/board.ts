@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, gte, sql } from "drizzle-orm";
 import { getDb } from "../../db/client";
-import { departureOperations, departures, destinations, programZones, programs, promotions, quotaHistory, quotaMovements, settings, stateChanges, users, zones } from "../../db/schema";
+import { bookings, departureOperations, departures, passengers, programZones, programs, promotions, quotaHistory, quotaMovements, settings, stateChanges, users, zones } from "../../db/schema";
 import { showsLastSeats } from "../operations/rules";
 import { type ContentState, retirementDate } from "./rules";
 import { addDays, hoursSince, todayIn } from "./time";
@@ -27,6 +27,8 @@ export type BoardRow = {
   initialQuota: number;
   /** Spec 016 D3: initial quota plus every quota movement (the seats Producto and Reservas have secured). */
   guaranteed: number;
+  totalQuota: number;
+  sold: number;
   quotaVisible: boolean;
   lastSeats: boolean;
   lastSeatsSource: "forced" | "automatic" | null;
@@ -35,14 +37,13 @@ export type BoardRow = {
   priceDouble: number;
   pricePrevious: number | null;
   program: { id: string; mtpeCode: number; title: string; zoneId: string | null; zone: string | null;
-    destination: { id: string; name: string } | null; days: number; nights: number };
+    destination: string | null; days: number; nights: number };
   promotion: { id: string; label: string; color: string } | null;
 };
 export type BoardGroup = { program: BoardRow["program"]; minPrice: number; rows: BoardRow[] };
 export type BoardFilters = {
   tab: Tab;
   zoneId?: string | null;
-  destinationId?: string | null;
   promotionId?: string | null;
   /** "YYYY-MM" of the departure date. */
   month?: string | null;
@@ -61,40 +62,50 @@ const money = (value: string | null) => (value === null ? null : Number(value));
 /** Every departure with its program, zone and promotion, as a row, plus the tabs it falls in. */
 async function load() {
   const db = getDb();
-  const [[config], rows, links, movements] = await Promise.all([
+  const movements = db.select({ departureId: quotaMovements.departureId, delta: sql<number>`sum(${quotaMovements.delta})::int`.as("delta") })
+    .from(quotaMovements).groupBy(quotaMovements.departureId).as("movement_totals");
+  const seats = db.select({ departureId: bookings.departureId, sold: sql<number>`count(*)::int`.as("sold") })
+    .from(bookings).innerJoin(passengers, eq(passengers.bookingId, bookings.id))
+    .where(and(eq(bookings.status, "activa"), eq(passengers.status, "activo")))
+    .groupBy(bookings.departureId).as("seat_totals");
+  const [[config], rows, links] = await Promise.all([
     db.select({ timezone: settings.timezone }).from(settings),
-    db.select({ departure: departures, program: programs, promotion: promotions, destination: { id: destinations.id, name: destinations.name },
+    db.select({ departure: departures, promotion: promotions, program: {
+      id: programs.id, mtpeCode: programs.mtpeCode, title: programs.title, destination: programs.destination,
+      days: programs.days, nights: programs.nights,
+    },
       operation: { initialQuota: departureOperations.initialQuota, opState: departureOperations.opState, threshold: departureOperations.lastSeatsThreshold },
+      delta: movements.delta, sold: seats.sold,
     }).from(departures)
       .innerJoin(programs, eq(departures.programId, programs.id))
-      .leftJoin(destinations, eq(programs.destinationId, destinations.id))
       .leftJoin(promotions, eq(departures.promotionId, promotions.id))
       .leftJoin(departureOperations, eq(departures.id, departureOperations.departureId))
+      .leftJoin(movements, eq(departures.id, movements.departureId))
+      .leftJoin(seats, eq(departures.id, seats.departureId))
       .orderBy(departures.date, programs.mtpeCode),
     db.select({ programId: programZones.programId, id: zones.id, name: zones.name }).from(programZones)
       .innerJoin(zones, eq(programZones.zoneId, zones.id)).orderBy(programZones.position, zones.id),
-    db.select({ departureId: quotaMovements.departureId, delta: sql<number>`sum(${quotaMovements.delta})::int` })
-      .from(quotaMovements).groupBy(quotaMovements.departureId),
   ]);
-  const deltas = new Map(movements.map(({ departureId, delta }) => [departureId, delta]));
   const at = now();
   const today = todayIn(config.timezone, at);
   const horizon = addDays(today, RETIRING_WINDOW_DAYS);
-  return rows.map(({ departure: d, program: p, promotion, destination, operation }) => {
+  return rows.map(({ departure: d, program: p, promotion, operation, delta, sold }) => {
     const ownZones = links.filter((link) => link.programId === p.id);
     const firstZone = ownZones[0];
     // Operations already persists the net available seats in departures.quota.
     const lastSeatsThreshold = operation?.threshold ?? 3;
     const lastSeats = showsLastSeats({ initialQuota: d.quota, movements: [], bookings: [], lastSeats: d.lastSeats, lastSeatsThreshold });
+    const initialQuota = operation?.initialQuota ?? d.quota;
+    const guaranteed = initialQuota + (delta ?? 0);
     const row: BoardRow = {
       id: d.id, version: d.version, date: d.date, retirementDate: retirementDate(d),
       retirementLeadDays: d.retirementLeadDays, priceCondition: d.priceCondition, priority: d.priority,
-      state: d.state, quota: d.quota, initialQuota: operation?.initialQuota ?? d.quota, quotaVisible: d.quotaVisible,
-      guaranteed: (operation?.initialQuota ?? d.quota) + (deltas.get(d.id) ?? 0),
+      state: d.state, quota: d.quota, initialQuota, quotaVisible: d.quotaVisible,
+      guaranteed, totalQuota: operation ? guaranteed : d.quota, sold: operation ? (sold ?? 0) : 0,
       lastSeats, lastSeatsThreshold, lastSeatsSource: d.lastSeats ? "forced" : lastSeats ? "automatic" : null, opState: operation?.opState ?? null,
       priceDouble: Number(d.priceDouble), pricePrevious: money(d.pricePrevious),
       program: { id: p.id, mtpeCode: p.mtpeCode, title: p.title, zoneId: firstZone?.id ?? null, zone: firstZone?.name ?? null,
-        destination, days: p.days, nights: p.nights },
+        destination: p.destination, days: p.days, nights: p.nights },
       promotion: promotion && { id: promotion.id, label: promotion.label, color: promotion.color },
     };
     const tabs: Tab[] = ["todas", ({ borrador: "borradores", publicado: "publicadas", retirado: "retiradas" } as const)[d.state]];
@@ -108,16 +119,15 @@ async function load() {
 /** R1: departures of one tab, filtered; flat by date, or grouped by MTPE with each group's lowest double price. */
 export async function listDepartures(filters: BoardFilters & { group: true }): Promise<BoardGroup[]>;
 export async function listDepartures(filters: BoardFilters & { group?: false }): Promise<BoardRow[]>;
-export async function listDepartures({ tab, zoneId, destinationId, promotionId, month, q, group }: BoardFilters & { group?: boolean }) {
+export async function listDepartures({ tab, zoneId, promotionId, month, q, group }: BoardFilters & { group?: boolean }) {
   const query = q ? fold(q.trim()) : "";
   const rows = (await load())
     .filter(({ row, tabs, ownZones }) =>
       tabs.includes(tab) &&
       (!zoneId || ownZones.some((zone) => zone.id === zoneId)) &&
-      (!destinationId || row.program.destination?.id === destinationId) &&
       (!promotionId || row.promotion?.id === promotionId) &&
       (!month || row.date.startsWith(`${month}-`)) &&
-      (!query || [String(row.program.mtpeCode), row.program.title, row.program.destination?.name ?? ""].some((value) => fold(value).includes(query))))
+      (!query || [String(row.program.mtpeCode), row.program.title, row.program.destination ?? ""].some((value) => fold(value).includes(query))))
     .map(({ row }) => row);
   if (!group) return rows;
   const groups = new Map<string, BoardGroup>();
@@ -139,11 +149,6 @@ export async function indicators(): Promise<Indicators> {
   const tabCounts = { publicadas: 0, proximas: 0, borradores: 0, retiradas: 0, agotadas: 0, todas: 0 } satisfies Record<Tab, number>;
   for (const { tabs } of rows) for (const tab of tabs) tabCounts[tab]++;
   return { programs: total, publishedPrograms, published: tabCounts.publicadas, retiringSoon: tabCounts.proximas, soldOut: tabCounts.agotadas, tabCounts };
-}
-
-/** R18: menu badge; same count as the «Próximas a retirarse» tab. */
-export async function retiringSoonCount(): Promise<number> {
-  return (await load()).filter(({ tabs }) => tabs.includes("proximas")).length;
 }
 
 /** Spec 014 D3: the signed-in user's email for the menu footer and the avatar (the session only carries id and role). */

@@ -1,5 +1,8 @@
 "use server";
 
+import { and, eq } from "drizzle-orm";
+import { getDb } from "../../../db/client";
+import { mediaAssets } from "../../../db/schema";
 import { ForbiddenError, requireRole } from "../../../lib/auth/dal";
 import { redactDbErrors } from "../../../lib/auth/session";
 import { invalidateOnSuccess } from "../../../lib/content/cache";
@@ -24,6 +27,17 @@ const allowed = () =>
 export async function upsertCatalogItemAction(kind: unknown, id: unknown, data: unknown) {
   if (!(await allowed())) return FORBIDDEN;
   if (!catalogs.isCatalogKind(kind) || (id !== null && !isId(id))) return VALIDATION;
+  if (kind === "airline" && data && typeof data === "object" && "logoAssetId" in data) {
+    const { logoAssetId, ...fields } = data;
+    if ("logoKey" in fields || (logoAssetId !== null && !isId(logoAssetId))) return VALIDATION;
+    if (logoAssetId === null) data = { ...fields, logoKey: null };
+    else {
+      const [asset] = await redactDbErrors("airlineLogo", () => getDb().select({ key: mediaAssets.objectKey }).from(mediaAssets)
+        .where(and(eq(mediaAssets.id, logoAssetId), eq(mediaAssets.folder, "aerolineas"), eq(mediaAssets.kind, "image"))));
+      if (!asset?.key) return VALIDATION;
+      data = { ...fields, logoKey: asset.key };
+    }
+  }
   const input = catalogs.parseCatalogInput(kind, data, id === null ? "create" : "update");
   if (!input) return VALIDATION;
   // The role may change between both checks; the second denial is still forbidden, not a redacted database error (R19).

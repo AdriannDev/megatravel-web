@@ -82,6 +82,10 @@ test("uses the configured WhatsApp in all four home placements and preserves the
   expect(html.match(/href="https:\/\/wa\.me\/51999888777\?text=/g)).toHaveLength(4);
   expect(html).toMatch(/Equipo comercial.*Contactar al equipo.*<footer\b.*tel:\+5115550123.*mailto:ventas%2Bweb@example.com.*Condiciones particulares.*<\/footer>.*¿Tienes consultas\?.*Escríbenos/);
   expect(html.match(/focus-visible:bg-home-orange/g)).toHaveLength(5);
+  const floating = html.match(/<a [^>]*class="group fixed [^>]*bg-home-whatsapp[^>]*>.*?<\/a>/g);
+  expect(floating).toHaveLength(1);
+  expect(floating?.[0]).toMatch(/print:hidden.*stroke-width="1.4".*size-\[26px\]/);
+  expect(floating?.[0]).not.toContain("max-[761px]:hidden");
 });
 
 test.each([null, "  ", "123", "https://example.com/123"])("keeps the institutional footer when home WhatsApp is unavailable (%s)", whatsapp => {

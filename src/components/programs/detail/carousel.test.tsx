@@ -12,12 +12,17 @@ afterEach(() => {
 const slides = ["Atenas", "Delfos", "Meteora", "Santorini", "Mykonos"].map((name) => <article key={name}>{name}</article>);
 const props = { label: "Tours opcionales", arrowsLabel: "Opcionales", dotsLabel: "Página de opcionales", heading: <h2>Experiencias</h2>, children: slides };
 
-function setup(reducedMotion = false) {
+function setup(reducedMotion = false, width = 400) {
   stubMatchMedia(reducedMotion ? ["(prefers-reduced-motion: reduce)"] : []);
-  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  let resize = () => {};
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(sync: () => void) { resize = sync; }
+    observe() {}
+    disconnect() {}
+  });
   let onScroll = () => {};
   const track = {
-    scrollWidth: 1000, clientWidth: 400, scrollLeft: 0,
+    scrollWidth: 1000, clientWidth: width, scrollLeft: 0,
     scrollTo: vi.fn(),
     addEventListener: (_type: string, listener: () => void) => { onScroll = listener; },
     removeEventListener: vi.fn(),
@@ -26,8 +31,17 @@ function setup(reducedMotion = false) {
     const [element] = findAll(tree, (node) => node.props.tabIndex === 0);
     (element.props.ref as { current: unknown }).current = track;
   });
-  return { harness, track, scroll: (left: number) => harness.act(() => { track.scrollLeft = left; onScroll(); }) };
+  return { harness, track, resize, scroll: (left: number) => harness.act(() => { track.scrollLeft = left; onScroll(); }) };
 }
+
+test("measures the pages and arrows when the closed section first gets a width", () => {
+  const { harness, track, resize } = setup(false, 0);
+  expect(queryByName(harness.tree, "Página de opcionales 1")).toBeFalsy();
+  harness.act(() => { track.clientWidth = 400; resize(); });
+  expect(byName(harness.tree, "Opcionales anteriores").props.disabled).toBe(true);
+  expect(byName(harness.tree, "Opcionales siguientes").props.disabled).toBe(false);
+  expect(byName(harness.tree, "Página de opcionales 3")).toBeTruthy();
+});
 
 test("renders every slide in a focusable, labelled track with the heading and disabled arrows before measuring", () => {
   const markup = renderToStaticMarkup(<Carousel {...props} />);
@@ -37,6 +51,20 @@ test("renders every slide in a focusable, labelled track with the heading and di
   expect(markup).toMatch(/aria-label="Opcionales anteriores" disabled=""/);
   expect(markup).toMatch(/aria-label="Opcionales siguientes" disabled=""/);
   expect(markup).not.toContain("Página de opcionales 1");
+});
+
+test.each([
+  ["cards", "anteriores", "bg-home-surface", "text-home-navy", "hover:enabled:bg-home-outline-hover"],
+  ["cards", "siguientes", "bg-home-blue", "text-white", "hover:enabled:bg-home-blue-hover"],
+  ["single", "anteriores", "bg-black/30", "text-white"],
+  ["single", "siguientes", "bg-black/30", "text-white"],
+] as const)("keeps a single palette on %s arrows (%s), even when disabled", (variant, direction, ...palette) => {
+  stubMatchMedia();
+  const { tree } = mountHooks(Carousel, { ...props, variant });
+  const classes = String(byName(tree, "Opcionales " + direction).props.className).split(/\s+/);
+  expect(classes.filter((name) => /^(bg-|text-|hover:)/.test(name)).sort()).toEqual([...palette].sort());
+  expect(classes).not.toContain("disabled:hidden");
+  expect(classes).toContain("focus-visible:outline-2");
 });
 
 test("measures pages, disables the arrow at each edge and marks the current dot", () => {
@@ -60,6 +88,14 @@ test.each([[false, "smooth"], [true, "instant"]])("scrolls one page per arrow or
   expect(track.scrollTo).toHaveBeenLastCalledWith({ left: 300, behavior });
   (byName(harness.tree, "Página de opcionales 3").props.onClick as () => void)();
   expect(track.scrollTo).toHaveBeenLastCalledWith({ left: 600, behavior });
+});
+
+test("centers compact dots and uses gallery arrows for single photos", () => {
+  const markup = renderToStaticMarkup(<Carousel {...props} variant="single" />);
+  expect(markup.match(/width="26"[^>]*stroke-width="2\.25"/g)).toHaveLength(2);
+  expect(markup).toMatch(/justify-center[^"]*-space-x-8[^"]*" aria-label="Página de opcionales"/);
+  expect(markup).toMatch(/aria-label="Página de opcionales 1"[^>]*min-h-11 min-w-11/);
+  expect(markup).not.toContain("w-7 bg-home-blue");
 });
 
 test("announces the slide position in the single-photo variant", () => {

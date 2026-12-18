@@ -68,8 +68,9 @@ beforeEach(async () => {
   const admin = { createdBy: staff.administrador, updatedBy: staff.administrador };
   [{ id: ids.source }, { id: ids.relA }, { id: ids.relB }] = await db.insert(t.programs).values([
     {
-      mtpeCode: 10038, state: "publicado", title: "Europa Clásica", days: 12, nights: 10,
-      destinationId: ids.destination, categoryId: ids.cat, cities: ["Madrid", "París"], flightLabel: "Vuelo directo", airRoute: "LIM-MAD-LIM",
+      mtpeCode: 10038, state: "publicado", title: "EUROPA CLÁSICA", days: 12, nights: 10, tier: "plus",
+      destinationId: ids.destination, categoryId: ids.cat, flightLabel: "Vuelo directo",
+      destination: "Europa del sur", flightLabelTyped: "Vuelo incluido", cities: ["MADRID", "París"], airRoute: "LIM-MAD-LIM",
       bookingUrl: "https://meganet.test/10038", descriptionUrl: "https://cafe.test/10038", reelUrl: "https://media.test/clip", reelCaption: "Presentacion", relatedSubtitle: "Otros viajes",
       origin: "Lima", hotelNotes: ["Llevar pasaporte"], rateNotes: ["Vigencia"], supplementNotes: ["Seguro"], useGlobalConditions: false, legalNotice: "No reembolsable",
       embedUrl: "https://youtube.com/watch?v=abc", cruiseLineId: ids.cruise, version: 4, ...admin,
@@ -148,9 +149,10 @@ test("R12, R21: full clone copies all program fields, children, related and draf
   const cloned = await snapshot(res.id);
   const byProd = { createdBy: staff.producto, updatedBy: staff.producto };
   expect(cloned.program).toMatchObject({
-    id: res.id, mtpeCode: 20042, state: "borrador", version: 1,
-    title: "Europa Clásica", days: 12, nights: 10,
-    destinationId: ids.destination, categoryId: ids.cat, cities: ["Madrid", "París"], flightLabel: "Vuelo directo", airRoute: "LIM-MAD-LIM",
+    id: res.id, mtpeCode: 20042, state: "borrador", version: 1, tier: "plus",
+    title: "EUROPA CLÁSICA", days: 12, nights: 10,
+    destinationId: null, categoryId: null, flightLabel: null,
+    destination: "Europa del sur", flightLabelTyped: "Vuelo incluido", cities: ["MADRID", "París"], airRoute: "LIM-MAD-LIM",
     bookingUrl: "https://meganet.test/10038", descriptionUrl: "https://cafe.test/10038", reelUrl: "https://media.test/clip", reelCaption: "Presentacion", relatedSubtitle: "Otros viajes",
     origin: "Lima", hotelNotes: ["Llevar pasaporte"], rateNotes: ["Vigencia"], supplementNotes: ["Seguro"], useGlobalConditions: false, legalNotice: "No reembolsable",
     embedUrl: "https://youtube.com/watch?v=abc", cruiseLineId: ids.cruise, ...byProd,
@@ -193,9 +195,47 @@ test("R12, R21: full clone copies all program fields, children, related and draf
     .toEqual([{ relatedId: ids.source }]);
 });
 
+test("025 R4: cloning copies the image on a program-owned optional tour", async () => {
+  const db = getDb();
+  const [tourImage] = await db.insert(t.mediaAssets).values({
+    folder: "tours_opcionales", kind: "image", source: "r2", objectKey: "develop/tours_opcionales/sample.webp",
+    mimeType: "image/webp", bytes: 10, width: 10, height: 10, sha256: "a".repeat(64), title: "Imagen de ejemplo",
+  }).returning();
+  const name = "Excursión de ejemplo";
+  await db.insert(t.optionalTours).values({ programId: ids.relA, name, body: "", position: 0, mediaAssetId: tourImage.id });
+  const cloned = await cloneProgram(ids.relA, 20042, staff.producto!);
+  expect(cloned).toHaveProperty("id");
+  if ("error" in cloned) throw new Error(cloned.error);
+  const tours = await db.select().from(t.optionalTours).where(eq(t.optionalTours.programId, cloned.id));
+  expect(tours).toMatchObject([{ name, mediaAssetId: tourImage.id }]);
+});
+
 test("R12: cloning a program with no children accepts numeric and plain text MTPE codes", async () => {
   expect(await cloneProgramAction(ids.relB, 20050)).toEqual({ id: expect.any(String), mtpeCode: 20050, version: 1 });
   expect(await cloneProgramAction(ids.relB, "20051")).toEqual({ id: expect.any(String), mtpeCode: 20051, version: 1 });
+});
+
+test("R15: cloning copies media in every slot with its order and captions", async () => {
+  const db = pg();
+  const [photo] = await db.insert(t.mediaAssets).values({
+    folder: "programas", kind: "image", source: "r2", objectKey: "test/programas/clone.webp",
+    mimeType: "image/webp", bytes: 10, width: 10, height: 10, sha256: "a".repeat(64), title: "Foto",
+  }).returning();
+  const slots = ["hero", "card", "gallery", "passenger", "visual", "itinerary"] as const;
+  const media = slots.flatMap((slot) => (slot === "itinerary" ? [1, 0] : [0]).map((position) => ({
+    mediaAssetId: photo.id, slot, position, caption: `Foto ${slot} ${position}`,
+  })));
+  await db.insert(t.programMedia).values(media.map((item) => ({ ...item, programId: ids.source })));
+  const result = await cloneProgramAction(ids.source, 20052);
+  if ("error" in result) throw new Error("expected clone to succeed");
+  const copied = await db.select().from(t.programMedia).where(eq(t.programMedia.programId, result.id))
+    .orderBy(asc(t.programMedia.position));
+  expect(copied).toHaveLength(media.length);
+  expect(copied).toEqual(expect.arrayContaining(media.map((item) => expect.objectContaining({
+    ...item, createdBy: staff.producto, updatedBy: staff.producto,
+  }))));
+  expect(copied.filter(({ slot }) => slot === "itinerary").map(({ caption }) => caption))
+    .toEqual(["Foto itinerary 0", "Foto itinerary 1"]);
 });
 
 test("R12: duplicate MTPE code returns DUPLICATE_CODE and writes nothing (including concurrent race)", async () => {

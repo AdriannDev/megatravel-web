@@ -1,9 +1,9 @@
 import { type SQL, asc, eq, inArray, sql } from "drizzle-orm";
 import { getDb } from "../../db/client";
-import { departures, programs, promotions, quotaHistory, stateChanges } from "../../db/schema";
+import { departureOperations, departures, programs, promotions, quotaHistory, stateChanges } from "../../db/schema";
 import { recordCmsAudit } from "../admin/audit";
 import { requiredText } from "../operations/audit";
-import { addMovement } from "../operations/quota";
+import { addMovement, minimumQuotaMessage, quotaBalance } from "../operations/quota";
 import { type NewDeparture, initializeDepartureOperations, isQuota, parseDepartureInput, publicationConflict } from "./departures";
 import { type ContentError, MANUAL_STATES, VALIDATION, isId } from "./programs";
 import type { Target } from "./promotions";
@@ -15,7 +15,7 @@ const CONFLICT: ContentError = { error: "conflict" };
 /** Reason logged in state_changes when a quick add publishes (spec 009 §6). */
 export const QUICK_ADD_REASON = "Alta rápida";
 /** Reason logged in state_changes when the Salidas batch bar publishes (spec 018 T3). */
-export const PUBLISH_REASON = "Publicación en lote desde el CMS";
+export const PUBLISH_REASON = "Publicación en lote desde el Panel";
 
 type Tx = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
 const selected = { id: departures.id, version: departures.version, quota: departures.quota, state: departures.state, lastSeats: departures.lastSeats };
@@ -31,12 +31,12 @@ export async function lock(tx: Tx, targets: Target[]) {
 }
 
 class QuotaBatchError extends Error {
-  constructor(readonly result: ContentError) {
+  constructor(readonly result: ContentError | { error: "quota_below_sold"; sold: number; message: string }) {
     super(result.error);
   }
 }
 
-/** Spec 016 R4: change available quota via Operations, atomically for every selected departure. */
+/** Spec 025 R8: set total quota via Operations, atomically for every selected departure. */
 export async function updateQuotas(targets: Target[], quota: unknown, reason: unknown, lastSeats: boolean | undefined, actor: string) {
   if (!isQuota(quota) || !requiredText(reason, 380)) return VALIDATION;
   try {
@@ -45,7 +45,17 @@ export async function updateQuotas(targets: Target[], quota: unknown, reason: un
       if (!locked) return CONFLICT;
       const updated: { id: string; version: number }[] = [];
       for (const row of locked.rows) {
-        const delta = quota - row.quota;
+        const [operation] = await tx.select({ initialQuota: departureOperations.initialQuota })
+          .from(departureOperations).where(eq(departureOperations.departureId, row.id));
+        if (!operation && quota !== row.quota) throw new QuotaBatchError(CONFLICT);
+        const { current, sold, held } = operation
+          ? await quotaBalance(tx, row.id, operation.initialQuota)
+          : { current: row.quota, sold: 0, held: 0 };
+        const occupied = sold + held;
+        if (quota < occupied) throw new QuotaBatchError({
+          error: "quota_below_sold", sold, message: minimumQuotaMessage(occupied),
+        });
+        const delta = quota - current;
         let version = row.version;
         if (delta !== 0) {
           const result = await addMovement({

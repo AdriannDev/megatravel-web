@@ -35,12 +35,13 @@ afterEach(() => {
 });
 
 test("matcher applies the host policy even to prefetches, files and non-document routes", () => {
-  for (const url of ["/", "/admin", "/admin/login", "/programas/10001", "/programas/1/descargables/pdf", "/api/programas/10001", "/seo-og.png", "/sitemap.xml"]) {
+  for (const url of ["/", "/admin", "/admin/login", "/programas/10001", "/programas/1-x", "/programas/1/descargables/pdf", "/api/programas/10001", "/seo-og.png", "/sitemap.xml"]) {
     expect(matches(url), url).toBe(true);
   }
   expect(matches("/programas/10001", { "next-router-prefetch": "1" })).toBe(true);
   expect(matches("/programas/10001", { purpose: "prefetch" })).toBe(true);
   expect(matches("/admin", { "next-router-prefetch": "1" })).toBe(true);
+  expect(matches("/_next/static/chunks/a.js")).toBe(false);
 });
 
 test("host-wide noindex uses the served Host and ignores spoofed forwarded hosts", async () => {
@@ -117,6 +118,27 @@ test("restricted navigation redirects to the password change route without a loo
   expect(response.headers.get("location")).toBe("http://evil.example:8080/admin");
 });
 
+test.each(["reservas", "ventas"] as const)("%s can navigate Operations but is redirected from Panel documents", async (role) => {
+  vi.mocked(validateSessionToken).mockResolvedValue({ userId: "user", role });
+  for (const path of ["/admin", "/admin/programas/1", "/admin/configuracion", "/admin/operaciones-otro"]) {
+    for (const method of ["GET", "HEAD"]) {
+      const response = await proxy(request(path, { method, cookie: "ok" }));
+      expect(new URL(response.headers.get("location")!).pathname).toBe("/admin/operaciones");
+      expect(response.headers.get("x-robots-tag")).toBe("noindex");
+    }
+  }
+  for (const path of ["/admin/operaciones", "/admin/operaciones/consolidado", "/admin/login", "/admin/logout"]) {
+    expect(isNext(await proxy(request(path, { cookie: "ok" })))).toBe(true);
+  }
+  expect(isNext(await proxy(request("/admin/programas/1", { method: "POST", cookie: "ok" })))).toBe(true);
+  const response = await proxy(request("/admin/cambiar-contrasena", { cookie: "ok" }));
+  expect(new URL(response.headers.get("location")!).pathname).toBe("/admin");
+  vi.mocked(validateSessionToken).mockResolvedValue({ userId: "user", role, mustChangePassword: true });
+  const restricted = await proxy(request("/admin/operaciones", { cookie: "temp" }));
+  expect(new URL(restricted.headers.get("location")!).pathname).toBe("/admin/cambiar-contrasena");
+  expect(isNext(await proxy(request("/admin/cambiar-contrasena", { cookie: "temp" })))).toBe(true);
+});
+
 test("an invalid code is rewritten to no-disponible without any I/O", async () => {
   for (const raw of ["abc", "0123", "-1", "1.5", "12345678901", "10001--peru", "10001-pe%2Fru"]) {
     expect(isUnavailable(await proxy(request(`/programas/${raw}`))), raw).toBe(true);
@@ -166,14 +188,14 @@ test.each(["https", "http"])("unavailable programs rewrite within the router ori
   // Next builds this URL before Proxy runs. With TLS at the edge, its scheme
   // is HTTPS even though the socket receiving the request speaks HTTP.
   for (const method of ["GET", "HEAD"]) {
-    for (const raw of ["10002-retirado", "10003-borrador", "malformado", "99999-desconocido"]) {
+    for (const raw of ["10002", "10002-retirado", "10003-borrador", "malformado", "99999-desconocido"]) {
       const input = new NextRequest(`${protocol}://127.0.0.1:4321/programas/${raw}`, { method, headers });
       const response = await proxy(input);
       expect(isUnavailable(response), raw).toBe(true);
       expect(getRewrittenUrl(response), raw).toBe(`${protocol}://127.0.0.1:4321/programas/no-disponible`);
     }
   }
-  expect(fetchMock).toHaveBeenCalledTimes(6);
+  expect(fetchMock).toHaveBeenCalledTimes(8);
 });
 
 test.each(["https", "http"])("alternate program URLs redirect to the configured public origin with forwarded proto %s", async (protocol) => {

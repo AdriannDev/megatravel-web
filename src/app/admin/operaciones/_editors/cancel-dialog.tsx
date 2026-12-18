@@ -1,12 +1,10 @@
 "use client";
 
 /**
- * CancelDialog — «Anular reserva» / «Anular pasajero» (spec 019 §2, R5): bookings and passengers are cancelled with a
- * required reason, never deleted (D5).
+ * CancelDialog — cancelling bookings or passengers (019 R5) and returning holds (025 R11) require a reason.
  *
  * Props:
- * - `target`: `{ kind: "booking" | "passenger", id, version, label }`; `version` is the booking or passenger's own (ADR-005),
- *   `label` names what is cancelled under the title.
+ * - `target`: holds use the booking's id and version (ADR-005). The label appears under the title.
  * - `onClose()`: «Cancelar», Escape or the backdrop.
  * - `onDone()`: after a cancellation or a conflict (the page has been refreshed); the caller closes its editor too.
  */
@@ -26,12 +24,13 @@ export const BOOKING_ERRORS = {
   failure: "No pudimos confirmar el cambio. Revisa los datos actuales antes de reintentar.",
 } as const;
 
-export type CancelTarget = { kind: "booking" | "passenger"; id: string; version: number; label: string };
+export type CancelTarget = { kind: keyof typeof COPY; id: string; version: number; label: string };
 
 const FORM_ID = "cancel-booking";
 const COPY = {
   booking: { title: "Anular reserva", done: "Reserva anulada." },
   passenger: { title: "Anular pasajero", done: "Pasajero anulado." },
+  hold: { title: "Devolver separación", done: "Separación devuelta. Las sillas vuelven a estar disponibles." },
 } as const;
 
 export function CancelDialog({ target, onClose, onDone }: { target: CancelTarget; onClose: () => void; onDone: () => void }) {
@@ -41,21 +40,24 @@ export function CancelDialog({ target, onClose, onDone }: { target: CancelTarget
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const copy = COPY[target.kind];
+  const returning = target.kind === "hold";
+  const confirm = returning ? "Devolver sillas" : copy.title;
+  const progress = returning ? "Devolviendo…" : "Anulando…";
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
     const text = reason.trim();
     if (!text) {
-      setError("Indica el motivo de la anulación.");
+      setError(returning ? "Indica el motivo de la devolución." : "Indica el motivo de la anulación.");
       return;
     }
     setError("");
     setPending(true);
     const { id, version } = target;
-    const result = await (target.kind === "booking"
-      ? cancelBookingAction({ bookingId: id, version, reason: text })
-      : cancelPassengerAction({ passengerId: id, version, reason: text })).catch(() => null);
+    const result = await (target.kind === "passenger"
+      ? cancelPassengerAction({ passengerId: id, version, reason: text })
+      : cancelBookingAction({ bookingId: id, version, reason: text })).catch(() => null);
     setPending(false);
     if (result && "ok" in result) {
       toast(copy.done);
@@ -73,7 +75,7 @@ export function CancelDialog({ target, onClose, onDone }: { target: CancelTarget
       footer={<>
         {error && <p role="alert" className="me-auto self-center text-sm text-rose-700">{error}</p>}
         <button type="button" className={buttonSecondary} onClick={onClose} disabled={pending}>Cancelar</button>
-        <button type="submit" form={FORM_ID} className={buttonDanger} disabled={pending}>{pending ? "Anulando…" : copy.title}</button>
+        <button type="submit" form={FORM_ID} className={buttonDanger} disabled={pending}>{pending ? progress : confirm}</button>
       </>}>
       <form id={FORM_ID} onSubmit={submit} noValidate className="grid gap-2">
         <label className="grid gap-1 text-xs font-bold text-mt-secondary">
