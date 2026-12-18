@@ -92,6 +92,8 @@ En App Router y la capa de contenido público. Las rutas internas de consulta y 
   4. **A · Configuración.** Proveedor e ID de medición en variables de despliegue, con `ANALYTICS_PROVIDER=off` hasta la activación y sin migración.
   5. **A · Privacidad.** Marketing redacta `/privacidad`. La persona designada por la agencia aprueba el texto antes de activar la medición. Publicar la página con el texto aprobado cuando esté disponible.
 
+- **D9 (integración, 2026-12-18) · Tarjeta social.** Las tarjetas de 021 y 022 sustituyen el texto de los botones de UX6. El ▶ de cada tarjeta hace de «Cargar contenido de {red}» y de «Reproducir», y la tarjeta conserva su enlace a la red. Sin permiso general se muestra debajo «Al reproducir te conectas con {red}, que puede usar cookies.»
+
 ## 7. Preguntas abiertas
 
 Ninguna: resueltas en D8
