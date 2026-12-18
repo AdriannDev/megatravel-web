@@ -102,7 +102,7 @@ function Presentation({ program, departures, contact, shareUrl, downloads, media
   const flightTitle = program.flightLabel?.trim();
 
   return (
-    <section aria-labelledby="detalle-programa" className={`${container} pb-16 pt-3.5 max-[760px]:pb-9 max-[760px]:pt-0 print:pb-6 print:pt-0`}>
+    <section aria-labelledby="detalle-programa" className={`${container} pb-12 pt-3.5 max-[760px]:pb-8 max-[760px]:pt-0 print:pb-6 print:pt-0`}>
       <Breadcrumbs zone={zones[0]} title={title} />
       <div className="grid grid-cols-[minmax(0,812fr)_minmax(0,476fr)] items-start gap-x-8 gap-y-6
         max-[760px]:flex max-[760px]:flex-col max-[760px]:items-stretch max-[760px]:gap-4 print:block">

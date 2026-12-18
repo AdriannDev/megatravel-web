@@ -82,21 +82,21 @@ test.each([1, 3, 8, 11])("cycles %i photos in three complete grid groups and ann
   });
 });
 
-test("accumulates fractional steps, respects manual scrolling and wraps by one group", () => {
+test("advances at 35 px/s, accumulates fractional steps, respects manual scrolling and wraps by one group", () => {
   const { harness, track, frame, frames, observe, disconnect, intersect } = setup();
   expect(observe).toHaveBeenCalledWith(track);
   expect(frames.size).toBe(0);
   intersect(true);
-  for (let time = 0; time <= 500; time += 10) frame(time);
-  expect(track.scrollLeft).toBe(10);
+  for (let time = 0; time <= 400; time += 10) frame(time);
+  expect(track.scrollLeft).toBe(14);
   track.scrollLeft = 799;
-  frame(600);
-  expect(track.scrollLeft).toBe(1);
+  frame(480);
+  expect(track.scrollLeft).toBe(2);
   intersect(false);
   expect(frames.size).toBe(0);
   intersect(true);
   frame(5000);
-  expect(track.scrollLeft).toBe(1);
+  expect(track.scrollLeft).toBe(2);
   harness.unmount();
   expect(disconnect).toHaveBeenCalled();
   expect(frames.size).toBe(0);
@@ -116,7 +116,7 @@ test.each([
   fire(end);
   frame(200);
   frame(300);
-  expect(track.scrollLeft).toBe(2);
+  expect(track.scrollLeft).toBe(4);
 });
 
 test("stops on pointer, touch, keyboard focus and hidden tabs and resumes without catching up", () => {
@@ -141,13 +141,13 @@ test("stops on pointer, touch, keyboard focus and hidden tabs and resumes withou
   expect(track.scrollLeft).toBe(0);
   frame(10000);
   frame(10100);
-  expect(track.scrollLeft).toBe(2);
+  expect(track.scrollLeft).toBe(4);
   fire("onTouchStart");
   frame(10200);
   fire("onTouchCancel");
   frame(10300);
   frame(10400);
-  expect(track.scrollLeft).toBe(4);
+  expect(track.scrollLeft).toBe(7);
 });
 
 test("never starts scrolling with reduced motion", () => {

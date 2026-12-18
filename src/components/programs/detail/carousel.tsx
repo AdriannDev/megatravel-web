@@ -87,7 +87,7 @@ export function Carousel({ label, arrowsLabel, dotsLabel, heading, hint, variant
   return (
     <div className="min-w-0">
       {!overlay && (
-        <div className={heading ? "mb-8 flex items-end justify-between gap-4 max-[760px]:mb-5 print:break-after-avoid" : "mb-4 flex justify-end print:hidden"}>
+        <div className={heading ? "mb-6 flex items-end justify-between gap-4 max-[760px]:mb-5 print:break-after-avoid" : "mb-4 flex justify-end print:hidden"}>
           {heading && <div className="min-w-0">{heading}</div>}
           <div className="flex flex-none gap-2 max-[760px]:gap-1">{arrows}</div>
         </div>

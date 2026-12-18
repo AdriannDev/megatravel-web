@@ -65,7 +65,7 @@ export function detailSectionIds({ program, media, tours, passengerPhotos, relat
   return visible.filter(([, , shown]) => shown).map(([id, label]) => ({ id, label }));
 }
 
-function Section({ id, alt, padding = "py-20 max-[760px]:py-10", children }: { id: string; alt?: boolean; padding?: string; children: ReactNode }) {
+function Section({ id, alt, padding = "py-12 max-[760px]:py-8", children }: { id: string; alt?: boolean; padding?: string; children: ReactNode }) {
   return (
     <section id={id} aria-labelledby={`${id}-titulo`}
       className={`scroll-mt-[76px] max-[760px]:scroll-mt-4 print:py-6 ${padding} ${alt ? "bg-home-bg" : ""}`}>
@@ -83,7 +83,7 @@ function SectionHeading({ id, kicker, title, description, actions }: { id: strin
     </div>
   );
   if (actions === undefined) return heading;
-  return <header className="mb-8 flex items-end justify-between gap-4 max-[760px]:mb-6 max-[760px]:flex-col max-[760px]:items-start max-[760px]:gap-[13px]">{heading}{actions}</header>;
+  return <header className="mb-6 flex items-end justify-between gap-4 max-[760px]:mb-5 max-[760px]:flex-col max-[760px]:items-start max-[760px]:gap-[13px]">{heading}{actions}</header>;
 }
 
 function Notes({ items }: { items: readonly string[] }) {
@@ -129,10 +129,12 @@ type SectionsProps = SectionData & { whatsapp?: string | null };
 export function DetailSections({ program, media, tours, passengerPhotos, relatedPrograms, conditions, whatsapp }: SectionsProps) {
   return (
     <div id="descriptivo" className="scroll-mt-[76px] max-[760px]:scroll-mt-4">
-      <Inclusions program={program} media={media} />
-      <Itinerary program={program} photos={itineraryPhotosOf(media)} whatsapp={whatsapp} />
-      <HotelsAndRates program={program} />
-      <OptionalTours tours={tours} />
+      <div className="empty:hidden [&>section:last-child_details]:border-b">
+        <Inclusions program={program} media={media} />
+        <Itinerary program={program} photos={itineraryPhotosOf(media)} whatsapp={whatsapp} />
+        <HotelsAndRates program={program} />
+        <OptionalTours tours={tours} />
+      </div>
       <Experiences photos={passengerPhotos.map(({ url, alt, width, height, caption }) => ({ url, alt, width, height, caption }))} />
       <RelatedPrograms programs={relatedOf(relatedPrograms)} subtitle={program.relatedSubtitle} />
       {conditions && <Conditions {...conditions} />}
@@ -389,7 +391,7 @@ function RelatedPrograms({ programs, subtitle }: { programs: ProgramCardProps[];
 
 function Conditions({ items, notice, terms, href, mode }: NonNullable<SectionData["conditions"]>) {
   return (
-    <Section id="condiciones" alt padding="pb-20 pt-[72px] max-[760px]:py-10">
+    <Section id="condiciones" alt>
       <header className="flex items-center justify-between gap-4 max-[760px]:flex-col max-[760px]:items-start">
         <h2 id="condiciones-titulo" className="text-[28px] font-bold leading-[1.2] tracking-[-.6px] text-home-ink-body max-[760px]:text-[25px]">Condiciones del programa</h2>
         {terms && (
@@ -399,7 +401,7 @@ function Conditions({ items, notice, terms, href, mode }: NonNullable<SectionDat
         )}
       </header>
       {items.length > 0 && (
-        <ul className="mt-6 list-disc columns-2 gap-x-[68px] ps-[18px] text-[13px] leading-[1.65] text-mt-secondary max-[760px]:mt-[18px] max-[760px]:columns-1 max-[760px]:space-y-1.5 max-[760px]:leading-[1.6]">
+        <ul className="mt-6 list-disc columns-2 gap-x-[68px] ps-[18px] text-[13px] leading-[1.65] text-mt-secondary max-[760px]:mt-5 max-[760px]:columns-1 max-[760px]:space-y-1.5 max-[760px]:leading-[1.6]">
           {items.map((text, index) => (
             <li key={index} className={href && index >= 3 ? "break-inside-avoid hidden print:list-item" : "break-inside-avoid"}>{text}</li>
           ))}
