@@ -83,6 +83,10 @@ Las variables `*_ENDPOINT` de R2 apuntan a la raíz HTTPS del servicio S3 de la 
 
 | Variables del servicio web | Configuración |
 |---|---|
+| `NEXT_PUBLIC_SITE_URL` | Origen público HTTPS, sin ruta, parámetros ni barra final. Se usa para compartir enlaces, generar las URLs canónicas, el sitemap y `robots.txt`. |
+| `SEO_INDEXABLE` | Indexación desactivada por defecto (`0`). Configura `SEO_INDEXABLE=1` solo en el servicio del dominio público de producción. La vista previa de Railway conserva `noindex`. |
+| `ANALYTICS_PROVIDER` | `off` por defecto y hasta que se apruebe el texto de `/privacidad`. Después se puede activar `ga4` en el dominio de producción con indexación habilitada. |
+| `ANALYTICS_SITE_ID` | ID de medición requerido con `ga4`. Usa `G-` seguido de 10 letras mayúsculas o dígitos. Déjalo vacío mientras el proveedor esté apagado. |
 | `R2_ENDPOINT` | Endpoint S3 HTTPS de la cuenta de los buckets de medios y adjuntos |
 | `R2_PRIVATE_BUCKET` | Bucket privado de adjuntos de Operaciones, sin dominio público |
 | `R2_PRIVATE_ACCESS_KEY_ID`, `R2_PRIVATE_SECRET_ACCESS_KEY` | Credencial **Object Read & Write** limitada al bucket de adjuntos |
