@@ -41,7 +41,7 @@
 
 ---
 
-### Task 1: Access and HTTP response policy (worker: Codex `gpt-6.2-sol`, high) — wave 1
+### Task 1: Access and HTTP response policy — wave 1
 
 **Files (exclusive):** `src/lib/content/programs-api-http.ts`, `src/lib/content/programs-api-http.test.ts`, `.env.example`.
 
@@ -53,7 +53,7 @@
 - [ ] Implement R1 and R4 transport rules using Node crypto and bounded in-process windows. Document the two variable names in `.env.example` without values.
 - [ ] Verify credential parsing and rotation states, clock rollover, budget separation, `Retry-After`, malformed config, conditional tag lists and `*`, and that logs contain no inputs.
 
-### Task 2: Catalog and detail read models (worker: Codex `gpt-6.2-sol`, high) — wave 1
+### Task 2: Catalog and detail read models — wave 1
 
 **Files (exclusive):** `src/lib/content/programs-api-data.ts`, `src/lib/content/programs-api-data.test.ts`.
 
@@ -65,7 +65,7 @@
 - [ ] Implement B2–B4 against the current serializer and public eligibility. Load adjuncts in parallel when needed and cache by eligible program with existing tags and TTL. Exercise an actual invalidation path for both media and downloads.
 - [ ] Verify past-retirement, sold-out, draft, withdrawn and mixed eligibility. Check stored-size images with alt text, generated and external document URLs, and nulls for manually uploaded URLs with embedded internal IDs. Check hidden quota, nested private fields and from-price, canonical URL and timestamp parity with 007.
 
-### Task 3: Versioned list and detail routes (worker: Codex `gpt-6.2-sol`, high) — wave 2 after T1/T2
+### Task 3: Versioned list and detail routes — wave 2 after T1/T2
 
 **Files (exclusive):** `src/app/api/v1/programas/{route.ts,route.test.ts,[codigo]/route.ts,[codigo]/route.test.ts}`, `src/lib/content/programs-api-query.ts` and its test.
 
@@ -77,7 +77,7 @@
 - [ ] Cover R2–R4 at the route entry points. Prove inclusive milliseconds, equivalent offsets, cursor stability with the 50 default and 100 maximum, conflicts, invalid inputs, full detail by default and field selection.
 - [ ] Verify that invalid access and inputs short-circuit data reads, that conditional requests still pass through access and visibility checks, and that no CORS headers are emitted.
 
-### Task 4: Integration QA and operations (worker: Codex `gpt-6.2-sol`, high) — wave 3 after T3
+### Task 4: Integration QA and operations — wave 3 after T3
 
 **Files (exclusive):** `src/app/api/v1/programas/programs-api.integration.test.ts`, `docs/specs/020-api-programas/qa.md`, `docs/ops/runbook.md`.
 
