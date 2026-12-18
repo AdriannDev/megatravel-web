@@ -3,6 +3,7 @@ import { formatDepartureDate, whatsappQuoteUrl } from "../../../lib/content/form
 import { formatMtpe } from "../../../lib/content/mtpe";
 
 export const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-home-navy";
+export const galleryArrow = "print:hidden absolute top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full bg-black/30 text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white focus-visible:ring-4 focus-visible:ring-black/60 aria-disabled:opacity-60 [&>svg]:drop-shadow-[0_1px_2px_black]";
 const button = `inline-flex min-h-11 items-center justify-center gap-2 rounded-home-md border px-[18px] py-2.5 text-center text-sm font-bold leading-tight transition-colors motion-reduce:transition-none ${focusRing}`;
 export const buttonOrange = `${button} border-transparent bg-home-orange text-home-reserve-ink hover:bg-home-orange-hover active:bg-home-orange-active`;
 export const buttonBlue = `${button} border-transparent bg-home-blue text-white hover:bg-home-blue-hover`;

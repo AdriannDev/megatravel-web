@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight, ImageOff, Play } from "lucide-react";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { visualResource } from "../../../lib/content/embed";
-import { focusRing } from ".";
+import { focusRing, galleryArrow } from ".";
 
 export type GalleryPhoto = { url: string; alt: string; width?: number; height?: number; caption?: string };
 
@@ -40,7 +40,6 @@ export function Gallery({ photos }: { photos: GalleryPhoto[] }) {
   const video = visualResource(photo.url)?.mp4;
   const sizes = "print 100vw, (width < 760px) 100vw, (min-width: 1440px) 812px, 57vw";
   const move = (amount: number) => setIndex(Math.max(0, Math.min(active + amount, count - 1)));
-  const arrow = "print:hidden absolute top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full bg-black/30 text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white focus-visible:ring-4 focus-visible:ring-black/60 aria-disabled:opacity-60 [&>svg]:drop-shadow-[0_1px_2px_black]";
   return (
     <div role="group" aria-label="Galería del programa" className="min-w-0"
       onKeyDown={(event) => {
@@ -59,10 +58,10 @@ export function Gallery({ photos }: { photos: GalleryPhoto[] }) {
           <Image src={photos[0].url} alt={photos[0].alt} fill loading="eager" sizes={sizes} className="hidden object-cover print:block" />
         )}
         {count > 1 && <>
-          <button type="button" aria-label="Imagen anterior" aria-disabled={active === 0} onClick={() => move(-1)} className={`${arrow} left-3`}>
+          <button type="button" aria-label="Imagen anterior" aria-disabled={active === 0} onClick={() => move(-1)} className={`${galleryArrow} left-3`}>
             <ChevronLeft aria-hidden="true" size={26} strokeWidth={2.25} />
           </button>
-          <button type="button" aria-label="Imagen siguiente" aria-disabled={active === count - 1} onClick={() => move(1)} className={`${arrow} right-3`}>
+          <button type="button" aria-label="Imagen siguiente" aria-disabled={active === count - 1} onClick={() => move(1)} className={`${galleryArrow} right-3`}>
             <ChevronRight aria-hidden="true" size={26} strokeWidth={2.25} />
           </button>
         </>}
