@@ -103,7 +103,7 @@ export default function Sidebar({
         <Link
           href={home}
           aria-label={collapsed === false ? undefined : "Megatravel"}
-          title={collapsed ? "Panel de Megatravel" : undefined}
+          title={collapsed ? (user.role === "reservas" || user.role === "ventas" ? "Operaciones" : "Panel de Megatravel") : undefined}
           className="flex items-center gap-2.5 rounded-lg mt-folded:mx-auto"
         >
           {/* eslint-disable-next-line @next/next/no-img-element -- static brand assets, as in the prototype */}
@@ -142,9 +142,9 @@ export default function Sidebar({
             </ul>
           </div>
         ))}
-        <ul className="space-y-1 border-t border-mt-border pt-3">
+        {footerLinks.length > 0 && <ul className="space-y-1 border-t border-mt-border pt-3">
           {footerLinks.map((item) => <li key={item.href}>{navLink(item)}</li>)}
-        </ul>
+        </ul>}
       </nav>
 
       <div className="border-t border-mt-border px-4 py-3 text-[11.5px] text-mt-muted">

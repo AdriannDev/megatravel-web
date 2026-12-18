@@ -1,4 +1,3 @@
-import { Plane } from "lucide-react";
 import { AirlineName } from "../../../../../components/programs/country-airline";
 import type { OperationRow } from "../../../../../lib/operations/rows";
 import { useId } from "react";
@@ -17,12 +16,9 @@ export function StockSummary({ totals, status, onStatus }: {
   return (
     <section className={card} aria-label="Estadísticas de bloqueos">
       <div className="flex items-center justify-between gap-2 bg-mt-canvas px-3 py-2.5">
-        <div className="flex min-w-0 items-center gap-3">
-          <span className="grid size-[42px] shrink-0 place-items-center rounded-[11px] bg-mt-blue text-white"><Plane size={23} aria-hidden="true" /></span>
-          <div className="min-w-0">
-            <h2 className="font-heading text-base font-[740] tracking-[-0.025em] text-mt-ink">Bloqueos disponibles</h2>
-            <p className="text-xs text-mt-secondary">Incluye salidas de bloqueo y tarifa publicada</p>
-          </div>
+        <div className="min-w-0">
+          <h2 className="font-heading text-base font-[740] tracking-[-0.025em] text-mt-ink">Bloqueos disponibles</h2>
+          <p className="text-xs text-mt-secondary">Incluye salidas de bloqueo y tarifa publicada</p>
         </div>
         <button type="button" aria-pressed={status === "available"} onClick={() => select("available")}
           aria-label={`Filtrar ${totals.available} bloqueos disponibles`}

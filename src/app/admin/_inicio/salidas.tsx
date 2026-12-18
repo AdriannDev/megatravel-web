@@ -80,7 +80,7 @@ function Row({ row, can, promotions, today, selected, toggle }: Grid & { row: Bo
         </Editable>
       </td>
       <td className="p-0.5">
-        <Editable allowed={can.quota} row={row} name={name} field="quota" label="Cupos">
+        <Editable allowed={can.quota} row={row} name={name} field="quota" label="Disponibles">
           {row.quota === 0 ? <StatePill state="agotada" />
             : <span className={`text-xs font-bold ${low ? "text-mt-orange-ink" : "text-emerald-800"}`}>{row.quota} cupos</span>}
         </Editable>
@@ -157,7 +157,7 @@ export function DepartureList({ results, can, promotions, today }: Grid & { resu
             <th className={th}>Fecha salida</th>
             <th className={th}>Precio desde{pen(can.edit)}</th>
             <th className={th}>Anterior{pen(can.edit)}</th>
-            <th className={th}>Cupos{pen(can.quota)}</th>
+            <th className={th}>Disponibles{pen(can.quota)}</th>
             <th className={th}>Últ. cupos</th>
             <th className={th}>Promoción{pen(can.promote)}</th>
             <th className={th}>Retiro auto.</th>

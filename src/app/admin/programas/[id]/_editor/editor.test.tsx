@@ -169,7 +169,7 @@ test.each([
   expect(html).toContain('aria-label="Tabla de salidas del programa"');
   for (const column of ["Condición", "Prioridad", "Días ret."]) expect(html).toContain(`>${column}</th>`);
   expect(html).not.toContain(">Origen</th>");
-  expect(html.includes(`aria-label="Editar Cupos, ${name}"`)).toBe(allowed.quota);
+  expect(html.includes(`aria-label="Editar Disponibles, ${name}"`)).toBe(allowed.quota);
   expect(html.includes(`aria-label="Editar Precio USD, ${name}"`)).toBe(allowed.edit);
   expect(html.includes(`aria-label="Editar Condición, ${name}"`)).toBe(allowed.edit);
   expect(html.includes("Añadir salida rápida")).toBe(allowed.edit);
