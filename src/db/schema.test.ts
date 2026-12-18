@@ -193,8 +193,9 @@ const CATALOG_COLUMNS: Record<string, string[]> = {
   departure_operations: ["departure_id", "type", "op_state", "state_reason", "initial_quota", "last_seats_threshold", "internal_price", "air_lead_days", "pt_lead_days", "pt", "pt_qty", "version"],
   quota_movements: ["id", "departure_id", "kind", "delta", "reason", "origin"],
   operation_deadlines: ["id", "departure_id", "label", "due_on", "resolution", "closed_at", "closed_by", "version"],
-  bookings: ["id", "departure_id", "advisor", "agency", "agency_city", "external_id", "booked_on", "status", "reservation_status", "cancel_reason", "cancelled_at", "cancelled_by", "version"],
+  bookings: ["id", "departure_id", "advisor", "agency", "agency_city", "external_id", "booked_on", "status", "kind", "held_seats", "reservation_status", "cancel_reason", "cancelled_at", "cancelled_by", "version"],
   passengers: ["id", "booking_id", "name", "title", "birth_date", "passport", "passport_expires", "passport_status", "room", "assist_card", "document", "observations", "advisor", "status", "cancel_reason", "cancelled_at", "cancelled_by", "version"],
+  passenger_documents: ["id", "passenger_id", "type", "number", "expires_on", "status", "version"],
   operation_notes: ["id", "departure_id", "body"],
   operation_attachments: ["id", "departure_id", "storage_key", "name", "mime", "bytes", "width", "height"],
   operation_audit: ["id", "entity", "entity_id", "action", "actor", "at", "before", "after"],
@@ -709,6 +710,7 @@ describe("spec 016 R1", () => {
         (table_name) => ({ table_name, column_name: "departure_id", target_table: "departures", target_column: "id", delete_rule: "RESTRICT" }),
       ),
       { table_name: "passengers", column_name: "booking_id", target_table: "bookings", target_column: "id", delete_rule: "RESTRICT" },
+      { table_name: "passenger_documents", column_name: "passenger_id", target_table: "passengers", target_column: "id", delete_rule: "RESTRICT" },
       { table_name: "alert_reads", column_name: "user_id", target_table: "users", target_column: "id", delete_rule: "RESTRICT" },
       { table_name: "operation_deadlines", column_name: "closed_by", target_table: "users", target_column: "id", delete_rule: "RESTRICT" },
       ...["bookings", "passengers"].map(
@@ -1275,6 +1277,57 @@ test("0019 defaults existing accounts to no extra columns and preserves accounts
     expect(await db.select({ id: users.id, role: users.role }).from(users)).toEqual([{ id: user.id, role: "reservas" }]);
     await migrateNext();
     expect(await preferences()).toEqual([{ columns: [] }]);
+  } finally {
+    await dispose();
+  }
+});
+
+test("0020 migrates legacy passports, validates documents and holds, and rolls back", async () => {
+  const { db, create, migrate, migrationsFolder, migrateNext, dispose, rewriteSql } = ownSchema(20);
+  try {
+    await create();
+    await migrate(migrationsFolder);
+    const [program] = (await db.execute(sql`
+      insert into programs (mtpe_code, title, days, nights) values (22002, 'Prueba de documentos', 2, 1) returning id
+    `)).rows;
+    const [departure] = (await db.execute(sql`
+      insert into departures (program_id, date, quota, quota_visible, price_double) values (${program.id}, '2099-04-01', 9, true, 100) returning id
+    `)).rows;
+    const [booking] = (await db.execute(sql`
+      insert into bookings (departure_id, agency) values (${departure.id}, 'Agencia') returning id
+    `)).rows;
+    const [passenger] = (await db.execute(sql`
+      insert into passengers (booking_id, name, passport, passport_expires, passport_status)
+      values (${booking.id}, 'Viajera A', 'PX000001', '2099-04-30', 'ok'), (${booking.id}, 'Viajero B', null, null, 'pendiente')
+      returning id
+    `)).rows;
+    const readDocuments = () => db.execute(sql`select passenger_id, type, number, expires_on::text, status from passenger_documents`);
+    const legacy = () => db.execute(sql`select name, passport, passport_expires, passport_status from passengers order by name`);
+    const original = (await legacy()).rows;
+    await migrateNext();
+    expect((await readDocuments()).rows).toEqual([{
+      passenger_id: passenger.id, type: "pasaporte", number: "PX000001", expires_on: "2099-04-30", status: "ok",
+    }]);
+    expect((await db.execute(sql`select kind, held_seats from bookings`)).rows).toEqual([{ kind: "reserva", held_seats: null }]);
+    await expect(db.execute(sql`insert into passenger_documents (passenger_id, type) values (${passenger.id}, 'pasaporte')`))
+      .rejects.toMatchObject({ cause: { code: "23505" } });
+    await expect(db.execute(sql`
+      insert into passenger_documents (passenger_id, type, expires_on) values (${passenger.id}, 'dni', '2099-04-30')
+    `)).rejects.toMatchObject({ cause: { code: "23514" } });
+    await expect(db.execute(sql`update bookings set kind = 'separacion' where id = ${booking.id}`))
+      .rejects.toMatchObject({ cause: { code: "23514" } });
+    await expect(db.execute(sql`update bookings set held_seats = 0 where id = ${booking.id}`))
+      .rejects.toMatchObject({ cause: { code: "23514" } });
+
+    const down = readFileSync("drizzle/rollback/0020_passenger_documents_and_holds.down.sql", "utf8").split("--> statement-breakpoint");
+    await db.transaction(async (tx) => {
+      for (const statement of down) await tx.execute(sql.raw(rewriteSql(statement)));
+    });
+    await expect(readDocuments()).rejects.toMatchObject({ cause: { code: "42P01" } });
+    await expect(db.execute(sql`select kind, held_seats from bookings`)).rejects.toMatchObject({ cause: { code: "42703" } });
+    expect((await legacy()).rows).toEqual(original);
+    await migrateNext();
+    expect((await readDocuments()).rows).toHaveLength(1);
   } finally {
     await dispose();
   }

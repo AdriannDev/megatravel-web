@@ -1,4 +1,4 @@
-import { ArrowLeft, CalendarDays, Plane, Ticket, UsersRound } from "lucide-react";
+import { Armchair, ArrowLeft, CalendarDays, Plane, Ticket, UsersRound } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { adminLandingPath, type Role } from "../../../../../../../lib/auth/session";
@@ -39,11 +39,12 @@ export function DepartureFrame({ detail: { row }, view, role, children }: FichaV
           )}
           <Link href="/admin/operaciones/consolidado" className={buttonSecondary}><ArrowLeft size={16} aria-hidden="true" /> Consolidado</Link>
         </>} />
-      <div className="grid grid-cols-4 gap-[11px]">
+      <div className="grid grid-cols-5 gap-[11px]">
         <Metric label="Cupo inicial" value={row.initialQuota} detail={TYPE_LABELS[row.type]} icon={Ticket} />
         <Metric label="Cupo vigente" value={row.guaranteed} detail="Incluye movimientos" icon={Plane} />
-        <Metric label="PAX vendidos" value={row.sold} detail="Reservas activas" icon={UsersRound} />
-        <Metric label="Disponibles" value={row.available} detail={`Web · ${row.webLabel}`} icon={CalendarDays} tone="green" />
+        <Metric label="Vendido" value={row.sold} detail="Reservas activas" icon={UsersRound} />
+        <Metric label="Separados" value={row.held} detail="Sillas sin pasajero" icon={Armchair} />
+        <Metric label="Disponible" value={row.available} detail={`Web · ${row.webLabel}`} icon={CalendarDays} tone="green" />
       </div>
       <nav aria-label="Ficha de salida" className="flex gap-[3px] overflow-x-auto border-b border-mt-border whitespace-nowrap">
         {tabs.map(([tab, label]) => (

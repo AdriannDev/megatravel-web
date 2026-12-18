@@ -12,7 +12,7 @@ import { todayIn } from "../content/time";
 import { publicMediaUrl } from "../media/storage";
 import { operationActor } from "./audit";
 import {
-  airDeadline, alertsFor, availableSeats, currentQuota, derivedStatus, ptDeadline, showsLastSeats, soldSeats,
+  airDeadline, alertsFor, availableSeats, currentQuota, derivedStatus, heldSeats, ptDeadline, showsLastSeats, soldSeats,
   type AlertLevel, type DerivedStatus,
 } from "./rules";
 
@@ -34,6 +34,7 @@ export type OperationRow = {
   initialQuota: number;
   guaranteed: number;
   sold: number;
+  held: number;
   available: number;
   status: DerivedStatus;
   alertLevel: AlertLevel | null;
@@ -69,7 +70,14 @@ const alertInputs = {
   activeSeats: sql<RulesInput["bookings"][number]["passengers"]>`(
     select coalesce(jsonb_agg(jsonb_build_object('status', ${passengers.status})), '[]'::jsonb)
     from ${passengers} inner join ${bookings} on ${passengers.bookingId} = ${bookings.id}
-    where ${bookings.departureId} = ${departures.id} and ${bookings.status} = 'activa' and ${passengers.status} = 'activo'
+    where ${bookings.departureId} = ${departures.id} and ${bookings.status} = 'activa'
+      and ${bookings.kind} = 'reserva' and ${passengers.status} = 'activo'
+  )`,
+  activeHolds: sql<RulesInput["bookings"]>`(
+    select coalesce(jsonb_agg(jsonb_build_object(
+      'status', ${bookings.status}, 'kind', ${bookings.kind}, 'heldSeats', ${bookings.heldSeats}, 'passengers', '[]'::jsonb
+    )), '[]'::jsonb)
+    from ${bookings} where ${bookings.departureId} = ${departures.id} and ${bookings.status} = 'activa' and ${bookings.kind} = 'separacion'
   )`,
   deadlines: sql<RulesInput["deadlines"]>`(
     select coalesce(jsonb_agg(jsonb_build_object('id', ${operationDeadlines.id}, 'label', ${operationDeadlines.label},
@@ -108,9 +116,10 @@ async function queryOperationRows(now: Date, today: string, scope: SQL | undefin
     .leftJoin(settings, eq(settings.id, 1))
     .where(scope).orderBy(asc(departures.date), asc(programs.mtpeCode), asc(departures.id));
 
-  return rows.map(({ departure, operation, program, zone, airline, timezone, movements, activeSeats, deadlines, notesCount, attachmentsCount }) => {
+  return rows.map(({ departure, operation, program, zone, airline, timezone, movements, activeSeats, activeHolds, deadlines, notesCount, attachmentsCount }) => {
     const data = {
-      ...operation, id: departure.id, date: departure.date, movements, bookings: [{ status: "activa" as const, passengers: activeSeats }], deadlines,
+      ...operation, id: departure.id, date: departure.date, movements, deadlines,
+      bookings: [{ status: "activa" as const, passengers: activeSeats }, ...activeHolds],
     };
     const available = availableSeats(data);
     const air = airDeadline(data);
@@ -129,7 +138,7 @@ async function queryOperationRows(now: Date, today: string, scope: SQL | undefin
       } : null,
       route: program.route ?? "", date: departure.date, days: program.days, nights: program.nights,
       type: operation.type, opState: operation.opState, stateReason: operation.stateReason, initialQuota: operation.initialQuota,
-      guaranteed: currentQuota(data), sold: soldSeats(data), available, status: derivedStatus(data), alertLevel,
+      guaranteed: currentQuota(data), sold: soldSeats(data), held: heldSeats(data), available, status: derivedStatus(data), alertLevel,
       airDeadline: air?.dueOn ?? null, ptDeadline: ptDeadline(data) ?? null, internalPrice: operation.internalPrice === null ? null : Number(operation.internalPrice),
       pt: operation.pt, ptQty: operation.ptQty, threshold: operation.lastSeatsThreshold, webVisible, webLabel,
       notesCount, attachmentsCount,
@@ -170,9 +179,9 @@ export const upcomingOperationAlerts = cache(async () => {
     .where(and(gte(departures.date, today), eq(departureOperations.type, "bloqueo"),
       notInArray(departureOperations.opState, ["cerrada", "anulada"])));
 
-  return rows.map(({ programName, activeSeats, ...row }) => ({
+  return rows.map(({ programName, activeSeats, activeHolds, ...row }) => ({
     programName,
-    alerts: alertsFor({ ...row, bookings: [{ status: "activa", passengers: activeSeats }] }, today),
+    alerts: alertsFor({ ...row, bookings: [{ status: "activa", passengers: activeSeats }, ...activeHolds] }, today),
   }));
 });
 

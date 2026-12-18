@@ -5,16 +5,19 @@ import { addMovement } from "../../../../../../lib/operations/quota";
 import { addNote } from "../../../../../../lib/operations/notes";
 import { closeAirDeadline, closeDeadline } from "../../../../../../lib/operations/deadlines";
 import { saveBooking, type SaveBookingInput } from "../../../../../../lib/operations/composite";
-import { cancelBooking, cancelPassenger } from "../../../../../../lib/operations/bookings";
+import { cancelBooking, cancelPassenger, completeSeparation, updateSeparation } from "../../../../../../lib/operations/bookings";
 import {
-  addMovementAction, addNoteAction, cancelBookingAction, cancelPassengerAction, closeDeadlineAction, saveBookingAction,
+  addMovementAction, addNoteAction, cancelBookingAction, cancelPassengerAction, closeDeadlineAction,
+  completeSeparationAction, saveBookingAction, updateSeparationAction,
 } from "./actions";
 
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => ({ value: "token" }) }) }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock(import("../../../../../../lib/auth/session"), async (original) => ({ ...(await original()), validateSessionToken: vi.fn() }));
 vi.mock(import("../../../../../../lib/operations/composite"), () => ({ saveBooking: vi.fn() }));
-vi.mock(import("../../../../../../lib/operations/bookings"), () => ({ cancelBooking: vi.fn(), cancelPassenger: vi.fn() }));
+vi.mock(import("../../../../../../lib/operations/bookings"), () => ({
+  cancelBooking: vi.fn(), cancelPassenger: vi.fn(), completeSeparation: vi.fn(), updateSeparation: vi.fn(),
+}));
 vi.mock(import("../../../../../../lib/operations/notes"), () => ({ addNote: vi.fn() }));
 vi.mock(import("../../../../../../lib/operations/quota"), () => ({ addMovement: vi.fn() }));
 vi.mock(import("../../../../../../lib/operations/deadlines"), () => ({ closeDeadline: vi.fn(), closeAirDeadline: vi.fn() }));
@@ -27,6 +30,8 @@ const edited: SaveBookingInput = {
   departureId: DEPARTURE, bookingId: BOOKING, bookingVersion: 2, agency: "Viajes Sol",
   passengers: [{ passengerId: PASSENGER, version: 3, name: "Ana Pérez Díaz" }, { name: "Luis Pérez" }],
 };
+const hold = { bookingId: BOOKING, version: 2, heldSeats: 3 };
+const completion = { bookingId: BOOKING, version: 2, passengers: [{ name: "Ana Pérez" }] };
 const as = (role: "producto" | "administrador" | "marketing" | "reservas" | "ventas") =>
   vi.mocked(validateSessionToken).mockResolvedValue({ userId: "user-1", role });
 
@@ -34,7 +39,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(saveBooking).mockResolvedValue({ ok: true });
   vi.mocked(cancelBooking).mockResolvedValue({ booking: { id: BOOKING } as never, departureVersion: 5 });
-  vi.mocked(cancelPassenger).mockResolvedValue({ passenger: { id: PASSENGER, passport: "X1" } as never, departureVersion: 5 });
+  vi.mocked(cancelPassenger).mockResolvedValue({ passenger: { id: PASSENGER } as never, departureVersion: 5 });
   vi.mocked(addNote).mockResolvedValue({ note: { id: "note-1", body: "Hola" } as never, operationVersion: 8 });
   vi.mocked(addMovement).mockResolvedValue({ movement: { id: "mov-1" } as never, quota: 10, version: 5 });
   vi.mocked(closeDeadline).mockResolvedValue({ deadline: { id: "dl-1" } as never });
@@ -55,10 +60,25 @@ test.each(["marketing", "producto", "ventas"] as const)("R2 %s cannot save, canc
   expect(await saveBookingAction(created)).toEqual({ error: "forbidden" });
   expect(await cancelBookingAction({ bookingId: BOOKING, version: 2, reason: "Cliente desiste" })).toEqual({ error: "forbidden" });
   expect(await cancelPassengerAction({ passengerId: PASSENGER, version: 3, reason: "Cliente desiste" })).toEqual({ error: "forbidden" });
+  expect(await updateSeparationAction(hold)).toEqual({ error: "forbidden" });
+  expect(await completeSeparationAction(completion)).toEqual({ error: "forbidden" });
   expect(saveBooking).not.toHaveBeenCalled();
   expect(cancelBooking).not.toHaveBeenCalled();
   expect(cancelPassenger).not.toHaveBeenCalled();
+  expect(updateSeparation).not.toHaveBeenCalled();
+  expect(completeSeparation).not.toHaveBeenCalled();
   expect(revalidatePath).not.toHaveBeenCalled();
+});
+
+test("revalidates a successful hold edit and returns a completion conflict", async () => {
+  as("reservas");
+  vi.mocked(updateSeparation).mockResolvedValue({ booking: { id: BOOKING } as never });
+  vi.mocked(completeSeparation).mockResolvedValue({ error: "conflict" });
+  expect(await updateSeparationAction(hold)).toEqual({ ok: true });
+  expect(await completeSeparationAction(completion)).toEqual({ error: "conflict" });
+  expect(updateSeparation).toHaveBeenCalledExactlyOnceWith(hold);
+  expect(completeSeparation).toHaveBeenCalledExactlyOnceWith(completion);
+  expect(revalidatePath).toHaveBeenCalledExactlyOnceWith("/admin/operaciones", "layout");
 });
 
 test("R4 a stale booking version comes back as a conflict and nothing is revalidated", async () => {
