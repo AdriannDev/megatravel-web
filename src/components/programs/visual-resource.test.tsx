@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, test, vi } from "vitest";
 import { VisualResource } from "./visual-resource";
 import { homeCopy } from "../../lib/content/home-copy";
+import { savePreferences } from "../public/privacy-state";
 
 vi.mock("react", { spy: true });
 afterEach(() => vi.resetAllMocks());
@@ -110,6 +111,57 @@ test("distinguishes Instagram posts from reels", () => {
   expect(html).not.toMatch(/<img|<iframe|Ver video|▶/);
 });
 
+test("shows the consent notice and plays only the Instagram post that was selected", () => {
+  const first = mountHooks(VisualResource, { embedUrl: "https://www.instagram.com/p/first/" }, undefined, ["SocialPost"]);
+  const second = mountHooks(VisualResource, { embedUrl: "https://www.instagram.com/p/second/" }, undefined, ["SocialPost"]);
+  const frames = (view: typeof first) => findAll(view.tree, (element) => element.type === "iframe");
+  expect(frames(first)).toHaveLength(0);
+  expect(frames(second)).toHaveLength(0);
+  const notice = byName(first.tree, "Al reproducir te conectas con Instagram, que puede usar cookies.", "p");
+  expect(notice.props.className).toContain("text-sm text-home-ink-body");
+  expect(notice.props.className).not.toContain("sr-only");
+
+  first.install();
+  first.act(byName(first.tree, "Ver publicación de Instagram", "button").props.onClick as () => void);
+  second.install();
+  second.render();
+  expect(frames(first).map((frame) => frame.props.src)).toEqual(["https://www.instagram.com/p/first/embed/"]);
+  expect(frames(second)).toHaveLength(0);
+  first.unmount();
+  second.unmount();
+});
+
+test("waits for play with saved social consent and restores the card when consent is revoked", () => {
+  vi.useFakeTimers();
+  try {
+    savePreferences({ analytics: false, social: true });
+    const ui = mountHooks(VisualResource, { embedUrl: "https://www.instagram.com/p/first/" }, undefined, ["SocialPost"]);
+    const frames = () => findAll(ui.tree, (element) => element.type === "iframe");
+    expect(frames()).toHaveLength(0);
+    expect(textOf(ui.tree)).not.toContain("Al reproducir te conectas con Instagram");
+    ui.act(byName(ui.tree, "Ver publicación de Instagram", "button").props.onClick as () => void);
+    expect(frames()).toHaveLength(1);
+
+    savePreferences({ analytics: false, social: false });
+    ui.render();
+    expect(frames()).toHaveLength(0);
+    expect(byName(ui.tree, "Ver publicación de Instagram", "button")).toBeDefined();
+    expect(textOf(ui.tree)).toContain("Al reproducir te conectas con Instagram");
+    ui.unmount();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("keeps the local Facebook cover and an external link before playing", () => {
+  const url = "https://www.facebook.com/reel/123";
+  const html = renderToStaticMarkup(<VisualResource embedUrl={url} visualImage={photo} />);
+  expect(html).toContain(encodeURIComponent(photo.url));
+  expect(html).toContain(`href="${url}"`);
+  expect(html).toContain("Al reproducir te conectas con Facebook, que puede usar cookies.");
+  expect(html).not.toMatch(/<iframe|plugins\/post/);
+});
+
 test.each([
   [embedUrl, "YouTube", "https://www.youtube-nocookie.com/embed/abc", "9 / 16"],
   ["https://youtube.com/shorts/abc", "YouTube", "https://www.youtube-nocookie.com/embed/abc", "9 / 16"],
@@ -154,6 +206,7 @@ test("retains the alternative on failure and forgets consent across sources and 
   expect(byName(ui.tree, /Ver en YouTube/, "a").props.href).toBe(embedUrl);
   expect(frame()).toBeUndefined();
   start();
+  expect(frame()).toBeDefined();
   ui.render({ embedsAllowed: false });
   expect(frame()).toBeUndefined();
   expect(textOf(ui.tree)).toContain("acepta las cookies");

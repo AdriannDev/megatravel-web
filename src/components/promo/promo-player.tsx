@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
+import { useSocialEmbed } from "../public/privacy-state";
 
 const focus = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-web-focus";
 
@@ -23,10 +24,8 @@ export function promoPlayer(source: string) {
 export function PromoPlayer({ source, provider, preview, embedsAllowed = true }: {
   source: string; provider: string; preview: string; embedsAllowed?: boolean;
 }) {
-  const [playingSource, setPlayingSource] = useState<string | null>(null);
+  const { active: playing, activate } = useSocialEmbed(embedsAllowed ? source : null);
   const player = useRef<HTMLIFrameElement>(null);
-  const playing = embedsAllowed && playingSource === source;
-  if (playingSource !== null && !playing) setPlayingSource(null);
 
   useEffect(() => {
     if (playing) player.current?.focus();
@@ -48,7 +47,7 @@ export function PromoPlayer({ source, provider, preview, embedsAllowed = true }:
       ) : (
         <div className="grid aspect-video place-items-center rounded-lg border border-web-border">
           {embedsAllowed ? (
-            <button type="button" onClick={() => setPlayingSource(source)}
+            <button type="button" onClick={activate}
               className={`z-10 col-start-1 row-start-1 min-h-11 min-w-11 rounded-lg bg-web-brand px-4 py-2 text-sm font-semibold text-web-on-brand ${focus}`}>
               Reproducir
             </button>
