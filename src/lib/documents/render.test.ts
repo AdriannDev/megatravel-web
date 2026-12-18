@@ -1,4 +1,4 @@
-import { inflateRawSync } from "node:zlib";
+import { inflateRawSync, inflateSync } from "node:zlib";
 import PDFDocument from "pdfkit";
 import sharp from "sharp";
 import { afterEach, expect, test, vi } from "vitest";
@@ -127,6 +127,34 @@ test("las tablas multipágina repiten sus cabeceras y conservan las celdas larga
   expect(pdfText()).toContain(lastHotel);
   expect((pdfText().match(/^Precio$/gm) ?? []).length).toBeGreaterThan(2);
   expect(pdfText()).toContain("Fin de la descripción.");
+});
+
+test("los elementos etiquetados conservan su color tras los saltos de página", async () => {
+  const pdf = (await renderProgramDocument({
+    title: "Paginación",
+    blocks: [
+      { role: "p", text: Array(49).fill("Párrafo previo.").join("\n") },
+      { role: "h2", text: "Hoteles" },
+      { role: "table", widths: [100], headers: ["Hotel"], rows: Array.from({ length: 32 }, (_, index) => [`Hotel ${index + 1}`]) },
+      { role: "p", text: Array(65).fill("Párrafo largo.").join("\n") },
+      { role: "list", items: Array.from({ length: 65 }, (_, index) => `Viñeta ${index + 1}`) },
+    ],
+  }, "pdf", noDeadline)).toString("latin1");
+  const pages = Array.from(pdf.matchAll(/\/Contents (\d+) 0 R/g), ([, reference]) => {
+    const object = pdf.indexOf(`\n${reference} 0 obj\n`);
+    const stream = pdf.indexOf("\nstream\n", object);
+    const length = Number(pdf.slice(object, stream).match(/\/Length (\d+)/)?.[1]);
+    const start = stream + "\nstream\n".length;
+    return inflateSync(Buffer.from(pdf.slice(start, start + length), "latin1")).toString();
+  });
+  const blue = `${[6, 59, 128].map((channel) => channel / 255).join(" ")} scn\n`;
+  const body = `${Array(3).fill(34 / 255).join(" ")} scn\n`;
+
+  expectOrdered(pages[1].split("\nEMC\n", 1)[0], [blue, "/H2 <<\n/MCID 0\n>> BDC", " TJ\n"]);
+  expectOrdered(pages[2], ["/Type /Pagination", blue, " TJ\n", "/TD <<", body, " TJ\n"]);
+  expectOrdered(pages[3], ["/P <<", body, " TJ\n"]);
+  expectOrdered(pages[4], [body, "/Lbl <<", "\nf\n", "/LBody <<", " TJ\n"]);
+  for (const tag of ["H2", "TH", "TD", "P", "Lbl", "LBody"]) expect(pdf).toContain(`/S /${tag}\n`);
 });
 
 test("DOCX y PDF comparten el descriptivo público en el orden de D1", async () => {

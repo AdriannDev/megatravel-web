@@ -107,7 +107,6 @@ export function renderPdf({ title, blocks }: ProgramDocument, checkDeadline: () 
           const heading = block.role !== "p" && block.role !== "meta";
           const meta = block.role === "meta";
           const section = block.role === "h2";
-          pdf.fillColor(block.role === "day" ? colors.accent : heading ? colors.title : meta ? colors.secondary : colors.body);
           pdf.fontSize(textSizes[block.role]);
           if (heading) {
             const minimumHeight = pdf.heightOfString(block.text) + (blocks[index + 1]?.role === "table" ? 66 : 2 * bodySize + paragraphGap);
@@ -115,6 +114,7 @@ export function renderPdf({ title, blocks }: ProgramDocument, checkDeadline: () 
             if (pdf.y > pdf.page.margins.top && pdf.y + minimumHeight > bottom) pdf.addPage();
             if (section && pdf.y > pdf.page.margins.top) pdf.y += 4;
           }
+            pdf.fillColor(block.role === "day" ? colors.accent : heading ? colors.title : meta ? colors.secondary : colors.body);
           const structType = heading ? block.role === "day" ? "H3" : block.role.toUpperCase() : "P";
           pdf.text(block.text, { structParent: root, structType });
           if (section) {
