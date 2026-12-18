@@ -9,6 +9,7 @@ import { PageHeader } from "../../../../../_ui/page-header";
 import { buttonSecondary } from "../../../../../_ui/styles";
 import { Metric } from "../../../../_ui/metric";
 import { detailPath, type FichaView } from "./paths";
+import { cancelledEntries } from "./views/cancelled";
 import { airlineName, formatDate, STATUS_LABELS, TYPE_LABELS } from "../../../../consolidado/_consolidado/model";
 
 // Spec 019 §2 «Ficha de salida» (operaciones-next/components/departure-detail.tsx `DepartureDetail`): header, 4 cards and tabs.
@@ -16,9 +17,12 @@ import { airlineName, formatDate, STATUS_LABELS, TYPE_LABELS } from "../../../..
 /** Every view of the detail receives the same props; 6b fills `notas`, `movimientos`, `datos` and `plazos`. */
 export type FichaViewProps = { detail: DepartureDetail; role: Role };
 /** Views with bookings, passengers, notes or images: only with `bookings.view` (Marketing never, R2). */
-export const PRIVATE_VIEWS: readonly FichaView[] = ["pasajeros", "notas"];
+export const PRIVATE_VIEWS: readonly FichaView[] = ["pasajeros", "anulados", "notas"];
 
-const TABS = [["pasajeros", "Pasajeros"], ["notas", "Notas e imágenes"], ["movimientos", "Movimientos"], ["datos", "Datos de la salida"]] as const;
+const TABS = [
+  ["pasajeros", "Pasajeros"], ["anulados", "Anulados o Devueltos"], ["notas", "Notas e imágenes"],
+  ["movimientos", "Movimientos"], ["datos", "Datos de la salida"],
+] as const;
 
 // Prototype `.badge[data-tone]` of the derived status (rules.ts), always with its text.
 const STATUS_TONES: Record<OperationRow["status"], string> = {
@@ -26,7 +30,7 @@ const STATUS_TONES: Record<OperationRow["status"], string> = {
   anulada: "bg-[#fde9ed] text-[#9d273c]", vendido: "bg-[#e8f0ff] text-[#0c4b9a]", sin_cupo: "bg-[#edf1f7] text-[#425571]",
 };
 
-export function DepartureFrame({ detail: { row }, view, role, children }: FichaViewProps & { view: FichaView; children: ReactNode }) {
+export function DepartureFrame({ detail: { row, bookings }, view, role, children }: FichaViewProps & { view: FichaView; children: ReactNode }) {
   const materials = row.notesCount + row.attachmentsCount;
   const tabs = TABS.filter(([tab]) => can("bookings.view", role) || !PRIVATE_VIEWS.includes(tab));
   return (
@@ -50,7 +54,8 @@ export function DepartureFrame({ detail: { row }, view, role, children }: FichaV
         {tabs.map(([tab, label]) => (
           <Link key={tab} href={detailPath(row.departureId, tab)} aria-current={view === tab ? "page" : undefined}
             className="-mb-px inline-flex min-h-11 items-center border-b-2 border-transparent px-2.5 text-[13px] font-[650] text-mt-secondary transition-colors hover:text-mt-ink aria-[current=page]:border-mt-blue aria-[current=page]:text-mt-ink">
-            {label}{tab === "notas" && materials > 0 ? ` (${materials})` : ""}
+            {label}{tab === "anulados" && ` (${cancelledEntries(bookings ?? []).length})`}
+            {tab === "notas" && materials > 0 ? ` (${materials})` : ""}
           </Link>
         ))}
       </nav>

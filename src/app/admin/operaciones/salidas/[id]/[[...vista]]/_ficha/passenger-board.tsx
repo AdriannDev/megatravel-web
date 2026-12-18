@@ -33,12 +33,6 @@ const sheetFrame = "min-w-0 [&_th]:whitespace-nowrap [&_:is(th,td):first-child]:
 const noteTime = new Intl.DateTimeFormat("es-PE", { dateStyle: "medium", timeStyle: "short", timeZone: "America/Lima" });
 const dash = (value: string | null | undefined) => value?.trim() || "—";
 
-function reservationStatus(booking: BookingView, passenger: BookingView["passengers"][number]) {
-  if (booking.status === "anulada") return `Anulada · ${booking.cancelReason ?? ""}`;
-  if (passenger.status === "anulado") return `Pasajero anulado · ${passenger.cancelReason ?? ""}`;
-  return dash(booking.reservationStatus);
-}
-
 function Thumbnail({ item, onView }: { item: Attachment; onView: () => void }) {
   return (
     <button type="button" onClick={onView}
@@ -58,12 +52,16 @@ export function PassengerBoard({ detail, canWrite }: { detail: DepartureDetail; 
   const today = todayIn("America/Lima");
   const [note] = notes;
   const [latest] = attachments;
-  const active = bookings.filter(({ status, kind }) => status === "activa" && kind === "reserva").length;
-  const holds = bookings.filter(({ kind }) => kind === "separacion");
-  const entries = bookings.flatMap((booking) => {
-    // The pencil goes on the first active passenger, or on the first row of an active booking whose passengers were all cancelled.
-    const editable = booking.status === "activa" ? booking.passengers.find(({ status }) => status === "activo") ?? booking.passengers[0] : undefined;
-    return booking.passengers.map((passenger) => ({ booking, passenger, editable: canWrite && passenger === editable }));
+  const current = bookings.filter(({ status }) => status === "activa");
+  const holds = current.filter(({ kind }) => kind === "separacion");
+  const reservations = current.filter(({ kind }) => kind === "reserva");
+  const active = reservations.length;
+  let position = 0;
+  const entries = reservations.flatMap((booking) => {
+    const passengers = booking.passengers.filter(({ status }) => status === "activo");
+    return (passengers.length ? passengers : [null]).map((passenger, index) => ({
+      booking, passenger, editable: canWrite && index === 0, number: passenger ? ++position : "—",
+    }));
   });
   const advisors = bookings.flatMap(({ advisor }) => advisor ? [advisor] : []);
 
@@ -74,18 +72,18 @@ export function PassengerBoard({ detail, canWrite }: { detail: DepartureDetail; 
           <button type="button" className={buttonPrimary} onClick={() => setEditing({})}><CirclePlus size={16} aria-hidden="true" /> Registrar reserva</button>
         )}>
         {holds.length > 0 && (
-          <ul aria-label="Separaciones" className="divide-y divide-mt-border border-y border-mt-border bg-mt-canvas">
+          <ul aria-label="Separaciones" className="divide-y divide-mt-border border-y border-mt-border">
             {holds.map((hold) => (
-              <li key={hold.id} className="flex flex-wrap items-center gap-3 px-[15px] py-2 text-sm">
+              <li key={hold.id} className="flex flex-wrap items-center gap-3 bg-mt-alert-amber/20 px-[15px] py-2 text-sm">
                 <div className="min-w-32 flex-1 wrap-anywhere">
                   <strong className="block text-mt-ink">{hold.agency}</strong>
                   <span className="text-xs text-mt-secondary">Asesor · {dash(hold.advisor)}</span>
                 </div>
                 <div className="min-w-36 flex-1 wrap-anywhere">
                   <strong className="block text-mt-ink">{hold.heldSeats} {hold.heldSeats === 1 ? "silla separada" : "sillas separadas"}</strong>
-                  <span className="text-xs text-mt-secondary">{hold.status === "activa" ? dash(hold.reservationStatus) : `Devuelta · ${dash(hold.cancelReason)}`}</span>
+                  <span className="text-xs text-mt-secondary">{dash(hold.reservationStatus)}</span>
                 </div>
-                {canWrite && hold.status === "activa" && (
+                {canWrite && (
                   <div role="group" aria-label={`Separación de ${hold.agency}`} className="flex gap-1.5">
                     <button type="button" className={buttonSecondary} onClick={() => setEditing({ booking: hold })}>Editar</button>
                     <button type="button" className={buttonSecondary} onClick={() => setEditing({ booking: hold, completing: true })}>Completar con pasajeros</button>
@@ -98,29 +96,28 @@ export function PassengerBoard({ detail, canWrite }: { detail: DepartureDetail; 
         )}
         {entries.length > 0 && (
           <div className={sheetFrame}><Sheet label="Lista de pasajeros" headers={HEADERS}>
-            {entries.map(({ booking, passenger, editable }, index) => {
-              const cancelled = booking.status === "anulada" || passenger.status === "anulado";
+            {entries.map(({ booking, passenger, editable, number }) => {
               return (
-                <tr key={passenger.id} className={`mt-excel-data-row whitespace-nowrap ${cancelled ? "text-mt-muted" : ""}`}>
-                  <td className={`${cell} text-center font-bold text-mt-secondary`}>{index + 1}</td>
-                  <td className={cell}>{dash(booking.advisor ?? passenger.advisor)}</td>
+                <tr key={passenger?.id ?? booking.id} className="mt-excel-data-row whitespace-nowrap">
+                  <td className={`${cell} text-center font-bold text-mt-secondary`}>{number}</td>
+                  <td className={cell}>{dash(booking.advisor ?? passenger?.advisor)}</td>
                   <td className={cell}>{dash(booking.externalId)}</td>
                   <td className={cell}>
                     <div className="flex items-center gap-[5px]">
-                      <strong className={cancelled ? "font-semibold line-through" : ""}>{passenger.name}</strong>
+                      <strong>{passenger?.name ?? "Sin pasajeros activos"}</strong>
                       {editable && (
-                        <button type="button" onClick={() => setEditing({ booking })} aria-label={`Editar reserva de ${passenger.name}`} title="Editar reserva"
+                        <button type="button" onClick={() => setEditing({ booking })} aria-label={`Editar reserva de ${passenger?.name ?? booking.agency}`} title="Editar reserva"
                           className="-my-2 grid size-11 shrink-0 cursor-pointer place-items-center rounded-lg text-mt-muted transition-colors hover:bg-mt-blue-soft hover:text-mt-blue">
                           <Pencil size={15} aria-hidden="true" />
                         </button>
                       )}
                     </div>
                   </td>
-                  <td className={cell}>{dash(passenger.title)}</td>
-                  <td className={cell}>{formatDate(passenger.birthDate)}</td>
-                  <td className={`${cell} text-center`}>{ageOn(passenger.birthDate, today) ?? "—"}</td>
+                  <td className={cell}>{dash(passenger?.title)}</td>
+                  <td className={cell}>{formatDate(passenger?.birthDate ?? null)}</td>
+                  <td className={`${cell} text-center`}>{ageOn(passenger?.birthDate ?? null, today) ?? "—"}</td>
                   <td className={cell}>
-                    {passenger.documents.length ? passenger.documents.map(({ type, number, expiresOn, status }) => (
+                    {passenger?.documents.length ? passenger.documents.map(({ type, number, expiresOn, status }) => (
                       <div key={type} className="flex items-center gap-1.5 py-0.5">
                         {DOCUMENT_LABELS[type]} {dash(number)}
                         {expiresOn && <span className="text-xs text-mt-secondary">Vence {formatDate(expiresOn)}</span>}
@@ -128,12 +125,12 @@ export function PassengerBoard({ detail, canWrite }: { detail: DepartureDetail; 
                       </div>
                     )) : "—"}
                   </td>
-                  <td className={cell}>{dash(passenger.room)}</td>
-                  <td className={cell}>{dash(booking.agency)}</td>
+                  <td className={cell}>{dash(passenger?.room)}</td>
+                  <td className={`${cell} max-w-60 whitespace-normal wrap-anywhere`}>{dash(booking.agency)}</td>
                   <td className={cell}>{dash(booking.agencyCity)}</td>
-                  <td className={`${cell} max-w-60 min-w-36 whitespace-pre-wrap wrap-anywhere`}>{reservationStatus(booking, passenger)}</td>
+                  <td className={`${cell} max-w-60 min-w-36 whitespace-pre-wrap wrap-anywhere`}>{dash(booking.reservationStatus)}</td>
                   <td className={cell}>
-                    <span className={`${badge} ${passenger.assistCard === "emitida" ? TONES.ok : TONES.warn}`}>{ASSIST_CARD_LABELS[passenger.assistCard]}</span>
+                    {passenger ? <span className={`${badge} ${passenger.assistCard === "emitida" ? TONES.ok : TONES.warn}`}>{ASSIST_CARD_LABELS[passenger.assistCard]}</span> : "—"}
                   </td>
                 </tr>
               );
