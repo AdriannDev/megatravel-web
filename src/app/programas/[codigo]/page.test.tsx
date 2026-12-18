@@ -203,7 +203,8 @@ test("006 R5–R6: serves all three automatic links in the initial HTML in their
     expect(links[index]).toContain(`href="${base}/${label.toLowerCase()}" target="_blank" rel="noopener noreferrer"`);
     expect(links[index]).toContain(`Descargar ${label}${hint}</a>`);
   }
-  expect(actions).toMatch(/Descargar Word.*Descargar PDF.*Imprimir.*Copiar enlace.*Compartir/);
+  expect(actions).not.toContain("Imprimir");
+  expect(actions).toMatch(/Descargar Word.*Descargar PDF.*Copiar enlace.*Compartir/);
   expect(actions).not.toContain("condiciones");
   expect(markup).toMatch(/href="#condiciones".*<section id="condiciones"/);
   const conditions = markup.split('id="condiciones"')[1].split("</section>")[0];

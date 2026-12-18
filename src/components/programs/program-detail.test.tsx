@@ -81,6 +81,20 @@ test("023 R12: omits the country column when empty and labels the dash in a mixe
   expect(mixed).toContain("· Grecia");
 });
 
+test("026 R16: floats a desktop-only quote for this program only with WhatsApp configured", () => {
+  const html = render();
+  const links = html.match(/<a [^>]*class="group fixed [^>]*bg-home-whatsapp[^>]*>/g);
+  expect(links).toHaveLength(1);
+  const link = decodeURIComponent(links?.[0] ?? "");
+  expect(link).toContain("Islas del Egeo (MTPE-10038)");
+  expect(link).toContain("print:hidden");
+  expect(link).toContain("max-[761px]:hidden");
+  expect(html).toContain("[--detail-gutter:80px]");
+  const withoutNumber = render({ contact: {} });
+  expect(withoutNumber).not.toContain("bg-home-whatsapp");
+  expect(withoutNumber).not.toContain("[--detail-gutter:80px]");
+});
+
 test("026 R1–R2: only the four long sections start collapsed with their full HTML", () => {
   const html = render();
   expect(html.match(/<details\b/g)).toHaveLength(4);
@@ -134,7 +148,7 @@ test("renders the presentation: eyebrow, code, actions, stats, price, flight and
   expect(header).toMatch(/Vuelo incluido.*Lima – Atenas/);
   expect(header).toMatch(/Ciudades:<\/strong> Atenas - Rodas/);
   expect(header).toContain("2 fechas de salida");
-  expect(header).toContain("Imprimir");
+  expect(header).not.toContain("Imprimir");
   expect(header).toMatch(/<img[^>]*alt="Casas frente al mar"/);
   expect(html).not.toContain("Contacto comercial");
 });
