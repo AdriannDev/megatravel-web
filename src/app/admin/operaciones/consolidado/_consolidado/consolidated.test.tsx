@@ -102,8 +102,8 @@ test.each(["Más filtros", "Columnas"])("R5: %s closes on outside click or Escap
   expect(focus).toHaveBeenCalled();
 });
 
-test("R7: a failed save restores the user's previous columns and announces the problem", async () => {
-  vi.mocked(saveConsolidatedColumnsAction).mockResolvedValue({ error: "FORBIDDEN" });
+test.each(["forbidden", "validation"] as const)("R7: %s restores the user's previous columns and announces the problem", async (error) => {
+  vi.mocked(saveConsolidatedColumnsAction).mockResolvedValue({ error });
   const harness = mount({ initialColumns: ["duration"] });
   const duration = () => findAll(harness.tree, (element) => element.props.name === "column:duration")[0];
   expect(duration().props.checked).toBe(true);

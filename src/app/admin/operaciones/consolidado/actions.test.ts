@@ -87,14 +87,14 @@ test.each(["marketing", "ventas", "reservas", "producto", "administrador"] as co
 
 test.each(["initial", "public", "tier", "unknown"])("R7 rejects column %s without writing", async (id) => {
   vi.mocked(validateSessionToken).mockResolvedValue({ userId: "user-1", role: "ventas" });
-  expect(await saveConsolidatedColumnsAction(["duration", id])).toEqual({ error: "VALIDATION_ERROR" });
+  expect(await saveConsolidatedColumnsAction(["duration", id])).toEqual({ error: "validation" });
   expect(getDb).not.toHaveBeenCalled();
 });
 
 test("R7 requires an active session whose password can be used", async () => {
   vi.mocked(validateSessionToken).mockResolvedValueOnce(null)
     .mockResolvedValueOnce({ userId: "user-1", role: "ventas", mustChangePassword: true });
-  expect(await saveConsolidatedColumnsAction(["duration"])).toEqual({ error: "FORBIDDEN" });
-  expect(await saveConsolidatedColumnsAction(["duration"])).toEqual({ error: "FORBIDDEN" });
+  await expect(saveConsolidatedColumnsAction(["duration"])).rejects.toMatchObject({ digest: expect.stringContaining(";/admin/login;") });
+  await expect(saveConsolidatedColumnsAction(["duration"])).rejects.toMatchObject({ digest: expect.stringContaining(";/admin/cambiar-contrasena;") });
   expect(getDb).not.toHaveBeenCalled();
 });

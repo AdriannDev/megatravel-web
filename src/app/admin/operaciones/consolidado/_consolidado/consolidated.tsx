@@ -140,7 +140,7 @@ export function Consolidated({ rows: all, today, range, initialColumns, canEdit,
     const next = checked ? [...extraColumns, id] : extraColumns.filter((item) => item !== id);
     setExtraColumns(next);
     const result = await saveConsolidatedColumnsAction(next).catch(() => null);
-    if (result && "ok" in result) {
+    if (result && !("error" in result)) {
       savedColumns.current = next;
       return;
     }

@@ -2,12 +2,11 @@
 
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { cookies } from "next/headers";
 import { getDb } from "../../../../db/client";
 import { users } from "../../../../db/schema";
 import { ForbiddenError, requireRole } from "../../../../lib/auth/dal";
-import { SESSION_COOKIE, redactDbErrors, validateSessionToken, type Role } from "../../../../lib/auth/session";
-import { PERMISSIONS, can } from "../../../../lib/content/permissions";
+import { redactDbErrors, type Role, type Session } from "../../../../lib/auth/session";
+import { PERMISSIONS } from "../../../../lib/content/permissions";
 import { VALIDATION, isId, type ContentError } from "../../../../lib/content/programs";
 import { saveOperation, type SaveOperationInput } from "../../../../lib/operations/composite";
 import { operationDeadlines, type DeadlineView } from "../../../../lib/operations/detail";
@@ -49,13 +48,17 @@ export async function operationDeadlinesAction(departureId: string): Promise<{ d
   return { deadlines: await operationDeadlines(departureId) };
 }
 
-export async function saveConsolidatedColumnsAction(columns: string[]): Promise<{ ok: true } | { error: "VALIDATION_ERROR" | "FORBIDDEN" }> {
-  const token = (await cookies()).get(SESSION_COOKIE)?.value;
-  const session = token ? await validateSessionToken(token) : null;
-  if (!session || session.mustChangePassword || !can("operations.view", session.role)) return { error: "FORBIDDEN" };
-  if (!Array.isArray(columns)) return { error: "VALIDATION_ERROR" };
+export async function saveConsolidatedColumnsAction(columns: string[]): Promise<{ ok: true } | ContentError> {
+  let session: Session;
+  try {
+    session = await requireRole(...PERMISSIONS["operations.view"]);
+  } catch (error) {
+    if (error instanceof ForbiddenError) return FORBIDDEN;
+    throw error;
+  }
+  if (!Array.isArray(columns)) return VALIDATION;
   const selection = optionalColumnIds(columns);
-  if (selection.length !== new Set(columns).size) return { error: "VALIDATION_ERROR" };
+  if (selection.length !== new Set(columns).size) return VALIDATION;
   await redactDbErrors("saveConsolidatedColumns", () =>
     getDb().update(users).set({ consolidatedColumns: selection }).where(eq(users.id, session.userId)));
   return { ok: true };
