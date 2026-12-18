@@ -4,6 +4,7 @@ import { getDb } from "../../db/client";
 import * as t from "../../db/schema";
 import { recordCmsAudit, recordCmsAudits } from "../admin/audit";
 import type { WordBlockId } from "../imports/word";
+import { hasImageAssets } from "./catalogs";
 import { parseMtpeCode } from "./clone";
 import { importWordDepartures, parseWordDepartures } from "./departures";
 import { assertCan, type Action } from "./permissions";
@@ -75,8 +76,11 @@ const BLOCKS = {
   tours: spec(
     "programs.write",
     t.optionalTours,
-    { name: filled, body: anyText, city, amount: (value) => (value === null ? null : amount(value)), addToCatalog: optionalFlag },
-    ({ name, body, amount: price }: Row, position) => ({ name, body, amount: price, position }),
+    {
+      name: filled, body: anyText, city, amount: (value) => (value === null ? null : amount(value)),
+      addToCatalog: optionalFlag, mediaAssetId: (value) => (value === undefined || value === null ? null : id(value)),
+    },
+    ({ name, body, amount: price, mediaAssetId }: Row, position) => ({ name, body, amount: price, position, mediaAssetId }),
   ),
   countries: bridge(t.programCountries, t.countries),
   zones: { action: "programs.write", table: t.programZones, parse: id, insert: (zoneId: string, index) => ({ zoneId, position: index + 1 }), refs: t.zones },
@@ -277,12 +281,19 @@ async function writeBlockRows(tx: DbTx, programId: string, block: Block, rows: u
       .orderBy(departures.id).for("share");
     if (new Set(assigned.map(({ promotionId }) => promotionId)).size !== ids.length) throw new ValidationRollback();
   }
+  if (block === "tours") {
+    const imageIds = (rows as Row[]).map(({ mediaAssetId }) => mediaAssetId)
+      .filter((mediaAssetId): mediaAssetId is string => typeof mediaAssetId === "string");
+    if (!(await hasImageAssets(tx, imageIds))) throw new ValidationRollback();
+  }
   const audit = { createdBy: actor, updatedBy: actor };
   const created = rows.filter((row) => (row as Row).addToCatalog) as Row[];
   if (created.length > 0) {
     const inserted = await tx
       .insert(t.tourCatalog)
-      .values(created.map(({ name, body, city, amount: price }) => ({ name, body, city, amount: price, ...audit }) as typeof t.tourCatalog.$inferInsert))
+      .values(created.map(({ name, body, city, amount: price, mediaAssetId }) => (
+        { name, body, city, amount: price, mediaAssetId, ...audit } as typeof t.tourCatalog.$inferInsert
+      )))
       .onConflictDoNothing({ target: t.tourCatalog.name })
       .returning({ id: t.tourCatalog.id, name: t.tourCatalog.name });
     if (inserted.length !== created.length) throw new ValidationRollback();
@@ -344,7 +355,7 @@ export async function listProgramTours(programId: string) {
   const db = getDb();
   const [own, shared] = await Promise.all([
     db.select({ id: t.optionalTours.id, name: t.optionalTours.name, body: t.optionalTours.body,
-      amount: t.optionalTours.amount, position: t.optionalTours.position })
+      amount: t.optionalTours.amount, position: t.optionalTours.position, mediaAssetId: t.optionalTours.mediaAssetId })
       .from(t.optionalTours).where(eq(t.optionalTours.programId, programId)),
     db.select({ id: t.tourCatalog.id, name: t.tourCatalog.name, body: t.tourCatalog.body,
       amount: t.tourCatalog.amount, position: t.programOptionalTours.position, city: t.tourCatalog.city, mediaAssetId: t.tourCatalog.mediaAssetId })
@@ -352,7 +363,7 @@ export async function listProgramTours(programId: string) {
       .where(eq(t.programOptionalTours.programId, programId)).orderBy(asc(t.programOptionalTours.position)),
   ]);
   return [
-    ...own.map((row) => ({ ...row, shared: false as const, city: null, mediaAssetId: null })),
+    ...own.map((row) => ({ ...row, shared: false as const, city: null })),
     ...shared.map((row) => ({ ...row, shared: true as const })),
   ].sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
 }

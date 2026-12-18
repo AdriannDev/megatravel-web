@@ -1,9 +1,9 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
 import type { ProgramCardProps } from "../../components/programs/program-card";
 import type { AgencyContact, PassengerPhoto, ProgramDetailMedia } from "../../components/programs/program-detail";
 import { getDb } from "../../db/client";
-import { airlines, countries, mediaAssets, programAirlines, programCountries, programOptionalTours, programRelated, programs, settings, tourCatalog } from "../../db/schema";
+import { airlines, countries, mediaAssets, programAirlines, programCountries, programRelated, programs, settings } from "../../db/schema";
 import { getPublicProgramDownloads } from "../media/downloads";
 import { getProgramMedia } from "../media/program-media";
 import { publicMediaUrl } from "../media/storage";
@@ -102,7 +102,15 @@ async function getProgramDetailRecord(code: number) {
   if (!own) return null;
   const { program, downloads } = own;
   const db = getDb();
-  const [{ media, cardImage, passengerPhotos }, manual, countryRows, airlineRows, tours, images, [config]] = await Promise.all([
+  const toursWithImages = listProgramTours(own.id).then(async (tours) => {
+    const imageIds = [...new Set(tours.flatMap(({ mediaAssetId }) => mediaAssetId ? [mediaAssetId] : []))];
+    const images = imageIds.length > 0
+      ? await db.select({ id: mediaAssets.id, key: mediaAssets.objectKey }).from(mediaAssets)
+        .where(and(inArray(mediaAssets.id, imageIds), eq(mediaAssets.kind, "image")))
+      : [];
+    return { tours, images };
+  });
+  const [{ media, cardImage, passengerPhotos }, manual, countryRows, airlineRows, { tours, images }, [config]] = await Promise.all([
     getProgramMedia(own.id),
     db.select({ code: programs.mtpeCode }).from(programRelated).innerJoin(programs, eq(programRelated.relatedId, programs.id))
       .where(eq(programRelated.programId, own.id)).orderBy(asc(programRelated.position)),
@@ -110,11 +118,7 @@ async function getProgramDetailRecord(code: number) {
       .innerJoin(countries, eq(programCountries.targetId, countries.id)).where(eq(programCountries.programId, own.id)).orderBy(asc(countries.name)),
     db.select({ name: airlines.name, iata: airlines.iata, logoKey: airlines.logoKey, logoBg: airlines.logoBg }).from(programAirlines)
       .innerJoin(airlines, eq(programAirlines.targetId, airlines.id)).where(eq(programAirlines.programId, own.id)).orderBy(asc(airlines.name)),
-    listProgramTours(own.id),
-    db.select({ id: mediaAssets.id, key: mediaAssets.objectKey }).from(programOptionalTours)
-      .innerJoin(tourCatalog, eq(programOptionalTours.tourId, tourCatalog.id))
-      .innerJoin(mediaAssets, eq(tourCatalog.mediaAssetId, mediaAssets.id))
-      .where(and(eq(programOptionalTours.programId, own.id), eq(mediaAssets.kind, "image"))),
+    toursWithImages,
     db.select({ generalTermsUrl: settings.generalTermsUrl }).from(settings),
   ]);
   const imageUrls = new Map(images.map(({ id, key }) => [id, key ? publicMediaUrl(key) : null]));

@@ -195,6 +195,21 @@ test("R12, R21: full clone copies all program fields, children, related and draf
     .toEqual([{ relatedId: ids.source }]);
 });
 
+test("025 R4: cloning copies the image on a program-owned optional tour", async () => {
+  const db = getDb();
+  const [tourImage] = await db.insert(t.mediaAssets).values({
+    folder: "tours_opcionales", kind: "image", source: "r2", objectKey: "develop/tours_opcionales/sample.webp",
+    mimeType: "image/webp", bytes: 10, width: 10, height: 10, sha256: "a".repeat(64), title: "Imagen de ejemplo",
+  }).returning();
+  const name = "Excursión de ejemplo";
+  await db.insert(t.optionalTours).values({ programId: ids.relA, name, body: "", position: 0, mediaAssetId: tourImage.id });
+  const cloned = await cloneProgram(ids.relA, 20042, staff.producto!);
+  expect(cloned).toHaveProperty("id");
+  if ("error" in cloned) throw new Error(cloned.error);
+  const tours = await db.select().from(t.optionalTours).where(eq(t.optionalTours.programId, cloned.id));
+  expect(tours).toMatchObject([{ name, mediaAssetId: tourImage.id }]);
+});
+
 test("R12: cloning a program with no children accepts numeric and plain text MTPE codes", async () => {
   expect(await cloneProgramAction(ids.relB, 20050)).toEqual({ id: expect.any(String), mtpeCode: 20050, version: 1 });
   expect(await cloneProgramAction(ids.relB, "20051")).toEqual({ id: expect.any(String), mtpeCode: 20051, version: 1 });

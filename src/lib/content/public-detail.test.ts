@@ -210,12 +210,13 @@ describe("getPublishedProgramDetail against PostgreSQL (R16, R18, R20, R22)", ()
     expect(await codesOf(10038)).toEqual(codes.toReversed().slice(0, 8));
   });
 
-  test("021 R4: detail presents country codes, logos, tours and terms while retaining the legacy program", async () => {
+  test("021 and 025 R4: detail resolves images for shared and own tours in order", async () => {
     const db = conn();
     const [{ id: programId }] = await db.select({ id: programs.id }).from(programs).where(eq(programs.mtpeCode, 10038));
     const flagKey = "develop/paises_banderas/tr.webp";
     const logoKey = "develop/aerolineas/tk.webp";
     const tourKey = "develop/tours_opcionales/bosforo.webp";
+    const ownTourKey = "develop/tours_opcionales/sample.webp";
     const [grecia, turquia] = await db.insert(countries).values([
       { name: "Grecia", iso2: "GR" }, { name: "Turquía", iso2: "TR", flagKey },
     ]).returning();
@@ -224,11 +225,16 @@ describe("getPublishedProgramDetail against PostgreSQL (R16, R18, R20, R22)", ()
     ]).returning();
     const [photo] = await db.insert(mediaAssets).values({ folder: "tours_opcionales", kind: "image", source: "r2", objectKey: tourKey,
       mimeType: "image/webp", bytes: 10, width: 10, height: 10, sha256: "b".repeat(64), title: "Tour", alt: "Bósforo" }).returning();
+    const [ownPhoto] = await db.insert(mediaAssets).values({ folder: "tours_opcionales", kind: "image", source: "r2", objectKey: ownTourKey,
+      mimeType: "image/webp", bytes: 10, width: 10, height: 10, sha256: "c".repeat(64), title: "Imagen de ejemplo" }).returning();
     const [tour] = await db.insert(tourCatalog).values({ name: "Bósforo", body: "Paseo <b>en barco</b>", amount: "49.50", city: "Estambul", mediaAssetId: photo.id }).returning();
     await db.insert(programCountries).values([turquia, grecia].map(({ id: targetId }) => ({ programId, targetId })));
     await db.insert(programAirlines).values([turkish, iberia].map(({ id: targetId }) => ({ programId, targetId })));
     await db.insert(programOptionalTours).values({ programId, tourId: tour.id, position: 1 });
-    await db.insert(optionalTours).values({ programId, name: "Visita guiada", body: "Casco antiguo", position: 2 });
+    await db.insert(optionalTours).values([
+      { programId, name: "Visita guiada", body: "Casco antiguo", position: 2, mediaAssetId: ownPhoto.id },
+      { programId, name: "Visita libre", body: "Museo", position: 3 },
+    ]);
     const generalTermsUrl = "https://example.com/terminos";
     await db.update(settings).set({ generalTermsUrl });
 
@@ -240,10 +246,15 @@ describe("getPublishedProgramDetail against PostgreSQL (R16, R18, R20, R22)", ()
       { name: "Iberia", iata: "IB", logoUrl: null, logoBg: null },
       { name: "Turkish Airlines", iata: "TK", logoUrl: `https://media.test/${logoKey}`, logoBg: "#f8fafc" },
     ]);
-    const legacyTours = [{ name: "Bósforo", body: "Paseo en barco", amount: 49.5 }, { name: "Visita guiada", body: "Casco antiguo", amount: null }];
+    const legacyTours = [
+      { name: "Bósforo", body: "Paseo en barco", amount: 49.5 },
+      { name: "Visita guiada", body: "Casco antiguo", amount: null },
+      { name: "Visita libre", body: "Museo", amount: null },
+    ];
     expect(detail?.optionalTours).toStrictEqual([
       { ...legacyTours[0], city: "Estambul", imageUrl: `https://media.test/${tourKey}` },
-      { ...legacyTours[1], city: null, imageUrl: null },
+      { ...legacyTours[1], city: null, imageUrl: `https://media.test/${ownTourKey}` },
+      { ...legacyTours[2], city: null, imageUrl: null },
     ]);
     expect(detail?.generalTermsUrl).toBe(generalTermsUrl);
     expect(detail?.program).toMatchObject({ countries: ["Grecia", "Turquía"], airlines: ["Iberia", "Turkish Airlines"], optionalTours: legacyTours });

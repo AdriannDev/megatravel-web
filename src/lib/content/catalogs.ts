@@ -1,4 +1,4 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import * as t from "../../db/schema";
 import { recordCmsAudit } from "../admin/audit";
@@ -96,6 +96,16 @@ const isUniqueViolation = (error: unknown) => {
   return code === "23505" || cause?.code === "23505";
 };
 
+export async function hasImageAssets(tx: Pick<ReturnType<typeof getDb>, "select">, ids: string[]) {
+  const uniqueIds = [...new Set(ids)];
+  if (uniqueIds.length === 0) return true;
+  const { mediaAssets } = t;
+  const assets = await tx.select({ id: mediaAssets.id }).from(mediaAssets)
+    .where(and(inArray(mediaAssets.id, uniqueIds), eq(mediaAssets.kind, "image")))
+    .orderBy(mediaAssets.id).for("share");
+  return assets.length === uniqueIds.length;
+}
+
 /**
  * Creates when `id` is null, else sets the given fields. A repeated name (exact, case-sensitive) or code (stored upper-case),
  * or a flagKey/logoKey that is not an image of its folder, is validation; a missing id, conflict. Throws ForbiddenError
@@ -114,12 +124,7 @@ export async function upsertCatalogItem(kind: CatalogKind, id: string | null, in
         const found = await tx.select({ id: m.id }).from(m).where(and(eq(m.objectKey, key), eq(m.folder, folder), eq(m.kind, "image"))).for("share");
         if (found.length === 0) return VALIDATION;
       }
-      if (typeof input.mediaAssetId === "string") {
-        const m = t.mediaAssets;
-        const [image] = await tx.select({ id: m.id }).from(m)
-          .where(and(eq(m.id, input.mediaAssetId), eq(m.kind, "image"))).for("share");
-        if (!image) return VALIDATION;
-      }
+      if (typeof input.mediaAssetId === "string" && !(await hasImageAssets(tx, [input.mediaAssetId]))) return VALIDATION;
       const changes = { ...input };
       if (kind === "country" && (typeof input.name === "string" || Array.isArray(input.cities))) {
         const { countries } = t;

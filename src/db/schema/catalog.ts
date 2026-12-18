@@ -167,15 +167,20 @@ export const programHotels = pgTable("program_hotels", {
   ...audit(),
 });
 
-export const optionalTours = pgTable("optional_tours", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  programId: programId(),
-  name: text("name").notNull(),
-  body: text("body").notNull(),
-  amount: money("amount"),
-  position: integer("position").notNull(),
-  ...audit(),
-});
+export const optionalTours = pgTable(
+  "optional_tours",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    programId: programId(),
+    name: text("name").notNull(),
+    body: text("body").notNull(),
+    amount: money("amount"),
+    position: integer("position").notNull(),
+    mediaAssetId: uuid("media_asset_id").references(() => mediaAssets.id, { onDelete: "restrict" }),
+    ...audit(),
+  },
+  (table) => [index("optional_tours_media_asset_id_idx").on(table.mediaAssetId)],
+);
 
 // Spec 009 §6: tours offered in the editor; picking one copies it into optional_tours, so later edits
 // here never change existing programs.
