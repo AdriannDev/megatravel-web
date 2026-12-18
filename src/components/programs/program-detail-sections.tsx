@@ -161,7 +161,7 @@ function AccordionSection({ id, kicker, title, children }: { id: string; kicker:
     <Section id={id} padding="">
       <details className="group border-t border-home-border">
         <summary className={`flex cursor-pointer list-none items-center justify-between gap-4 py-6 max-[760px]:py-5
-          hover:bg-home-bg [&::-webkit-details-marker]:hidden print:break-after-avoid ${focusRing}`}>
+          hover:bg-home-bg [&::-webkit-details-marker]:hidden print:break-after-avoid print:focus-visible:outline-none ${focusRing}`}>
           <SectionHeading id={id} kicker={kicker} title={title} />
           <span className="grid size-11 flex-none place-items-center rounded-full bg-home-outline-hover text-home-navy print:hidden">
             <ChevronDown aria-hidden="true" size={24} className="group-open:rotate-180 motion-safe:transition-transform" />

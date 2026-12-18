@@ -54,7 +54,7 @@ export function Experiences({ photos }: { photos: GalleryPhoto[] }) {
 
   if (!photos.length) return null;
   return (
-    <section id="experiencias" aria-labelledby="experiencias-titulo" className="py-12 max-[760px]:py-8 print:hidden">
+    <section id="experiencias" aria-labelledby="experiencias-titulo" className="py-12 max-[761px]:py-8 [@media_screen]:[&+#relacionados]:pt-0 print:hidden">
       <div className={`${container} mb-6 max-[760px]:mb-5`}>
         <p className={`${eyebrow} flex items-center gap-2.5 before:h-0.5 before:w-[18px] before:flex-none before:bg-home-accent`}>Experiencias de pasajeros</p>
         <h2 id="experiencias-titulo" className="mt-2 text-[clamp(28px,2.5vw,36px)] font-normal leading-[1.15] tracking-[-1.1px] text-home-ink text-balance">

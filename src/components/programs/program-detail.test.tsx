@@ -101,6 +101,7 @@ test("026 R1–R2: only the four long sections start collapsed with their full H
   for (const [id, content] of [["incluye", "Desayuno"], ["itinerario", "Visita número 6"], ["tarifas", "Hotel Ática"], ["opcionales", "Visita guiada"]]) {
     const section = between(html, `id="${id}"`, "</details>");
     expect(section).toMatch(/<details(?![^>]*\b(?:open|name)=)[^>]*><summary[^>]*cursor-pointer/);
+    expect(between(section, "<summary", ">")).toMatch(/print:focus-visible:outline-none .*focus-visible:outline-2/);
     expect(between(section, "<summary", "</summary>")).toContain(`<h2 id="${id}-titulo"`);
     expect(section.slice(section.indexOf("</summary>"))).toContain(content);
   }
@@ -314,6 +315,17 @@ test("renders optional tours with the catalog image and city, or a styled placeh
   const placeholder = html.slice(html.indexOf("Mercado") - 1200, html.indexOf("Mercado"));
   expect(placeholder).not.toContain("<img");
   expect(placeholder).toContain("Imagen no disponible");
+});
+
+test("026 R6: leaves one gap before related programs with or without passenger photos", () => {
+  const html = render();
+  const experiences = between(html, 'id="experiencias"', ">");
+  expect(experiences).toContain("py-12 max-[761px]:py-8");
+  expect(experiences).toContain("[@media_screen]:[&amp;+#relacionados]:pt-0");
+  expect(html).toContain('</section><section id="relacionados"');
+  const withoutPhotos = render({ passengerPhotos: [] });
+  expect(withoutPhotos).not.toContain('id="experiencias"');
+  expect(between(withoutPhotos, 'id="relacionados"', ">")).toContain("py-12 max-[760px]:py-8");
 });
 
 test("links both the title and details of up to eight related programs to their pages", () => {
