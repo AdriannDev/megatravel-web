@@ -25,6 +25,15 @@ function open<P extends object>(component: (props: P) => React.ReactNode, props:
   return { harness, dialog, opened, markup, close: () => harness.act(() => (opened.props.onClose as () => void)()) };
 }
 
+test("clamps long day descriptions only in the desktop preview and restores them in print", () => {
+  const days = [{ day: 1, title: "Día 1", body: "Recorrido de prueba. ".repeat(80) }];
+  const preview = renderToStaticMarkup(<ItineraryTimeline days={days} limit={3} clamp />);
+  expect(preview).toMatch(/<p class="[^"]*min-\[761px\]:line-clamp-3 print:line-clamp-none/);
+  const full = renderToStaticMarkup(<ItineraryTimeline days={days} />);
+  expect(full).not.toContain("line-clamp");
+  expect(full).toContain(days[0].body);
+});
+
 test("numbers the itinerary days and can limit the preview to the first three", () => {
   const preview = renderToStaticMarkup(<ItineraryTimeline days={itinerary} limit={3} />);
   expect(preview.match(/<li/g)).toHaveLength(3);

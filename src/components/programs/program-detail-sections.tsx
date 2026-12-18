@@ -197,7 +197,7 @@ function Itinerary({ program, photos, whatsapp }: { program: ProgramJson; photos
       <div className={`grid items-start gap-[72px] max-[1180px]:gap-[38px] max-[760px]:gap-6 print:block ${photos.length ? "grid-cols-2 max-[760px]:grid-cols-1" : ""}`}>
         <div className="min-w-0">
           <div className="noscript:hidden print:hidden">
-            <ItineraryTimeline days={sorted} limit={3} />
+              <ItineraryTimeline days={sorted} limit={3} clamp />
             {more > 0 && <p className="mb-[30px] ms-[58px] mt-1 text-[13px] text-mt-secondary max-[760px]:mb-[18px] max-[760px]:ms-12">{more} {more === 1 ? "día más" : "días más"}</p>}
             <ItineraryDialogButton title={title} code={code} days={days} nights={nights} itinerary={sorted} whatsapp={whatsapp}
               className={`${buttonOutline} min-h-12 max-[760px]:w-full`} />

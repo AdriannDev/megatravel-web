@@ -158,7 +158,7 @@ test.each([false, true])("respects reduced motion (%s) while keeping manual navi
   vi.mocked(useRef).mockReturnValueOnce({ current: null });
   vi.mocked(useState).mockReturnValueOnce([0, update]).mockReturnValueOnce([false, vi.fn()]);
   vi.mocked(useEffect).mockImplementationOnce((effect) => { effect(); });
-  const carousel = PromoCarousel({ titles: ["A", "B"], slides: ["A", "B"], interval: 6000 });
+  const carousel = PromoCarousel({ titles: ["A", "B"], slides: ["A", "B"], interval: 6000, overlay: true });
   vi.advanceTimersByTime(6000);
   expect(update).toHaveBeenCalledTimes(matches ? 0 : 1);
   if (React.isValidElement<{ children: React.JSX.Element[] }>(carousel)) carousel.props.children[1].props.children[0].props.onClick();
@@ -175,17 +175,101 @@ test.each(["javascript:alert(1)", "//example.com", "/\\example.com"])("drops uns
   expect(html).toContain("Cerrar promoción");
 });
 
+const popupSlides = ([1, 2, 3] as const).map((position) => ({
+  position, media: { ...first.media, url: `/foto-${position}.png`, alt: `Foto ${position}`, width: 960, height: 540 },
+  eyebrow: "Antetítulo de prueba", title: "Título de prueba", message: "Mensaje de prueba",
+  linkUrl: `/programas/${position}`, buttonLabel: null,
+}));
+
+test.each(["solo_imagen", "carrusel"] as const)("fills the %s popup with a linked image and a floating close button", (popupFormat) => {
+  const html = renderToStaticMarkup(<PromoPopup banners={[{ ...first, popupFormat, slides: popupSlides }]} />);
+  expect(html).toContain('class="object-cover"');
+  expect(html).not.toMatch(/bg-home-surface|object-contain|Pausar carrusel|Reanudar carrusel|Banner anterior|Banner siguiente/);
+  expect(html).toMatch(/<button[^>]*aria-label="Cerrar"[^>]*absolute[^>]*size-11[^>]*text-white[^>]*drop-shadow[^>]*focus-visible/);
+  expect(html).not.toContain("bg-home-blue");
+  expect(html).not.toContain("de prueba");
+  const href = popupFormat === "carrusel" ? popupSlides[0].linkUrl : first.linkUrl;
+  expect(html).toContain(`<a href="${href}"`);
+  expect(html).toMatch(/<a [^>]*>[^]*<img [^]*<\/a>/);
+});
+
+test("keeps the text popup content and a dark close icon on the white bar", () => {
+  const html = renderToStaticMarkup(<PromoPopup banners={[{ ...first, popupFormat: "texto", media: null }]} />);
+  expect(html).toContain(first.title);
+  expect(html).toContain(first.subtitle);
+  expect(html).toContain(`href="${first.linkUrl}"`);
+  const close = html.match(/<button[^>]*aria-label="Cerrar"[^>]*>/)?.[0];
+  expect(close).toMatch(/size-11[^>]*text-home-ink[^>]*focus-visible/);
+  expect(close).not.toMatch(/text-white|drop-shadow|bg-/);
+});
+
+test.each([false, true])("rotates the popup every two seconds unless hovered, focused or reduced motion (%s)", (matches) => {
+  vi.useFakeTimers();
+  const popup = PromoPopup({ banners: [{ ...first, popupFormat: "carrusel", slides: popupSlides }] })!;
+  vi.mocked(useRef).mockReturnValueOnce({ current: null });
+  vi.mocked(useState).mockReturnValueOnce(["open", vi.fn()]);
+  vi.mocked(useEffect).mockImplementationOnce(() => {});
+  const dialog = popup.type(popup.props);
+  const carousel = React.Children.toArray(dialog.props.children).find((child) =>
+    React.isValidElement(child) && child.type === PromoCarousel);
+  if (!React.isValidElement<React.ComponentProps<typeof PromoCarousel>>(carousel)) throw new Error("Missing carousel");
+  const update = vi.fn();
+  const interaction = vi.fn().mockReturnValue(false);
+  vi.stubGlobal("window", { matchMedia: () => ({ matches, addEventListener: vi.fn(), removeEventListener: vi.fn() }) });
+  vi.mocked(useRef).mockReturnValueOnce({ current: { matches: interaction } });
+  vi.mocked(useState).mockReturnValueOnce([0, update]).mockReturnValueOnce([false, vi.fn()]);
+  vi.mocked(useEffect).mockImplementationOnce((effect) => { effect(); });
+  PromoCarousel(carousel.props);
+  expect(vi.getTimerCount()).toBe(matches ? 0 : 1);
+  vi.advanceTimersByTime(1999);
+  expect(update).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(1);
+  if (!matches) {
+    expect(update.mock.lastCall?.[0](0)).toBe(1);
+    expect(interaction).toHaveBeenCalledWith(":hover, :focus-within");
+  }
+  interaction.mockReturnValue(true);
+  vi.advanceTimersByTime(4000);
+  expect(update).toHaveBeenCalledTimes(matches ? 0 : 1);
+});
+
+test("focuses the dialog on opening and keeps Tab navigation inside it", () => {
+  vi.useFakeTimers();
+  const dom = { activeElement: null as object | null, visibilityState: "visible", querySelector: () => null, addEventListener: vi.fn() };
+  vi.stubGlobal("document", dom);
+  function focus(this: object) { dom.activeElement = this; }
+  const close = { focus };
+  const link = { focus };
+  const modal = { showModal: vi.fn(), focus, querySelectorAll: () => [close, link] };
+  const popup = PromoPopup({ banners: [first] })!;
+  vi.mocked(useRef).mockReturnValueOnce({ current: modal });
+  vi.mocked(useState).mockReturnValueOnce(["pending", vi.fn()]);
+  vi.mocked(useEffect).mockImplementationOnce((effect) => { effect(); });
+  const dialog = popup.type(popup.props);
+  vi.advanceTimersByTime(0);
+  expect(document.activeElement).toBe(modal);
+  expect(dialog.props.tabIndex).toBe(-1);
+  expect(dialog.props.className).toContain("outline-none");
+  const tab = { key: "Tab", currentTarget: modal, preventDefault: vi.fn() };
+  dialog.props.onKeyDown(tab);
+  expect(document.activeElement).toBe(close);
+  dialog.props.onKeyDown({ ...tab, shiftKey: true });
+  expect(document.activeElement).toBe(link);
+  dialog.props.onKeyDown(tab);
+  expect(document.activeElement).toBe(close);
+});
+
 test("delays opening, handles Escape and suppresses the same revision in the session", () => {
   vi.useFakeTimers();
   const showModal = vi.fn();
   const session = new Map<string, string>();
-  const setDismissed = vi.fn();
+  const setState = vi.fn();
   vi.stubGlobal("window", { sessionStorage: { getItem: session.get.bind(session), setItem: session.set.bind(session) } });
   vi.stubGlobal("document", { visibilityState: "visible", querySelector: () => null, addEventListener: vi.fn() });
   const mount = (banner = first) => {
     const popup = PromoPopup({ banners: [{ ...banner, popupDelaySeconds: 2 }] })!;
-    vi.mocked(useRef).mockReturnValueOnce({ current: { showModal } }).mockReturnValueOnce({ current: { focus: vi.fn() } });
-    vi.mocked(useState).mockReturnValueOnce([false, setDismissed]);
+    vi.mocked(useRef).mockReturnValueOnce({ current: { showModal, focus: vi.fn() } });
+    vi.mocked(useState).mockReturnValueOnce(["pending", setState]);
     vi.mocked(useEffect).mockImplementationOnce((effect) => { effect(); });
     return popup.type(popup.props);
   };
@@ -197,7 +281,8 @@ test("delays opening, handles Escape and suppresses the same revision in the ses
   const preventDefault = vi.fn();
   dialog.props.onCancel({ preventDefault });
   expect(preventDefault).toHaveBeenCalledOnce();
-  expect(setDismissed).toHaveBeenCalledExactlyOnceWith(true);
+  expect(setState).toHaveBeenNthCalledWith(1, "open");
+  expect(setState).toHaveBeenNthCalledWith(2, "dismissed");
   mount();
   vi.advanceTimersByTime(2000);
   expect(showModal).toHaveBeenCalledTimes(1);
