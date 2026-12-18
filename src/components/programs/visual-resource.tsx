@@ -88,6 +88,7 @@ export function VisualResource({
     ? publication ? "(max-width: 760px) 304px, min(43vw, 407px)" : "(max-width: 760px) 288px, min(43vw, 439px)"
     : social ? "304px" : sizes;
   const action = provider === "Instagram" && preview.includes("/p/") ? "Ver publicación" : "Ver video";
+  const needsConsentNotice = !preferences?.social;
   const message = !embedsAllowed ? "Para reproducir este contenido, acepta las cookies de terceros"
     : error ? "No se pudo cargar el recurso" : null;
   const media = (
@@ -120,15 +121,17 @@ export function VisualResource({
           {loading ? "Cargando recurso…" : !playing && [message, `Se conectará con ${provider}`].filter(Boolean).join(". ")}
         </p>
       </div>
-      {!playing && !preferences?.social && <p className="mt-2 text-sm text-home-ink-body print:hidden">
+      {needsConsentNotice && <p className={`mt-2 text-sm text-home-ink-body print:hidden${playing ? " invisible" : ""}`}>
         Al reproducir te conectas con {provider}, que puede usar cookies.
       </p>}
     </div>
   );
   if (!grow) return post;
+  const intrinsicHeight = publication
+    ? needsConsentNotice ? "min-[761px]:[contain-intrinsic-height:640px]" : "min-[761px]:[contain-intrinsic-height:584px]"
+    : needsConsentNotice ? "min-[761px]:[contain-intrinsic-height:568px]" : "min-[761px]:[contain-intrinsic-height:512px]";
   // Let the lists set the row height without the growing post feeding back into it.
-  return <div className={`grid min-w-0 self-stretch items-center print:hidden min-[761px]:[container-type:size]
-    ${publication ? "min-[761px]:[contain-intrinsic-height:584px]" : "min-[761px]:[contain-intrinsic-height:512px]"}`}>
+  return <div className={`grid min-w-0 self-stretch items-center print:hidden min-[761px]:[container-type:size] ${intrinsicHeight}`}>
     {post}
   </div>;
 }
