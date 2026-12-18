@@ -42,7 +42,7 @@ async function ProgramEditor({ params, searchParams }: Props) {
     canEdit ? listCatalogItems("hotelCategory") : [],
     canEdit ? listCatalogItems("tour") : [],
     canEdit ? getContentSettings() : null,
-    data.sharedTours.some(({ mediaAssetId }) => mediaAssetId) || canEdit ? listBannerMediaOptions() : [],
+    canEdit || [...data.sharedTours, ...data.optionalTours].some(({ mediaAssetId }) => mediaAssetId) ? listBannerMediaOptions() : [],
     getProgramMediaForEditor(program.id), getProgramDownloads(program.id, { resolveAvailability: true }),
   ]).catch(() => null);
   if (!sources) return failure;
@@ -80,7 +80,7 @@ async function ProgramEditor({ params, searchParams }: Props) {
         supplementNotes: settings.defaultSupplementNotes } : undefined,
     },
     tours: {
-      saved: data.optionalTours.map(({ name, body, amount }) => ({ name, body, amount })),
+      saved: data.optionalTours.map(({ name, body, amount, mediaAssetId }) => ({ name, body, amount, mediaAssetId })),
       shared: data.sharedTours.map(({ id, name, body, amount, city, mediaAssetId }) => ({ id, name, body, amount, city, mediaAssetId })),
       catalog: tourCatalog.map(({ id, name, body, amount, city, mediaAssetId }) => ({ id, name, body, amount, city, mediaAssetId })),
       images: Object.fromEntries(media.map(({ id, url }) => [id, url])),

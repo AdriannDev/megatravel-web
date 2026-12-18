@@ -4,6 +4,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, test, vi } from "vitest";
 import { restoreProgramTemplateAction, saveBlockAction, searchProgramsAction, updateProgram } from "../../actions";
 import { upsertCatalogItemAction } from "../../../catalogos/actions";
+import { MediaPicker, type PickedImage } from "../../../_picker/media-picker";
+import { SafeImage } from "../../../_ui/safe-image";
 import Block4, { stageLists } from "./block-4";
 import { BlockField, SaveButton } from "./block-5";
 import Block6 from "./block-6";
@@ -32,6 +34,9 @@ const includes = { items: [{ kind: "incluye" as const, body: "Traslados" }, { ki
   embedUrl: null, defaultConditions: ["Sujeto a disponibilidad"], useGlobalConditions: true };
 
 type Control = {
+  context?: string;
+  src?: string;
+  onSelect?: (image: PickedImage) => void;
   children?: ReactNode;
   footer?: ReactNode;
   label?: string;
@@ -125,8 +130,32 @@ test("saves ordered shared tour references and keeps own tours separate", async 
 
   expect(saveBlockAction).toHaveBeenNthCalledWith(1, general.id, 7, "sharedTours", ["mercado", "museo"]);
   expect(saveBlockAction).toHaveBeenNthCalledWith(2, general.id, 7, "tours", [
-    { name: "Caminata", body: "Guía local", amount: 25.5 },
+    { name: "Caminata", body: "Guía local", amount: 25.5, mediaAssetId: null },
   ]);
+});
+
+test("stages a library image only on the chosen own tour and allows removing it", () => {
+  const first = { ...tours.saved[0], mediaAssetId: "foto" };
+  const second = { name: "Paseo", body: "", amount: null, mediaAssetId: null };
+  const data = { ...tours, saved: [first, second] };
+  const { get, find, drafts } = edit((editing) => Block7({ data, editing }));
+  expect(get(SafeImage, undefined, "tours").src).toBe(tours.images.foto);
+  get("button", "Elegir de biblioteca", "tours").onClick?.();
+  const picker = get(MediaPicker);
+  expect(picker.context).toBe("tours");
+  const url = "https://media.example.test/paseo.png";
+  picker.onSelect?.({ id: "paseo", url, title: "Paseo", kind: "image" });
+  expect(find((props) => props.src === url)).toBeDefined();
+  expect(drafts.tours).toEqual({ rows: [first, { ...second, mediaAssetId: "paseo" }] });
+  get("button", "Quitar imagen", "tours").onClick?.();
+  expect(drafts.tours).toEqual({ rows: [{ ...first, mediaAssetId: null }, { ...second, mediaAssetId: "paseo" }] });
+});
+
+test("shows an own tour thumbnail in read mode and disables both image controls while blocked", () => {
+  const data = { ...tours, shared: [], saved: [{ ...tours.saved[0], mediaAssetId: "foto" }] };
+  expect(renderToStaticMarkup(<Block7 data={data} />)).toContain(`src="${tours.images.foto}"`);
+  const { get } = edit((editing) => Block7({ data, editing: { ...editing, blocked: true } }));
+  for (const label of ["Cambiar imagen", "Quitar imagen"]) expect(get("button", label, "tours").disabled).toBe(true);
 });
 
 test("adds a program found by MTPE and saves the reordered related collection", async () => {
