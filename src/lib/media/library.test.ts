@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { getDb } from "../../db/client";
-import { bannerSlides, banners, cmsAuditEvents, mediaAssets, programMedia, programs, tourCatalog } from "../../db/schema";
+import { bannerSlides, banners, cmsAuditEvents, mediaAssets, optionalTours, programMedia, programs, tourCatalog } from "../../db/schema";
 import { registerTestSchema } from "../../db/test-schema";
 import { deleteMediaAsset, listLibrary, mediaUsage } from "./library";
 import { deleteMediaObject } from "./storage";
@@ -60,6 +60,18 @@ test("010 B2: uses identify the program, banner slots, slides and tours and bloc
   expect((await listLibrary({})).items[0].usageCount).toBe(5);
   expect(await deleteMediaAsset(used.id, admin)).toEqual({ error: "in_use", usage });
   expect(await db.$count(mediaAssets)).toBe(1);
+  expect(deleteMediaObject).not.toHaveBeenCalled();
+});
+
+test("025 R4: an image used only by an own tour lists its program and blocks deletion", async () => {
+  const db = getDb();
+  const [used] = await db.insert(mediaAssets).values(asset("tour-sample", "Imagen de ejemplo")).returning();
+  const [program] = await db.insert(programs).values({ mtpeCode: 22001, title: "Programa de ejemplo", days: 4, nights: 3 }).returning();
+  const [tour] = await db.insert(optionalTours).values({ programId: program.id, name: "Excursión de ejemplo", body: "", position: 0, mediaAssetId: used.id }).returning();
+  const usage = await mediaUsage(used.id);
+  expect(usage.programs).toEqual([{ id: program.id, mtpe: "MTPE-22001", title: program.title, slot: `Tour opcional 1 · ${tour.name}` }]);
+  expect((await listLibrary({})).items[0].usageCount).toBe(1);
+  expect(await deleteMediaAsset(used.id, admin)).toEqual({ error: "in_use", usage });
   expect(deleteMediaObject).not.toHaveBeenCalled();
 });
 

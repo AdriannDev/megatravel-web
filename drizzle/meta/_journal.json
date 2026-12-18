@@ -127,6 +127,13 @@
       "when": 1797547239716,
       "tag": "0017_promotion_design",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797611769582,
+      "tag": "0018_optional_tour_image",
+      "breakpoints": true
     }
   ]
 }

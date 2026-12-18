@@ -104,12 +104,12 @@ async function cascade(tx: Tx, entity: Entity, id: string, lock: boolean): Promi
     // Spec 013 R2: its carrusel slides cascade; updateBanner locks the same row, so they cannot change before the DELETE.
     counts[getTableName(t.bannerSlides)] = await tx.$count(t.bannerSlides, eq(t.bannerSlides.bannerId, id));
   } else if (entity === "mediaAsset") {
-    // Spec 005 R7 and 013 R2: in use by a program, a banner, its mobile art or a slide (FK RESTRICT, held off by the row lock)
-    // or a flag or logo key.
+    // The row lock blocks new FK references during deletion. Flags and logos refer to the object key.
     const key = tx.select({ key: t.mediaAssets.objectKey }).from(t.mediaAssets).where(eq(t.mediaAssets.id, id));
     const references = [[t.programMedia, eq(t.programMedia.mediaAssetId, id)], [t.banners, eq(t.banners.mediaAssetId, id)],
       [t.banners, eq(t.banners.mobileMediaAssetId, id)], [t.bannerSlides, eq(t.bannerSlides.mediaAssetId, id)],
-      [t.tourCatalog, eq(t.tourCatalog.mediaAssetId, id)], [t.countries, inArray(t.countries.flagKey, key)], [t.airlines, inArray(t.airlines.logoKey, key)]] as const;
+      [t.tourCatalog, eq(t.tourCatalog.mediaAssetId, id)], [t.optionalTours, eq(t.optionalTours.mediaAssetId, id)],
+      [t.countries, inArray(t.countries.flagKey, key)], [t.airlines, inArray(t.airlines.logoKey, key)]] as const;
     const blocked = references.map(([table, where]) => exists(tx.select({ id: table.id }).from(table).where(where)));
     const { rows: [result] } = await tx.execute<{ blocked: boolean }>(sql`select ${or(...blocked)} as blocked`);
     if (result.blocked) return null;

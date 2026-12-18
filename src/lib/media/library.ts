@@ -1,7 +1,7 @@
 import { and, count, desc, eq, ilike, or, sql } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import { recordCmsAudit } from "../admin/audit";
-import { bannerSlides, banners, mediaAssets, programMedia, programs, tourCatalog } from "../../db/schema";
+import { bannerSlides, banners, mediaAssets, optionalTours, programMedia, programs, tourCatalog } from "../../db/schema";
 import type { Session } from "../auth/session";
 import { formatMtpe } from "../content/mtpe";
 import { can } from "../content/permissions";
@@ -48,7 +48,8 @@ Promise<{ items: LibraryAsset[]; nextPage: number | null; counts: Record<MediaFo
     (select count(*) from ${banners} where ${banners.mediaAssetId} = ${mediaAssets.id}) +
     (select count(*) from ${banners} where ${banners.mobileMediaAssetId} = ${mediaAssets.id}) +
     (select count(*) from ${bannerSlides} where ${bannerSlides.mediaAssetId} = ${mediaAssets.id}) +
-    (select count(*) from ${tourCatalog} where ${tourCatalog.mediaAssetId} = ${mediaAssets.id})
+    (select count(*) from ${tourCatalog} where ${tourCatalog.mediaAssetId} = ${mediaAssets.id}) +
+    (select count(*) from ${optionalTours} where ${optionalTours.mediaAssetId} = ${mediaAssets.id})
   `;
   const [rows, byFolder] = await Promise.all([
     db.select({
@@ -83,8 +84,17 @@ async function readUsage(db: Pick<ReturnType<typeof getDb>, "select">, assetId: 
     .where(eq(bannerSlides.mediaAssetId, assetId)).orderBy(banners.id, bannerSlides.position);
   const tours = await db.select({ id: tourCatalog.id, name: tourCatalog.name }).from(tourCatalog)
     .where(eq(tourCatalog.mediaAssetId, assetId)).orderBy(tourCatalog.name, tourCatalog.id);
+  const ownTours = await db.select({
+    id: programs.id, mtpeCode: programs.mtpeCode, title: programs.title, name: optionalTours.name, position: optionalTours.position,
+  }).from(optionalTours).innerJoin(programs, eq(optionalTours.programId, programs.id))
+    .where(eq(optionalTours.mediaAssetId, assetId)).orderBy(programs.mtpeCode, optionalTours.position, optionalTours.id);
   return {
-    programs: programRows.map(({ mtpeCode, ...program }) => ({ ...program, mtpe: formatMtpe(mtpeCode) })),
+    programs: [
+      ...programRows.map(({ mtpeCode, ...program }) => ({ ...program, mtpe: formatMtpe(mtpeCode) })),
+      ...ownTours.map(({ mtpeCode, name, position, ...program }) => ({
+        ...program, mtpe: formatMtpe(mtpeCode), slot: `Tour opcional ${position + 1} · ${name}`,
+      })),
+    ],
     banners: [
       ...bannerRows.flatMap(({ id, slot, title, desktop, mobile }) => [
         ...(desktop === assetId ? [{ id, slot, title }] : []),

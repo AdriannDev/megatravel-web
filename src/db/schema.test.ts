@@ -167,7 +167,7 @@ const CATALOG_COLUMNS: Record<string, string[]> = {
   itinerary_days: ["id", "program_id", "day", "title", "body"],
   program_list_items: ["id", "program_id", "kind", "body", "position"],
   program_hotels: ["id", "program_id", "country", "city", "hotel", "hotel_category", "position"],
-  optional_tours: ["id", "program_id", "name", "body", "amount", "position"],
+  optional_tours: ["id", "program_id", "name", "body", "amount", "position", "media_asset_id"],
   quota_history: ["id", "departure_id", "old_quota", "new_quota", "changed_at", "source", "actor"],
   state_changes: ["id", "entity", "entity_id", "from_state", "to_state", "reason", "source", "actor", "changed_at"],
   settings: ["id", "timezone", "contact_label", "default_conditions", "default_hotel_notes", "default_rate_notes", "default_supplement_notes", "whatsapp", "legal_notice", "general_terms_url", "version"],
@@ -1219,6 +1219,35 @@ test("0017 keeps Flash Sale, normalizes cinta without changing its version, and 
     expect((await db.execute(sql`select to_regtype('promotion_design') as design`)).rows).toEqual([{ design: null }]);
     await migrateNext();
     expect((await db.execute(sql`select distinct design from promotions`)).rows).toEqual([{ design: "generica" }]);
+  } finally {
+    await dispose();
+  }
+});
+
+test("0018 adds optional tour images, preserves tours on rollback and reapplies the migration", async () => {
+  const { db, create, migrate, migrationsFolder, migrateNext, dispose, rewriteSql } = ownSchema(18);
+  try {
+    await create();
+    await migrate(migrationsFolder);
+    const [program] = await db.insert(programs).values({ mtpeCode: 23001, title: "Programa de ejemplo", days: 2, nights: 1 }).returning();
+    const [asset] = await db.insert(mediaAssets).values(R2_IMAGE).returning();
+    await db.execute(sql`insert into optional_tours (program_id, name, body, position) values (${program.id}, 'Excursión de ejemplo', '', 0)`);
+
+    await migrateNext();
+    const tours = () => db.execute(sql`select name, media_asset_id from optional_tours`);
+    expect((await tours()).rows).toEqual([{ name: "Excursión de ejemplo", media_asset_id: null }]);
+    await db.execute(sql`update optional_tours set media_asset_id = ${asset.id}`);
+    await expect(db.delete(mediaAssets).where(eq(mediaAssets.id, asset.id))).rejects.toMatchObject({ cause: { code: "23001" } });
+    expect((await tours()).rows).toEqual([{ name: "Excursión de ejemplo", media_asset_id: asset.id }]);
+
+    const down = readFileSync("drizzle/rollback/0018_optional_tour_image.down.sql", "utf8").split("--> statement-breakpoint");
+    await db.transaction(async (tx) => {
+      for (const statement of down) await tx.execute(sql.raw(rewriteSql(statement)));
+    });
+    await expect(tours()).rejects.toMatchObject({ cause: { code: "42703" } });
+    expect(await db.$count(mediaAssets)).toBe(1);
+    await migrateNext();
+    expect((await tours()).rows).toEqual([{ name: "Excursión de ejemplo", media_asset_id: null }]);
   } finally {
     await dispose();
   }
