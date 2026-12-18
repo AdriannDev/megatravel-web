@@ -8,7 +8,8 @@ import type { DepartureDetail } from "../../../../../../../lib/operations/detail
 import { SafeImage } from "../../../../../_ui/safe-image";
 import { buttonPrimary, buttonSecondary } from "../../../../../_ui/styles";
 import { Panel } from "../../../../_ui/panel";
-import { ageOn, ASSIST_CARD_LABELS, BookingEditor, PASSPORT_LABELS, type BookingView } from "../../../../_editors/booking-editor";
+import { ageOn, ASSIST_CARD_LABELS, BookingEditor, DOCUMENT_LABELS, DOCUMENT_STATUS, type BookingView } from "../../../../_editors/booking-editor";
+import { CancelDialog } from "../../../../_editors/cancel-dialog";
 import { formatDate } from "../../../../consolidado/_consolidado/model";
 import { cell, Empty, Sheet } from "../../../../programas/_programas/sheet";
 import { renderAttachmentDialog } from "./attachment-dialog";
@@ -19,12 +20,12 @@ import { detailPath } from "./paths";
 type Attachment = DepartureDetail["attachments"][number];
 
 const HEADERS = [
-  "N.º", "Asesor", "N.º ID", "Pasajero", "Título", "Fecha de nacimiento", "Edad", "N.º de pasaporte",
-  "Vencimiento del pasaporte", "Estatus del pasaporte", "Acomodación", "Agencia", "Ciudad de la agencia", "Estado de reserva", "AssistCard",
+  "N.º", "Asesor", "N.º ID", "Pasajero", "Título", "Fecha de nacimiento", "Edad", "Documentos",
+  "Acomodación", "Agencia", "Ciudad de la agencia", "Estado de reserva", "AssistCard",
 ] as const;
 const badge = "inline-flex min-h-[21px] items-center rounded-[5px] px-1.5 py-0.5 text-xs/tight font-bold";
 const TONES = { ok: "bg-[#e5f7ed] text-[#14623d]", warn: "bg-[#fff0d4] text-[#754b08]", bad: "bg-[#fde9ed] text-[#9d273c]" } as const;
-const PASSPORT_TONES = { ok: TONES.ok, pendiente: TONES.warn, vencido: TONES.bad } as const;
+const DOCUMENT_TONES = { ok: TONES.ok, pendiente: TONES.warn, vencido: TONES.bad } as const;
 /** Prototype `.passenger-sheet`: headers on one line and «N.º» frozen on the left with the frozen divider. */
 const sheetFrame = "min-w-0 [&_th]:whitespace-nowrap [&_:is(th,td):first-child]:sticky [&_:is(th,td):first-child]:left-0 " +
   "[&_:is(th,td):first-child]:min-w-[42px] [&_:is(th,td):first-child]:border-r-2 [&_:is(th,td):first-child]:border-r-mt-grid-frozen-divider " +
@@ -51,12 +52,14 @@ function Thumbnail({ item, onView }: { item: Attachment; onView: () => void }) {
 export function PassengerBoard({ detail, canWrite }: { detail: DepartureDetail; canWrite: boolean }) {
   const { row, notes, attachments, attachmentsUnavailable } = detail;
   const bookings = detail.bookings ?? [];
-  const [editing, setEditing] = useState<{ booking?: BookingView } | null>(null);
+  const [editing, setEditing] = useState<{ booking?: BookingView; completing?: boolean } | null>(null);
+  const [returning, setReturning] = useState<BookingView | null>(null);
   const [image, setImage] = useState<Attachment | null>(null);
   const today = todayIn("America/Lima");
   const [note] = notes;
   const [latest] = attachments;
-  const active = bookings.filter(({ status }) => status === "activa").length;
+  const active = bookings.filter(({ status, kind }) => status === "activa" && kind === "reserva").length;
+  const holds = bookings.filter(({ kind }) => kind === "separacion");
   const entries = bookings.flatMap((booking) => {
     // The pencil goes on the first active passenger, or on the first row of an active booking whose passengers were all cancelled.
     const editable = booking.status === "activa" ? booking.passengers.find(({ status }) => status === "activo") ?? booking.passengers[0] : undefined;
@@ -70,12 +73,33 @@ export function PassengerBoard({ detail, canWrite }: { detail: DepartureDetail; 
         actions={canWrite && (
           <button type="button" className={buttonPrimary} onClick={() => setEditing({})}><CirclePlus size={16} aria-hidden="true" /> Registrar reserva</button>
         )}>
-        {entries.length ? (
+        {holds.length > 0 && (
+          <ul aria-label="Separaciones" className="divide-y divide-mt-border border-y border-mt-border bg-mt-canvas">
+            {holds.map((hold) => (
+              <li key={hold.id} className="flex flex-wrap items-center gap-3 px-[15px] py-2 text-sm">
+                <div className="min-w-32 flex-1 wrap-anywhere">
+                  <strong className="block text-mt-ink">{hold.agency}</strong>
+                  <span className="text-xs text-mt-secondary">Asesor · {dash(hold.advisor)}</span>
+                </div>
+                <div className="min-w-36 flex-1 wrap-anywhere">
+                  <strong className="block text-mt-ink">{hold.heldSeats} {hold.heldSeats === 1 ? "silla separada" : "sillas separadas"}</strong>
+                  <span className="text-xs text-mt-secondary">{hold.status === "activa" ? dash(hold.reservationStatus) : `Devuelta · ${dash(hold.cancelReason)}`}</span>
+                </div>
+                {canWrite && hold.status === "activa" && (
+                  <div role="group" aria-label={`Separación de ${hold.agency}`} className="flex gap-1.5">
+                    <button type="button" className={buttonSecondary} onClick={() => setEditing({ booking: hold })}>Editar</button>
+                    <button type="button" className={buttonSecondary} onClick={() => setEditing({ booking: hold, completing: true })}>Completar con pasajeros</button>
+                    <button type="button" className={buttonSecondary} onClick={() => setReturning(hold)}>Devolver</button>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        {entries.length > 0 && (
           <div className={sheetFrame}><Sheet label="Lista de pasajeros" headers={HEADERS}>
             {entries.map(({ booking, passenger, editable }, index) => {
               const cancelled = booking.status === "anulada" || passenger.status === "anulado";
-              const passport = passenger.documents.find(({ type }) => type === "pasaporte");
-              const passportStatus = passport?.status ?? "pendiente";
               return (
                 <tr key={passenger.id} className={`mt-excel-data-row whitespace-nowrap ${cancelled ? "text-mt-muted" : ""}`}>
                   <td className={`${cell} text-center font-bold text-mt-secondary`}>{index + 1}</td>
@@ -95,9 +119,15 @@ export function PassengerBoard({ detail, canWrite }: { detail: DepartureDetail; 
                   <td className={cell}>{dash(passenger.title)}</td>
                   <td className={cell}>{formatDate(passenger.birthDate)}</td>
                   <td className={`${cell} text-center`}>{ageOn(passenger.birthDate, today) ?? "—"}</td>
-                  <td className={cell}>{dash(passport?.number ?? null)}</td>
-                  <td className={cell}>{formatDate(passport?.expiresOn ?? null)}</td>
-                  <td className={cell}><span className={`${badge} ${PASSPORT_TONES[passportStatus]}`}>{PASSPORT_LABELS[passportStatus]}</span></td>
+                  <td className={cell}>
+                    {passenger.documents.length ? passenger.documents.map(({ type, number, expiresOn, status }) => (
+                      <div key={type} className="flex items-center gap-1.5 py-0.5">
+                        {DOCUMENT_LABELS[type]} {dash(number)}
+                        {expiresOn && <span className="text-xs text-mt-secondary">Vence {formatDate(expiresOn)}</span>}
+                        <span className={`${badge} ${DOCUMENT_TONES[status]}`}>{DOCUMENT_STATUS[status]}</span>
+                      </div>
+                    )) : "—"}
+                  </td>
                   <td className={cell}>{dash(passenger.room)}</td>
                   <td className={cell}>{dash(booking.agency)}</td>
                   <td className={cell}>{dash(booking.agencyCity)}</td>
@@ -109,7 +139,8 @@ export function PassengerBoard({ detail, canWrite }: { detail: DepartureDetail; 
               );
             })}
           </Sheet></div>
-        ) : <Empty>Todavía no hay reservas en esta salida.</Empty>}
+        )}
+        {!entries.length && !holds.length && <Empty>Todavía no hay reservas en esta salida.</Empty>}
       </Panel>
       <Panel title="Notas e imágenes">
         <div className="grid gap-2 px-[15px] pb-[15px]">
@@ -125,7 +156,11 @@ export function PassengerBoard({ detail, canWrite }: { detail: DepartureDetail; 
           <div><Link href={detailPath(row.departureId, "notas")} className={buttonSecondary}>Gestionar notas e imágenes</Link></div>
         </div>
       </Panel>
-      {editing && <BookingEditor row={row} booking={editing.booking} advisors={advisors} onClose={() => setEditing(null)} />}
+      {canWrite && editing && <BookingEditor row={row} {...editing} advisors={advisors} onClose={() => setEditing(null)} />}
+      {canWrite && returning && <CancelDialog target={{
+        kind: "booking", id: returning.id, version: returning.version,
+        label: `Devolver separación de ${returning.agency} · ${returning.heldSeats} ${returning.heldSeats === 1 ? "silla" : "sillas"}`,
+      }} onClose={() => setReturning(null)} onDone={() => setReturning(null)} />}
       {image && renderAttachmentDialog(image, () => setImage(null))}
     </div>
   );

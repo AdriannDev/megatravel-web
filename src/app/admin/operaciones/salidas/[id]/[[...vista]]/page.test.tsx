@@ -37,7 +37,7 @@ const booking = (id: string, overrides: Partial<Booking>, passengers: (Partial<P
 const detail = (overrides: Partial<DepartureDetail> = {}): DepartureDetail => ({
   row: operationRow({
     departureId: ID, programId: "prog-1", programName: "Europa Clásica", mtpe: "MTPE-0101", route: "LIM-MAD-LIM", date: "2027-02-10",
-    initialQuota: 20, guaranteed: 22, sold: 3, available: 19, webLabel: "19 disponibles", notesCount: 2, attachmentsCount: 1,
+    initialQuota: 20, guaranteed: 22, sold: 3, held: 3, available: 16, webLabel: "16 disponibles", notesCount: 2, attachmentsCount: 1,
   }),
   movements: [], deadlines: [],
   notes: [{ id: "note-2", departureId: ID, body: "Confirmar habitaciones triples", ...stamps }, { id: "note-1", departureId: ID, body: "Nota antigua", ...stamps }],
@@ -45,7 +45,11 @@ const detail = (overrides: Partial<DepartureDetail> = {}): DepartureDetail => ({
   attachmentsUnavailable: false,
   bookings: [
     booking("b-1", {}, [{ name: "Ana Pérez" }, { name: "Luis Pérez", title: "CHD", birthDate: "2018-03-01", passportStatus: "vencido", assistCard: "pendiente" }]),
-    booking("b-2", { agency: "Mundo Tours", externalId: null }, [{ name: "Rosa Vega", passportStatus: "pendiente" }]),
+    booking("b-2", { agency: "Mundo Tours", externalId: null }, [{ name: "Rosa Vega", documents: [
+      { type: "dni", number: "00001111", expiresOn: null, status: "ok" },
+      { type: "pasaporte", number: "DEMO1", expiresOn: null, status: "pendiente" },
+    ] }]),
+    booking("b-5", { kind: "separacion", heldSeats: 3, externalId: null, bookedOn: null, agency: "Agencia Demo" }, []),
     booking("b-3", { status: "anulada", cancelReason: "Cliente desiste" }, [{ name: "Marco Díaz" }]),
     booking("b-4", { agency: "Andes Travel" }, [{ name: "Sofía Quispe", status: "anulado", cancelReason: "Prueba" }]),
   ],
@@ -85,7 +89,7 @@ test("header and cards come from the OperationRow", async () => {
   expect(html).toContain('href="/admin/programas/prog-1?seccion=departures"');
   expect(html).toContain("Ver salidas en el Panel");
   expect(html).toMatch(/href="\/admin\/operaciones\/consolidado"[^>]*>.*Consolidado<\/a>/);
-  expect(html).toMatch(/Cupo inicial.*>20<.*Bloqueo.*Cupo vigente.*>22<.*Incluye movimientos.*PAX vendidos.*>3<.*Reservas activas.*Disponibles.*>19<.*Web · 19 disponibles/);
+  expect(html).toMatch(/grid-cols-5.*Cupo inicial.*>20<.*Bloqueo.*Cupo vigente.*>22<.*Incluye movimientos.*Vendido.*>3<.*Reservas activas.*Separados.*>3<.*Disponible.*>16<.*Web · 16 disponibles/);
   expect(departureDetail).toHaveBeenCalledExactlyOnceWith(ID);
 });
 
@@ -103,23 +107,25 @@ test.each([
   expect(html).toContain("3 reservas · 3 PAX vendidos");
   expect(html.includes('aria-label="Editar reserva de Sofía Quispe"')).toBe(writes);
   expect(html.includes("Registrar reserva")).toBe(writes);
+  expect(html).toContain("Agencia Demo");
+  for (const label of ["Editar", "Completar con pasajeros", "Devolver"]) expect(html.includes(`>${label}</button>`)).toBe(writes);
   expect(html.includes('aria-label="Editar reserva de Ana Pérez"')).toBe(writes);
   expect(html.includes('aria-label="Editar reserva de Rosa Vega"')).toBe(writes);
   expect(html).not.toContain('aria-label="Editar reserva de Luis Pérez"');
   expect(html).not.toContain('aria-label="Editar reserva de Marco Díaz"');
 });
 
-test("Pasajeros shows the 15 prototype columns, one row per passenger and the side column", async () => {
+test("Pasajeros shows compact documents, one row per passenger and the side column", async () => {
   const html = (await render("reservas")).replace(/<!-- -->/g, "");
   const headers = [...html.matchAll(/<th scope="col"[^>]*>(.*?)<\/th>/g)].map(([, text]) => text);
   expect(headers).toEqual([
-    "N.º", "Asesor", "N.º ID", "Pasajero", "Título", "Fecha de nacimiento", "Edad", "N.º de pasaporte",
-    "Vencimiento del pasaporte", "Estatus del pasaporte", "Acomodación", "Agencia", "Ciudad de la agencia", "Estado de reserva", "AssistCard",
+    "N.º", "Asesor", "N.º ID", "Pasajero", "Título", "Fecha de nacimiento", "Edad", "Documentos",
+    "Acomodación", "Agencia", "Ciudad de la agencia", "Estado de reserva", "AssistCard",
   ]);
   expect(html).toMatch(/role="region"[^>]*aria-label="Lista de pasajeros"[^>]*tabindex="0"|aria-label="Lista de pasajeros"[^>]*tabindex="0"/i);
   expect(html).toMatch(/>1<.*Carla Ruiz.*R-77.*Ana Pérez.*MR.*4 may\. 1980.*>46<.*PA123.*1 ene\. 2030.*OK.*Doble.*Viajes Sol.*Lima.*Pago confirmado.*Emitido/);
   expect(html).toMatch(/Luis Pérez.*CHD.*>8<.*Vencido.*Pendiente/);
-  expect(html).toMatch(/Rosa Vega.*Pendiente.*Mundo Tours/);
+  expect(html).toMatch(/Rosa Vega.*DNI.*00001111.*OK.*Pasaporte.*DEMO1.*Pendiente.*Mundo Tours/);
   expect(html).toMatch(/Marco Díaz.*Anulada · Cliente desiste/);
   expect(html).toMatch(/Sofía Quispe.*Pasajero anulado · Prueba/);
   expect(html).toContain("Confirmar habitaciones triples");
