@@ -140,27 +140,53 @@ test("R11 completing a hold starts with one passenger per seat and preserves its
   expect(saveBookingAction).not.toHaveBeenCalled();
 });
 
-test("R10 only checked documents are submitted, with expiry only for passports", async () => {
+test("R10 selects one document, resets the fields on type changes and allows removal", async () => {
   const harness = mount(booking);
-  expect(field(harness.tree, "pasaporte:p-1").props.checked).toBe(true);
-  expect(field(harness.tree, "pasaporte:number:p-1").props.value).toBe("PA123");
+  const select = field(harness.tree, "document:p-1");
+  expect(select.type).toBe("select");
+  expect(findAll(select, (element) => element.type === "option").map((option) => textOf(option)))
+    .toEqual(["Sin documento", "DNI", "Pasaporte", "Carnet de extranjería"]);
+  expect(findAll(harness.tree, (element) => element.props.type === "checkbox")).toHaveLength(0);
   expect(field(harness.tree, "pasaporte:expiresOn:p-1").props.value).toBe("2030-01-01");
-  for (const type of ["dni", "carnet_extranjeria"]) {
-    expect(named(harness.tree, `${type}:number:p-1`)).toEqual([]);
-    change(harness, `${type}:p-1`, type);
-    change(harness, `${type}:number:p-1`, " 00001111 ");
-    expect(field(harness.tree, `${type}:status:p-1`).props.value).toBe("pendiente");
-    expect(named(harness.tree, `${type}:expiresOn:p-1`)).toEqual([]);
-  }
-  change(harness, "carnet_extranjeria:p-1", "carnet_extranjeria");
-  change(harness, "pasaporte:p-3", "pasaporte");
+  change(harness, "document:p-1", "dni");
+  expect(field(harness.tree, "dni:number:p-1").props.value).toBe("");
+  expect(field(harness.tree, "dni:status:p-1").props.value).toBe("pendiente");
+  expect(textOf(harness.tree).match(/Vencimiento/g)).toHaveLength(1);
+  change(harness, "dni:number:p-1", " 00001111 ");
+  change(harness, "document:p-3", "carnet_extranjeria");
+  expect(named(harness.tree, "carnet_extranjeria:expiresOn:p-3")).toEqual([]);
+  change(harness, "document:p-3", "pasaporte");
+  expect(field(harness.tree, "pasaporte:expiresOn:p-3").props.value).toBe("");
+  change(harness, "document:p-3", "");
+  expect(named(harness.tree, "pasaporte:number:p-3")).toEqual([]);
   await submit(harness);
   expect(saveBookingAction).toHaveBeenCalledWith(expect.objectContaining({ passengers: [
     expect.objectContaining({ passengerId: "p-1", documents: [
-      ...booking.passengers[0].documents, { type: "dni", number: "00001111", expiresOn: null, status: "pendiente" },
+      { type: "dni", number: "00001111", expiresOn: null, status: "pendiente" },
     ] }),
     expect.objectContaining({ passengerId: "p-3", documents: [] }),
   ] }));
+});
+
+test("R11 preserves legacy documents on a name edit and sends just the displayed passport on a document edit", async () => {
+  const [saved] = booking.passengers;
+  const dni = { type: "dni", number: "00000001", expiresOn: null, status: "ok" } as const;
+  const harness = mount({ ...booking, passengers: [{ ...saved, documents: [dni, ...saved.documents] }] });
+  expect(field(harness.tree, "document:p-1").props.value).toBe("pasaporte");
+  expect(field(harness.tree, "pasaporte:number:p-1").props.value).toBe("PA123");
+  expect(textOf(harness.tree)).toContain("También tiene registrado: DNI. Si cambias el documento, quedará solo el elegido.");
+  change(harness, "name:p-1", "Viajera B");
+  await submit(harness);
+  const [edited] = vi.mocked(saveBookingAction).mock.calls[0];
+  expect(edited).toMatchObject({ passengers: [{ name: "Viajera B" }] });
+  expect(edited).not.toHaveProperty("passengers.0.documents");
+  change(harness, "pasaporte:number:p-1", "PA456");
+  await submit(harness);
+  expect(vi.mocked(saveBookingAction).mock.calls[1][0]).toMatchObject({
+    passengers: [{ documents: [{ ...saved.documents[0], number: "PA456" }] }],
+  });
+  const fallback = mount({ ...booking, passengers: [{ ...saved, documents: [dni, { ...dni, type: "carnet_extranjeria" }] }] });
+  expect(field(fallback.tree, "document:p-1").props.value).toBe("dni");
 });
 
 test("the age follows the birth date and the advisors come from the departure", () => {
@@ -179,7 +205,7 @@ test("D9 a new booking is saved with its passengers in one call against the depa
   change(harness, "externalId", "");
   change(harness, `name:${first}`, " Ana Pérez ");
   change(harness, `title:${first}`, "MRS");
-  change(harness, `pasaporte:${first}`, "pasaporte");
+  change(harness, `document:${first}`, "pasaporte");
   change(harness, `pasaporte:status:${first}`, "ok");
   click(harness, "Agregar pasajero");
   const second = newKeys(harness.tree)[1];
