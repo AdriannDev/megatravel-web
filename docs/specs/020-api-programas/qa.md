@@ -6,7 +6,7 @@
 
 | Nivel | Dónde | Observado | Propuesta |
 | --- | --- | --- | --- |
-| P2 | Instantánea compartida del catálogo, `todayIn` en `src/lib/content/time.ts`. Anterior a esta spec. | Con 300 programas, la primera solicitud tras caducar la caché de 60 s tarda entre 5,2 y 6,2 s. Las consultas terminan en unos 0,5 s. El resto es cálculo: cada renovación crea unos 12.260 `Intl.DateTimeFormat`. La web pública usa la misma instantánea. | Reutilizar el formateador por zona horaria. En una prueba con el mismo build, la renovación bajó de 5,8–6,0 s a 1,7–1,8 s. El archivo está fuera del alcance de la 020 y va en un cambio aparte. |
+| P2 | Instantánea compartida del catálogo, `todayIn` en `src/lib/content/time.ts`. Anterior a esta spec. | Con 300 programas, la primera solicitud tras caducar la caché de 60 s tarda entre 5,2 y 6,2 s. Las consultas terminan en unos 0,5 s. El resto es cálculo: cada renovación crea unos 12.260 `Intl.DateTimeFormat`. La web pública usa la misma instantánea. | Reutilizar el formateador por zona horaria. En una prueba con el mismo build, la renovación bajó de 5,8–6,0 s a 1,7–1,8 s. El archivo está fuera del alcance de la 020 y va en un cambio aparte. **Corregido el 19 de diciembre de 2026:** 12.260 llamadas a `todayIn` pasan de unos 2.550 ms a 130 ms, con 24.484 resultados iguales a los anteriores en nueve zonas horarias. |
 
 ## Criterios y evidencia
 
