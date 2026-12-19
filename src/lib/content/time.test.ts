@@ -1,9 +1,44 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { addDays, endOfDayIn, hoursSince, todayIn } from "./time";
 
 const LIMA = "America/Lima"; // UTC−5, no DST (Board decision P2)
 
 describe("todayIn", () => {
+  test("reuses one date formatter across calls for the same time zone", ({ onTestFinished }) => {
+    const formatter = vi.spyOn(Intl, "DateTimeFormat");
+    onTestFinished(() => formatter.mockRestore());
+
+    const now = new Date("2026-12-01T03:00:00Z");
+    for (let call = 0; call < 10; call++) todayIn("Asia/Tokyo", now);
+
+    expect(formatter).toHaveBeenCalledTimes(1);
+  });
+
+  test("returns each local date when alternating between time zones", () => {
+    const now = new Date("2026-12-01T03:00:00Z");
+    expect(todayIn(LIMA, now)).toBe("2026-11-30");
+    expect(todayIn("UTC", now)).toBe("2026-12-01");
+    expect(todayIn(LIMA, now)).toBe("2026-11-30");
+    expect(todayIn("UTC", now)).toBe("2026-12-01");
+  });
+
+  test("reads the current date again at local midnight", ({ onTestFinished }) => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+
+    vi.setSystemTime(new Date("2026-12-01T04:59:59.999Z"));
+    expect(todayIn(LIMA)).toBe("2026-11-30");
+    vi.setSystemTime(new Date("2026-12-01T05:00:00Z"));
+    expect(todayIn(LIMA)).toBe("2026-12-01");
+  });
+
+  test("throws RangeError on repeated calls with an invalid time zone", () => {
+    expect(() => todayIn("Invalid/Zone")).toThrow(RangeError);
+    expect(() => todayIn("Invalid/Zone")).toThrow(RangeError);
+  });
+
   test("returns the agency calendar date, not the UTC one", () => {
     // 03:00 UTC on Dec 1 is still 22:00 on Nov 30 in Lima.
     const now = new Date("2026-12-01T03:00:00Z");
@@ -39,6 +74,20 @@ describe("addDays", () => {
 });
 
 describe("endOfDayIn", () => {
+  test("reuses one offset formatter across calls for the same time zone", ({ onTestFinished }) => {
+    const formatter = vi.spyOn(Intl, "DateTimeFormat");
+    onTestFinished(() => formatter.mockRestore());
+
+    for (let call = 0; call < 10; call++) endOfDayIn("2026-12-01", "Asia/Kolkata");
+
+    expect(formatter).toHaveBeenCalledTimes(1);
+  });
+
+  test("throws RangeError on repeated calls with an invalid time zone", () => {
+    expect(() => endOfDayIn("2026-12-01", "Invalid/Zone")).toThrow(RangeError);
+    expect(() => endOfDayIn("2026-12-01", "Invalid/Zone")).toThrow(RangeError);
+  });
+
   test("is 23:59:59.999 of the date in the agency time zone, whatever the process TZ", () => {
     expect(endOfDayIn("2026-12-10", LIMA).toISOString()).toBe("2026-12-11T04:59:59.999Z");
     expect(endOfDayIn("2026-12-10", "UTC").toISOString()).toBe("2026-12-10T23:59:59.999Z");
