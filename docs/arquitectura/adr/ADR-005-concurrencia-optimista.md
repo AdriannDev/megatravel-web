@@ -27,6 +27,10 @@ Se descarta:
 - **Frontend (009):** envía la `version` en cada guardado y muestra el conflicto con una opción de recargar.
 - **DevOps:** nada. **Auditor:** revisa que ninguna escritura de programa o salida omita la condición de `version`.
 
+## Refinamiento para Operaciones (2026-12-21, spec 027)
+
+En Operaciones trabajan hasta cuatro personas a la vez en la misma salida. Las altas (reservas, separaciones, pasajeros, notas, adjuntos, plazos y movimientos de cupo) ya no comprueban la versión de la salida ni de su operación: se ordenan con el bloqueo de fila y el cupo se comprueba dentro de la transacción. Las ediciones comprueban la versión de su propio registro. Los datos generales de la salida y el Panel de contenidos siguen como arriba. [Spec 027](../../specs/027-concurrencia-operaciones/spec.md)
+
 ## Cómo revertir
 Quitar la condición del `WHERE` (pasa a «el último gana») y, en una migración, la columna. No afecta a otros datos.
 
