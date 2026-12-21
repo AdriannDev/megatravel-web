@@ -21,10 +21,9 @@ const image = (name: string, type: string, size = 1000) => Object.defineProperty
 
 beforeEach(() => {
   vi.mocked(useToast).mockReturnValue({ toast, dismiss: vi.fn() });
-  vi.mocked(addNoteAction).mockResolvedValue({ ok: true, operationVersion: 8 });
-  request.mockImplementation(async (_url, init) => {
-    const form = init?.body as FormData;
-    return Response.json({ ok: true, version: Number(form.get("version")) + 1 }, { status: 201 });
+  vi.mocked(addNoteAction).mockResolvedValue({ ok: true });
+  request.mockImplementation(async () => {
+    return Response.json({ ok: true }, { status: 201 });
   });
   vi.stubGlobal("fetch", request);
 });
@@ -56,19 +55,19 @@ test("a blank note is not sent", async () => {
   expect(addNoteAction).not.toHaveBeenCalled();
 });
 
-test("«Guardar nota» sends the note with departure_operations.version, clears the field and refreshes", async () => {
+test("«Guardar nota» sends the note, clears the field and refreshes", async () => {
   const harness = mount();
   const tree = await saveNote(harness, "  Confirmar triples  ");
-  expect(addNoteAction).toHaveBeenCalledExactlyOnceWith({ departureId: "dep-9", version: 7, body: "Confirmar triples" });
+  expect(addNoteAction).toHaveBeenCalledExactlyOnceWith({ departureId: "dep-9", body: "Confirmar triples" });
   expect(named(tree, "note").props.value).toBe("");
   expect(toast).toHaveBeenCalledWith("Nota guardada.");
   expect(refresh).toHaveBeenCalledOnce();
 });
 
-test("R4 a stale note shows the conflict toast and refreshes, keeping the text", async () => {
+test("a rejected note refreshes and keeps the text", async () => {
   vi.mocked(addNoteAction).mockResolvedValue({ error: "conflict" });
   const tree = await saveNote(mount(), "Confirmar triples");
-  expect(toast).toHaveBeenCalledWith("Otra persona cambió esta salida. Se cargaron los datos actuales.", "warning");
+  expect(alertText(tree)).toBeTruthy();
   expect(refresh).toHaveBeenCalledOnce();
   expect(named(tree, "note").props.value).toBe("Confirmar triples");
 });
@@ -84,19 +83,19 @@ test.each([
   expect(input.value).toBe("");
 });
 
-test("R7 images upload one by one, chaining departure_operations.version", async () => {
+test("R7 images upload one by one without an operation version", async () => {
   const harness = mount();
   const { input } = await choose(harness, [image("a.jpg", "image/jpeg"), image("b.webp", "image/webp", 5 * 1024 * 1024)]);
   const sent = request.mock.calls.map(([, init]) => {
     const form = init?.body as FormData;
     return [form.get("departureId"), form.get("version"), (form.get("file") as File).name];
   });
-  expect(sent).toEqual([["dep-9", "7", "a.jpg"], ["dep-9", "8", "b.webp"]]);
+  expect(sent).toEqual([["dep-9", null, "a.jpg"], ["dep-9", null, "b.webp"]]);
   expect(toast).toHaveBeenCalledWith("Imágenes adjuntadas.");
   expect(refresh).toHaveBeenCalledOnce();
   expect(input.value).toBe("");
   await saveNote(harness, "Después de subir");
-  expect(addNoteAction).toHaveBeenCalledWith({ departureId: "dep-9", version: 9, body: "Después de subir" });
+  expect(addNoteAction).toHaveBeenCalledWith({ departureId: "dep-9", body: "Después de subir" });
 });
 
 test("R7 posts the file as multipart to the Operations attachment route", async () => {
@@ -108,17 +107,17 @@ test("R7 posts the file as multipart to the Operations attachment route", async 
   expect(named(tree, "images").props.disabled).toBe(true);
   expect(request).toHaveBeenCalledExactlyOnceWith("/api/admin/operaciones/adjuntos", { method: "POST", body: expect.any(FormData) });
   const form = request.mock.calls[0][1]?.body as FormData;
-  expect([form.get("departureId"), form.get("version"), form.get("file")]).toEqual(["dep-9", "7", file]);
-  response.resolve(Response.json({ ok: true, version: 8 }, { status: 201 }));
+  expect([form.get("departureId"), form.get("version"), form.get("file")]).toEqual(["dep-9", null, file]);
+  response.resolve(Response.json({ ok: true }, { status: 201 }));
   expect(named(await settle(harness), "images").props.disabled).toBe(false);
   expect(toast).toHaveBeenCalledWith("Imagen adjuntada.");
 });
 
-test("R4 an upload conflict stops, shows the toast and refreshes", async () => {
+test("a rejected upload stops and refreshes", async () => {
   request.mockResolvedValue(Response.json({ error: "conflict" }, { status: 409 }));
-  await choose(mount(), [image("a.jpg", "image/jpeg"), image("b.jpg", "image/jpeg")]);
+  const { tree } = await choose(mount(), [image("a.jpg", "image/jpeg"), image("b.jpg", "image/jpeg")]);
   expect(request).toHaveBeenCalledOnce();
-  expect(toast).toHaveBeenCalledWith("Otra persona cambió esta salida. Se cargaron los datos actuales.", "warning");
+  expect(alertText(tree)).toBeTruthy();
   expect(refresh).toHaveBeenCalledOnce();
 });
 

@@ -343,7 +343,16 @@ export function Consolidated({ rows: all, today, range, initialColumns, canEdit,
           </div>
         </div>
       </section>
-      {editing && <OperationEditor key={editing.row.departureId} row={editing.row} deadlines={editing.deadlines} canEditState={canEditState}
+      {editing && <OperationEditor key={editing.row.departureId}
+        row={all.find(({ departureId }) => departureId === editing.row.departureId) ?? editing.row}
+        deadlines={editing.deadlines} canEditState={canEditState}
+        onRefresh={async () => {
+          const id = editing.row.departureId;
+          const result = await operationDeadlinesAction(id).catch(() => null);
+          if (result && "deadlines" in result) {
+            setEditing((open) => open?.row.departureId === id ? { ...open, deadlines: result.deadlines } : open);
+          }
+        }}
         onClose={() => setEditing(undefined)} />}
     </>
   );

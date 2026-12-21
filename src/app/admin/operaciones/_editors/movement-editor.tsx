@@ -4,10 +4,10 @@
  * MovementEditor — «Registrar movimiento» (spec 019 §2; prototype operaciones-next/components/editors.tsx `MovementEditor`).
  *
  * Props:
- * - `row` (OperationRow): the departure; its `available` seats head the dialog and cap a return.
- * - `onClose()`: unmounts the dialog (after a save or a conflict too).
+ * - `row` (OperationRow): the departure and its current availability.
+ * - `onClose()`: unmounts the dialog after a save or cancellation.
  *
- * Sends 016 `addMovement` through `addMovementAction` with `departures.version` (R4); the reason is required (R5).
+ * The server checks availability under the departure lock.
  */
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
@@ -41,7 +41,6 @@ export function MovementEditor({ row, onClose }: { row: OperationRow; onClose: (
   function check() {
     const seats = Number(amount);
     if (movesSeats && (!Number.isInteger(seats) || seats < 1 || seats > 9999)) return "La cantidad debe ser un número entero entre 1 y 9999.";
-    if (kind === "devuelto" && seats > row.available) return "La devolución supera las sillas disponibles.";
     if (!reason.trim()) return "Indica el motivo del movimiento.";
     return "";
   }
@@ -54,13 +53,15 @@ export function MovementEditor({ row, onClose }: { row: OperationRow; onClose: (
     if (problem) return;
     setPending(true);
     const delta = !movesSeats ? 0 : kind === "devuelto" ? -Number(amount) : Number(amount);
-    const result = await addMovementAction({ departureId: row.departureId, version: row.departureVersion, kind, delta, reason: reason.trim() })
+    const result = await addMovementAction({ departureId: row.departureId, kind, delta, reason: reason.trim() })
       .catch(() => null);
     setPending(false);
-    if (result && "ok" in result) toast("Movimiento registrado.");
-    else if (result?.error === "conflict") toast("Otra persona cambió esta salida. Se cargaron los datos actuales.", "warning");
-    else return setError(result && result.error in ERRORS ? ERRORS[result.error as keyof typeof ERRORS] : ERRORS.failure);
     router.refresh();
+    if (!result || "error" in result) {
+      return setError(result?.message ?? (result?.error === "validation" ? ERRORS.validation :
+        result?.error === "forbidden" ? ERRORS.forbidden : ERRORS.failure));
+    }
+    toast("Movimiento registrado.");
     onClose();
   }
 

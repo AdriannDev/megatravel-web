@@ -43,26 +43,30 @@ test("R5 the reason is required: nothing is sent without it", async () => {
   expect(addMovementAction).not.toHaveBeenCalled();
 });
 
-test("a return larger than the available seats is rejected before sending", async () => {
+test("a rejected return shows the available seats and keeps the draft", async () => {
   const harness = mount();
+  vi.mocked(addMovementAction).mockResolvedValueOnce({ error: "validation", message: "Solo quedan 8 cupos en esta salida" });
   change(harness, "amount", "16");
   change(harness, "reason", "Devolución al proveedor");
   const tree = await submit(harness);
-  expect(alertText(tree)).toContain("La devolución supera las sillas disponibles.");
-  expect(addMovementAction).not.toHaveBeenCalled();
+  expect(alertText(tree)).toContain("Solo quedan 8 cupos en esta salida");
+  expect(addMovementAction).toHaveBeenCalledWith({ departureId: "dep-9", kind: "devuelto", delta: -16, reason: "Devolución al proveedor" });
+  expect(field(tree, "amount").props.value).toBe("16");
+  expect(refresh).toHaveBeenCalledOnce();
+  expect(onClose).not.toHaveBeenCalled();
 });
 
 test.each([
   ["devuelto", "3", -3],
   ["ampliacion", "4", 4],
   ["no_devuelto", "7", 0],
-] as const)("R4 a %s movement is sent with departures.version and its signed delta", async (kind, amount, delta) => {
+] as const)("R4 a %s movement is sent with its signed delta", async (kind, amount, delta) => {
   const harness = mount();
   change(harness, "kind", kind);
   if (kind !== "no_devuelto") change(harness, "amount", amount);
   change(harness, "reason", "  Gestión confirmada  ");
   await submit(harness);
-  expect(addMovementAction).toHaveBeenCalledExactlyOnceWith({ departureId: "dep-9", version: 6, kind, delta, reason: "Gestión confirmada" });
+  expect(addMovementAction).toHaveBeenCalledExactlyOnceWith({ departureId: "dep-9", kind, delta, reason: "Gestión confirmada" });
   expect(toast).toHaveBeenCalledWith("Movimiento registrado.");
   expect(refresh).toHaveBeenCalledOnce();
   expect(onClose).toHaveBeenCalledOnce();
@@ -75,14 +79,14 @@ test("«No devuelto» moves no seats", () => {
   expect(field(tree, "amount").props.disabled).toBe(true);
 });
 
-test("R4 a conflict shows a toast, refreshes and closes", async () => {
+test("a missing departure refreshes and keeps the movement open", async () => {
   vi.mocked(addMovementAction).mockResolvedValue({ error: "conflict" });
   const harness = mount();
   change(harness, "reason", "Devolución al proveedor");
-  await submit(harness);
-  expect(toast).toHaveBeenCalledWith("Otra persona cambió esta salida. Se cargaron los datos actuales.", "warning");
+  const tree = await submit(harness);
+  expect(alertText(tree)).toContain("No pudimos confirmar el cambio.");
   expect(refresh).toHaveBeenCalledOnce();
-  expect(onClose).toHaveBeenCalledOnce();
+  expect(onClose).not.toHaveBeenCalled();
 });
 
 test.each([

@@ -106,7 +106,7 @@ test("a previously reopened departure does not prefill its old reason when close
   expect(field(harness.tree, "reason").props.value).toBe("");
 });
 
-test("D9 saves every field and the deadlines in one call with the operation version, then refreshes", async () => {
+test("D9 saves changed fields and deadlines in one call with the operation version, then refreshes", async () => {
   const harness = mount(true);
   change(harness, "internalPrice", "2590.5");
   change(harness, "type", "tarifa_publicada");
@@ -123,10 +123,10 @@ test("D9 saves every field and the deadlines in one call with the operation vers
   change(harness, `dueOn:${key}`, "2027-01-20");
   await submit(harness);
   expect(saveOperationAction).toHaveBeenCalledExactlyOnceWith({
-    departureId: "dep-1", operationVersion: 1, type: "tarifa_publicada", initialQuota: 20, lastSeatsThreshold: 4, internalPrice: 2590.5,
-    airLeadDays: 45, ptLeadDays: null, pt: null, ptQty: null, opState: "abierta", reason: null,
+    departureId: "dep-1", operationVersion: 1, type: "tarifa_publicada", lastSeatsThreshold: 4, internalPrice: 2590.5,
+    airLeadDays: 45, ptLeadDays: null, pt: null, ptQty: null,
     deadlines: [
-      { deadlineId: "dl-1", version: 2, label: "Devolución de hoteles", dueOn: "2027-01-15" },
+      { deadlineId: "dl-1", version: 2, label: "Devolución de hoteles" },
       { label: "Devolución traslados", dueOn: "2027-01-20" },
     ],
   });
@@ -143,12 +143,36 @@ test("without operations.state the save sends no state, and unchanged deadlines 
   expect(input.deadlines).toEqual([]);
 });
 
-test("R4 a conflict shows a toast, refreshes and closes; nothing is half saved", async () => {
-  vi.mocked(saveOperationAction).mockResolvedValue({ error: "conflict" });
-  await submit(mount(true));
-  expect(toast).toHaveBeenCalledWith("Otra persona cambió esta salida. Se cargaron los datos actuales.", "warning");
+test("R5 marks the changed departure field and retries the operation draft", async () => {
+  vi.mocked(saveOperationAction).mockResolvedValueOnce({ error: "conflict", conflict: { record: "departure", id: row.departureId } });
+  const harness = mount(true);
+  change(harness, "initialQuota", "24");
+  expect(queryByName(await submit(harness), "Otra persona cambió esta salida")).toBeDefined();
   expect(refresh).toHaveBeenCalledOnce();
+  expect(onClose).not.toHaveBeenCalled();
+  harness.render({ row: { ...row, operationVersion: 2, initialQuota: 23 } });
+  expect(field(harness.tree, "initialQuota").props.value).toBe("24");
+  expect(findAll(harness.tree, (element) => element.props["data-concurrent-change"] === true)).toHaveLength(1);
+  await submit(harness);
+  expect(saveOperationAction).toHaveBeenLastCalledWith({ departureId: row.departureId, operationVersion: 2, initialQuota: 24, deadlines: [] });
   expect(onClose).toHaveBeenCalledOnce();
+});
+
+test("R5 retries a custom deadline independently and preserves its concurrent date change", async () => {
+  vi.mocked(saveOperationAction).mockResolvedValueOnce({ error: "conflict", conflict: { record: "deadline", id: "dl-1" } });
+  const harness = mount(true);
+  change(harness, "label:dl-1", "Borrador de hoteles");
+  expect(queryByName(await submit(harness), "Otra persona cambió este plazo")).toBeDefined();
+  expect(onClose).not.toHaveBeenCalled();
+  harness.render({ deadlines: deadlines.map((deadline) => deadline.id === "dl-1"
+    ? { ...deadline, version: 3, dueOn: "2027-01-18" }
+    : deadline) });
+  expect(field(harness.tree, "label:dl-1").props.value).toBe("Borrador de hoteles");
+  expect(findAll(harness.tree, (element) => element.props["data-concurrent-change"] === true)).toHaveLength(1);
+  await submit(harness);
+  expect(saveOperationAction).toHaveBeenLastCalledWith({
+    departureId: row.departureId, deadlines: [{ deadlineId: "dl-1", version: 3, label: "Borrador de hoteles" }],
+  });
 });
 
 test("validation and forbidden stay inline in the dialog", async () => {
@@ -162,14 +186,11 @@ test("validation and forbidden stay inline in the dialog", async () => {
   expect(onClose).not.toHaveBeenCalled();
 });
 
-test("client checks: price with two decimals, whole numbers, quota not under the sold seats, complete extra deadlines", async () => {
+test("client checks: price with two decimals, whole numbers, complete extra deadlines", async () => {
   const harness = mount(true);
   change(harness, "internalPrice", "12.345");
   expect(textOf(byName(await submit(harness), /dólares/, "p"))).toBe("Ingresa el precio interno en dólares con hasta dos decimales.");
   change(harness, "internalPrice", "");
-  change(harness, "initialQuota", "2");
-  expect(textOf(byName(await submit(harness), /cupo vigente/, "p"))).toBe("El cupo vigente no puede quedar por debajo de los PAX vendidos.");
-  change(harness, "initialQuota", "20");
   change(harness, "threshold", "1.5");
   expect(textOf(byName(await submit(harness), /umbral/i, "p"))).toBe("El umbral debe ser un número entero igual o mayor a 0.");
   change(harness, "threshold", "3");

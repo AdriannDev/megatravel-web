@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { mountHooks, textOf } from "../../../../components/programs/detail/hook-harness";
+import { mountHooks, queryByName, textOf } from "../../../../components/programs/detail/hook-harness";
 import type { DeadlineView } from "../../../../lib/operations/detail";
 import { useToast } from "../../_ui/toast";
 import { operationRow } from "../consolidado/_consolidado/test-row";
@@ -65,13 +65,18 @@ test("R4 the computed T/L aéreo closes with departure_operations.version and it
   expect(closeDeadlineAction).toHaveBeenCalledExactlyOnceWith({ departureId: "dep-9", version: 11, dueOn: "2027-01-01", resolution: "Se devolvieron 4 sillas" });
 });
 
-test("R4 a conflict shows a toast, refreshes and closes", async () => {
-  vi.mocked(closeDeadlineAction).mockResolvedValue({ error: "conflict" });
+test("R5 a conflict keeps the resolution and retries with the refreshed deadline version", async () => {
+  vi.mocked(closeDeadlineAction).mockResolvedValueOnce({ error: "conflict" });
   const harness = mount(extra);
-  write(harness, "Se solicitó la devolución");
-  await submit(harness);
-  expect(toast).toHaveBeenCalledWith("Otra persona cambió este plazo. Se cargaron los datos actuales.", "warning");
+  write(harness, "Devolución confirmada");
+  const tree = await submit(harness);
+  expect(queryByName(tree, "Otra persona cambió este plazo")).toBeDefined();
   expect(refresh).toHaveBeenCalledOnce();
+  expect(onClose).not.toHaveBeenCalled();
+  harness.render({ deadline: { ...extra, version: 4, dueOn: "2027-01-17" } });
+  expect(queryByName(harness.tree, /Fecha límite actualizada/)).toBeDefined();
+  await submit(harness);
+  expect(closeDeadlineAction).toHaveBeenLastCalledWith({ deadlineId: "dl-1", version: 4, resolution: "Devolución confirmada" });
   expect(onClose).toHaveBeenCalledOnce();
 });
 
