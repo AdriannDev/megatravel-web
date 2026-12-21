@@ -1,7 +1,8 @@
 import { createHash, randomBytes } from "node:crypto";
-import { and, eq, gt } from "drizzle-orm";
+import { and, eq, gt, lte } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import { sessions, users } from "../../db/schema";
+import { getDbErrorCode } from "../db-error-code";
 
 // Server-only by convention (spec 001b §6): never import from a "use client" module.
 
@@ -21,13 +22,14 @@ export function adminLandingPath(role: Role) {
 // The row id is the SHA-256 of the token, so a database leak does not yield usable cookies (ADR-003).
 export const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
-// Drizzle errors embed query params (emails, hashes, session ids); keep only the SQLSTATE (R10).
+// Drizzle errors embed query params (emails, hashes, session ids). Keep only a recognized code (R10).
 export async function redactDbErrors<T>(operation: string, run: () => Promise<T>): Promise<T> {
   try {
     return await run();
   } catch (error) {
-    const code = (error as { cause?: { code?: unknown } }).cause?.code;
-    throw new Error(`${operation}: database error${typeof code === "string" ? ` ${code}` : ""}`);
+    const code = getDbErrorCode(error);
+    const redacted = new Error(`${operation}: database error${code ? ` ${code}` : ""}`);
+    throw code ? Object.assign(redacted, { code }) : redacted;
   }
 }
 
@@ -36,6 +38,10 @@ export async function createSession(userId: string, db: Db = getDb()) {
   const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
   await db.insert(sessions).values({ id: hashToken(token), userId, expiresAt });
   return { token, expiresAt };
+}
+
+export async function purgeExpiredSessions() {
+  await getDb().delete(sessions).where(lte(sessions.expiresAt, new Date()));
 }
 
 export function validateSessionToken(token: string): Promise<Session | null> {

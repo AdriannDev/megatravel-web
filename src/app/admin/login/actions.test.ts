@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
-import { getDb } from "../../../db/client";
+import * as dbClient from "../../../db/client";
 import { registerTestSchema } from "../../../db/test-schema";
 import { cmsAuditEvents, sessions, users } from "../../../db/schema";
 import { ForbiddenError, requireRole, verifySession } from "../../../lib/auth/dal";
@@ -9,10 +9,13 @@ import * as passwords from "../../../lib/auth/password";
 import * as auth from "../../../lib/auth/session";
 import { login, logout } from "./actions";
 
+const { getDb } = dbClient;
 registerTestSchema();
 
 const jar = new Map<string, { value: string; [attribute: string]: unknown }>();
+let requestHeaders: Headers;
 vi.mock("next/headers", () => ({
+  headers: async () => requestHeaders,
   cookies: async () => ({
     get: (name: string) => (jar.has(name) ? { name, value: jar.get(name)!.value } : undefined),
     set: (name: string, value: string, options: object) => jar.set(name, { value, ...options }),
@@ -54,6 +57,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   jar.clear();
+  requestHeaders = new Headers();
   vi.useRealTimers();
   vi.restoreAllMocks();
   await getDb().execute(sql`truncate ${users} cascade`);
@@ -199,6 +203,92 @@ test("R7: verifySession returns the session, or redirects without cookie, unknow
   vi.setSystemTime(Date.now() + 8 * 3600_000);
   await expect(verifySession()).rejects.toMatchObject(toLogin);
   expect(await sessionCount()).toBe(0); // the expired row is deleted
+});
+
+test("blocks the 31st origin attempt before accessing the database or verifying a password", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const start = Date.now();
+  requestHeaders.set("X-Real-IP", "192.0.2.1");
+  const verify = vi.spyOn(passwords, "verifyPassword").mockImplementation(async (password) => password === PASSWORD);
+
+  for (let i = 0; i < 29; i++) await expect(attempt("unknown@example.test", WRONG)).resolves.toEqual(LOGIN_FAILED);
+  await expect(attempt(EMAIL, "")).resolves.toEqual({ error: "VALIDATION_ERROR" });
+  await expect(attempt(EMAIL, PASSWORD)).rejects.toMatchObject(toAdmin);
+  await expect(attempt("unknown@example.test", WRONG)).resolves.toEqual(LOGIN_FAILED);
+  expect(verify).toHaveBeenCalledTimes(31);
+
+  const database = vi.spyOn(dbClient, "getDb");
+  vi.setSystemTime(start + 15 * 60_000 - 1);
+  await expect(attempt(EMAIL, PASSWORD)).resolves.toEqual(LOGIN_FAILED);
+  expect(database).not.toHaveBeenCalled();
+  expect(verify).toHaveBeenCalledTimes(31);
+
+  requestHeaders.set("X-Real-IP", "2001:db8::1");
+  await expect(attempt(EMAIL, PASSWORD)).rejects.toMatchObject(toAdmin);
+  requestHeaders.set("X-Real-IP", "192.0.2.1");
+  vi.setSystemTime(start + 15 * 60_000);
+  await expect(attempt(EMAIL, PASSWORD)).rejects.toMatchObject(toAdmin);
+});
+
+test.each([undefined, "192.0.2.1, 192.0.2.2", "invalid-ip"])(
+  "skips origin limiting when X-Real-IP is %s even with X-Forwarded-For",
+  async (origin) => {
+    if (origin) requestHeaders.set("X-Real-IP", origin);
+    requestHeaders.set("X-Forwarded-For", "192.0.2.3");
+    vi.spyOn(passwords, "verifyPassword").mockImplementation(async (password) => password === PASSWORD);
+
+    for (let i = 0; i < 30; i++) await expect(attempt("unknown@example.test", WRONG)).resolves.toEqual(LOGIN_FAILED);
+    await expect(attempt(EMAIL, PASSWORD)).rejects.toMatchObject(toAdmin);
+  },
+);
+
+test("blocks new attempts while an earlier authentication is still in flight", async () => {
+  requestHeaders.set("X-Real-IP", "192.0.2.4");
+  const started = Promise.withResolvers<void>();
+  const pending = Promise.withResolvers<boolean>();
+  vi.spyOn(passwords, "verifyPassword").mockResolvedValue(false).mockImplementationOnce(() => {
+    started.resolve();
+    return pending.promise;
+  });
+  const inFlight = attempt("unknown@example.test", WRONG);
+  try {
+    await started.promise;
+    for (let i = 0; i < 30; i++) await expect(attempt("unknown@example.test", WRONG)).resolves.toEqual(LOGIN_FAILED);
+    const database = vi.spyOn(dbClient, "getDb");
+    await expect(attempt(EMAIL, WRONG)).resolves.toEqual(LOGIN_FAILED);
+    expect(database).not.toHaveBeenCalled();
+  } finally {
+    pending.resolve(false);
+    await inFlight;
+  }
+});
+
+test("successful login purges expired sessions across users and keeps live sessions", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const [other] = await getDb().insert(users)
+    .values({ email: "other@example.test", passwordHash, role: "producto" }).returning({ id: users.id });
+  await signIn("marketing");
+  await auth.createSession(other.id);
+  vi.setSystemTime(Date.now() + 8 * 3600_000);
+  const { token: live } = await auth.createSession(other.id);
+
+  await expect(attempt(EMAIL, PASSWORD)).rejects.toMatchObject(toAdmin);
+
+  const rows = await getDb().select({ id: sessions.id }).from(sessions);
+  expect(rows.map(({ id }) => id).sort()).toEqual([
+    auth.hashToken(live), auth.hashToken(jar.get(auth.SESSION_COOKIE)!.value),
+  ].sort());
+});
+
+test("a failed purge logs safe diagnostics and still issues the session", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  const failure = new Error("private query and tokens", { cause: { code: "08006" } });
+  vi.spyOn(getDb(), "delete").mockImplementationOnce(() => { throw failure; });
+
+  await expect(attempt(EMAIL, PASSWORD)).rejects.toMatchObject(toAdmin);
+  expect(jar.has(auth.SESSION_COOKIE)).toBe(true);
+  expect(await sessionCount()).toBe(1);
+  expect(log.mock.calls).toEqual([["purgeExpiredSessions Error 08006"]]);
 });
 
 // Stand-in for a CMS Server Action that writes (R8).

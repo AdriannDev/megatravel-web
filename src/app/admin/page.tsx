@@ -4,6 +4,7 @@ import type { Role } from "../../lib/auth/session";
 import { indicators, listDepartures, listPromotions, TABS, type BoardFilters } from "../../lib/content/board";
 import { can } from "../../lib/content/permissions";
 import { todayIn } from "../../lib/content/time";
+import { logServerError } from "../../lib/log-server-error";
 import { QuickAdd } from "./_inicio/alta";
 import { BoardControls, BoardRetry } from "./_inicio/controles";
 import { CsvDialog } from "./_inicio/csv-dialog";
@@ -60,7 +61,7 @@ async function Board({ searchParams, role, readOnly }: { searchParams: Promise<S
     indicators(), allRows, listPromotions(),
     grouped ? listDepartures({ ...filters, group: true })
       : filters.tab === "todas" && Object.keys(filters).length === 1 ? allRows : listDepartures(filters),
-  ]).catch(() => null);
+  ]).catch((error) => logServerError("loadAdminDashboard", error, null));
   if (!data) return <><PageHeader {...HEADER} readOnly={readOnly} /><BoardRetry /></>;
 
   const [counts, rows, catalog, results] = data;

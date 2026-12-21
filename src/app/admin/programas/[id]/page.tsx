@@ -11,6 +11,7 @@ import { publicMediaUrl } from "../../../../lib/media/storage";
 import { listBannerMediaOptions } from "../../../../lib/media/banners";
 import { getProgramDownloads } from "../../../../lib/media/downloads";
 import { getProgramMediaForEditor } from "../../../../lib/media/program-media";
+import { logServerError } from "../../../../lib/log-server-error";
 import Departures from "./_editor/departures";
 import Editor from "./_editor/editor";
 
@@ -28,7 +29,7 @@ async function ProgramEditor({ params, searchParams }: Props) {
   const { id } = await params;
   const { seccion } = await searchParams ?? {};
   const failure = <p role="status" className="mt-4 text-sm text-mt-secondary">No se pudo cargar esta sección <a className="inline-flex min-h-11 items-center font-bold text-mt-blue underline" href={`/admin/programas/${encodeURIComponent(id)}`}>Reintentar</a></p>;
-  const data = await getProgramForEditor(id).catch(() => undefined);
+  const data = await getProgramForEditor(id).catch((error) => logServerError("getProgramForEditor", error, undefined));
   if (data === undefined) return failure;
   if (!data) return <div className="mt-4 grid justify-items-start gap-2"><h1 className="text-lg font-extrabold text-mt-ink">No encontramos este programa</h1>
     <Link className="inline-flex min-h-11 items-center font-bold text-mt-blue underline" href="/admin/programas">Volver a Programas</Link></div>;
@@ -44,7 +45,7 @@ async function ProgramEditor({ params, searchParams }: Props) {
     canEdit ? getContentSettings() : null,
     canEdit || [...data.sharedTours, ...data.optionalTours].some(({ mediaAssetId }) => mediaAssetId) ? listBannerMediaOptions() : [],
     getProgramMediaForEditor(program.id), getProgramDownloads(program.id, { resolveAvailability: true }),
-  ]).catch(() => null);
+  ]).catch((error) => logServerError("loadProgramEditorSources", error, null));
   if (!sources) return failure;
   const [rows, promotions, [zoneOptions, cruiseLineOptions, origins, countryOptions, airlineOptions],
     hotelCategories, tourCatalog, settings, media, slots, downloads] = sources;

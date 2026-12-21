@@ -6,6 +6,7 @@ import { verifySession } from "../../../../lib/auth/dal";
 import { can } from "../../../../lib/content/permissions";
 import { todayIn } from "../../../../lib/content/time";
 import { listOperationRows } from "../../../../lib/operations/rows";
+import { logServerError } from "../../../../lib/log-server-error";
 import { Consolidated } from "./_consolidado/consolidated";
 import { optionalColumnIds } from "./_consolidado/model";
 
@@ -39,7 +40,7 @@ async function ConsolidatedRows({ range, userId, ...permissions }: {
   const result = await Promise.all([
     listOperationRows(range),
     getDb().select({ consolidatedColumns: users.consolidatedColumns }).from(users).where(eq(users.id, userId)),
-  ]).catch(() => null);
+  ]).catch((error) => logServerError("loadConsolidated", error, null));
   if (!result) return (
     <div className="grid justify-items-start gap-2">
       <p role="alert" className="text-sm text-rose-800">No se pudo cargar esta sección.</p>

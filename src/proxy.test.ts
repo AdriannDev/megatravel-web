@@ -1,4 +1,5 @@
 import { getRewrittenUrl, isRewrite, unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
+import { redirect } from "next/navigation";
 import { NextRequest, type NextResponse } from "next/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import nextConfig from "../next.config";
@@ -29,6 +30,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.resetAllMocks();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
@@ -93,7 +95,11 @@ test.each([["next-router-prefetch", "1"], ["purpose", "prefetch"]])("prefetch pr
 
 test("/admin without a valid session still redirects to login, and its exceptions still pass", async () => {
   vi.mocked(validateSessionToken).mockResolvedValueOnce(null);
-  for (const response of [await proxy(request("/admin")), await proxy(request("/admin/programas", { cookie: "bad" }))]) {
+  for (const response of [
+    await proxy(request("/admin")),
+    await proxy(request("/admin/ruta-desconocida")),
+    await proxy(request("/admin/programas", { cookie: "bad" })),
+  ]) {
     expect(response.status).toBe(307);
     expect(response.headers.get("location")).toBe("http://evil.example:8080/admin/login");
   }
@@ -102,6 +108,26 @@ test("/admin without a valid session still redirects to login, and its exception
   vi.mocked(validateSessionToken).mockResolvedValueOnce({ userId: "user", role: "administrador" });
   expect(isNext(await proxy(request("/admin", { cookie: "ok" })))).toBe(true);
   expect(fetchMock).not.toHaveBeenCalled();
+});
+
+test("an unavailable session lookup lets the Panel render its error with noindex", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  const failure = Object.assign(new Error("private query and token"), { code: "ECONNREFUSED" });
+  vi.mocked(validateSessionToken).mockRejectedValueOnce(failure);
+
+  const response = await proxy(request("/admin/programas", { cookie: "private-token", headers: { host: "catalogo.example" } }));
+
+  expect(isNext(response)).toBe(true);
+  expect(response.headers.get("x-robots-tag")).toBe("noindex");
+  expect(log.mock.calls).toEqual([["proxy.validateSessionToken Error ECONNREFUSED"]]);
+});
+
+test("a Next redirect from the session lookup still propagates", async () => {
+  vi.mocked(validateSessionToken).mockImplementationOnce(async () => redirect("/admin/login"));
+
+  await expect(proxy(request("/admin/programas", { cookie: "session-token" }))).rejects.toMatchObject({
+    digest: expect.stringContaining(";/admin/login;"),
+  });
 });
 
 test("restricted navigation redirects to the password change route without a loop", async () => {

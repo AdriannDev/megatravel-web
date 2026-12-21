@@ -20,6 +20,7 @@ import {
   updateSeparationAction,
 } from "./operaciones/salidas/[id]/[[...vista]]/actions";
 import { updateQuotasAction } from "./salidas/actions";
+import { POST as uploadPickerImage } from "./selector-medios/[contexto]/route";
 
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => ({ value: "session-token" }) }) }));
 vi.mock(import("../../lib/auth/dal"), async (importOriginal) => {
@@ -52,14 +53,14 @@ function hasSessionCheck(node: ts.Node): boolean {
   if (
     ts.isCallExpression(node) &&
     ts.isIdentifier(node.expression) &&
-    ["verifySession", "requireRole", "assertCan"].includes(node.expression.text)
+    ["verifySession", "requireRole", "assertCan", "handlePickerImageUpload"].includes(node.expression.text)
   ) {
     return true;
   }
   return ts.forEachChild(node, hasSessionCheck) ?? false;
 }
 
-test("CMS pages and server action files check the session or a permission", () => {
+test("CMS pages, route handlers and server action files check the session or a permission", () => {
   const root = fileURLToPath(new URL(".", import.meta.url));
   const unguarded: string[] = [];
 
@@ -71,12 +72,23 @@ test("CMS pages and server action files check the session or a permission", () =
     if (relativePath.split(sep)[0] === "login") continue;
 
     const source = ts.createSourceFile(path, readFileSync(path, "utf8"), ts.ScriptTarget.Latest);
-    if ((entry.name === "page.tsx" || isServerActionFile(source)) && !hasSessionCheck(source)) {
+    if ((/^(page|route)\.[jt]sx?$/.test(entry.name) || isServerActionFile(source)) && !hasSessionCheck(source)) {
       unguarded.push(relativePath);
     }
   }
 
   expect(unguarded.sort()).toEqual([]);
+});
+
+test("the media picker route rejects an invalid session without the proxy", async () => {
+  vi.mocked(validateSessionToken).mockResolvedValueOnce(null);
+  const request = new Request("https://example.com/admin/selector-medios/banners", { method: "POST" });
+
+  const response = await uploadPickerImage(request, { params: Promise.resolve({ contexto: "banners" }) });
+
+  expect(response.status).toBe(401);
+  expect(await response.json()).toEqual({ error: { code: "UNAUTHENTICATED", details: [] } });
+  expect(validateSessionToken).toHaveBeenCalledExactlyOnceWith("session-token");
 });
 
 const actionFiles = import.meta.glob<Record<string, () => Promise<unknown>>>(["./**/actions.ts", "!./login/**"], { eager: true });

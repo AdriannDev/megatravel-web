@@ -6,6 +6,21 @@ afterEach(() => {
   vi.resetModules();
 });
 
+it("applies the security headers to every path and disables the framework header", async () => {
+  const { default: config } = await import("./next.config");
+  expect(await config.headers?.()).toEqual([{
+    source: "/:path*",
+    headers: [
+      { key: "X-Content-Type-Options", value: "nosniff" },
+      { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+      { key: "X-Frame-Options", value: "SAMEORIGIN" },
+      { key: "Content-Security-Policy", value: "frame-ancestors 'self'" },
+      { key: "Strict-Transport-Security", value: "max-age=31536000" },
+    ],
+  }]);
+  expect(config.poweredByHeader).toBe(false);
+});
+
 it.each([
   ["https://media.example.test:8443/images/", [
     "http://media.example.test:8443/images/photo.webp",

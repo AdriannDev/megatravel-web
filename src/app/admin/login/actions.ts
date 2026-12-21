@@ -1,8 +1,9 @@
 "use server";
 
 import { randomBytes } from "node:crypto";
+import { isIP } from "node:net";
 import { and, eq, isNull, lte, or, sql } from "drizzle-orm";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDb } from "../../../db/client";
 import { users } from "../../../db/schema";
@@ -15,19 +16,49 @@ import {
   adminLandingPath,
   createSession,
   deleteSession,
+  purgeExpiredSessions,
   redactDbErrors,
 } from "../../../lib/auth/session";
+import { logServerError } from "../../../lib/log-server-error";
 
 // Contract for the login form: docs/specs/001b-datos-acceso-cms/api.md
 export type LoginState = { error: "VALIDATION_ERROR" | "INVALID_CREDENTIALS" } | undefined;
 
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCK_MS = 15 * 60 * 1000;
+const ORIGIN_WINDOW_MS = 15 * 60 * 1000;
+const MAX_ORIGIN_FAILURES = 30;
+const MAX_TRACKED_ORIGINS = 10_000;
+const originFailures = new Map<string, number[]>();
 const EMAIL = /^(?=.{1,254}$)[^\s@]+@[^\s@]+$/;
 const PASSWORD = /^[\s\S]{1,1024}$/;
 
 // Unknown emails still pay one argon2id verification, so timing does not reveal which accounts exist.
 let dummyHash: Promise<string> | undefined;
+
+function isOriginLimited(ip: string, now: number) {
+  const cutoff = now - ORIGIN_WINDOW_MS;
+  // Entries are ordered by their latest failure, with the oldest first.
+  for (const [origin, attempts] of originFailures) {
+    if (attempts[attempts.length - 1] > cutoff) break;
+    originFailures.delete(origin);
+  }
+  const attempts = originFailures.get(ip);
+  return attempts?.length === MAX_ORIGIN_FAILURES && attempts[0] > cutoff;
+}
+
+function recordOriginFailure(ip: string, now: number) {
+  const attempts = originFailures.get(ip) ?? [];
+  attempts.push(now);
+  if (attempts.length > MAX_ORIGIN_FAILURES) attempts.shift();
+  originFailures.delete(ip);
+  originFailures.set(ip, attempts);
+
+  if (originFailures.size > MAX_TRACKED_ORIGINS) {
+    const oldest = originFailures.keys().next();
+    if (!oldest.done) originFailures.delete(oldest.value);
+  }
+}
 
 export async function login(_prevState: LoginState, formData: FormData): Promise<LoginState> {
   const rawEmail = formData.get("email");
@@ -37,9 +68,17 @@ export async function login(_prevState: LoginState, formData: FormData): Promise
     return { error: "VALIDATION_ERROR" };
   }
 
-  const session = await redactDbErrors("login", () => authenticate(email, password));
-  if (!session) return { error: "INVALID_CREDENTIALS" };
+  const ip = (await headers()).get("X-Real-IP") ?? "";
+  const trackOrigin = isIP(ip) !== 0;
+  if (trackOrigin && isOriginLimited(ip, Date.now())) return { error: "INVALID_CREDENTIALS" };
 
+  const session = await redactDbErrors("login", () => authenticate(email, password));
+  if (!session) {
+    if (trackOrigin) recordOriginFailure(ip, Date.now());
+    return { error: "INVALID_CREDENTIALS" };
+  }
+
+  await purgeExpiredSessions().catch((error) => logServerError("purgeExpiredSessions", error, undefined));
   (await cookies()).set(SESSION_COOKIE, session.token, { ...SESSION_COOKIE_OPTIONS, expires: session.expiresAt });
   redirect(session.mustChangePassword ? PASSWORD_CHANGE_PATH : adminLandingPath(session.role));
 }

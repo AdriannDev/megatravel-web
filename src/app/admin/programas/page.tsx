@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { verifySession } from "../../../lib/auth/dal";
 import { listPrograms } from "../../../lib/content/editor";
 import { can } from "../../../lib/content/permissions";
+import { logServerError } from "../../../lib/log-server-error";
 import { PageHeader } from "../_ui/page-header";
 import ProgramList from "./_programas/list";
 import NewProgram from "./_programas/new";
@@ -31,7 +32,7 @@ async function ProgramsView() {
 }
 
 async function Programs({ canWrite, canDelete }: { canWrite: boolean; canDelete: boolean }) {
-  const programs = await listPrograms().catch(() => null);
+  const programs = await listPrograms().catch((error) => logServerError("listPrograms", error, null));
   if (!programs) {
     return (
       <p role="alert" className="flex flex-wrap items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-800">

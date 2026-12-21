@@ -1,7 +1,9 @@
+import { unstable_rethrow } from "next/navigation";
 import { type NextRequest, NextResponse } from "next/server";
 import { PASSWORD_CHANGE_PATH, SESSION_COOKIE, adminLandingPath, validateSessionToken } from "./lib/auth/session";
 import { getPublicSiteOrigin, isIndexableHost } from "./lib/content/public-origin";
 import { parsePublicProgramSegment } from "./lib/content/public-program-url";
+import { logServerError } from "./lib/log-server-error";
 
 const PROGRAM_PREFIX = "/programas/";
 const UNAVAILABLE_PATH = "/programas/no-disponible";
@@ -69,7 +71,15 @@ export async function proxy(request: NextRequest) {
 
   if (isAdmin && isDocument && pathname !== "/admin/login") {
     const token = request.cookies.get(SESSION_COOKIE)?.value;
-    const session = token ? await validateSessionToken(token) : null;
+    let session;
+    try {
+      session = token ? await validateSessionToken(token) : null;
+    } catch (error) {
+      unstable_rethrow(error);
+      logServerError("proxy.validateSessionToken", error, undefined);
+      // The page's session check enforces access and lets the Panel show its error screen.
+      return NextResponse.next({ headers });
+    }
     if (!session) return NextResponse.redirect(new URL("/admin/login", request.url), { headers });
     if (session.mustChangePassword && pathname !== PASSWORD_CHANGE_PATH) {
       return NextResponse.redirect(new URL(PASSWORD_CHANGE_PATH, request.url), { headers });

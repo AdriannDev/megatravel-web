@@ -22,7 +22,8 @@ vi.mock("next/font/google", () => ({
   DM_Sans: () => ({ variable: "font-dm-sans" }),
   Manrope: () => ({ variable: "font-manrope" }),
 }));
-vi.mock("next/navigation", () => ({
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
   usePathname: vi.fn(),
   useRouter: () => ({ refresh: vi.fn() }),
 }));
@@ -47,6 +48,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.resetAllMocks();
   vi.unstubAllGlobals();
 });
@@ -298,6 +300,20 @@ test.each([undefined, { value: "invalid-token" }])("UX-4 leaves login without th
   expect(html).not.toContain('id="menu-admin"');
   expect(html).not.toContain("Ruta de navegación");
   expect(userEmail).not.toHaveBeenCalled();
+});
+
+test.each([
+  ["session", validateSessionToken],
+  ["email", userEmail],
+] as const)("a failed %s lookup preserves the Panel content without a menu", async (_lookup, read) => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.mocked(read).mockRejectedValueOnce(Object.assign(new Error("private query"), { code: "ECONNREFUSED" }));
+
+  const html = await renderLayout("Contenido del Panel");
+
+  expect(html).toContain("<h1>Contenido del Panel</h1>");
+  expect(html).not.toContain('id="menu-admin"');
+  expect(log.mock.calls).toEqual([["SessionShell Error ECONNREFUSED"]]);
 });
 
 test("spec 018 UX2 the shell mounts the Toaster with its polite and alert live regions", () => {
