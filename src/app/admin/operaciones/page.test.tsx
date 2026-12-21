@@ -136,6 +136,7 @@ test("an unknown departure type falls back to Todos while retaining month and di
   const html = await render({ ...params, tipo: "desconocida" });
   expect(html).toBe(await render({ ...params, tipo: "todos" }));
   expect(html).toContain(">Agencia B<");
+  expect(html).toContain("?ver=zona&amp;mes=2027-04&amp;tipo=todos");
   expect(html).toContain('value="2027-04" selected=""');
 });
 
@@ -148,6 +149,7 @@ test("published fares use their own inventory and omit block priorities", async 
   const html = await render({ tipo: "tarifa_publicada", mes: "2027-04", ver: "agencia" });
   expect(html).toContain("3 de 9 sillas vigentes");
   expect(html).toContain('value="tarifa_publicada" selected=""');
+  expect(html).toContain("?ver=asesor&amp;mes=2027-04&amp;tipo=tarifa_publicada");
   expect(html.match(/No aplica a tarifa publicada/g)).toHaveLength(3);
   expect(html).not.toContain("Ver todas las alertas");
   expect(html).toMatch(/Avance de ventas.*?<small[^>]*>Tarifa publicada \(referencial\)/);
