@@ -60,16 +60,14 @@ test.each([
   expect(listOperationRows).toHaveBeenCalledExactlyOnceWith({});
 });
 
-test("the airline summary fits the logo in a 16px line and keeps the regular logo in the departures grid", async () => {
+test("the consolidated page omits the airline logo even when one is available", async () => {
   vi.mocked(verifySession).mockResolvedValue({ userId: "user", role: "producto" });
   vi.mocked(listOperationRows).mockResolvedValue([
     operationRow({ airline: { iata: "IB", name: "Iberia", logoUrl: "https://media.example.org/ib.png" } }),
   ]);
   const html = await render();
-  const logos = html.match(/<img [^>]*ib\.png[^>]*>/g);
-  expect(logos).toHaveLength(2);
-  expect(logos?.[0]).toContain('height="16"');
-  expect(logos?.[1]).toContain('height="20"');
+  expect(html).toContain("Iberia");
+  expect(html).not.toMatch(/<img [^>]*ib\.png/);
 });
 
 test("D8 «Desde/Hasta» in the URL read past departures; malformed dates are ignored", async () => {
