@@ -52,3 +52,19 @@ Se comparó el lector de `29e44d0` con `0960a00`. Los recuentos previos coincide
 - `npm run build` → 0.
 - `node recorrido.cjs --qa --width=1280 --cms-only` → 0 en ambos flujos, 24 capturas. Quedaron 0 programas, 0 usuarios y 0 salidas sintéticos. Se eliminaron los dos esquemas del recorrido.
 - El primer intento del recorrido terminó con código 1 en la guarda del banco de pruebas. Se ajustó la guarda para comprobar el esquema temporal asignado al recorrido. La consola conserva el 404 de favicon observado en el pase previo.
+
+## Pendientes corregidos · 21 de diciembre de 2026
+
+Rama `AdriannDev/023-pendientes`, revisión `8cc5778`, base `89077f8`.
+
+| Hallazgo | Corrección | Evidencia |
+| --- | --- | --- |
+| P2 · R15 | Cada bloque depende solo de su permiso. Con `departures.write` y sin `rates.write` se importan las salidas con su precio en doble; tarifas, suplementos, notas de precio y hoteles siguen bloqueados. | Ruta y acciones con un rol sintético. En los tres documentos privados, sin permiso de tarifas, antes llegaban 0 salidas y ahora 11, 8 y 6, con 0 tarifas. |
+| P3 · R9 | La importación bloquea todas las salidas del programa antes de comparar fechas. Una edición manual simultánea espera y no deja dos salidas en la misma fecha. | Prueba con dos transacciones intercaladas. |
+| P3 · R11 | Una fecha que ya viene entre paréntesis no recibe otro par. | Casos sintéticos `Mirador (15 ENE – 02 MAR)` y sin paréntesis. En los documentos privados, 0 títulos con doble paréntesis. |
+
+Los recuentos de los diez bloques coinciden con `develop` en los tres documentos privados. Vitest con base de datos: 137 pruebas pasadas y 1 omitida en cinco archivos. `lint`, `typecheck`, `dup` y `knip` en 0.
+
+La prueba `contrasta muestras privadas` falla al activarla en local porque nunca se creó su manifiesto `expectations.json`. No se ejecuta en CI. El contraste se hizo con un guion de recuentos fuera del repositorio.
+
+P0 0 · P1 0 · P2 0 · P3 0.
