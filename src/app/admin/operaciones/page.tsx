@@ -31,10 +31,17 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const totals = seats[primaryType];
   const sold = countByType(type, seats.bloqueo.sold, seats.tarifa_publicada.sold);
   const held = countByType(type, seats.bloqueo.held, seats.tarifa_publicada.held);
-  const bookings = await bookingStats({ month: month || undefined });
-  const groups = dimension === "asesor" ? bookings.advisors : dimension === "agencia" ? bookings.agencies : seatsBy(view, dimension);
+  const bookingMonth = month || undefined;
+  const [blockBookings, fareBookings] = await Promise.all([
+    type === "tarifa_publicada" ? undefined : bookingStats({ month: bookingMonth }),
+    type === "bloqueo" ? undefined : bookingStats({ month: bookingMonth, type: "tarifa_publicada" }),
+  ]);
+  const activeBookings = countByType(type, blockBookings?.activeBookings ?? 0, fareBookings?.activeBookings ?? 0);
+  const documentsToReview = countByType(type, blockBookings?.documentsToReview ?? 0, fareBookings?.documentsToReview ?? 0);
+  const bookings = primaryType === "bloqueo" ? blockBookings : fareBookings;
+  const groups = dimension === "asesor" ? bookings?.advisors ?? [] : dimension === "agencia" ? bookings?.agencies ?? [] : seatsBy(view, dimension);
   const documents = (
-    <Metric label="Pasajeros con documentos por revisar" value={bookings.documentsToReview} detail="Pendientes o vencidos" icon={FileSearch} tone="orange" />
+    <Metric label="Pasajeros con documentos por revisar" value={documentsToReview.total} detail="Pendientes o vencidos" icon={FileSearch} tone="orange" />
   );
   const priorities = type === "tarifa_publicada" ? []
     : filterMonth(alerts, month || undefined).filter(({ level, programType }) => programType === "bloqueo" && PENDING.has(level));
@@ -51,9 +58,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         <Metric label="Sillas disponibles" value={totals.free} detail="Sobre los bloqueos activos" icon={CircleCheck} tone="green" />
         <Metric label="Salidas prioritarias" value={totals.urgent} detail="Alertas negras o rojas" icon={CircleAlert} tone="orange" />
         <Metric label="Sillas por gestionar" value={totals.exposed} detail="Disponibles en salidas prioritarias" icon={Ticket} tone="orange" />
-          <Metric label="Sillas vendidas" value={sold.total} detail="Sobre los bloqueos activos" icon={Armchair} />
-          <Metric label="Sillas separadas" value={held.total} detail="Pendientes de venta" icon={Bookmark} />
-        <Metric label="Reservas activas" value={bookings.activeBookings} detail="Sin incluir separaciones" icon={ClipboardList} />
+        <Metric label="Sillas vendidas" value={sold.total} detail="Sobre los bloqueos activos" icon={Armchair} />
+        <Metric label="Sillas separadas" value={held.total} detail="Pendientes de venta" icon={Bookmark} />
+        <Metric label="Reservas activas" value={activeBookings.total} detail="Sin incluir separaciones" icon={ClipboardList} />
         {can("bookings.view", role) ? (
           <Link href="/admin/operaciones/reservas" className="grid rounded-2xl hover:ring-2 hover:ring-mt-blue">
             {documents}
@@ -61,8 +68,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         ) : documents}
       </div>
       <div className="grid grid-cols-[minmax(0,1.7fr)_minmax(245px,1fr)] gap-[13px]">
-          <MonthlySeatsPanel data={monthly.map((point) => ({ month: point.month, ...point[primaryType] }))} />
-          <DistributionPanel counts={distribution.counts} />
+        <MonthlySeatsPanel data={monthly.map((point) => ({ month: point.month, ...point[primaryType] }))} />
+        <DistributionPanel counts={distribution.counts} />
       </div>
       <DimensionPanel key={dimension} dimension={dimension} month={month} groups={groups} />
       <Panel

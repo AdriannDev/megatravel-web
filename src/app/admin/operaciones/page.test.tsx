@@ -31,16 +31,19 @@ const alerts = levels.map((level, index) => alertItem({
 const render = async (params: Record<string, string> = {}) =>
   renderToStaticMarkup(await DashboardPage({ searchParams: Promise.resolve(params) }));
 const dataRows = (html: string) => html.split("Prioridades comerciales").at(-1)?.match(/class="mt-excel-data-row/g)?.length ?? 0;
+const blockStats = {
+  activeBookings: 4, documentsToReview: 3, heldSeats: 2,
+  advisors: [{ key: "a", label: "Asesor A", sold: 2, held: 2, bookings: 4 }],
+  agencies: [{ key: "b", label: "Agencia B", sold: 2, held: 2, bookings: 4 }],
+};
 
 beforeEach(() => {
   vi.mocked(verifySession).mockResolvedValue({ userId: "user-1", role: "producto" } as Awaited<ReturnType<typeof verifySession>>);
   vi.mocked(listOperationRows).mockResolvedValue(rows);
   vi.mocked(listAlerts).mockResolvedValue(alerts);
-  vi.mocked(bookingStats).mockResolvedValue({
-    activeBookings: 4, documentsToReview: 3, heldSeats: 2,
-    advisors: [{ key: "a", label: "Asesor A", sold: 2, held: 2, bookings: 4 }],
-    agencies: [{ key: "b", label: "Agencia B", sold: 2, held: 2, bookings: 4 }],
-  });
+  vi.mocked(bookingStats).mockImplementation(async ({ type }) => type === "tarifa_publicada" ? {
+    activeBookings: 0, documentsToReview: 0, heldSeats: 0, advisors: [], agencies: [],
+  } : blockStats);
 });
 afterEach(() => vi.resetAllMocks());
 
@@ -115,6 +118,21 @@ test("published fares use their own inventory and omit block priorities", async 
   expect(html).toContain("2 salidas: Disponibles 1, Vendidos 0, Cerrados y anulados 0, Sin cupo 1.");
   expect(dataRows(html)).toBe(0);
 });
+
+test.each([["todos", 6, 4], ["bloqueo", 4, 3], ["tarifa_publicada", 2, 1]])(
+  "combines active bookings and documents for tipo=%s and the selected month", async (tipo, active, documents) => {
+    vi.mocked(bookingStats).mockImplementation(async ({ type }) => type === "tarifa_publicada" ? {
+      activeBookings: 2, documentsToReview: 1, heldSeats: 1, advisors: [], agencies: [],
+    } : blockStats);
+    const html = await render({ tipo, mes: "2027-04" });
+    expect(html).toMatch(new RegExp(`Reservas activas<.*?>${active}</strong>`));
+    expect(html).toMatch(new RegExp(`Pasajeros con documentos por revisar<.*?>${documents}</strong>`));
+    expect(vi.mocked(bookingStats).mock.calls).toEqual([
+      ...(tipo === "tarifa_publicada" ? [] : [[{ month: "2027-04" }]]),
+      ...(tipo === "bloqueo" ? [] : [[{ month: "2027-04", type: "tarifa_publicada" }]]),
+    ]);
+  },
+);
 
 test("R1 «Prioridades comerciales» shows the first 7 pending alerts and links to every alert", async () => {
   const html = await render();
