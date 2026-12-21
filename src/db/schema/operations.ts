@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, date, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, text, timestamp, unique, uuid, varchar } from "drizzle-orm/pg-core";
+import { check, date, index, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, text, timestamp, unique, uuid, varchar } from "drizzle-orm/pg-core";
 import { users } from "../schema.ts";
 import { audit, departures } from "./catalog.ts";
 
@@ -69,11 +69,25 @@ export const operationDeadlines = pgTable("operation_deadlines", {
   ...audit(),
 });
 
+export const agencies = pgTable("agencies", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  normalizedKey: text("normalized_key").notNull().unique(),
+});
+
+export const advisors = pgTable("advisors", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  normalizedKey: text("normalized_key").notNull().unique(),
+});
+
 export const bookings = pgTable("bookings", {
   id: uuid("id").primaryKey().defaultRandom(),
   departureId: departureId(),
   advisor: varchar("advisor", { length: 80 }),
   agency: varchar("agency", { length: 80 }).notNull(),
+  advisorId: uuid("advisor_id").references(() => advisors.id, { onDelete: "restrict" }),
+  agencyId: uuid("agency_id").references(() => agencies.id, { onDelete: "restrict" }),
   agencyCity: varchar("agency_city", { length: 80 }),
   externalId: varchar("external_id", { length: 50 }),
   bookedOn: date("booked_on"),
@@ -87,6 +101,8 @@ export const bookings = pgTable("bookings", {
   cancelledBy: uuid("cancelled_by").references(() => users.id, { onDelete: "restrict" }),
   ...audit(),
 }, (table) => [
+  index("bookings_advisor_id_idx").on(table.advisorId),
+  index("bookings_agency_id_idx").on(table.agencyId),
   check("bookings_agency_required", sql`btrim(${table.agency}) <> ''`),
   check("bookings_held_seats_by_kind", sql`(${table.kind} = 'separacion' AND ${table.heldSeats} IS NOT NULL AND ${table.heldSeats} > 0)
     OR (${table.kind} = 'reserva' AND ${table.heldSeats} IS NULL)`),

@@ -1333,6 +1333,55 @@ test("0020 migrates legacy passports, validates documents and holds, and rolls b
   }
 });
 
+test("0021 links legacy booking variants to the same list items and rolls back without changing bookings", async () => {
+  const { db, create, migrate, migrationsFolder, migrateNext, dispose, rewriteSql } = ownSchema(21);
+  try {
+    await create();
+    await migrate(migrationsFolder);
+    const [program] = (await db.execute(sql`
+      insert into programs (mtpe_code, title, days, nights) values (22003, 'Prueba de listas', 2, 1) returning id
+    `)).rows;
+    const [departure] = (await db.execute(sql`
+      insert into departures (program_id, date, quota_visible, price_double)
+      values (${program.id}, '2099-04-01', true, 100) returning id
+    `)).rows;
+    const original = (await db.execute(sql`
+      insert into bookings (departure_id, agency, advisor) values
+        (${departure.id}, 'agencia súr', 'Ána Núñez'),
+        (${departure.id}, 'AGENCIA  SUR', 'ana nunez'),
+        (${departure.id}, ' Agencia Sur ', null)
+      returning id, agency, advisor
+    `)).rows;
+
+    await migrateNext();
+    const { rows: agencies } = await db.execute(sql`select * from agencies`);
+    const { rows: advisors } = await db.execute(sql`select * from advisors`);
+    expect(agencies).toMatchObject([{ name: "AGENCIA SUR", normalized_key: "AGENCIA SUR" }]);
+    expect(advisors).toMatchObject([{ name: "ANA NUNEZ", normalized_key: "ANA NUNEZ" }]);
+    const read = () => db.execute(sql`select id, agency, advisor, agency_id, advisor_id from bookings`);
+    expect((await read()).rows).toEqual(expect.arrayContaining(original.map((row) => ({
+      ...row, agency_id: agencies[0].id, advisor_id: row.advisor === null ? null : advisors[0].id,
+    }))));
+    const { rows: [normalized] } = await db.execute(sql`
+      select booking_list_key(${" \tAgencia SU\u0301R\u00a0 "}) as agency, booking_list_key('áNa Núñez') as advisor
+    `);
+    expect(normalized).toEqual({ agency: agencies[0].normalized_key, advisor: advisors[0].normalized_key });
+    await expect(db.execute(sql`delete from agencies`)).rejects.toMatchObject({ cause: { code: "23001" } });
+
+    const down = readFileSync("drizzle/rollback/0021_booking_lists.down.sql", "utf8").split("--> statement-breakpoint");
+    await db.transaction(async (tx) => {
+      for (const statement of down) await tx.execute(sql.raw(rewriteSql(statement)));
+    });
+    await expect(read()).rejects.toMatchObject({ cause: { code: "42703" } });
+    await expect(db.execute(sql`select * from advisors`)).rejects.toMatchObject({ cause: { code: "42P01" } });
+    expect((await db.execute(sql`select id, agency, advisor from bookings`)).rows).toEqual(expect.arrayContaining(original));
+    await migrateNext();
+    expect((await read()).rows).toHaveLength(3);
+  } finally {
+    await dispose();
+  }
+});
+
 test("spec 015 R1: defaults settings and country lists to empty arrays", async () => {
   const { rows: defaults } = await getDb().execute(sql`
     insert into settings default values
