@@ -262,13 +262,13 @@ test("R5 keeps a booking draft on conflict, marks refreshed fields and retries w
 });
 
 test("R5 keeps the passenger and booking draft when the server rejects the available seats", async () => {
-  vi.mocked(saveBookingAction).mockResolvedValueOnce({ error: "validation", message: "Solo quedan 0 cupos en esta salida" });
+  vi.mocked(saveBookingAction).mockResolvedValueOnce({ error: "validation", message: "No quedan cupos en esta salida" });
   const harness = mount();
   const [key] = newKeys(harness.tree);
   change(harness, "agency", "Mundo Tours");
   change(harness, `name:${key}`, "Ana Pérez");
   const tree = await submit(harness);
-  expect(queryByName(tree, "Solo quedan 0 cupos en esta salida")).toBeDefined();
+  expect(queryByName(tree, "No quedan cupos en esta salida")).toBeDefined();
   expect(field(tree, "agency").props.value).toBe("Mundo Tours");
   expect(field(tree, `name:${key}`).props.value).toBe("Ana Pérez");
   expect(refresh).toHaveBeenCalledOnce();

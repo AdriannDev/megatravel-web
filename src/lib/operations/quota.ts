@@ -39,6 +39,12 @@ export function minimumQuotaMessage(occupied: number) {
   return `El cupo total no puede ser menor que los vendidos y separados (${occupied})`;
 }
 
+export function insufficientSeatsMessage(available: number) {
+  if (available <= 0) return "No quedan cupos en esta salida";
+  if (available === 1) return "Solo queda 1 cupo en esta salida";
+  return `Solo quedan ${available} cupos en esta salida`;
+}
+
 /** The caller owns the transaction and invalidates the public catalog after it commits. */
 export async function recalculateQuota(tx: OperationsTx, departureId: string, actorId: string): Promise<number> {
   const locked = await lockOperation(tx, departureId);
@@ -72,7 +78,7 @@ export async function addMovement(input: MovementInput, transaction?: Operations
     const { current, sold, held } = await quotaBalance(tx, departureId, locked.operation.initialQuota);
     const total = current + delta;
     if (origin === "operaciones" && total < sold + held) {
-      return { ...VALIDATION, message: `Solo quedan ${current - sold - held} cupos en esta salida` };
+      return { ...VALIDATION, message: insufficientSeatsMessage(current - sold - held) };
     }
     if (total < 0 || total > MAX_QUOTA) return VALIDATION;
     if (total < sold + held) return { ...VALIDATION, message: minimumQuotaMessage(sold + held) };

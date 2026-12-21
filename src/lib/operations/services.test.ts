@@ -54,6 +54,19 @@ const validation = { error: "validation" };
 const forbidden = { error: "forbidden" };
 const conflict = { error: "conflict" };
 
+test.each([
+  [0, "No quedan cupos en esta salida"],
+  [1, "Solo queda 1 cupo en esta salida"],
+  [2, "Solo quedan 2 cupos en esta salida"],
+])("rejects a quota return with %i seats available", async (available, message) => {
+  const departureId = await departure(4);
+  const hold = await createBooking({ departureId, agency: "Agencia", kind: "separacion", heldSeats: 4 - available });
+  if ("error" in hold) throw new Error(hold.error);
+
+  expect(await addMovement({ departureId, kind: "devuelto", delta: -(available + 1), reason: "Ajuste" }))
+    .toEqual({ error: "validation", message });
+});
+
 test("holds seats against sales and other holds and releases them on return", async () => {
   const departureId = await departure(9);
   const sale = await createBooking({ departureId, agency: "Agencia", passengers: [{ name: "Viajera A" }, { name: "Viajero B" }] });
@@ -98,7 +111,7 @@ test.each([[3, 3], [6, 0]])("completes a hold of five with %i passengers and lea
   if ("error" in hold) throw new Error(hold.error);
   const target = { bookingId: hold.booking.id, version: hold.booking.version, externalId: "PRUEBA-002" };
   const travelers = (length: number) => Array.from({ length }, (_, index) => ({ name: `Pasajero ${index}` }));
-  expect(await completeSeparation({ ...target, passengers: travelers(7) })).toEqual({ error: "validation", message: "Solo quedan 1 cupos en esta salida" });
+  expect(await completeSeparation({ ...target, passengers: travelers(7) })).toEqual({ error: "validation", message: "Solo queda 1 cupo en esta salida" });
   as("ventas");
   expect(await completeSeparation({ ...target, passengers: travelers(count) })).toEqual(forbidden);
   as("reservas");
@@ -204,7 +217,7 @@ test.each([4, 3])("R1/R2: four bookings started together share a quota of %i", a
   const accepted = results.filter((result) => "booking" in result);
   expect(accepted).toHaveLength(quota);
   expect(results.filter((result) => "error" in result)).toEqual(
-    quota === 4 ? [] : [{ error: "validation", message: "Solo quedan 0 cupos en esta salida" }],
+    quota === 4 ? [] : [{ error: "validation", message: "No quedan cupos en esta salida" }],
   );
   const listed = await listBookings(departureId);
   expect(listed).toHaveProperty("bookings", expect.arrayContaining(accepted.map(({ booking }) =>
@@ -224,7 +237,7 @@ test("concurrent passenger adds to different bookings compete for the same quota
   const results = await Promise.all([first.booking, second.booking].map(({ id }) =>
     addPassenger({ bookingId: id, name: "Ana" })));
   expect(results.filter((result) => !("error" in result))).toHaveLength(1);
-  expect(results).toContainEqual({ error: "validation", message: "Solo quedan 0 cupos en esta salida" });
+  expect(results).toContainEqual({ error: "validation", message: "No quedan cupos en esta salida" });
   expect(await publicRow(departureId)).toMatchObject({ quota: 0 });
   expect(await history(departureId)).toHaveLength(1);
 });

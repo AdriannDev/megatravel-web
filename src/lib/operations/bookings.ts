@@ -5,7 +5,7 @@ import { invalidatePublicCatalog } from "../content/cache";
 import { isQuota } from "../content/departures";
 import { isId, VALIDATION } from "../content/programs";
 import { CONFLICT, FORBIDDEN, lockOperation, operationActor, optionalDate, optionalText, recordAudit, requiredText, validTarget, versionedBy, type OperationsTx } from "./audit";
-import { quotaBalance, recalculateQuota } from "./quota";
+import { insufficientSeatsMessage, quotaBalance, recalculateQuota } from "./quota";
 
 type Booking = typeof bookings.$inferSelect;
 // The expand migration retains these columns for rollback.
@@ -135,7 +135,7 @@ async function checkAvailableSeats(tx: OperationsTx, { departure, operation }: N
   const { current, sold, held } = await quotaBalance(tx, departure.id, operation.initialQuota);
   const available = current - sold - held;
   if (count <= available + credit) return null;
-  return { ...VALIDATION, message: `Solo quedan ${available} cupos en esta salida` };
+  return { ...VALIDATION, message: insufficientSeatsMessage(available) };
 }
 
 export async function createBooking(input: BookingCreation) {
