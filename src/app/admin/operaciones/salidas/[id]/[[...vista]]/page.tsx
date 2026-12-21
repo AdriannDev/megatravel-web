@@ -4,6 +4,7 @@ import { verifySession } from "../../../../../../lib/auth/dal";
 import type { Role } from "../../../../../../lib/auth/session";
 import { can } from "../../../../../../lib/content/permissions";
 import { departureDetail } from "../../../../../../lib/operations/detail";
+import { logServerError } from "../../../../../../lib/log-server-error";
 import { LoadFailed, Loading } from "../../../programas/_programas/sheet";
 import { DepartureFrame, PRIVATE_VIEWS, type FichaViewProps } from "./_ficha/frame";
 import { detailPath, VIEWS, type FichaView } from "./_ficha/paths";
@@ -44,7 +45,7 @@ export default async function DepartureDetailPage({ params }: { params: Params }
 }
 
 async function Detail({ id, view, role }: { id: string; view: FichaView; role: Role }) {
-  const detail = await departureDetail(id).catch(() => undefined);
+  const detail = await departureDetail(id).catch((error) => logServerError("departureDetail", error, undefined));
   if (detail === undefined) return <LoadFailed what="la salida" href={detailPath(id)} />;
   if (!detail) notFound();
   const Render = RENDERERS[view];

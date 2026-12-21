@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { DM_Sans, Manrope } from "next/font/google";
 import { cookies } from "next/headers";
 import { Suspense, type ReactNode } from "react";
+import { logServerError } from "../../lib/log-server-error";
 import CmsShell from "./_shell/shell";
 
 export const metadata = {
@@ -28,7 +29,7 @@ async function SessionShell() {
   const allowed = (Object.keys(PERMISSIONS) as (keyof typeof PERMISSIONS)[]).filter((action) => can(action, session.role));
   // Spec 019 R8: unread notices of this user for the bell and the «Alertas de acción» counter; streamed, never blocking.
   const notices = can("operations.alerts.read", session.role)
-    ? import("../../lib/operations/alert-list").then(({ unreadAlerts }) => unreadAlerts(session.userId)).catch(() => null)
+    ? import("../../lib/operations/alert-list").then(({ unreadAlerts }) => unreadAlerts(session.userId)).catch((error) => logServerError("unreadAlerts", error, null))
     : undefined;
   return (
     <CmsShell

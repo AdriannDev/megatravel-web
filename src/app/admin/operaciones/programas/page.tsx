@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { verifySession } from "../../../../lib/auth/dal";
 import { can } from "../../../../lib/content/permissions";
 import { listOperationRows } from "../../../../lib/operations/rows";
+import { logServerError } from "../../../../lib/log-server-error";
 import { PageHeader } from "../../_ui/page-header";
 import { buttonPrimary, buttonSecondary } from "../../_ui/styles";
 import { programPath, programSummaries } from "./_programas/catalog";
@@ -19,7 +20,7 @@ export default function ProgramsPage() {
 /** Spec 019 §2 «Programas»: catalog of the programs with departures from today (D8); programs and departures are born in the CMS (D4). */
 async function ProgramsView() {
   const { role } = await verifySession();
-  const rows = await listOperationRows().catch(() => null);
+  const rows = await listOperationRows().catch((error) => logServerError("listOperationRows", error, null));
   return (
     <main className="grid gap-4 p-4 pb-12 sm:p-6">
       <PageHeader title="Programas" description="Consulta el catálogo del Panel y sus fechas de viaje." actions={<>

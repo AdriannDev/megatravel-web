@@ -7,6 +7,7 @@ import { formatShortDate } from "../../../../../lib/content/format";
 import { formatMtpe, parseMtpe } from "../../../../../lib/content/mtpe";
 import { can } from "../../../../../lib/content/permissions";
 import { listOperationRows, type OperationRow } from "../../../../../lib/operations/rows";
+import { logServerError } from "../../../../../lib/log-server-error";
 import { PageHeader } from "../../../_ui/page-header";
 import { buttonPrimary, buttonSecondary } from "../../../_ui/styles";
 import { AlertLevelBadge } from "../../_ui/alert-level";
@@ -37,7 +38,7 @@ export default function ProgramPage({ params }: { params: Params }) {
 async function ProgramView({ params }: { params: Params }) {
   const [{ codigo }, { role }] = await Promise.all([params, verifySession()]);
   const code = parseMtpe(decodeURIComponent(codigo));
-  const rows = code === null ? [] : await listOperationRows().catch(() => null);
+  const rows = code === null ? [] : await listOperationRows().catch((error) => logServerError("listOperationRows", error, null));
   if (!rows) return <main className="p-4 sm:p-6"><LoadFailed what="el programa" href={programPath(codigo)} /></main>;
 
   const departures = code === null ? [] : rows.filter((row) => row.mtpe === formatMtpe(code));

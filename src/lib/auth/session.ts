@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { and, eq, gt } from "drizzle-orm";
+import { and, eq, gt, lte } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import { sessions, users } from "../../db/schema";
 
@@ -36,6 +36,10 @@ export async function createSession(userId: string, db: Db = getDb()) {
   const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
   await db.insert(sessions).values({ id: hashToken(token), userId, expiresAt });
   return { token, expiresAt };
+}
+
+export async function purgeExpiredSessions() {
+  await getDb().delete(sessions).where(lte(sessions.expiresAt, new Date()));
 }
 
 export function validateSessionToken(token: string): Promise<Session | null> {

@@ -7,6 +7,7 @@ import { can } from "../../../../lib/content/permissions";
 import { listBannerMediaOptions } from "../../../../lib/media/banners";
 import { publicMediaUrl } from "../../../../lib/media/storage";
 import { listBookingItems, type BookingListKind } from "../../../../lib/operations/booking-lists";
+import { logServerError } from "../../../../lib/log-server-error";
 import { PageHeader } from "../../_ui/page-header";
 import { BookingCatalog, CatalogEditor, SimpleCatalogList, type Item } from "../_catalogos/editor";
 
@@ -45,7 +46,7 @@ export default async function CatalogPage({ params }: { params: Promise<{ tipo: 
       : listCatalogItems(kind))),
     tab.slug === "tours-opcionales" ? listBannerMediaOptions() : [],
     "bookingKind" in tab ? listBookingItems(tab.bookingKind) : [],
-  ]).catch(() => [null, [], []] as const);
+  ]).catch((error) => logServerError("loadAdminCatalog", error, [null, [], []] as const));
   const items = rows && Object.fromEntries(KINDS.map((kind, index) => [kind, rows[index]])) as Record<CatalogKind, Item[]>;
   const images = Object.fromEntries(media.map(({ id, url }) => [id, url]));
 

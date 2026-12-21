@@ -7,6 +7,7 @@ import { parsePublicProgramCode } from "../../../../../lib/content/public-detail
 import { DocumentTooLarge, MAX_DOCUMENT_BYTES, MAX_PROJECTION_BYTES, projectProgramDocument } from "../../../../../lib/documents/program";
 import { renderProgramDocument } from "../../../../../lib/documents/render";
 import { getProgramMedia } from "../../../../../lib/media/program-media";
+import { logServerError } from "../../../../../lib/log-server-error";
 
 const REQUEST_MS = 5000;
 const MAX_RENDERS = 2;
@@ -112,7 +113,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ cod
     let photo: Awaited<ReturnType<typeof getDocumentGalleryPhoto>> | null;
     activeRenders++;
     try {
-      photo = kind === "conditions" ? undefined : await getDocumentGalleryPhoto(code).catch(() => null);
+      photo = kind === "conditions" ? undefined : await getDocumentGalleryPhoto(code).catch((error) => logServerError("getDocumentGalleryPhoto", error, null));
       checkDeadline();
       output = await renderProgramDocument(document, kind, checkDeadline, photo ?? undefined);
     } finally {

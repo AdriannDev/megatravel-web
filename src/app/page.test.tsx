@@ -89,6 +89,19 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllEnvs());
 
+test("logs a failed agency read without interrupting the catalog", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const cause = Object.assign(new Error("private host"), { code: "08006" });
+    vi.mocked(getAgencyConfig).mockRejectedValueOnce(new Error("private query params", { cause }));
+
+    expect(await render()).toContain("Crucero por Perú 1");
+    expect(log.mock.calls).toEqual([["getAgencyConfig Error 08006"]]);
+  } finally {
+    log.mockRestore();
+  }
+});
+
 test("indexes the clean catalogue on its public host and shares the public hero on social cards", async () => {
   vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://viajes.example");
   vi.stubEnv("SEO_INDEXABLE", "1");

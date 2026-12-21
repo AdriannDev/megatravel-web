@@ -22,15 +22,16 @@ import { isIndexableHost } from "../lib/content/public-origin";
 import { buildPublicProgramPath } from "../lib/content/public-program-url";
 import { getPublicActiveBanners } from "../lib/media/banners";
 import { getPublicMegaBlogPosts } from "../lib/media/blog";
+import { logServerError } from "../lib/log-server-error";
 
 type HomePageProps = { searchParams: Promise<RawCatalogParams> };
 
 const catalogKeys = Object.keys(parseCatalogParams({}));
-const loadBanners = cache(() => getPublicActiveBanners().catch(() => null));
+const loadBanners = cache(() => getPublicActiveBanners().catch((error) => logServerError("getPublicActiveBanners", error, null)));
 
 export async function generateMetadata({ searchParams }: HomePageProps): Promise<Metadata> {
   const [raw, requestHeaders] = await Promise.all([searchParams, headers()]);
-  const [banners, catalog] = await Promise.all([loadBanners(), listPublishedCatalog({}).catch(() => null)]);
+  const [banners, catalog] = await Promise.all([loadBanners(), listPublishedCatalog({}).catch((error) => logServerError("listPublishedCatalog", error, null))]);
   const demo = isHomeDemoEnabled() && !catalog?.catalogTotal;
   const heroImages = (banners?.hero ?? []).map(({ media }) => media?.kind === "image" ? media : null);
   const cardImages = catalog?.items.map(({ code }) => catalog.cardImages?.[code]) ?? [];
@@ -75,10 +76,10 @@ async function CatalogPage({ searchParams }: HomePageProps) {
   const raw = await searchParams;
   const query = parseCatalogParams(raw);
   const [realCatalog, agency, realBanners, posts, requestHeaders] = await Promise.all([
-    listPublishedCatalog(raw).catch(() => null),
-    getAgencyConfig().catch(() => null),
+    listPublishedCatalog(raw).catch((error) => logServerError("listPublishedCatalog", error, null)),
+    getAgencyConfig().catch((error) => logServerError("getAgencyConfig", error, null)),
     loadBanners(),
-    getPublicMegaBlogPosts().catch(() => null),
+    getPublicMegaBlogPosts().catch((error) => logServerError("getPublicMegaBlogPosts", error, null)),
     headers(),
   ]);
   // Local design review only: HOME_DEMO_CATALOG=1 fills an empty or unavailable catalog with fictitious programs.

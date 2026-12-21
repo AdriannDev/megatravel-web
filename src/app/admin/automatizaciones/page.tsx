@@ -4,6 +4,7 @@ import { automationLog, listDepartures } from "../../../lib/content/board";
 import { formatMtpe } from "../../../lib/content/mtpe";
 import { can } from "../../../lib/content/permissions";
 import { hoursSince } from "../../../lib/content/time";
+import { logServerError } from "../../../lib/log-server-error";
 import { PageHeader } from "../_ui/page-header";
 import { buttonPrimary, field } from "../_ui/styles";
 
@@ -40,8 +41,8 @@ export default async function AutomationsPage({ searchParams }: { searchParams: 
 
 async function AutomationHistory({ selection }: { selection: string }) {
   const [departures, log] = await Promise.all([
-    listDepartures({ tab: "todas" }).catch(() => null),
-    automationLog({ days: Math.ceil(hoursSince(new Date(0)) / 24) }).catch(() => null),
+    listDepartures({ tab: "todas" }).catch((error) => logServerError("listDepartures", error, null)),
+    automationLog({ days: Math.ceil(hoursSince(new Date(0)) / 24) }).catch((error) => logServerError("automationLog", error, null)),
   ]);
   const selected = departures?.find((item) => item.id === selection);
   const quotas = selected && log?.quotas.filter((change) => change.departureId === selection);
