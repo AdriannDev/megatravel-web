@@ -3,27 +3,29 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { verifySession } from "../../../lib/auth/dal";
 import { listCatalogItems, type CatalogKind } from "../../../lib/content/catalogs";
 import { getContentSettings } from "../../../lib/content/settings";
+import { listBookingItems } from "../../../lib/operations/booking-lists";
 import { listBannerMediaOptions } from "../../../lib/media/banners";
 import { byName, findAll, mountHooks, queryByName, textOf } from "../../../components/programs/detail/hook-harness";
 import { MediaPicker } from "../_picker/media-picker";
 import { queuedTransitions } from "../_picker/queued-transitions";
 import { ConfirmDelete } from "../_ui/confirm-delete";
 import { useToast } from "../_ui/toast";
-import { CatalogEditor, ItemForm, saveCatalog, SimpleCatalogList } from "./_catalogos/editor";
+import { BookingCatalog, CatalogEditor, ItemForm, saveCatalog, SimpleCatalogList } from "./_catalogos/editor";
 import CatalogPage from "./[tipo]/page";
-import { upsertCatalogItemAction } from "./actions";
+import { mergeBookingListItemsAction, renameBookingListItemAction, upsertCatalogItemAction } from "./actions";
 
 const refresh = vi.fn();
 const toast = vi.fn();
 vi.mock("react", { spy: true });
 vi.mock("../../../lib/auth/dal", () => ({ verifySession: vi.fn() }));
 vi.mock("../../../lib/content/catalogs", () => ({ listCatalogItems: vi.fn() }));
+vi.mock("../../../lib/operations/booking-lists", () => ({ listBookingItems: vi.fn() }));
 vi.mock("../../../lib/media/storage", () => ({ publicMediaUrl: (key: string) => "https://media.test/" + key }));
 vi.mock("../../../lib/media/banners", () => ({ listBannerMediaOptions: vi.fn() }));
 vi.mock("../../../lib/media/picker-actions", () => ({ listPickerMediaAction: vi.fn() }));
 vi.mock("../../../lib/content/settings", () => ({ getContentSettings: vi.fn() }));
 vi.mock("../_ui/toast", () => ({ useToast: vi.fn() }));
-vi.mock("./actions", () => ({ upsertCatalogItemAction: vi.fn(), updateContentSettingsAction: vi.fn() }));
+vi.mock("./actions", () => ({ renameBookingListItemAction: vi.fn(), mergeBookingListItemsAction: vi.fn(), upsertCatalogItemAction: vi.fn(), updateContentSettingsAction: vi.fn() }));
 vi.mock("../programas/actions", () => ({ previewDelete: vi.fn(), confirmDelete: vi.fn() }));
 vi.mock("next/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/navigation")>()), useRouter: () => ({ refresh }),
@@ -211,4 +213,76 @@ test("changes and clears the airline logo through its dedicated picker", () => {
   ui.act(() => (byName(ui.tree, "Quitar logo", "button").props.onClick as () => void)());
   expect(logo()).toBe("");
   expect(byName(ui.tree, "Añadir logo", "button")).toBeDefined();
+});
+
+const entries = [{ id: "a", name: "VIAJES SOL" }, { id: "b", name: "SOL VIAJES" }];
+test.each([
+  ["agencias", "agency", "administrador", true], ["asesores", "advisor", "producto", true],
+  ["agencias", "agency", "marketing", false], ["asesores", "advisor", "ventas", false], ["agencias", "agency", "reservas", false],
+] as const)("029 R8 %s is visible with the controls permitted for %s / %s", async (slug, kind, role, writable) => {
+  vi.mocked(listBookingItems).mockResolvedValue(entries);
+  const markup = await html(slug, role);
+  expect(listBookingItems).toHaveBeenCalledExactlyOnceWith(kind);
+  for (const title of ["Agencias", "Asesores"]) expect(markup).toContain(`<span>${title}</span>`);
+  expect(markup).toContain("VIAJES SOL");
+  expect(markup.includes("Solo lectura")).toBe(!writable);
+  for (const action of ["Renombrar", "Unir"]) expect(markup.includes(`aria-label="${action} VIAJES SOL"`)).toBe(writable);
+});
+
+test("029 R8 shows both new links from the existing catalogs and handles failed list reads", async () => {
+  const markup = await html("paises");
+  expect(markup).toContain("/admin/catalogos/agencias");
+  expect(markup).toContain("/admin/catalogos/asesores");
+  expect(listBookingItems).not.toHaveBeenCalled();
+  vi.mocked(listBookingItems).mockRejectedValue(new Error("db"));
+  expect(await html("asesores")).toContain("No se pudo cargar esta sección.");
+});
+
+function openBookingCatalog(action: "Renombrar" | "Unir") {
+  hooks();
+  const ui = mountHooks(BookingCatalog, { kind: "agency", title: "Agencias", items: entries, canWrite: true }, undefined, ["Alert"]);
+  ui.act(() => (byName(ui.tree, `${action} VIAJES SOL`, "button").props.onClick as () => void)());
+  const control = () => findAll(ui.tree, (element) => element.type === (action === "Unir" ? "select" : "input"))[0];
+  return {
+    ui, control,
+    change: (value: string) => ui.act(() => (control().props.onChange as (event: object) => void)({ currentTarget: { value } })),
+    submit: async () => {
+      const [form] = findAll(ui.tree, (element) => element.type === "form");
+      ui.act(() => (form.props.onSubmit as (event: object) => void)({ preventDefault: vi.fn() }));
+      await settle();
+      return ui.render();
+    },
+  };
+}
+
+test("029 R8 preserves a rejected rename and displays the canonical name on success", async () => {
+  vi.mocked(renameBookingListItemAction).mockResolvedValueOnce({ error: "validation" })
+    .mockResolvedValueOnce({ item: { id: "a", name: "SOL NORTE" } });
+  const { control, change, submit } = openBookingCatalog("Renombrar");
+  change("Sol Viajes");
+  expect(textOf(await submit())).toContain("El nombre o código no puede repetirse.");
+  expect(control().props.value).toBe("Sol Viajes");
+  expect(refresh).not.toHaveBeenCalled();
+  change("Sol norte");
+  const result = await submit();
+  expect(renameBookingListItemAction).toHaveBeenLastCalledWith("agency", "a", "Sol norte");
+  expect(byName(result, "Renombrar SOL NORTE", "button")).toBeDefined();
+  expect(refresh).toHaveBeenCalledOnce();
+});
+
+test.each([["conflict", "cambi"], ["forbidden", "rol"]] as const)("029 R8 confirms a distinct destination and retains it on %s", async (error, copy) => {
+  vi.mocked(mergeBookingListItemsAction).mockResolvedValueOnce({ error })
+    .mockResolvedValueOnce({ item: { id: "b", name: "SOL VIAJES PERÚ" } });
+  const { ui, control, change, submit } = openBookingCatalog("Unir");
+  expect(findAll(control(), (element) => element.type === "option").map(({ props }) => props.value)).toEqual(["", "b"]);
+  change("b");
+  expect(textOf(ui.tree)).toMatch(/reservas de VIAJES SOL pasarán a SOL VIAJES/);
+  expect(mergeBookingListItemsAction).not.toHaveBeenCalled();
+  expect(textOf(await submit())).toContain(copy);
+  expect(control().props.value).toBe("b");
+  const result = await submit();
+  expect(mergeBookingListItemsAction).toHaveBeenLastCalledWith("agency", "a", "b");
+  expect(textOf(result)).not.toContain("VIAJES SOL");
+  expect(byName(result, "Renombrar SOL VIAJES PERÚ", "button")).toBeDefined();
+  expect(refresh).toHaveBeenCalledOnce();
 });
