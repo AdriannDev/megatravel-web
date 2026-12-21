@@ -93,7 +93,11 @@ test.each([["next-router-prefetch", "1"], ["purpose", "prefetch"]])("prefetch pr
 
 test("/admin without a valid session still redirects to login, and its exceptions still pass", async () => {
   vi.mocked(validateSessionToken).mockResolvedValueOnce(null);
-  for (const response of [await proxy(request("/admin")), await proxy(request("/admin/programas", { cookie: "bad" }))]) {
+  for (const response of [
+    await proxy(request("/admin")),
+    await proxy(request("/admin/ruta-desconocida")),
+    await proxy(request("/admin/programas", { cookie: "bad" })),
+  ]) {
     expect(response.status).toBe(307);
     expect(response.headers.get("location")).toBe("http://evil.example:8080/admin/login");
   }
