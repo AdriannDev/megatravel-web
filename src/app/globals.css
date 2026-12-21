@@ -283,6 +283,11 @@
    <table class="mt-excel-grid"> con filas .mt-excel-data-row ([data-selected] si está marcada) o .mt-excel-group-row.
    Columnas congeladas: .mt-excel-frozen en th y td (con style={{ insetInlineStart }} desde la 2.ª) y
    .mt-excel-frozen-edge en la última. Celdas editables: <button class="mt-excel-cell"> que abre su popover. */
+.mt-cms .mt-excel-grid-frame {
+  /* Evita que las etiquetas sr-only de las filas amplíen el scroll de la página. */
+  position: relative;
+}
+
 .mt-cms .mt-excel-grid-frame:focus-visible {
   outline-offset: -2px;
 }
