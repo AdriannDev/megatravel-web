@@ -30,7 +30,7 @@ export function MonthlySeatsPanel({ data, type }: { data: Inventory["monthly"]; 
         <p className={summary}>
           {data.map(({ month, bloqueo, tarifa_publicada: fare }) => {
             const blocks = `Bloqueos, ${bloqueo.sold} sillas vendidas y ${bloqueo.available} disponibles.`;
-            const fares = `Tarifa publicada, ${fare.sold} sillas vendidas y ${fare.available} disponibles (referencial).`;
+            const fares = `Tarifa publicada, ${fare.sold} sillas vendidas y ${fare.available} disponibles.`;
             return `${formatMonth(month)}: ${type === "bloqueo" ? blocks : type === "tarifa_publicada" ? fares : blocks + " " + fares}`;
           }).join(" ")}
         </p>

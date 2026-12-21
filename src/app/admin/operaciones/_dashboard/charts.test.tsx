@@ -22,7 +22,7 @@ test.each(["todos", "bloqueo", "tarifa_publicada"] as const)("monthly series and
   const names = findAll(tree, (element) => element.type === Bar).map((bar) => bar.props.name);
   expect(names).toEqual([
     ...(type === "tarifa_publicada" ? [] : ["Bloqueos · Vendidas", "Bloqueos · Disponibles"]),
-    ...(type === "bloqueo" ? [] : ["Tarifa publicada · Vendidas", "Tarifa publicada · Disponibles (referencial)"]),
+    ...(type === "bloqueo" ? [] : ["Tarifa publicada · Vendidas", "Tarifa publicada · Disponibles"]),
   ]);
   expect(findAll(tree, (element) => element.type === "button").map((button) => button.props["aria-label"])).toEqual(names);
 });

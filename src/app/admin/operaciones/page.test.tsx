@@ -90,8 +90,9 @@ test("Todos shows both subtotals but never pools the two capacities", async () =
   ]) {
     expect(html).toMatch(new RegExp(`${label}.*?>${total}</strong><small[^>]*>Bloqueos ${blocks} · Tarifa publicada ${fares}<`));
   }
-  expect(html).toContain(`Tarifa publicada: ${pct(2 / 9)} (referencial)`);
-  expect(html).toContain("Tarifa publicada: 6 (referencial)");
+  expect(html).not.toMatch(/referencial/i);
+  expect(html).toContain(`Tarifa publicada: ${pct(2 / 9)}`);
+  expect(html).toContain("Tarifa publicada: 6");
   expect(html).toMatch(/Avance de ventas.*?Bloqueos.*?40%.*?4 de 10 sillas vigentes/);
   expect(html).toMatch(/Sillas disponibles.*?Bloqueos.*?>4<\/strong>/);
   expect(html.match(/Solo bloqueos/g)).toHaveLength(3);
@@ -152,13 +153,14 @@ test("published fares use their own inventory and omit block priorities", async 
   expect(html).toContain("?ver=asesor&amp;mes=2027-04&amp;tipo=tarifa_publicada");
   expect(html.match(/No aplica a tarifa publicada/g)).toHaveLength(3);
   expect(html).not.toContain("Ver todas las alertas");
-  expect(html).toMatch(/Avance de ventas.*?<small[^>]*>Tarifa publicada \(referencial\)/);
-  expect(html).toMatch(/Sillas disponibles.*?>4<\/strong><small[^>]*>Tarifa publicada \(referencial\)/);
+  expect(html).not.toMatch(/referencial/i);
+  expect(html).toMatch(/Avance de ventas.*?<small[^>]*>Tarifa publicada · 3 de 9 sillas vigentes/);
+  expect(html).toMatch(/Sillas disponibles.*?>4<\/strong><small[^>]*>Tarifa publicada · Salidas activas/);
   expect(html).toMatch(/Sillas vendidas.*?>3<\/strong><small[^>]*>Tarifa publicada/);
   expect(html).toMatch(/Sillas disponibles.*>4<\/strong>/);
   expect(html).toMatch(/Sillas vendidas<.*?>3<\/strong>/);
   expect(html).toMatch(/Sillas separadas<.*?>2<\/strong>/);
-  expect(html).toContain("Abril de 2027: Tarifa publicada, 3 sillas vendidas y 4 disponibles (referencial).");
+  expect(html).toContain("Abril de 2027: Tarifa publicada, 3 sillas vendidas y 4 disponibles.");
   expect(html).toMatch(/Distribución de salidas<\/h2><p[^>]*>Tarifa publicada</);
   expect(html).toContain("2 salidas: Disponibles 1, Vendidos 0, Cerrados y anulados 0, Sin cupo 1.");
   expect(dataRows(html)).toBe(0);
@@ -191,7 +193,7 @@ test("R1 «Prioridades comerciales» shows the first 7 pending alerts and links 
 test("UX4 R10 each chart panel carries a textual summary and a same-height placeholder until it loads", async () => {
   const html = await render();
   expect(html).toMatch(/Venta de sillas por mes de salida.*Bloqueos y tarifa publicada/);
-  expect(html).toContain("Marzo de 2027: Bloqueos, 15 sillas vendidas y 15 disponibles. Tarifa publicada, 0 sillas vendidas y 0 disponibles (referencial). Abril de 2027: Bloqueos, 2 sillas vendidas y 10 disponibles.");
+  expect(html).toContain("Marzo de 2027: Bloqueos, 15 sillas vendidas y 15 disponibles. Tarifa publicada, 0 sillas vendidas y 0 disponibles. Abril de 2027: Bloqueos, 2 sillas vendidas y 10 disponibles.");
   expect(html).toMatch(/Distribución de salidas.*Bloqueos y tarifa publicada/);
   expect(html).toContain("5 salidas: Disponibles 2, Vendidos 1, Cerrados y anulados 1, Sin cupo 1.");
   expect(html).toContain("5 salidas · Bloqueos 4 · Tarifa publicada 1");

@@ -25,7 +25,7 @@ export function useSeatSeries(type: DashboardType, measures: readonly ("sold" | 
     const lines = measures.map((measure) => {
       const key = `${kind}.${measure}`;
       const available = measure === "available";
-      const label = available ? `Disponibles${fare ? " (referencial)" : ""}` : measure === "sold" ? "Vendidas" : "Separadas";
+      const label = available ? "Disponibles" : measure === "sold" ? "Vendidas" : "Separadas";
       const color = fare || (type === "bloqueo" && available) ? "var(--color-mt-orange-ink)"
         : type === "bloqueo" && measure === "held" ? "var(--color-mt-muted)" : "var(--color-mt-blue)";
       const pattern = `${id}-${kind}-${measure}`;

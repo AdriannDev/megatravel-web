@@ -49,7 +49,7 @@ test.each([
   for (const text of [
     "Consolidado de salidas", "Consulta el catálogo y completa los datos operativos por salida.", "Exportar CSV", "Bloqueos disponibles",
     "Bloqueos por zona", "Bloqueo por aerolínea", "Más filtros", "Columnas", "Limpiar filtros", "Europa Clásica", "Japón Imperial",
-    "Febrero de 2027", "Marzo de 2027", "2 salidas", "Garantizadas", "Sillas de las salidas en operación · Incluye cupos referenciales",
+    "Febrero de 2027", "Marzo de 2027", "2 salidas", "Garantizadas", "Sillas de las salidas en operación · Incluye tarifa publicada",
   ]) expect(html).toContain(text);
   expect(html.includes('aria-label="Editar datos operativos de Europa Clásica, 10 feb. 2027"')).toBe(canEdit);
   expect(html.includes('aria-label="Lista de pasajeros de Europa Clásica, 10 feb. 2027"')).toBe(seesPassengers);

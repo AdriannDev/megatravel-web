@@ -129,7 +129,7 @@ async function queryOperationRows(now: Date, today: string, scope: SQL | undefin
     const webVisible = program.state === "publicado" && isDepartureAvailable(departure, { timezone: timezone ?? lima, now });
     const lastSeats = showsLastSeats({ ...data, lastSeats: departure.lastSeats });
     const webLabel = !webVisible ? "No visible en web" : lastSeats ? "Últimos cupos" : departure.quotaVisible
-      ? `${available} ${operation.type === "tarifa_publicada" ? "referenciales" : "disponibles"}` : "Visible en web";
+      ? `${available} disponibles` : "Visible en web";
 
     const row: OperationRow = {
       departureId: departure.id, programId: departure.programId, mtpe: formatMtpe(program.mtpe), programName: program.name, tier: program.tier,
