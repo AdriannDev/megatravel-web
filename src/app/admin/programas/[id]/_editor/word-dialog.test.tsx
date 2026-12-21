@@ -117,7 +117,7 @@ it("compares replacements, template visibility and repeated dates including a di
 });
 
 it("omits forbidden blocks and never submits them even when selecting all", async () => {
-  const restricted = readWord(internalFormat(), { allowRates: false });
+  const restricted = readWord(internalFormat(), { allowRates: false, allowDepartures: false });
   const onApply = vi.fn();
   const ui = mountHooks(WordDialog, { initial: { ...file, preview: restricted }, onApply, onClose: vi.fn() });
   expect(findAll(ui.tree, (node) => node.props.type === "checkbox").map((node) => node.props["aria-label"]))
@@ -126,6 +126,22 @@ it("omits forbidden blocks and never submits them even when selecting all", asyn
   ui.act(() => (byName(ui.tree, "Seleccionar todos", "button").props.onClick as () => void)());
   await (byName(ui.tree, apply, "button").props.onClick as () => Promise<void>)();
   expect(Object.keys(onApply.mock.calls[0][0])).toEqual(["general", "itinerary", "includes", "excludes", "tours", "conditions"]);
+});
+
+it("selects departures without rate blocks when only departure access is granted", async () => {
+  const preview = readWord(internalFormat(), { allowRates: false, allowDepartures: true, today: "2026-12-01" });
+  const onApply = vi.fn();
+  const ui = mountHooks(WordDialog, { initial: { ...file, preview }, onApply, onClose: vi.fn() });
+  expect(findAll(ui.tree, (node) => node.props.type === "checkbox").map((node) => node.props["aria-label"]))
+    .toEqual(["Datos generales", "Itinerario", "Incluye", "No incluye", "Salidas", "Tours opcionales", "Requisitos y condiciones"]);
+  ui.act(() => (byName(ui.tree, "Seleccionar todos", "button").props.onClick as () => void)());
+  await (byName(ui.tree, apply, "button").props.onClick as () => Promise<void>)();
+  const [selection] = onApply.mock.calls[0];
+  expect(Object.keys(selection)).toEqual(["general", "itinerary", "includes", "excludes", "departures", "tours", "conditions"]);
+  expect(selection.departures).toMatchObject([
+    { date: "2027-04-08", priceDouble: 500 },
+    { date: "2027-04-18", priceDouble: 520 },
+  ]);
 });
 
 it("shows all prices when two departures share a date and the last one matches Word", () => {
