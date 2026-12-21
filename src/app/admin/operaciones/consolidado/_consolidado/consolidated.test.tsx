@@ -53,6 +53,27 @@ test("filters update the count legend and «Limpiar filtros» resets them", () =
   expect(caption(harness.tree)).toBe("3 salidas de 3");
 });
 
+test("«Categoría» offers only present tiers in display order, with missing tiers last", () => {
+  const harness = mountHooks(Consolidated, { ...props, rows: [
+    operationRow(), operationRow({ tier: "plus" }), operationRow({ tier: "confort" }), operationRow({ tier: "estandar" }),
+  ] }, undefined, ["SelectField"]);
+  const options = () => findAll(byName(harness.tree, /^Categoría/, "label"), (element) => element.type === "option").map(textOf);
+  expect(options()).toEqual(["Todas", "Estándar", "Confort", "Plus", "Sin categoría"]);
+  harness.render({ rows: [operationRow({ tier: "plus" }), operationRow({ tier: "plus" })] });
+  expect(options()).toEqual(["Todas", "Plus"]);
+});
+
+test("«Categoría» filters departures and «Limpiar filtros» restores all tiers", () => {
+  const harness = mount({ rows: [operationRow(), operationRow({ departureId: "dep-2", tier: "plus" })] });
+  harness.act(() => select(harness.tree, "Categoría")("plus"));
+  expect(bodyRows(harness.tree)).toEqual(["dep-2"]);
+  expect(caption(harness.tree)).toBe("1 salida de 2 · 1 filtro activo");
+  harness.act(() => select(harness.tree, "Categoría")("none"));
+  expect(bodyRows(harness.tree)).toEqual(["dep-1"]);
+  harness.act(() => (byName(harness.tree, "Limpiar filtros", "button").props.onClick as () => void)());
+  expect(caption(harness.tree)).toBe("2 salidas de 2");
+});
+
 test("the stock card buttons filter by grouped status and show it in the legend", () => {
   const harness = mount();
   const available = findAll(harness.tree, (element) => /^Filtrar \d+ bloqueos disponibles$/.test(String(element.props["aria-label"] ?? "")))[0];

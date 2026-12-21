@@ -14,7 +14,7 @@ import { OperationEditor } from "../../_editors/operation-editor";
 import { operationDeadlinesAction, saveConsolidatedColumnsAction } from "../actions";
 import {
   COLUMNS, CSV_FILE_NAME, EMPTY_FILTERS, STATUS_CHOICES, STATUS_LABELS, TYPE_LABELS, activeFilterCount, airlineName, alertChoices,
-  filterRows, footerTotals, formatDate, formatFare, formatMonth, groupStock, inOperation, monthStarts, sortRows, stockStats, toCsv, zoneColor, zoneName,
+  filterRows, footerTotals, formatDate, formatFare, formatMonth, groupStock, inOperation, monthStarts, sortRows, stockStats, tierChoices, tierKey, toCsv, zoneColor, zoneName,
   type Column, type ColumnId, type Filters, type Sort, type StatusFilter,
 } from "./model";
 import { StockDetail, StockSummary } from "./stock";
@@ -184,6 +184,7 @@ export function Consolidated({ rows: all, today, range, initialColumns, canEdit,
   const airlineStock = groupStock(rows, "airline", today);
   const zones = [...new Set(all.map(zoneName))].sort((a, b) => a.localeCompare(b, "es"));
   const airlines = [...new Set(all.map(airlineName))].sort((a, b) => a.localeCompare(b, "es"));
+  const tiers = new Set<string>(all.map(tierKey));
   const months = [...new Set(all.map(({ date }) => date.slice(0, 7)))].sort();
   const active = activeFilterCount(filters);
   const groupedStatus = filters.status === "available" ? "Disponibles" : filters.status === "closed-group" ? "Cerrados y anulados" : "";
@@ -209,22 +210,24 @@ export function Consolidated({ rows: all, today, range, initialColumns, canEdit,
 
       <section aria-label="Salidas" className="min-w-0 rounded-2xl border border-mt-border bg-white">
         <div className="flex flex-wrap items-end gap-2 border-b border-mt-border p-3">
-          <label className={`${labelClass} flex-[1.6_1_190px]`}>Buscar
+          <label className={`${labelClass} flex-[1.6_1_212px]`}>Buscar
             <span className="relative block">
               <Search size={17} aria-hidden="true" className="pointer-events-none absolute start-2.5 top-1/2 -translate-y-1/2 text-mt-muted" />
               <input type="search" className={`${fieldClass} !ps-8`} value={filters.search} placeholder="Programa, MTPE o aerolínea"
                 onChange={(event) => change("search", event.target.value)} />
             </span>
           </label>
-          <div className="min-w-0 flex-[1_1_115px]"><SelectField label="Zona" value={filters.zone} onChange={(value) => change("zone", value)}
+          <div className="min-w-0 flex-[1_1_125px]"><SelectField label="Zona" value={filters.zone} onChange={(value) => change("zone", value)}
             choices={zones.map((name) => [name, name])} all="Todas las zonas" /></div>
           <div className="min-w-0 flex-[1_1_115px]"><SelectField label="Aerolínea" value={filters.airline} onChange={(value) => change("airline", value)}
             choices={airlines.map((name) => [name, name])} all="Todas" /></div>
+          <div className="min-w-0 flex-[1_1_115px]"><SelectField label="Categoría" value={filters.tier} onChange={(value) => change("tier", value)}
+            choices={tierChoices.filter(([key]) => tiers.has(key))} all="Todas" /></div>
           <div className="min-w-0 flex-[1_1_115px]"><SelectField label="Mes de salida" value={filters.month} onChange={(value) => change("month", value)}
             choices={months.map((key) => [key, formatMonth(key)])} all="Todos" /></div>
           <div className="min-w-0 flex-[1_1_115px]"><SelectField label="Estatus" value={groupedStatus ? "" : filters.status} onChange={(value) => change("status", value)}
             choices={STATUS_CHOICES} all="Todos" /></div>
-          <div className="flex flex-none gap-2">
+          <div className="ms-auto flex flex-none gap-2">
             <details className="relative" onToggle={toggleMenu}>
               <summary className={`${buttonSecondary} list-none [&::-webkit-details-marker]:hidden`}><ListFilter className="size-4" aria-hidden="true" />Más filtros</summary>
               <div className="absolute end-0 top-[calc(100%+5px)] z-20 grid w-[232px] gap-2 rounded-[10px] border border-mt-border bg-white p-3 shadow-[0_8px_28px_#0a264627]">
