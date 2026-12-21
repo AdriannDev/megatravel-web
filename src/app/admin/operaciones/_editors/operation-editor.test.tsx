@@ -199,12 +199,12 @@ test("client checks: price with two decimals, whole numbers, complete extra dead
   expect(saveOperationAction).not.toHaveBeenCalled();
 });
 
-test("the published fare relabels the quota and swaps the default 0 for 9", () => {
+test("the published fare keeps the initial quota label and swaps the default 0 for 9", () => {
   const harness = mountHooks(OperationEditor, { row: operationRow({ initialQuota: 0, guaranteed: 0, sold: 0 }), deadlines: [] as DeadlineView[], canEditState: true, onClose },
     undefined, ["Field", "LeadTime"]);
   change(harness, "type", "tarifa_publicada");
   expect(field(harness.tree, "initialQuota").props.value).toBe("9");
-  expect(textOf(harness.tree.props.children)).toContain("Cupo referencial inicial");
+  expect(textOf(harness.tree.props.children)).toContain("Cupo inicial");
 });
 
 test("Datos del CMS shows the catalog logo beside the airline and keeps the unassigned fallback", () => {

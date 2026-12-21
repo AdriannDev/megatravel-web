@@ -16,28 +16,28 @@ export function ProgramCatalog({ programs }: { programs: ProgramSummary[] }) {
   return (
     <Panel title="Catálogo de programas" actions={<SearchField value={search} onChange={setSearch} placeholder="Programa, MTPE o zona" />}>
       {shown.length === 0 ? <Empty /> : (
-        <Sheet label="Programas registrados" headers={HEADERS}>
-          {shown.map((program) => (
-            <tr key={program.programId} className="mt-excel-data-row bg-white">
-              <td className={`${cell} whitespace-nowrap`}>{program.mtpe}</td>
-              <td className={cell}><Link href={programPath(program.mtpe)} className={rowLink}>{program.name}</Link></td>
-              <td className={cell}>{program.zone || "—"}</td>
-              <td className={`${cell} whitespace-nowrap`}>{formatDuration(program)}</td>
-              <td className={`${cell} tabular-nums`}>{program.departures}</td>
-              {ACTION_LEVELS.map((level) => {
-                const count = program.counts[level];
-                return (
-                  <td key={level} className={cell}>
-                    <span data-alert-level={count ? level : undefined}
-                      className={`inline-grid min-h-[22px] min-w-[25px] place-items-center rounded-[5px] px-[5px] font-[750] tabular-nums ${count ? alertTone[level] : "bg-mt-canvas text-mt-muted"}`}>
+        <div className="[&_th:nth-last-child(-n+4)]:text-center">
+          <Sheet label="Programas registrados" headers={HEADERS}>
+            {shown.map((program) => (
+              <tr key={program.programId} className="mt-excel-data-row bg-white">
+                <td className={`${cell} whitespace-nowrap`}>{program.mtpe}</td>
+                <td className={cell}><Link href={programPath(program.mtpe)} className={rowLink}>{program.name}</Link></td>
+                <td className={cell}>{program.zone || "—"}</td>
+                <td className={`${cell} whitespace-nowrap`}>{formatDuration(program)}</td>
+                <td className={`${cell} tabular-nums`}>{program.departures}</td>
+                {ACTION_LEVELS.map((level) => {
+                  const count = program.counts[level];
+                  return (
+                    <td key={level} data-alert-level={count > 0 ? level : undefined}
+                      className={`${cell} text-center font-[750] tabular-nums ${count > 0 ? alertTone[level] : "text-mt-muted"}`}>
                       {count}
-                    </span>
-                  </td>
-                );
-              })}
-            </tr>
-          ))}
-        </Sheet>
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </Sheet>
+        </div>
       )}
     </Panel>
   );

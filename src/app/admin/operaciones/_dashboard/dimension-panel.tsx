@@ -73,12 +73,10 @@ export function DimensionPanel({ dimension, month, type, groups }: {
     : ["Sillas vendidas", "Separadas", "Reservas activas"];
   const columns = all ? [...headers, ...headers, ...(inventory ? ["Vendidas", "Separadas"] : headers)] : headers;
   const kinds = all ? ["bloqueo", "tarifa_publicada"] as const : [type];
-  const fareLabel = inventory ? "Tarifa publicada · cupo referencial" : typeNames.tarifa_publicada;
   const title = "Sillas por " + dimensions[dimension].toLowerCase();
-  const subtitle = type === "tarifa_publicada" ? fareLabel : typeNames[type];
   const cutoff = groups.table.length > 10 ? " · Los 10 primeros por sillas vendidas y separadas. El resto se agrupa en «Otros»." : "";
   return (
-    <Panel title={title} subtitle={subtitle + cutoff}
+    <Panel title={title} subtitle={typeNames[type] + cutoff}
       actions={
         <nav aria-label="Ver por" className="flex items-center gap-3 text-xs font-bold text-mt-secondary">
           Ver por:
@@ -99,7 +97,7 @@ export function DimensionPanel({ dimension, month, type, groups }: {
               const summary = kinds.map((kind) => {
                 const row = group[kind];
                 const available = showAvailable && row && "available" in row
-                  ? `, disponibles ${row.available}${kind === "tarifa_publicada" ? " (referencial)" : ""}` : "";
+                  ? `, disponibles ${row.available}` : "";
                 return `${typeNames[kind]}, vendidas ${row?.sold ?? 0}, separadas ${row?.held ?? 0}${available}.`;
               });
               return `${group.label}: ${summary.join(" ")}`;
@@ -114,7 +112,7 @@ export function DimensionPanel({ dimension, month, type, groups }: {
                 {all && <tr className="text-center">
                   <th scope="col" rowSpan={2} className="px-2.5 text-left">{dimensions[dimension]}</th>
                   <th scope="colgroup" colSpan={headers.length} className="py-2">Bloqueos</th>
-                  <th scope="colgroup" colSpan={headers.length} className="py-2">{fareLabel}</th>
+                  <th scope="colgroup" colSpan={headers.length} className="py-2">{typeNames.tarifa_publicada}</th>
                   <th scope="colgroup" colSpan={inventory ? 2 : 3} className="py-2">Total</th>
                 </tr>}
                 <tr className={all ? "[&>th]:px-1.5" : "tracking-[0.05em] uppercase [&>th]:px-2.5"}>

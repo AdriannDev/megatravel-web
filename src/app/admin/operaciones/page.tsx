@@ -51,8 +51,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     ? `Bloqueos ${count.bloqueo} · Tarifa publicada ${count.tarifa_publicada}`
     : `${typeLabel} · ${hint}`;
   const capacity = (fare: string | number, hint: string) => all
-    ? `Tarifa publicada: ${fare} (referencial)`
-    : `${typeLabel}${faresOnly ? " (referencial)" : ""} · ${hint}`;
+    ? `Tarifa publicada: ${fare}`
+    : `${typeLabel} · ${hint}`;
   const ratio = `${totals.sold} de ${totals.current} sillas vigentes`;
   const notApplicable = "No aplica a tarifa publicada";
   const priorityMessage = <span className="block text-sm tracking-normal">{notApplicable}</span>;

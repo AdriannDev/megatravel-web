@@ -189,7 +189,6 @@ export function OperationEditor({ row, deadlines, canEditState, onClose, onRefre
     ["Aerolínea", row.airline ? <AirlineName key="airline" {...row.airline} name={airlineName(row)} compact /> : airlineName(row)],
     ["Salida", formatDate(row.date)], ["Duración", formatDuration(row)],
   ];
-  const published = form.type === "tarifa_publicada";
 
   return (
     <AdminDialog title="Editar datos operativos" description="Completa la información interna de la salida." size="lg" busy={pending} onClose={onClose}
@@ -224,7 +223,7 @@ export function OperationEditor({ row, deadlines, canEditState, onClose, onRefre
               {Object.entries(TYPE_LABELS).map(([key, text]) => <option key={key} value={key}>{text}</option>)}
             </select>
           </Field>
-          <Field changed={changed("initialQuota")} label={published ? "Cupo referencial inicial" : "Cupo inicial"} name="initialQuota" type="number" min={0} max={9999}
+          <Field changed={changed("initialQuota")} label="Cupo inicial" name="initialQuota" type="number" min={0} max={9999}
             required value={form.initialQuota} onChange={set("initialQuota")} />
           <Field label="Umbral de últimos cupos" changed={changed("threshold")} name="threshold" type="number" min={0} max={9999} required value={form.threshold} onChange={set("threshold")} />
           {canEditState && (

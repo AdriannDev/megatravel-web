@@ -166,7 +166,7 @@ export function groupStock(rows: readonly OperationRow[], by: "zone" | "airline"
   return [...groups.values()].sort((a, b) => b.departures - a.departures || a.name.localeCompare(b.name, "es"));
 }
 
-/** Footer «Sillas de las salidas en operación · Incluye cupos referenciales». */
+/** Footer «Sillas de las salidas en operación · Incluye tarifa publicada». */
 export function footerTotals(rows: readonly OperationRow[], today: string) {
   const totals = { guaranteed: 0, sold: 0, available: 0 };
   for (const row of rows) {

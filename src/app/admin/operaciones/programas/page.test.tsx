@@ -63,8 +63,30 @@ test("Programas lists the catalog with the prototype columns, links and alert co
   expect(markup).toMatch(/href="\/admin\/operaciones\/programas\/MTPE-101"[^>]*>Turquía Clásica<\/a>/);
   expect(markup).toContain("10 días / 9 noches");
   expect(markup).toContain("1 día / 0 noches");
-  expect(markup).toMatch(/data-alert-level="red"[^>]*>1</);
   expect(markup).toMatch(/aria-label="Programas registrados"[^>]*tabindex="0"|tabindex="0"[^>]*aria-label="Programas registrados"/);
+});
+
+test("Programas fills only nonzero alert cells with the level's background and ink", async () => {
+  vi.mocked(listOperationRows).mockResolvedValue([
+    peru, turkey, turkeyLater, turkeyGray, operationRow({ departureId: "dep-4", alertLevel: "black" }),
+  ]);
+  const markup = await html(<ProgramsPage />);
+  const cells = [...markup.matchAll(/<td([^>]*)>(.*?)<\/td>/g)];
+  const alerts = cells.filter(([, attrs]) => attrs.includes("data-alert-level"));
+  expect(alerts).toHaveLength(4);
+  alerts.forEach(([, attrs, count], index) => {
+    const level = ["black", "red", "amber", "gray"][index];
+    expect(attrs).toContain(`data-alert-level="${level}"`);
+    expect(attrs).toContain(`bg-mt-alert-${level}`);
+    expect(attrs).toContain(`text-mt-alert-${level}-ink`);
+    expect(count).toBe("1");
+  });
+  const zeros = cells.filter(([, , content]) => content === "0");
+  expect(zeros).toHaveLength(4);
+  for (const [, attrs] of zeros) {
+    expect(attrs).toContain("text-mt-muted");
+    expect(attrs).not.toMatch(/data-alert-level|bg-|text-mt-alert-/);
+  }
 });
 
 test("Programas shows CMS links only to roles that edit the CMS (UX5)", async () => {

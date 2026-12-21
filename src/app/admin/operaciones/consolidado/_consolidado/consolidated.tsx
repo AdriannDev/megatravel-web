@@ -336,7 +336,7 @@ export function Consolidated({ rows: all, today, range, initialColumns, canEdit,
           </table>
         </div>
         <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-2.5 gap-y-1.5 border-t border-mt-border px-3 py-2 text-xs text-mt-muted">
-          <span>Sillas de las salidas en operación · Incluye cupos referenciales</span>
+          <span>Sillas de las salidas en operación · Incluye tarifa publicada</span>
           <div className="flex flex-wrap gap-x-3 gap-y-1.5">
             <span>Garantizadas <strong className="text-mt-ink">{totals.guaranteed}</strong></span>
             <span>Vendidas <strong className="text-mt-ink">{totals.sold}</strong></span>

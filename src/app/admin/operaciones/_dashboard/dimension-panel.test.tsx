@@ -81,7 +81,7 @@ test.each(["aerolinea", "categoria", "zona"] as const)("keeps capacity and progr
     <DimensionPanel dimension={dimension} month="" type={type} groups={dashboardGroups(byType, type)} />,
   );
   const html = render("todos");
-  expect(html).toContain("Tarifa publicada · cupo referencial");
+  expect(html).toContain(">Tarifa publicada</th>");
   expect(html.match(/>Vigente</g)).toHaveLength(2);
   expect(html.match(/>Disponibles</g)).toHaveLength(2);
   expect(html.match(/>% avance</g)).toHaveLength(2);
@@ -89,8 +89,8 @@ test.each(["aerolinea", "categoria", "zona"] as const)("keeps capacity and progr
     "20", "5", "3", "12", pct(5 / 20), "9", "2", "1", "6", pct(2 / 9), "7", "4",
   ]);
   const fare = render("tarifa_publicada");
-  expect(fare).toContain("Tarifa publicada · cupo referencial");
-  expect(fare).toContain("vendidas 2, separadas 1, disponibles 6 (referencial)");
+  expect(fare).toContain(">Tarifa publicada</p>");
+  expect(fare).toContain("vendidas 2, separadas 1, disponibles 6.");
   expect(fare).toContain("?ver=agencia&amp;tipo=tarifa_publicada");
   expect(fare).not.toContain("Bloqueos");
 });
