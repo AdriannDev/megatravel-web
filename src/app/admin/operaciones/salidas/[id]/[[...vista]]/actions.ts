@@ -5,6 +5,7 @@ import { ForbiddenError, requireRole } from "../../../../../../lib/auth/dal";
 import { redactDbErrors } from "../../../../../../lib/auth/session";
 import { PERMISSIONS } from "../../../../../../lib/content/permissions";
 import { VALIDATION, type ContentError } from "../../../../../../lib/content/programs";
+import { createBookingListItem, searchBookingList, type BookingListKind } from "../../../../../../lib/operations/booking-lists";
 import { cancelBooking, cancelPassenger, completeSeparation, updateSeparation } from "../../../../../../lib/operations/bookings";
 import { saveBooking, type OperationWriteError, type SaveBookingInput } from "../../../../../../lib/operations/composite";
 import { closeAirDeadline, closeDeadline } from "../../../../../../lib/operations/deadlines";
@@ -54,6 +55,16 @@ export async function completeSeparationAction(input: Parameters<typeof complete
   if (!await bookingsWriter()) return FORBIDDEN;
   if (!isObject(input)) return VALIDATION;
   return run("completeSeparation", () => completeSeparation(input));
+}
+
+export async function searchBookingListAction(kind: BookingListKind, query: string) {
+  if (!await bookingsWriter()) return FORBIDDEN;
+  return redactDbErrors("searchBookingList", () => searchBookingList(kind, query));
+}
+
+export async function createBookingListItemAction(kind: BookingListKind, name: string) {
+  if (!await bookingsWriter()) return FORBIDDEN;
+  return redactDbErrors("createBookingListItem", () => createBookingListItem(kind, name));
 }
 
 /** R5: cancels (never deletes) a booking with its reason; its passengers stop counting. */

@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 import { getDb } from "../../db/client";
-import { bookings, departureOperations, departures, passengerDocuments, passengers, programs } from "../../db/schema";
+import { advisors, agencies as agencyList, bookings, departureOperations, departures, passengerDocuments, passengers, programs } from "../../db/schema";
 import { registerTestSchema } from "../../db/test-schema";
 import { bookingStats } from "./booking-stats";
 import { topWithOthers } from "./stats";
@@ -25,21 +25,27 @@ test("counts active reservations, holds and distinct passengers with documents t
       { departureId: publishedFare.id, type: "tarifa_publicada", opState: "abierta", initialQuota: 0 },
     ]);
 
+    const [advisor] = await db.insert(advisors).values({ name: "ANA PÉREZ", normalizedKey: "ANA PEREZ" }).returning();
+    const [agency, ...additionalAgencies] = await db.insert(agencyList).values([
+      { name: "VIAJES NORTE", normalizedKey: "VIAJES NORTE" },
+      ...Array.from({ length: 12 }, (_, index) => ({ name: `AGENCIA ${index + 1}`, normalizedKey: `AGENCIA ${index + 1}` })),
+    ]).returning();
+    const listIds = { advisorId: advisor.id, agencyId: agency.id };
     const [first, second, annulled, sameDay, noAdvisor, ...excluded] = await db.insert(bookings).values([
-      { departureId: future.id, advisor: "Ana Pérez", agency: "Viajes Norte" },
-      { departureId: future.id, advisor: " ana   pérez ", agency: " viajes  norte " },
+      { departureId: future.id, advisor: "Ana Pérez", agency: "Viajes Norte", ...listIds },
+      { departureId: future.id, advisor: " ana   pérez ", agency: " viajes  norte ", ...listIds },
       { departureId: future.id, advisor: "Anulado", agency: "Anulada", status: "anulada" },
       { departureId: today.id, advisor: "Hoy", agency: "Hoy" },
       { departureId: future.id, advisor: null, agency: "\t" },
       ...[past, closed, cancelled, publishedFare].map(({ id }) => ({ departureId: id, advisor: "Excluido", agency: "Excluida" })),
     ]).returning();
     await db.insert(bookings).values([
-      { departureId: future.id, advisor: "ANA PÉREZ", agency: "VIAJES NORTE", kind: "separacion", heldSeats: 2 },
-      { departureId: future.id, advisor: "Ana Pérez", agency: "Viajes Norte", kind: "separacion", heldSeats: 1 },
+      { departureId: future.id, advisor: "ANA PÉREZ", agency: "VIAJES NORTE", kind: "separacion", heldSeats: 2, ...listIds },
+      { departureId: future.id, advisor: "Ana Pérez", agency: "Viajes Norte", kind: "separacion", heldSeats: 1, ...listIds },
       { departureId: future.id, advisor: " ", agency: "\t", kind: "separacion", heldSeats: 1 },
       { departureId: future.id, advisor: "Anulado", agency: "Anulada", kind: "separacion", heldSeats: 8, status: "anulada" },
-      ...Array.from({ length: 12 }, (_, index) => ({
-        departureId: manyAgencies.id, agency: `Agencia ${index + 1}`, kind: "separacion" as const, heldSeats: index + 1,
+      ...additionalAgencies.map(({ id, name }, index) => ({
+        departureId: manyAgencies.id, agency: name, agencyId: id, kind: "separacion" as const, heldSeats: index + 1,
       })),
     ]);
 
@@ -61,11 +67,11 @@ test("counts active reservations, holds and distinct passengers with documents t
 
     expect(await bookingStats({ month: "2040-06" })).toEqual({
       advisors: [
-        { key: "ana pérez", label: "Ana Pérez", sold: 4, held: 3, bookings: 2 },
+        { key: advisor.id, label: "ANA PÉREZ", sold: 4, held: 3, bookings: 2 },
         expect.objectContaining({ label: "Sin asesor", sold: 1, held: 1, bookings: 1 }),
       ],
       agencies: [
-        { key: "viajes norte", label: "Viajes Norte", sold: 4, held: 3, bookings: 2 },
+        { key: agency.id, label: "VIAJES NORTE", sold: 4, held: 3, bookings: 2 },
         expect.objectContaining({ label: "Sin agencia", sold: 1, held: 1, bookings: 1 }),
       ],
       activeBookings: 3, heldSeats: 4, documentsToReview: 4,

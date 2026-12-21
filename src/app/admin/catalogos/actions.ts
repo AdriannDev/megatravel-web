@@ -1,6 +1,7 @@
 "use server";
 
 import { and, eq } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
 import { getDb } from "../../../db/client";
 import { mediaAssets } from "../../../db/schema";
 import { ForbiddenError, requireRole } from "../../../lib/auth/dal";
@@ -10,6 +11,7 @@ import * as catalogs from "../../../lib/content/catalogs";
 import { PERMISSIONS } from "../../../lib/content/permissions";
 import { type ContentError, VALIDATION, isId } from "../../../lib/content/programs";
 import { updateContentSettings } from "../../../lib/content/settings";
+import { mergeBookingListItems, renameBookingListItem, type BookingListKind } from "../../../lib/operations/booking-lists";
 
 // Errors are codes, never UI text (spec 002 §9). Spec 009 §6: catalogs need taxonomies.write (Marketing reads only, R19).
 // Deleting a catalog entry is previewDelete/confirmDelete in programas/actions.ts (Administrador only).
@@ -58,4 +60,23 @@ export async function updateContentSettingsAction(input: unknown) {
   }
   const result = await invalidateOnSuccess(redactDbErrors("updateContentSettings", () => updateContentSettings(input)));
   return "error" in result ? result : { version: result.version };
+}
+
+export async function renameBookingListItemAction(kind: BookingListKind, id: string, name: string) {
+  if (!(await allowed())) return FORBIDDEN;
+  const result = await redactDbErrors("renameBookingListItem", () => renameBookingListItem(kind, id, name));
+  if ("item" in result) refreshBookingLists();
+  return result;
+}
+
+export async function mergeBookingListItemsAction(kind: BookingListKind, sourceId: string, targetId: string) {
+  if (!(await allowed())) return FORBIDDEN;
+  const result = await redactDbErrors("mergeBookingListItems", () => mergeBookingListItems(kind, sourceId, targetId));
+  if ("item" in result) refreshBookingLists();
+  return result;
+}
+
+function refreshBookingLists() {
+  revalidatePath("/admin/catalogos", "layout");
+  revalidatePath("/admin/operaciones", "layout");
 }
