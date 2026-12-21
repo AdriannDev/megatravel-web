@@ -78,6 +78,23 @@ test("sort by any column, both directions, ties by date; month separators only w
   expect(sortRows(rows, { key: "fare", direction: 1 })[0].departureId).toBe("dep-3");
 });
 
+test("sorts Cantidad PT numbers numerically and codes consistently in both directions", () => {
+  const values = ["AB12-X", "10", "0045", "2", "AB2-X"];
+  const data = values.map((ptQty) => operationRow({ ptQty }));
+  expect(sortRows(data, { key: "ptQty", direction: 1 }).map(({ ptQty }) => ptQty))
+    .toEqual(["2", "10", "0045", "AB2-X", "AB12-X"]);
+  expect(sortRows(data, { key: "ptQty", direction: -1 }).map(({ ptQty }) => ptQty))
+    .toEqual(["AB12-X", "AB2-X", "0045", "10", "2"]);
+});
+
+test("exports the displayed PT quantity with leading zeros and protects it from CSV formulas", () => {
+  const columns = COLUMNS.filter(({ id }) => id === "ptQty");
+  const [column] = columns;
+  const data = ["AB12-X", "0045", "4", "=1+2", null].map((ptQty) => operationRow({ ptQty }));
+  expect(data.map(column.value)).toEqual(["AB12-X", "0045", "4", "=1+2", "—"]);
+  expect(toCsv(data, columns)).toBe(`\uFEFF"Cantidad PT"\r\n"AB12-X"\r\n"0045"\r\n"4"\r\n"'=1+2"\r\n"—"`);
+});
+
 test("stock by zone and airline add departures, sold seats and the available seats in operation", () => {
   expect(groupStock(rows, "zone", "2027-01-01")).toEqual([
     { key: "europa", name: "Europa", departures: 2, sold: 10, available: 30 },

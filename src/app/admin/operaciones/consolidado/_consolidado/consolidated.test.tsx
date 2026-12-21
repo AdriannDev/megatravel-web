@@ -41,6 +41,18 @@ const caption = (tree: Element) => textOf(findAll(tree, (element) => element.pro
 const bodyRows = (tree: Element) => findAll(tree, (element) => element.type === "tr" && element.props["data-departure"] !== undefined)
   .map((element) => element.props["data-departure"]);
 
+test("wraps full-length text inside the PT and Cantidad PT grid columns", () => {
+  const pt = "A".repeat(80);
+  const ptQty = "B".repeat(80);
+  const { tree } = mount({ initialColumns: ["pt", "ptQty"], rows: [operationRow({ pt, ptQty })] });
+  for (const value of [pt, ptQty]) {
+    const [cell] = findAll(tree, (element) => element.type === "td" && textOf(element) === value);
+    expect(cell).toBeDefined();
+    const [wrapped] = findAll(cell, (element) => String(element.props.className).includes("wrap-anywhere"));
+    expect(textOf(wrapped)).toBe(value);
+  }
+});
+
 test("filters update the count legend and «Limpiar filtros» resets them", () => {
   const harness = mount();
   expect(caption(harness.tree)).toBe("3 salidas de 3");

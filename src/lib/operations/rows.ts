@@ -42,7 +42,7 @@ export type OperationRow = {
   ptDeadline: string | null;
   internalPrice: number | null;
   pt: string | null;
-  ptQty: number | null;
+  ptQty: string | null;
   threshold: number;
   webVisible: boolean;
   webLabel: string;

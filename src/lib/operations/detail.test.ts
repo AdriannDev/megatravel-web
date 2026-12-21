@@ -31,7 +31,7 @@ beforeAll(async () => {
   }).returning();
   departureId = departure.id;
   await db.insert(departureOperations).values({
-    departureId, initialQuota: 5, opState: "abierta", type: "bloqueo", airLeadDays: 10, ptLeadDays: 15,
+    departureId, initialQuota: 5, opState: "abierta", type: "bloqueo", airLeadDays: 10, ptLeadDays: 15, ptQty: "0045",
   });
   const [booking] = await db.insert(bookings).values({ departureId, agency: "Privada" }).returning();
   const [passenger] = await db.insert(passengers).values({ bookingId: booking.id, name: "Ada", birthDate: "2001-01-01" }).returning({ id: passengers.id });
@@ -59,7 +59,7 @@ test.each(operationsRoles)(
       { label: "T/L PT", dueOn: "2099-03-26", id: null },
       { label: "Pago terrestre", dueOn: "2099-04-05", id: deadlineId },
     ];
-    expect(detail).toMatchObject({ row: { departureId, available: 4, notesCount: 1 }, deadlines, attachmentsUnavailable: false });
+    expect(detail).toMatchObject({ row: { departureId, available: 4, notesCount: 1, ptQty: "0045" }, deadlines, attachmentsUnavailable: false });
     if (current === "marketing") {
       expect(detail).not.toHaveProperty("bookings");
       expect(JSON.stringify(detail)).not.toMatch(/TEST98|2001-01-01|Nota privada|private-document/);

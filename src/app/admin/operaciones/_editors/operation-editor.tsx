@@ -70,7 +70,7 @@ const operationDraft = (row: OperationRow) => ({
   opState: row.opState,
   reason: closing(row.opState) ? (row.stateReason ?? "") : "",
   pt: row.pt ?? "",
-  ptQty: row.ptQty === null ? "" : String(row.ptQty),
+  ptQty: row.ptQty ?? "",
   airLeadDays: leadDays(row.date, row.airDeadline)?.toString() ?? "",
   ptLeadDays: leadDays(row.date, row.ptDeadline)?.toString() ?? "",
 });
@@ -132,7 +132,7 @@ export function OperationEditor({ row, deadlines, canEditState, onClose, onRefre
       ...(touched("internalPrice") && { internalPrice: price ? Number(price) : null }),
       ...(airLeadDays !== undefined && { airLeadDays }), ...(ptLeadDays !== undefined && { ptLeadDays }),
       ...(touched("pt") && { pt: form.pt.trim() || null }),
-      ...(touched("ptQty") && { ptQty: optionalNumber(form.ptQty, "La cantidad PT") }),
+      ...(touched("ptQty") && { ptQty: form.ptQty.trim() || null }),
       ...(editsState && { opState, reason }),
     };
     const edits = extra.flatMap<NonNullable<SaveOperationInput["deadlines"]>[number]>((item) => {
@@ -241,7 +241,7 @@ export function OperationEditor({ row, deadlines, canEditState, onClose, onRefre
               required value={form.reason} onChange={set("reason")} />
           )}
           <Field label="PT" changed={changed("pt")} name="pt" maxLength={80} value={form.pt} onChange={set("pt")} />
-          <Field label="Cantidad PT" changed={changed("ptQty")} name="ptQty" type="number" min={0} value={form.ptQty} onChange={set("ptQty")} />
+          <Field label="Cantidad PT" changed={changed("ptQty")} name="ptQty" type="text" maxLength={80} value={form.ptQty} onChange={set("ptQty")} />
           <fieldset className="col-span-full rounded-xl border border-mt-border px-3 pt-1 pb-3">
             <legend className="px-1 text-xs font-bold text-mt-muted">Tiempos límite</legend>
             <div className="grid grid-cols-2 gap-x-2.5 gap-y-2">

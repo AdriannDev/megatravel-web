@@ -333,6 +333,18 @@ test("enforces per-role access, optimistic versions and audits updates", async (
   expect(await publicRow(departureId)).toMatchObject({ quota: 12 });
 });
 
+test("updates PT quantities as trimmed text and rejects values over 80 characters", async () => {
+  const departureId = await departure();
+  as("producto");
+  expect(await updateOperation({ departureId, version: 1, pt: "  PT Madrid  ", ptQty: "  AB12-X  " }))
+    .toMatchObject({ operation: { pt: "PT Madrid", ptQty: "AB12-X", version: 2 } });
+  expect(await updateOperation({ departureId, version: 2, ptQty: "0045" }))
+    .toMatchObject({ operation: { pt: "PT Madrid", ptQty: "0045", version: 3 } });
+  expect(await updateOperation({ departureId, version: 3, ptQty: "X".repeat(81) })).toEqual(validation);
+  expect(await updateOperation({ departureId, version: 3, pt: "  ", ptQty: "  " }))
+    .toMatchObject({ operation: { pt: null, ptQty: null, version: 4 } });
+});
+
 test("updates operation data, closes deadlines, appends notes and reads alerts idempotently", async () => {
   const departureId = await departure();
   as("producto");

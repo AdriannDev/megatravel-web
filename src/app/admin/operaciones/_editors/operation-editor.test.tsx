@@ -15,7 +15,7 @@ vi.mock("../consolidado/actions", () => ({ saveOperationAction: vi.fn() }));
 
 const toast = vi.fn();
 const onClose = vi.fn();
-const row = operationRow({ airDeadline: "2027-01-01", ptDeadline: "2027-01-31", pt: "PT Madrid", ptQty: 4, initialQuota: 20, guaranteed: 22, sold: 5 });
+const row = operationRow({ airDeadline: "2027-01-01", ptDeadline: "2027-01-31", pt: "PT Madrid", ptQty: "4", initialQuota: 20, guaranteed: 22, sold: 5 });
 const deadlines: DeadlineView[] = [
   { id: null, label: "T/L aéreo", dueOn: "2027-01-01", level: "gray", resolution: null, closedAt: null, version: null },
   { id: "dl-1", label: "Devolución hoteles", dueOn: "2027-01-15", level: "gray", resolution: null, closedAt: null, version: 2 },
@@ -134,6 +134,19 @@ test("D9 saves changed fields and deadlines in one call with the operation versi
   expect(refresh).toHaveBeenCalledOnce();
   expect(onClose).toHaveBeenCalledOnce();
 });
+
+test.each([[" AB12-X ", "AB12-X"], [" 0045 ", "0045"], ["  ", null]])(
+  "edits Cantidad PT as text and saves %j as %j",
+  async (input, ptQty) => {
+    const harness = mount(true);
+    expect(field(harness.tree, "ptQty").props).toMatchObject({ type: "text", maxLength: 80, value: "4" });
+    change(harness, "ptQty", input);
+    await submit(harness);
+    expect(saveOperationAction).toHaveBeenCalledExactlyOnceWith({
+      departureId: "dep-1", operationVersion: 1, ptQty, deadlines: [],
+    });
+  },
+);
 
 test("without operations.state the save sends no state, and unchanged deadlines are not sent", async () => {
   const harness = mount(false);
