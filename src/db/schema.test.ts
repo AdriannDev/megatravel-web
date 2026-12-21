@@ -194,7 +194,7 @@ const CATALOG_COLUMNS: Record<string, string[]> = {
   departure_operations: ["departure_id", "type", "op_state", "state_reason", "initial_quota", "last_seats_threshold", "internal_price", "air_lead_days", "pt_lead_days", "pt", "pt_qty", "version"],
   quota_movements: ["id", "departure_id", "kind", "delta", "reason", "origin"],
   operation_deadlines: ["id", "departure_id", "label", "due_on", "resolution", "closed_at", "closed_by", "version"],
-  bookings: ["id", "departure_id", "advisor", "agency", "agency_city", "external_id", "booked_on", "status", "kind", "held_seats", "reservation_status", "cancel_reason", "cancelled_at", "cancelled_by", "version"],
+  bookings: ["id", "departure_id", "advisor", "advisor_id", "agency", "agency_id", "agency_city", "external_id", "booked_on", "status", "kind", "held_seats", "reservation_status", "cancel_reason", "cancelled_at", "cancelled_by", "version"],
   passengers: ["id", "booking_id", "name", "title", "birth_date", "passport", "passport_expires", "passport_status", "room", "assist_card", "document", "observations", "advisor", "status", "cancel_reason", "cancelled_at", "cancelled_by", "version"],
   passenger_documents: ["id", "passenger_id", "type", "number", "expires_on", "status", "version"],
   operation_notes: ["id", "departure_id", "body"],
@@ -215,6 +215,10 @@ async function columnTypes(table: string, db: Pick<ReturnType<typeof getDb>, "ex
 
 test.each(Object.entries(CATALOG_COLUMNS))("creates catalog table %s with its columns", async (table, columns) => {
   expect(Object.keys(await columnTypes(table)).sort()).toEqual([...columns, ...AUDIT_COLUMNS].sort());
+});
+
+test.each(["agencies", "advisors"])("creates booking list table %s with its columns", async (table) => {
+  expect(Object.keys(await columnTypes(table)).sort()).toEqual(["id", "name", "normalized_key"]);
 });
 
 test("024 R6: rejects an invalid program tier at the database boundary", async () => {
