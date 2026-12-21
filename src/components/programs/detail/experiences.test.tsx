@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, test, vi } from "vitest";
+import { container } from ".";
 import { Experiences } from "./experiences";
 import { findAll, mountHooks, stubMatchMedia } from "./hook-harness";
 
@@ -63,6 +64,14 @@ test("keeps the heading and description above a focusable row without controls o
   expect(markup).toContain('role="region" aria-label="Fotos de pasajeros" tabindex="0"');
   expect(markup).not.toMatch(/<button|Foto de pasajero|Grupo en Meteora/);
   expect(renderToStaticMarkup(<Experiences photos={[]} />)).toBe("");
+});
+
+test("keeps the heading and scrolling photo track inside the same detail container", () => {
+  const { harness } = setup(true);
+  const [wrapper] = findAll(harness.tree, (node) => String(node.props.className).includes(container));
+  expect(findAll(wrapper, (node) => node.props.id === "experiencias-titulo")).toHaveLength(1);
+  expect(findAll(wrapper, (node) => node.props.role === "region")).toHaveLength(1);
+  harness.unmount();
 });
 
 test.each([1, 3, 8, 11])("cycles %i photos in three complete grid groups and announces each once", (count) => {
