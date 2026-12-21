@@ -75,6 +75,8 @@ function cell(column: Column, row: OperationRow, today: string): ReactNode {
       </span>;
     }
     case "status": return <Badge tone={row.status}>{STATUS_LABELS[row.status]}</Badge>;
+    case "pt":
+    case "ptQty": return <span className="wrap-anywhere">{column.value(row)}</span>;
     default: return column.value(row);
   }
 }

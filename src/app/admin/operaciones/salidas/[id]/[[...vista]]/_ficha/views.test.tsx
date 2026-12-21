@@ -21,7 +21,7 @@ const detail = (overrides: Partial<DepartureDetail> = {}): DepartureDetail => ({
   row: operationRow({
     departureId: ID, programName: "Europa Clásica", mtpe: "MTPE-0101", date: "2027-02-10", type: "bloqueo", initialQuota: 20,
     internalPrice: 2490, webLabel: "15 disponibles", stateReason: "Reducción por baja venta", opState: "reduccion", status: "reduccion",
-    airDeadline: "2027-01-01", ptDeadline: "2027-01-31", pt: "PT Madrid", ptQty: 4, threshold: 3,
+    airDeadline: "2027-01-01", ptDeadline: "2027-01-31", pt: "PT Madrid", ptQty: "4", threshold: 3,
   }),
   movements: [
     { date: "2026-11-02T15:00:00.000Z", kind: "ampliacion", delta: 2, reason: "Ampliación aprobada", origin: "operaciones", author: "user-1" },
@@ -115,6 +115,12 @@ test.each(ROLES)("Datos de la salida for %s: the 19 prototype fields; «Editar d
   ]);
   expect(markup).toContain("Producto completa los datos operativos desde el Consolidado.");
   expect(markup.includes("Editar datos")).toBe(role === "producto" || role === "administrador");
+});
+
+test.each(["AB12-X", "0045", "4"])("Datos de la salida displays the original Cantidad PT value %s", async (ptQty) => {
+  const row = operationRow({ departureId: ID, pt: "PT Madrid", ptQty });
+  const markup = await html(<DataView detail={detail({ row })} role="ventas" />);
+  expect(strip(markup)).toContain(`|PT|PT Madrid|Cantidad PT|${ptQty}|`);
 });
 
 test("Datos de la salida shows a dash for missing values", async () => {

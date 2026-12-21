@@ -635,10 +635,10 @@ describe("spec 016 R1", () => {
       select id, 'bloqueo', 'abierta', 0 from departure
     `);
 
-    await db.execute(sql`update departure_operations set initial_quota = 9999, last_seats_threshold = 0, air_lead_days = 0, pt_lead_days = 0, pt_qty = 0, op_state = 'cerrada', state_reason = 'Cierre'`);
+    await db.execute(sql`update departure_operations set initial_quota = 9999, last_seats_threshold = 0, air_lead_days = 0, pt_lead_days = 0, op_state = 'cerrada', state_reason = 'Cierre'`);
     for (const set of [
       "initial_quota = -1", "initial_quota = 10000", "last_seats_threshold = -1", "air_lead_days = -1",
-      "pt_lead_days = -1", "pt_qty = -1", "op_state = 'cerrada', state_reason = null", "op_state = 'anulada', state_reason = '  '",
+      "pt_lead_days = -1", "op_state = 'cerrada', state_reason = null", "op_state = 'anulada', state_reason = '  '",
     ]) {
       await expect(db.execute(sql`update departure_operations set ${sql.raw(set)}`), set).rejects.toMatchObject({ cause: { code: "23514" } });
     }
@@ -673,6 +673,7 @@ describe("spec 016 R1", () => {
     const limits = [
       ["departure_operations", "state_reason", 200],
       ["departure_operations", "pt", 80],
+      ["departure_operations", "pt_qty", 80],
       ["quota_movements", "reason", 380],
       ["operation_deadlines", "label", 80],
       ["operation_deadlines", "resolution", 550],
@@ -1390,6 +1391,67 @@ test("0021 links legacy booking variants to the same list items and rolls back w
     await dispose();
   }
 });
+
+test("0022 preserves PT quantities as text and only rolls back when every value round-trips", async () => {
+  const { db, create, migrate, migrationsFolder, migrateNext, dispose, rewriteSql } = ownSchema(22);
+  try {
+    await create();
+    await migrate(migrationsFolder);
+    await db.execute(sql`
+      with program as (
+        insert into programs (mtpe_code, title, days, nights) values (22004, 'Prueba de PT', 2, 1) returning id
+      ), seeded as (
+        insert into departures (program_id, date, quota_visible, price_double)
+        select id, date, true, 100 from program cross join (values
+          (date '2099-04-01'), (date '2099-04-02'), (date '2099-04-03'), (date '2099-04-04')
+        ) as dates(date) returning id, date
+      )
+      insert into departure_operations (departure_id, type, op_state, initial_quota, pt_qty)
+      select id, 'bloqueo', 'abierta', 5, case extract(day from date) when 1 then 4 when 2 then 0 when 3 then 2147483647 end
+      from seeded
+    `);
+
+    const read = async () => (await db.execute(sql`
+      select pt_qty from departure_operations join departures on departure_id = id order by date
+    `)).rows.map(({ pt_qty }: { pt_qty: string | number | null }) => pt_qty);
+    const set = (value: string) => db.execute(sql`
+      update departure_operations set pt_qty = ${value} where departure_id = (select id from departures where date = '2099-04-01')
+    `);
+    await migrateNext();
+    expect(await read()).toEqual(["4", "0", "2147483647", null]);
+    const columns = await db.execute(sql`
+      select data_type, character_maximum_length from information_schema.columns
+      where table_schema = current_schema() and table_name = 'departure_operations' and column_name = 'pt_qty'
+    `);
+    expect(columns.rows).toEqual([{ data_type: "character varying", character_maximum_length: 80 }]);
+    expect((await db.execute(sql`
+      select conname from pg_constraint where conrelid = 'departure_operations'::regclass
+        and conname = 'departure_operations_pt_qty_non_negative'
+    `)).rows).toEqual([]);
+    await set("X".repeat(80));
+    await expect(set("X".repeat(81))).rejects.toMatchObject({ cause: { code: "22001" } });
+
+    const down = readFileSync("drizzle/rollback/0022_pt_quantity_text.down.sql", "utf8");
+    const journal = () => db.execute(sql.raw(rewriteSql('select created_at from "drizzle"."__drizzle_migrations" order by created_at')));
+    const applied = (await journal()).rows;
+    for (const invalid of ["AB12-X", "0045", "-1", "1.5", "2147483648", "9".repeat(80)]) {
+      await set(invalid);
+      await expect(db.execute(sql.raw(rewriteSql(down))))
+        .rejects.toMatchObject({ cause: { message: expect.stringMatching(/pt_qty.*without data loss/) } });
+      expect(await read()).toEqual([invalid, "0", "2147483647", null]);
+      expect((await journal()).rows).toEqual(applied);
+    }
+    await set("4");
+    await db.execute(sql.raw(rewriteSql(down)));
+    expect(await read()).toEqual([4, 0, 2147483647, null]);
+    await expect(set("-1")).rejects.toMatchObject({ cause: { code: "23514", constraint: "departure_operations_pt_qty_non_negative" } });
+    expect((await journal()).rows).toEqual(applied.slice(0, -1));
+    await migrateNext();
+    expect(await read()).toEqual(["4", "0", "2147483647", null]);
+  } finally {
+    await dispose();
+  }
+}, 60_000);
 
 test("spec 015 R1: defaults settings and country lists to empty arrays", async () => {
   const { rows: defaults } = await getDb().execute(sql`

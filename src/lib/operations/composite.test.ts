@@ -142,6 +142,20 @@ test("a stale deadline rolls back the operation, quota, public state and audit",
   expect(updateTag).not.toHaveBeenCalled();
 });
 
+test("saves PT quantities verbatim in a composite operation edit", async () => {
+  const departureId = await publishedDeparture();
+  const read = () => getDb().select({ ptQty: departureOperations.ptQty, version: departureOperations.version })
+    .from(departureOperations).where(eq(departureOperations.departureId, departureId));
+  expect(await saveOperation({ departureId, operationVersion: 1, ptQty: "  0045  " })).toEqual({ ok: true });
+  expect(await read()).toEqual([{ ptQty: "0045", version: 2 }]);
+  expect(await saveOperation({ departureId, operationVersion: 2, ptQty: "  AB12-X  " })).toEqual({ ok: true });
+  expect(await read()).toEqual([{ ptQty: "AB12-X", version: 3 }]);
+  expect(await saveOperation({ departureId, operationVersion: 3, ptQty: "X".repeat(81) })).toEqual({ error: "validation" });
+  expect(await read()).toEqual([{ ptQty: "AB12-X", version: 3 }]);
+  expect(await saveOperation({ departureId, operationVersion: 3, ptQty: " " })).toEqual({ ok: true });
+  expect(await read()).toEqual([{ ptQty: null, version: 4 }]);
+});
+
 test("closing retires and reopening republishes in the CMS", async () => {
   const db = getDb();
   const departureId = await publishedDeparture();

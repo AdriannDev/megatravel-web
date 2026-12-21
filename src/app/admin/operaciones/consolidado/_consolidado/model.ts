@@ -127,9 +127,10 @@ export type Sort = { key: ColumnId; direction: 1 | -1 };
 export function sortRows(rows: readonly OperationRow[], { key, direction }: Sort) {
   const column = COLUMNS.find(({ id }) => id === key) ?? COLUMNS[4];
   const pick = column.sort ?? column.value;
+  const options = key === "ptQty" ? { numeric: true } : undefined;
   return rows.toSorted((a, b) => {
     const x = pick(a), y = pick(b);
-    return direction * (typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), "es"))
+    return direction * (typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), "es", options))
       || a.date.localeCompare(b.date);
   });
 }

@@ -30,7 +30,7 @@ export const departureOperations = pgTable("departure_operations", {
   airLeadDays: integer("air_lead_days"),
   ptLeadDays: integer("pt_lead_days"),
   pt: varchar("pt", { length: 80 }),
-  ptQty: integer("pt_qty"),
+  ptQty: varchar("pt_qty", { length: 80 }),
   version: integer("version").notNull().default(1),
   ...audit(),
 }, (table) => [
@@ -39,7 +39,6 @@ export const departureOperations = pgTable("departure_operations", {
   check("departure_operations_last_seats_threshold_non_negative", sql`${table.lastSeatsThreshold} >= 0`),
   check("departure_operations_air_lead_days_non_negative", sql`${table.airLeadDays} >= 0`),
   check("departure_operations_pt_lead_days_non_negative", sql`${table.ptLeadDays} >= 0`),
-  check("departure_operations_pt_qty_non_negative", sql`${table.ptQty} >= 0`),
 ]);
 
 export const quotaMovements = pgTable("quota_movements", {

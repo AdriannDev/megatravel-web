@@ -102,10 +102,15 @@ function parseOperation(input: OperationInput) {
   const { type, initialQuota, lastSeatsThreshold, internalPrice, airLeadDays, ptLeadDays, pt, ptQty } = input;
   if (type !== undefined && !operationType.enumValues.includes(type)) return null;
   if (initialQuota !== undefined && (initialQuota === null || !isCount(initialQuota) || initialQuota > MAX_QUOTA)) return null;
-  if (lastSeatsThreshold === null || ![lastSeatsThreshold, airLeadDays, ptLeadDays, ptQty].every(isCount) || !optionalText(pt, 80)) return null;
+  if (lastSeatsThreshold === null || ![lastSeatsThreshold, airLeadDays, ptLeadDays].every(isCount)) return null;
+  if (!optionalText(pt, 80) || !optionalText(ptQty, 80)) return null;
   const price = internalPrice == null ? internalPrice : parseDepartureInput({ priceDouble: internalPrice }, "update")?.priceDouble;
   if (internalPrice != null && price === undefined) return null;
-  const changes = { type, initialQuota, lastSeatsThreshold, internalPrice: price, airLeadDays, ptLeadDays, pt: pt?.trim() ?? pt, ptQty };
+  const changes = {
+    type, initialQuota, lastSeatsThreshold, internalPrice: price, airLeadDays, ptLeadDays,
+    pt: pt === undefined ? undefined : pt?.trim() || null,
+    ptQty: ptQty === undefined ? undefined : ptQty?.trim() || null,
+  };
   return Object.values(changes).some((value) => value !== undefined) ? changes : null;
 }
 
