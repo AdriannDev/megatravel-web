@@ -169,8 +169,10 @@ test("shows only local country flags and always keeps the country name", () => {
   expect(countries).toMatch(/<span class="[^"]*">Chipre<\/span>/);
 });
 
-test("shows an accessible logo and a text-only carrier beside the flight label, above the route", () => {
-  const row = between(render(), "Vuelo incluido", "Lima – Atenas");
+test("groups the flight label and route together before a separate airline column", () => {
+  const flight = between(render(), "Vuelo incluido", "fechas de salida");
+  expect(flight).toMatch(/^Vuelo incluido<\/strong><p[^>]*>Lima – Atenas<\/p><\/div><\/div><div[^>]*aria-label="Aerolíneas"/);
+  const row = between(flight, 'aria-label="Aerolíneas"', "</div>");
   const logo = row.match(/<img[^>]*alt="Aegean"[^>]*>/)?.[0] ?? "";
   expect(logo).toContain("aerolineas%2Fa3.png");
   expect(logo).toContain("background-color:#ffffff");
@@ -182,7 +184,7 @@ test("shows an accessible logo and a text-only carrier beside the flight label, 
 });
 
 test("sizes airline logos by aspect ratio and only uses 120px as a width limit", () => {
-  const row = between(render(), "Vuelo incluido", "Lima – Atenas");
+  const row = between(render(), 'aria-label="Aerolíneas"', "</div>");
   const classes = row.match(/<img[^>]*class="([^"]*)"/)?.[1].split(" ") ?? [];
   expect(classes).toEqual(expect.arrayContaining(["h-7", "w-auto", "max-w-[120px]"]));
   expect(classes).not.toContain("w-[120px]");
@@ -195,15 +197,15 @@ test("keeps several airline logos in order and falls back to text for an unusabl
     { name: "Aegean", iata: "A3", logoUrl: "https://media.example/aerolineas/a3.png", logoBg: null },
     { name: "Sky", iata: null, logoUrl: "javascript:alert(1)", logoBg: null },
   ] });
-  const row = between(html, "Vuelo incluido", "Lima – Atenas");
+  const row = between(html, 'aria-label="Aerolíneas"', "</div>");
   expect(row).toMatch(/alt="Iberia".*alt="Aegean".*>Sky</);
   expect(row).not.toMatch(/background-color|javascript:|>Iberia<|>Aegean</);
 });
 
-test("keeps just the flight label and route when there are no airlines", () => {
+test("omits the airline column entirely when there are no airlines", () => {
   const flight = between(render({ airlines: [] }), "Vuelo incluido", "fechas de salida");
-  expect(flight).toContain("Lima – Atenas");
-  expect(flight).not.toMatch(/<img|Aegean|Iberia/);
+  expect(flight).toContain("Lima – Atenas</p></div></div></div>");
+  expect(flight).not.toMatch(/Aerolíneas|<img|Aegean|Iberia/);
 });
 
 test("keeps carriers and routes separate from an optional flight label", () => {

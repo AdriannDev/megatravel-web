@@ -104,6 +104,7 @@ function Presentation({ program, departures, contact, shareUrl, downloads, media
     .filter(([value], index) => index < 2 || value > 0);
   const previous = departures.find(({ priceDouble }) => priceDouble === fromPrice)?.pricePrevious ?? null;
   const flightTitle = program.flightLabel?.trim();
+  const airRoute = program.airRoute?.trim();
 
   return (
     <section aria-labelledby="detalle-programa" className={`${container} pb-12 pt-3.5 max-[760px]:pb-8 max-[760px]:pt-0 print:pb-6 print:pt-0`}>
@@ -182,23 +183,30 @@ function Presentation({ program, departures, contact, shareUrl, downloads, media
             {tier && <Image src={`/categorias/${tier}.svg`} alt={`Categoría ${tierLabels[tier]}`} width={120} height={60}
               className="col-start-2 row-[1/4] h-auto w-full self-center max-lg:row-[1/3]" />}
           </div>
-          {(flightTitle || program.airRoute?.trim() || carriers.length > 0) && (
-            <div className={`${panel} grid grid-cols-[40px_minmax(0,1fr)] items-center gap-3 px-[22px] py-[18px] print:break-inside-avoid
-              max-[760px]:order-4 max-[760px]:min-h-[70px] max-[760px]:gap-2 max-[760px]:p-3`}>
-              <span className="grid size-10 place-items-center rounded-home-card bg-home-outline-hover text-home-navy">
-                <Plane aria-hidden="true" size={20} strokeWidth={1.75} />
-              </span>
-              <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 wrap-anywhere">
-                {flightTitle && <strong className="text-[15px] text-home-ink">{flightTitle}</strong>}
-                {carriers.map(({ name, logoUrl, logoBg }) => {
-                  const src = safeHttpsUrl(logoUrl);
-                  if (!src) return <span key={name} className="text-xs font-bold text-home-navy">{name}</span>;
-                  return <Image key={name} src={src} alt={name} width={120} height={28}
-                    className="h-7 w-auto min-w-0 max-w-[120px] object-contain print:[print-color-adjust:exact]"
-                    style={logoBg && /^#[0-9a-f]{6}$/i.test(logoBg) ? { backgroundColor: logoBg } : undefined} />;
-                })}
-                {program.airRoute?.trim() && <p className="basis-full text-xs leading-[15px] text-home-catalog-muted">{program.airRoute}</p>}
+          {(flightTitle || airRoute || carriers.length > 0) && (
+            <div className={`${panel} @container flex flex-wrap items-center gap-x-4 gap-y-3 px-[22px] py-[18px] wrap-anywhere print:break-inside-avoid
+              max-[760px]:order-4 max-[760px]:min-h-[70px] max-[760px]:p-3`}>
+              <div className="flex min-w-10 flex-1 items-center gap-3 max-[760px]:gap-2">
+                <span className="grid size-10 shrink-0 place-items-center rounded-home-card bg-home-outline-hover text-home-navy">
+                  <Plane aria-hidden="true" size={20} strokeWidth={1.75} />
+                </span>
+                <div className="grid min-w-0 gap-1 empty:hidden">
+                  {flightTitle && <strong className="text-[15px] text-home-ink">{flightTitle}</strong>}
+                  {airRoute && <p className="text-xs leading-[15px] text-home-catalog-muted">{airRoute}</p>}
+                </div>
               </div>
+              {carriers.length > 0 && (
+                <div role="group" aria-label="Aerolíneas" className={`flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2
+                  @xs:max-w-[45%] @xs:justify-end ${flightTitle || airRoute ? "@max-xs:w-full" : ""}`}>
+                  {carriers.map(({ name, logoUrl, logoBg }) => {
+                    const src = safeHttpsUrl(logoUrl);
+                    if (!src) return <span key={name} className="text-xs font-bold text-home-navy">{name}</span>;
+                    return <Image key={name} src={src} alt={name} width={120} height={28}
+                      className="h-7 w-auto min-w-0 max-w-[120px] object-contain print:[print-color-adjust:exact]"
+                      style={logoBg && /^#[0-9a-f]{6}$/i.test(logoBg) ? { backgroundColor: logoBg } : undefined} />;
+                  })}
+                </div>
+              )}
             </div>
           )}
           <div className="min-w-0 max-[760px]:order-6 print:hidden"><DepartureDateSummary departures={departures} /></div>
