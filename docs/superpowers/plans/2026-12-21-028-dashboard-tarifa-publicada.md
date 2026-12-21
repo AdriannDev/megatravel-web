@@ -147,7 +147,7 @@ dashboardGroups(groups: ByType<readonly (SeatGroup | Group)[]>, type: DashboardT
 
 ### U4 · Verificación de escritorio (R1–R8)
 
-- [ ] En la aplicación local con datos mixtos, captura el dashboard en `1280` y `1440` para `?tipo=todos`, `?tipo=bloqueo` y `?tipo=tarifa_publicada` con el mismo mes y dimensión. Usa el navegador integrado de Codex. Adjunta las seis capturas al relevo de UI.
+- [ ] En la aplicación local con datos mixtos, captura el dashboard en `1280` y `1440` para `?tipo=todos`, `?tipo=bloqueo` y `?tipo=tarifa_publicada` con el mismo mes y dimensión. Usa un navegador local. Adjunta las seis capturas al relevo de UI.
 - [ ] En ambas anchuras, confirma que las leyendas son legibles, los controles funcionan por teclado y los estados de lectura conservan contraste AA y un equivalente textual. Cambia tipo, mes y dimensión sucesivamente y confirma que se mantienen las otras dos claves. Repite con `tipo=desconocido`. Contrasta Bloqueos contra la referencia de D1–D3.
 - [ ] Corre los tests afectados y los sensores del repositorio y registra conteos y códigos de salida.
 
