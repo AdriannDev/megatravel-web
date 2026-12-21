@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { DM_Sans, Manrope } from "next/font/google";
 import { cookies } from "next/headers";
+import { unstable_rethrow } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 import { logServerError } from "../../lib/log-server-error";
 import CmsShell from "./_shell/shell";
@@ -19,12 +20,20 @@ async function SessionShell() {
   const token = cookieStore.get(SESSION_COOKIE)?.value;
   if (!token) return null;
 
-  const session = await validateSessionToken(token);
-  if (!session || session.mustChangePassword) return null;
+  let session;
+  let email;
+  try {
+    session = await validateSessionToken(token);
+    if (!session || session.mustChangePassword) return null;
 
-  const { userEmail } = await import("@/lib/content/board");
+    const { userEmail } = await import("@/lib/content/board");
+    email = (await userEmail(session.userId)) ?? "";
+  } catch (error) {
+    unstable_rethrow(error);
+    return logServerError("SessionShell", error, null);
+  }
+
   const { PERMISSIONS, can } = await import("../../lib/content/permissions");
-  const email = (await userEmail(session.userId)) ?? "";
   // Spec 019 R2: the client shell hides menu entries with the actions the role can do (permissions.ts is server-only).
   const allowed = (Object.keys(PERMISSIONS) as (keyof typeof PERMISSIONS)[]).filter((action) => can(action, session.role));
   // Spec 019 R8: unread notices of this user for the bell and the «Alertas de acción» counter; streamed, never blocking.

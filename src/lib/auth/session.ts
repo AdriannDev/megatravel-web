@@ -27,9 +27,9 @@ export async function redactDbErrors<T>(operation: string, run: () => Promise<T>
   try {
     return await run();
   } catch (error) {
-      const code = getDbErrorCode(error);
-      const redacted = new Error(`${operation}: database error${code ? ` ${code}` : ""}`);
-      throw code ? Object.assign(redacted, { code }) : redacted;
+    const code = getDbErrorCode(error);
+    const redacted = new Error(`${operation}: database error${code ? ` ${code}` : ""}`);
+    throw code ? Object.assign(redacted, { code }) : redacted;
   }
 }
 
