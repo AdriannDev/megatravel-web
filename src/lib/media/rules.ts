@@ -50,11 +50,6 @@ export function isBannerActive(banner: Omit<BannerRuleInput, "slot" | "position"
   return (banner.startsOn === null || banner.startsOn <= today) && (banner.endsOn === null || today <= banner.endsOn);
 }
 
-/** The countdown runs while its end instant is still in the future. */
-export function isCountdownActive(countdownEndsAt: Date | null, now: Date): boolean {
-  return countdownEndsAt !== null && countdownEndsAt.getTime() > now.getTime();
-}
-
 /** UX R5/R10 A: the first two pieces per strip and only the first popup; the hero shows all. */
 const SLOT_LIMITS: Record<BannerSlot, number> = { hero: Infinity, rompetrafico: 2, fin_catalogo: 1, fin_catalogo_contador: 1, popup: 1 };
 

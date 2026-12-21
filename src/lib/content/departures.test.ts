@@ -1,11 +1,12 @@
 import { eq, sql } from "drizzle-orm";
 import { beforeEach, expect, test, vi } from "vitest";
-import { setDepartureStateAction } from "../../app/admin/salidas/actions";
+import { createDeparturesAction, setDepartureStateAction } from "../../app/admin/salidas/actions";
 import * as actions from "../../app/admin/programas/actions";
 import { getDb } from "../../db/client";
 import { registerTestSchema } from "../../db/test-schema";
 import { bookings, cmsAuditEvents, departureOperations, departures, passengers, programs, quotaHistory, quotaMovements, stateChanges, users } from "../../db/schema";
 import type { Role } from "../auth/session";
+import { createDeparture } from "./departures";
 
 registerTestSchema();
 
@@ -26,10 +27,14 @@ const rows = () => db().select().from(departures);
 const history = () => db().select().from(quotaHistory).orderBy(quotaHistory.changedAt);
 const as = (role: Role) => validate.mockResolvedValue({ userId: users_[role]!, role });
 
-async function departure(data: object = MARCH) {
-  const result = await actions.createDeparture(programId, { quota: 0, ...data });
+function addDeparture({ date, ...common }: { date?: string; [key: string]: unknown }, code = 10001) {
+  return createDeparturesAction(code, [date], common, false);
+}
+
+async function departure(data: typeof MARCH & Record<string, unknown> = MARCH) {
+  const result = await addDeparture({ quota: 0, ...data });
   if ("error" in result) throw new Error(result.error);
-  return result.id;
+  return result.departures[0].id;
 }
 
 beforeEach(async () => {
@@ -42,7 +47,7 @@ beforeEach(async () => {
   as("producto");
 });
 
-test("createDeparture stores a borrador with money as numeric text; each initial quota initializes Operations and history", async () => {
+test("Quick Add stores a borrador with money as numeric text; each initial quota initializes Operations and history", async () => {
   const id = await departure({ ...MARCH, quota: 20, pricePrevious: 2100 });
   const zero = await departure({ ...MARCH, date: "2027-04-01" });
   expect(await db().select().from(departures).where(eq(departures.id, id))).toMatchObject([
@@ -56,7 +61,12 @@ test("createDeparture stores a borrador with money as numeric text; each initial
     .toMatchObject([{ type: "bloqueo", opState: "abierta", initialQuota: 0 }]);
   expect(await db().select().from(departureOperations).where(eq(departureOperations.departureId, id)))
     .toMatchObject([{ type: "bloqueo", opState: "abierta", initialQuota: 20 }]);
-  expect(await db().select().from(cmsAuditEvents).where(eq(cmsAuditEvents.entityId, id))).toMatchObject([
+});
+
+test("CSV departure creation writes a CMS audit entry", async () => {
+  const result = await createDeparture(programId, { ...MARCH, priceDouble: "1899.50", quota: 20 }, users_.producto!);
+  if ("error" in result) throw new Error(result.error);
+  expect(await db().select().from(cmsAuditEvents).where(eq(cmsAuditEvents.entityId, result.id))).toMatchObject([
     { entity: "departure", action: "alta", actor: users_.producto, record: expect.stringMatching(/ · 2027-03-/) },
   ]);
 });
@@ -73,9 +83,9 @@ test.each([
   ["quota above 9999", { ...MARCH, quota: 10000 }],
   ["366 retirement lead days", { ...MARCH, retirementLeadDays: 366 }],
   ["state", { ...MARCH, state: "publicado" }],
-])("createDeparture with %s is a validation error and writes nothing", async (_case, data) => {
-  expect(await actions.createDeparture(programId, data)).toEqual({ error: "validation" });
-  expect(await actions.createDeparture("00000000-0000-4000-8000-000000000000", { ...MARCH, quota: 0 })).toEqual({ error: "validation" });
+])("Quick Add with %s is a validation error and writes nothing", async (_case, data) => {
+  expect(await addDeparture(data)).toEqual({ error: "validation" });
+  expect(await addDeparture({ ...MARCH, quota: 0 }, 10002)).toEqual({ error: "validation" });
   expect(await rows()).toEqual([]);
 });
 
@@ -158,7 +168,7 @@ test("R10: if the history write fails, neither the quota nor the row stays", asy
 test.each([undefined, "", "  "])("R6: setDepartureState with reason %j is a validation error and nothing changes", async (reason) => {
   const id = await departure();
 
-  expect(await actions.setDepartureState(id, "publicado", reason)).toEqual({ error: "validation" });
+  expect(await setDepartureStateAction(id, 1, "publicado", reason)).toEqual({ error: "validation" });
 
   expect(await rows()).toMatchObject([{ state: "borrador", version: 1 }]);
   expect(await db().$count(stateChanges)).toBe(0);
@@ -168,17 +178,18 @@ test("R6: with a reason the change is logged as manual with its author and bumps
   const id = await departure();
   as("administrador");
 
-  expect(await actions.setDepartureState(id, "publicado", "Lista")).toEqual({ version: 2 });
-  expect(await actions.setDepartureState(id, "retirado", " Sin cupo aéreo ")).toEqual({ version: 3 });
-  expect(await actions.setDepartureState(id, "retirado", "Otra vez")).toEqual({ error: "validation" });
-  expect(await actions.setDepartureState(id, "borrador", "Volver")).toEqual({ error: "validation" });
+  expect(await setDepartureStateAction(id, 1, "publicado", "Lista")).toEqual({ version: 2 });
+  expect(await setDepartureStateAction(id, 1, "retirado", "Versión anterior")).toEqual({ error: "conflict" });
+  expect(await setDepartureStateAction(id, 2, "retirado", " Sin cupo aéreo ")).toEqual({ version: 3 });
+  expect(await setDepartureStateAction(id, 3, "retirado", "Otra vez")).toEqual({ error: "validation" });
+  expect(await setDepartureStateAction(id, 3, "borrador", "Volver")).toEqual({ error: "validation" });
 
   expect(await db().select().from(stateChanges).orderBy(stateChanges.changedAt)).toMatchObject([
     { entity: "departure", entityId: id, fromState: "borrador", toState: "publicado", reason: "Lista", source: "manual", actor: users_.administrador },
     { entity: "departure", entityId: id, fromState: "publicado", toState: "retirado", reason: "Sin cupo aéreo", source: "manual", actor: users_.administrador },
   ]);
   expect(await actions.updateDeparture(id, 1, { lastSeats: true })).toEqual({ error: "conflict" });
-  expect(await actions.setDepartureState("00000000-0000-4000-8000-000000000000", "retirado", "M")).toEqual({ error: "conflict" });
+  expect(await setDepartureStateAction("00000000-0000-4000-8000-000000000000", 1, "retirado", "M")).toEqual({ error: "conflict" });
 });
 
 test.each(["cerrada", "anulada"] as const)("016 R4: a %s operation blocks CMS publication and stays retired when its program is published", async (opState) => {
@@ -186,7 +197,6 @@ test.each(["cerrada", "anulada"] as const)("016 R4: a %s operation blocks CMS pu
   await db().update(departures).set({ state: "retirado" }).where(eq(departures.id, id));
   await db().update(departureOperations).set({ opState, stateReason: "Cierre" }).where(eq(departureOperations.departureId, id));
   const conflict = { error: "conflict", message: expect.stringContaining(opState) };
-  expect(await actions.setDepartureState(id, "publicado", "Lista")).toMatchObject(conflict);
   expect(await setDepartureStateAction(id, 1, "publicado", "Lista")).toMatchObject(conflict);
   expect(await actions.setProgramState(programId, "publicado", "Lista")).toEqual({ version: 2 });
   expect(await rows()).toMatchObject([{ state: "retirado", version: 1 }]);
@@ -196,10 +206,10 @@ test("R7: Marketing is rejected on the server and nothing is written", async () 
   const id = await departure({ ...MARCH, quota: 5 });
   as("marketing");
 
-  expect(await actions.createDeparture(programId, MARCH)).toEqual({ error: "forbidden" });
+  expect(await addDeparture({ ...MARCH, quota: 1 })).toEqual({ error: "forbidden" });
   expect(await actions.updateDeparture(id, 1, { lastSeats: true })).toEqual({ error: "forbidden" });
   expect(await actions.updateQuota(id, 1, 1, "Ajuste")).toEqual({ error: "forbidden" });
-  expect(await actions.setDepartureState(id, "publicado", "M")).toEqual({ error: "forbidden" });
+  expect(await setDepartureStateAction(id, 1, "publicado", "M")).toEqual({ error: "forbidden" });
 
   expect(await rows()).toMatchObject([{ quota: 5, lastSeats: false, state: "borrador", version: 1 }]);
   expect(await db().$count(quotaHistory)).toBe(1);

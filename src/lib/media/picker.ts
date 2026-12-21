@@ -7,7 +7,7 @@ import { SESSION_COOKIE, redactDbErrors, validateSessionToken } from "../auth/se
 import { can } from "../content/permissions";
 import { IMAGE_MAX_BYTES, uploadImage } from "./assets";
 import { mediaSearch } from "./library";
-import { type MediaFolder, isMediaFolder } from "./rules";
+import { isMediaFolder } from "./rules";
 import { publicMediaUrl } from "./storage";
 
 const contexts = {
@@ -19,8 +19,6 @@ const contexts = {
 } as const;
 
 export type PickerContext = keyof typeof contexts;
-type MediaKind = (typeof mediaAssets.$inferSelect)["kind"];
-export type PickerFilters = { folder?: MediaFolder; kind?: MediaKind; search?: string; page?: number; pageSize?: number };
 type PickerItem = Pick<typeof mediaAssets.$inferSelect, "id" | "title" | "alt" | "folder" | "kind" | "width" | "height"> & { url: string | null };
 
 async function pickerAccess(context: unknown) {

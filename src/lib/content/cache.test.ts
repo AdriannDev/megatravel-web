@@ -2,7 +2,7 @@ import { updateTag } from "next/cache";
 import { beforeEach, expect, test, vi } from "vitest";
 import { createBannerAction } from "../../app/admin/banners/actions";
 import { upsertCatalogItemAction } from "../../app/admin/catalogos/actions";
-import { saveProgramMediaAction } from "../../app/admin/medios/actions";
+import { saveProgramMediaSlotAction } from "../../app/admin/medios/actions";
 import { syncMegaBlogAction } from "../../app/admin/mega-blog/actions";
 import { setProgramState } from "../../app/admin/programas/actions";
 import { assignPromotionAction, retireDeparturesAction } from "../../app/admin/salidas/actions";
@@ -23,7 +23,7 @@ vi.mock(import("./batch"), async (original) => ({ ...(await original()), retireD
 vi.mock(import("./promotions"), async (original) => ({ ...(await original()), assignPromotion: vi.fn() }));
 vi.mock(import("./catalogs"), async (original) => ({ ...(await original()), upsertCatalogItem: vi.fn() }));
 vi.mock(import("../media/banners"), async (original) => ({ ...(await original()), createBanner: vi.fn() }));
-vi.mock(import("../media/program-media"), async (original) => ({ ...(await original()), saveProgramMedia: vi.fn() }));
+vi.mock(import("../media/program-media"), async (original) => ({ ...(await original()), saveProgramMediaSlot: vi.fn() }));
 vi.mock(import("../media/blog"), async (original) => ({ ...(await original()), syncMegaBlog: vi.fn() }));
 
 const ID = "00000000-0000-4000-8000-000000000001";
@@ -70,7 +70,7 @@ const zones = [
   { zone: "salidas", write: vi.mocked(batch.retireDepartures), run: (ok: boolean) => retireDeparturesAction(ok ? TARGETS : [], "Agotada") },
   { zone: "promociones", write: vi.mocked(promotions.assignPromotion), run: (ok: boolean) => assignPromotionAction(ok ? TARGETS : [], null) },
   { zone: "banners", write: vi.mocked(banners.createBanner), run: (ok: boolean) => createBannerAction({ slot: "hero", alt: "B", mediaAssetId: ok ? ID : null }) },
-  { zone: "medios", write: vi.mocked(programMedia.saveProgramMedia), run: (ok: boolean) => saveProgramMediaAction({ programId: ID, version: 1, items: ok ? [] : null }) },
+  { zone: "medios", write: vi.mocked(programMedia.saveProgramMediaSlot), run: (ok: boolean) => saveProgramMediaSlotAction({ programId: ID, version: ok ? 1 : 0, slot: "gallery", items: [] }) },
   { zone: "catalogos", write: vi.mocked(catalogs.upsertCatalogItem), run: (ok: boolean) => upsertCatalogItemAction(ok ? "zone" : "nope", null, { name: "Asia" }) },
 ] as const;
 

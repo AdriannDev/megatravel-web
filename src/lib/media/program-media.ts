@@ -14,66 +14,41 @@ type Slot = (typeof programMediaSlot.enumValues)[number];
 const EDITOR_SLOTS = ["hero", "card", "gallery", "passenger", "itinerary"] as const;
 type EditorSlot = (typeof EDITOR_SLOTS)[number];
 export type EditorSlotItem = { mediaAssetId: string; url: string | null; alt: string; title: string; caption: string; position: number };
-type ProgramMediaItem = { mediaAssetId: string; slot: Slot; position: number; caption?: string };
-
-const SINGLE: readonly Slot[] = ["hero", "card", "visual"];
-const isSlot = (value: unknown): value is Slot => (programMediaSlot.enumValues as readonly unknown[]).includes(value);
-
-/** Items of `{ mediaAssetId, slot, position, caption? }`, at most 1 per single slot; null when any is malformed. */
-function parseProgramMediaItems(raw: unknown): ProgramMediaItem[] | null {
-  if (!Array.isArray(raw)) return null;
-  const items: ProgramMediaItem[] = [];
-  for (const item of raw as Record<string, unknown>[]) {
-    if (typeof item !== "object" || item === null) return null;
-    const { mediaAssetId, slot, position, caption = "", ...rest } = item;
-    if (Object.keys(rest).length > 0 || !isId(mediaAssetId) || !isSlot(slot)) return null;
-    if (!Number.isInteger(position) || (position as number) < 0 || (position as number) > 2_147_483_647 || typeof caption !== "string") return null;
-    if (SINGLE.includes(slot) && items.some((other) => other.slot === slot)) return null;
-    items.push({ mediaAssetId: mediaAssetId.toLowerCase(), slot, position: position as number, caption: caption.trim() });
-  }
-  return items;
-}
-
-/**
- * R4: replaces every program_media row of the program and bumps `programs.version`, in one transaction. A stale
- * version or missing program is a conflict; malformed items or an asset that is not an image, validation.
- */
-export function saveProgramMedia(programId: string, version: number, raw: unknown, actor: string) {
-  return replaceProgramMedia(programId, version, parseProgramMediaItems(raw), actor);
-}
+type ProgramMediaItem = { mediaAssetId: string; position: number; caption?: string };
 
 export function saveProgramMediaSlot(programId: string, version: number, slot: unknown, raw: unknown, actor: string) {
-  if (!EDITOR_SLOTS.some((value) => value === slot) || !Array.isArray(raw)) return Promise.resolve(VALIDATION);
-  const items = parseProgramMediaItems(raw.map((item: unknown, position) => {
-    if (typeof item !== "object" || item === null || Array.isArray(item)) return null;
-    const { mediaAssetId, caption, ...rest } = item as Record<string, unknown>;
-    if (Object.keys(rest).length || (caption !== undefined && (typeof caption !== "string" || caption.includes("\0") || caption.trim().length > 160))) return null;
-    return { mediaAssetId, slot, position, caption };
-  }));
-  if (!items || new Set(items.map(({ mediaAssetId }) => mediaAssetId)).size !== items.length) return Promise.resolve(VALIDATION);
-  if (slot === "passenger") {
-    for (const item of items) if (!item.caption) delete item.caption;
+  const editorSlot = EDITOR_SLOTS.find((value) => value === slot);
+  if (!editorSlot || !Array.isArray(raw) || !isId(programId) || !isVersion(version)) return Promise.resolve(VALIDATION);
+  if (raw.length > 2_147_483_648 || ((editorSlot === "hero" || editorSlot === "card") && raw.length > 1)) {
+    return Promise.resolve(VALIDATION);
   }
-  return replaceProgramMedia(programId, version, items, actor, slot as EditorSlot);
-}
 
-function replaceProgramMedia(programId: string, version: number, items: ProgramMediaItem[] | null, actor: string, slot?: EditorSlot) {
-  if (!items || !isId(programId) || !isVersion(version)) return Promise.resolve(VALIDATION);
+  const items: ProgramMediaItem[] = [];
+  for (const [position, item] of (raw as unknown[]).entries()) {
+    if (typeof item !== "object" || item === null || Array.isArray(item)) return Promise.resolve(VALIDATION);
+    const { mediaAssetId, caption = "", ...rest } = item as Record<string, unknown>;
+    if (!isId(mediaAssetId) || Object.keys(rest).length || typeof caption !== "string" || caption.includes("\0")) return Promise.resolve(VALIDATION);
+    const trimmed = caption.trim();
+    if (trimmed.length > 160) return Promise.resolve(VALIDATION);
+    items.push({ mediaAssetId: mediaAssetId.toLowerCase(), position, caption: editorSlot === "passenger" && !trimmed ? undefined : trimmed });
+  }
+  const ids = items.map(({ mediaAssetId }) => mediaAssetId);
+  if (new Set(ids).size !== ids.length) return Promise.resolve(VALIDATION);
+
   return getDb().transaction(async (tx) => {
-    const ids = [...new Set(items.map((item) => item.mediaAssetId))];
     const images = ids.length === 0 ? [] : await tx.select({ id: mediaAssets.id, title: mediaAssets.title }).from(mediaAssets)
       .where(and(inArray(mediaAssets.id, ids), eq(mediaAssets.kind, "image"))).for("key share");
     if (images.length !== ids.length) return VALIDATION;
     const [updated] = await writeProgram(tx, programId, version, {}, actor);
     if (!updated) return CONFLICT;
-    await tx.delete(programMedia).where(and(eq(programMedia.programId, programId), slot && eq(programMedia.slot, slot)));
+    await tx.delete(programMedia).where(and(eq(programMedia.programId, programId), eq(programMedia.slot, editorSlot)));
     if (items.length > 0) {
       const titles = new Map(images.map(({ id, title }) => [id, title]));
       await tx.insert(programMedia).values(items.map((item) => ({
-        ...item, caption: item.caption ?? (titles.get(item.mediaAssetId) ?? "").slice(0, 160), programId, createdBy: actor, updatedBy: actor,
+        ...item, slot: editorSlot, caption: item.caption ?? (titles.get(item.mediaAssetId) ?? "").slice(0, 160), programId, createdBy: actor, updatedBy: actor,
       })));
     }
-    await recordCmsAudit(tx, { entity: "program", entityId: programId, actor, action: "cambio", summary: { fields: [slot ?? "slots"] } });
+    await recordCmsAudit(tx, { entity: "program", entityId: programId, actor, action: "cambio", summary: { fields: [editorSlot] } });
     return updated;
   });
 }

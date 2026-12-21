@@ -7,7 +7,7 @@ import type { WordBlockId } from "../imports/word";
 import { hasImageAssets } from "./catalogs";
 import { parseMtpeCode } from "./clone";
 import { importWordDepartures, parseWordDepartures } from "./departures";
-import { assertCan, type Action } from "./permissions";
+import type { Action } from "./permissions";
 import { type ContentError, type ProgramInput, VALIDATION, createProgram, isId, parseProgramInput } from "./programs";
 
 // Server-only. Spec 009 R10 and R17 (ADR-005): saving a block replaces all its rows and bumps the program version.
@@ -327,26 +327,6 @@ export async function saveBlock(programId: string, version: number, block: Block
     if (error instanceof ValidationRollback) return VALIDATION;
     throw error;
   }
-}
-
-/** Links an existing shared tour; block saves replace and reorder the whole selection. */
-export async function linkOptionalTour(programId: string, tourId: string, position: number) {
-  const { userId: actor } = await assertCan("programs.write");
-  if (!isId(programId) || !isId(tourId) || !Number.isInteger(position) || position < 0 || position > 2_147_483_647) return VALIDATION;
-  return getDb().transaction(async (tx) => {
-    const [program] = await tx.select({ version: t.programs.version }).from(t.programs)
-      .where(eq(t.programs.id, programId)).for("update");
-    if (!program) return VALIDATION;
-    const [tour] = await tx.select({ id: t.tourCatalog.id }).from(t.tourCatalog)
-      .where(eq(t.tourCatalog.id, tourId)).for("key share");
-    if (!tour) return VALIDATION;
-    await tx.insert(t.programOptionalTours).values({ programId, tourId, position })
-      .onConflictDoUpdate({ target: [t.programOptionalTours.programId, t.programOptionalTours.tourId], set: { position } });
-    const [updated] = await tx.update(t.programs).set({ updatedBy: actor, version: program.version + 1 })
-      .where(eq(t.programs.id, programId)).returning({ version: t.programs.version });
-    await recordCmsAudit(tx, { entity: "program", entityId: programId, actor, action: "cambio", summary: { fields: ["sharedTours"] } });
-    return updated;
-  });
 }
 
 /** Lists live catalog values alongside the program's private tours. */

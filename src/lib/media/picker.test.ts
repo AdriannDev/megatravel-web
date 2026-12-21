@@ -7,7 +7,7 @@ import { mediaAssets, users } from "../../db/schema";
 import { registerTestSchema } from "../../db/test-schema";
 import { validateSessionToken } from "../auth/session";
 import { IMAGE_MAX_BYTES } from "./assets";
-import { handlePickerImageUpload, type PickerContext, type PickerFilters } from "./picker";
+import { handlePickerImageUpload, type PickerContext } from "./picker";
 import { listPickerMediaAction } from "./picker-actions";
 import { putMediaObject } from "./storage";
 
@@ -73,7 +73,7 @@ test.each([
   vi.mocked(validateSessionToken).mockResolvedValue({ userId, role });
   for (const [context, allowed, folder] of [["banners", banners, "banners"], ["tours", tours, "tours_opcionales"], ["aerolineas", tours, "aerolineas"]] as const) {
     const picker: PickerContext = context;
-    const page = await listPickerMediaAction(picker, { folder } satisfies PickerFilters);
+    const page = await listPickerMediaAction(picker, { folder });
     const request = uploadRequest();
     const response = await handlePickerImageUpload(context, request);
     if (!allowed) {
@@ -113,7 +113,7 @@ test("018 B7: filters by folder and kind, with stable pages and public URLs", as
     { ...base, folder: "programas", createdAt: new Date("2026-12-12T01:00:00Z") },
     { ...base, folder: "banners" },
   ]).returning();
-  const filters = { folder: "programas", kind: "video", pageSize: 1 } satisfies PickerFilters;
+  const filters = { folder: "programas", kind: "video", pageSize: 1 };
   expect(await listPickerMediaAction("banners", filters)).toMatchObject({
     items: [{ id: second.id, url: base.externalUrl, kind: "video" }], nextPage: 2,
   });

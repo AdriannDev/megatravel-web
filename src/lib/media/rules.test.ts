@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type BannerRuleInput, FOLDER_PROFILES, isBannerActive, isCountdownActive, isMediaFolder, visibleBanners } from "./rules";
+import { type BannerRuleInput, FOLDER_PROFILES, isBannerActive, isMediaFolder, visibleBanners } from "./rules";
 
 const LIMA = "America/Lima";
 /** 2026-12-05 04:30 UTC = 2026-12-04 23:30 in Lima: dates differ by TZ, whatever the process TZ is. */
@@ -25,15 +25,6 @@ describe("isBannerActive", () => {
   it("only shows published banners", () => {
     expect(isBannerActive(banner({ state: "borrador" }), lateNight)).toBe(false);
     expect(isBannerActive(banner({ state: "retirado" }), lateNight)).toBe(false);
-  });
-});
-
-describe("isCountdownActive", () => {
-  const now = new Date("2026-12-05T12:00:00Z");
-  it("runs only until its end instant", () => {
-    expect(isCountdownActive(new Date("2026-12-05T12:00:01Z"), now)).toBe(true);
-    expect(isCountdownActive(new Date("2026-12-05T12:00:00Z"), now)).toBe(false);
-    expect(isCountdownActive(null, now)).toBe(false);
   });
 });
 
