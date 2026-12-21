@@ -33,6 +33,12 @@ El manifiesto del build `.next/server/app-paths-manifest.json` confirma que se r
 1. Si falla el pre-deploy, revisa su log y confirma que el despliegue activo anterior sigue sirviendo en `/api/health`.
 2. Si el fallo aparece tras activar un release, elige **Rollback** en el menú del último despliegue sano de Railway y comprueba de nuevo el healthcheck. Antes de volver a una versión anterior, verifica su compatibilidad con el esquema aplicado.
 
+## Diagnóstico de fallos y cabeceras
+- **Registro:** cada fallo del servidor que la página absorbe deja una línea `<operación> <tipo> <código>`, por ejemplo `SessionShell Error ECONNREFUSED`. Los códigos de cinco caracteres suelen ser SQLSTATE de PostgreSQL; `ECONNREFUSED`, `ETIMEDOUT` o `ENOTFOUND` indican que la app no llega a la BD. La línea omite consultas, parámetros y datos personales.
+- **BD caída:** el Panel muestra «No pudimos cargar esta sección» sin menú, y «Reintentar» lo recupera cuando vuelve la BD. La portada y las fichas que estén en caché siguen respondiendo. Revisa el servicio PostgreSQL del entorno y `/api/health`.
+- **Login limitado:** tras 30 fallos en 15 min desde una misma IP, ese origen queda en espera hasta 15 min. Reiniciar la app también vacía el contador.
+- **Marcos:** `X-Frame-Options` y `frame-ancestors 'self'` impiden mostrar la web o el Panel dentro de un iframe de otro dominio. Para permitir un dominio, cambia ambas cabeceras en `next.config.ts`.
+
 ## Migraciones
 - En Railway, el servicio web ejecuta las migraciones desde **Settings → Deploy → Pre-Deploy Command**. En `production` el comando es `npm run db:migrate`. Railway cancela el despliegue si falla el comando.
 - Cada migración es reversible o lleva su estrategia en dos pasos en la spec. El rollback de la app conserva las migraciones aplicadas.

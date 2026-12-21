@@ -8,15 +8,16 @@ Estado: implementado (rama `MEG-48-Backend-Engineer`). Son Server Actions, no en
 - **Entrada (`FormData`):** `email` (requerido; se recortan los extremos y se pasa a minúsculas; máx. 254; forma `x@y`) y `password` (requerido; 1–1024 caracteres; no se recorta).
 - **Éxito:** no devuelve estado. Pone la cookie `__Host-session` (HttpOnly, Secure, SameSite=Lax, Path=/, caduca a las 8 h, igual que la sesión) y hace `redirect("/admin")`.
 - **Bloqueo (R6):** tras 5 fallos seguidos, la cuenta queda bloqueada 15 min, también con la contraseña correcta, y esos intentos no suman fallos. Pasado el bloqueo, un login correcto pone los fallos a 0.
+- **Límite por origen (ADR-003, enmienda 2026-12-21):** tras 30 fallos en 15 min desde la misma `X-Real-IP`, la acción devuelve `INVALID_CREDENTIALS` sin consultar la BD. `VALIDATION_ERROR` no cuenta.
 - **Estado devuelto:** `LoginState = { error: "VALIDATION_ERROR" | "INVALID_CREDENTIALS" } | undefined` (`undefined` = estado inicial).
 
 ### Errores y mensajes exactos
-Frontend muestra en `role="alert"` el texto exacto del código. Hay un único mensaje genérico para credenciales erróneas y cuenta bloqueada: no revela si el email existe ni si la cuenta está bloqueada. Si falla la BD, la acción lanza `login: database error <SQLSTATE>`, sin datos sensibles.
+Frontend muestra en `role="alert"` el texto exacto del código. Hay un único mensaje genérico para credenciales erróneas y cuenta bloqueada: no revela si el email existe ni si la cuenta está bloqueada. Si falla la BD, la acción lanza `login: database error <código>` (SQLSTATE o código de conexión como `ECONNREFUSED`), sin datos sensibles.
 
 | `error` | Cuándo | Mensaje exacto |
 |---|---|---|
 | `VALIDATION_ERROR` | Falta un campo o no cumple las reglas. No consulta la BD ni suma fallos | `Escribe un email y una contraseña válidos.` |
-| `INVALID_CREDENTIALS` | Email inexistente, contraseña errónea o cuenta bloqueada: el mismo estado en los tres casos (R5, R6) | `El email o la contraseña no son correctos.` |
+| `INVALID_CREDENTIALS` | Email inexistente, contraseña errónea, cuenta bloqueada u origen limitado: el mismo estado en todos los casos (R5, R6) | `El email o la contraseña no son correctos.` |
 
 ## Server Action: `logout()`
 - **Uso:** `<form action={logout}>` con un botón de envío. Sin entrada. **Permisos:** sesión válida (§8).
