@@ -1,4 +1,4 @@
-import { Compass, Globe, Hotel, MapPin, Navigation, Plane, Ship, type LucideIcon } from "lucide-react";
+import { Building2, Compass, Globe, Hotel, MapPin, Navigation, Plane, Ship, Users, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { verifySession } from "../../../../lib/auth/dal";
@@ -6,10 +6,10 @@ import { listCatalogItems, type CatalogKind } from "../../../../lib/content/cata
 import { can } from "../../../../lib/content/permissions";
 import { listBannerMediaOptions } from "../../../../lib/media/banners";
 import { publicMediaUrl } from "../../../../lib/media/storage";
+import { listBookingItems, type BookingListKind } from "../../../../lib/operations/booking-lists";
 import { PageHeader } from "../../_ui/page-header";
-import { CatalogEditor, SimpleCatalogList, type Item } from "../_catalogos/editor";
+import { BookingCatalog, CatalogEditor, SimpleCatalogList, type Item } from "../_catalogos/editor";
 
-/** Prototype tabs (`CatalogsView.tsx:119-126`) plus hotel categories. */
 const tabs = [
   { slug: "paises", label: "Países y Ciudades", icon: Globe, kinds: ["country"] },
   { slug: "aerolineas", label: "Aerolíneas", icon: Plane, kinds: ["airline"] },
@@ -18,7 +18,9 @@ const tabs = [
   { slug: "origenes", label: "Orígenes", icon: Navigation, kinds: ["origin"] },
   { slug: "navieras", label: "Navieras", icon: Ship, kinds: ["cruiseLine"] },
   { slug: "categorias-de-hotel", label: "Categorías de hotel", icon: Hotel, kinds: ["hotelCategory"] },
-] as const satisfies ReadonlyArray<{ slug: string; label: string; icon: LucideIcon; kinds: readonly CatalogKind[]; alias?: string }>;
+  { slug: "agencias", label: "Agencias", icon: Building2, kinds: [], bookingKind: "agency" },
+  { slug: "asesores", label: "Asesores", icon: Users, kinds: [], bookingKind: "advisor" },
+] as const satisfies ReadonlyArray<{ slug: string; label: string; icon: LucideIcon; kinds: readonly CatalogKind[]; alias?: string; bookingKind?: BookingListKind }>;
 
 const lists: Partial<Record<CatalogKind, [string, string]>> = {
   zone: ["Zonas", "zona"], origin: ["Orígenes", "origen"], cruiseLine: ["Navieras", "naviera"],
@@ -37,19 +39,20 @@ export default async function CatalogPage({ params }: { params: Promise<{ tipo: 
   const canWrite = can("taxonomies.write", role);
   const controls = { canWrite, canDelete: role === "administrador" };
 
-  const [rows, media] = await Promise.all([
+  const [rows, media, bookingItems] = await Promise.all([
     Promise.all(KINDS.map(async (kind): Promise<Item[]> => kind === "airline"
       ? (await listCatalogItems(kind)).map(({ logoKey, ...item }) => ({ ...item, logoUrl: logoKey ? publicMediaUrl(logoKey) : null }))
       : listCatalogItems(kind))),
     tab.slug === "tours-opcionales" ? listBannerMediaOptions() : [],
-  ]).catch(() => [null, []] as const);
+    "bookingKind" in tab ? listBookingItems(tab.bookingKind) : [],
+  ]).catch(() => [null, [], []] as const);
   const items = rows && Object.fromEntries(KINDS.map((kind, index) => [kind, rows[index]])) as Record<CatalogKind, Item[]>;
   const images = Object.fromEntries(media.map(({ id, url }) => [id, url]));
 
   return (
     <main className="grid gap-5 p-4 pb-12 sm:p-6">
       <PageHeader eyebrow="Datos Reutilizables del Panel" title="Catálogos Maestros" id="catalog-heading" readOnly={!canWrite}
-        description="Todo lo que agregues aquí aparece inmediatamente disponible en el Editor de Programas (MTPE)." />
+        description={"bookingKind" in tab ? "Los cambios se aplican a todas las reservas y separaciones vinculadas." : "Todo lo que agregues aquí aparece inmediatamente disponible en el Editor de Programas (MTPE)."} />
       <nav aria-label="Tipos de catálogo" className="flex flex-wrap gap-2 border-b border-mt-border pb-3">
         {tabs.map(({ slug, label, icon: Icon, kinds }) => {
           const current = slug === tab.slug;
@@ -66,7 +69,9 @@ export default async function CatalogPage({ params }: { params: Promise<{ tipo: 
       {!items ? <div className="grid justify-items-start gap-2">
         <p role="alert" className="text-sm text-rose-800">No se pudo cargar esta sección.</p>
         <Link href={`/admin/catalogos/${tipo}`} className="inline-flex min-h-11 items-center text-sm font-bold text-mt-blue underline">Reintentar</Link>
-      </div> : tab.kinds.length === 1 && (tab.kinds[0] === "country" || tab.kinds[0] === "airline" || tab.kinds[0] === "tour")
+      </div> : "bookingKind" in tab
+        ? <BookingCatalog key={tab.bookingKind} kind={tab.bookingKind} title={tab.label} items={bookingItems} canWrite={canWrite} />
+        : tab.kinds.length === 1 && (tab.kinds[0] === "country" || tab.kinds[0] === "airline" || tab.kinds[0] === "tour")
         ? <CatalogEditor kind={tab.kinds[0]} label={tab.label} items={items[tab.kinds[0]]} images={images} {...controls} />
         : <div className={`grid gap-4 ${tab.kinds.length > 1 ? "lg:grid-cols-2" : ""}`}>
           {(tab.kinds as readonly CatalogKind[]).map((kind) => <SimpleCatalogList key={kind} kind={kind} title={lists[kind]![0]} noun={lists[kind]![1]}

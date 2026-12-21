@@ -1,6 +1,6 @@
 import { and, eq, exists, gt, gte, inArray, notExists, notInArray, or, sql } from "drizzle-orm";
 import { getDb } from "../../db/client";
-import { bookings, departureOperations, departures, passengerDocuments, passengers } from "../../db/schema";
+import { advisors, agencies, bookings, departureOperations, departures, passengerDocuments, passengers } from "../../db/schema";
 import { todayIn } from "../content/time";
 import { operationActor } from "./audit";
 import { compareSeatGroups } from "./stats";
@@ -8,24 +8,13 @@ import { compareSeatGroups } from "./stats";
 export type Group = { key: string; label: string; sold: number; held: number; bookings: number };
 type BookingStats = { advisors: Group[]; agencies: Group[]; activeBookings: number; heldSeats: number; documentsToReview: number };
 type GroupCounts = Pick<Group, "sold" | "held" | "bookings">;
-type GroupEntry = { group: Group; spellings: Map<string, number> };
-
-function addBooking(groups: Map<string, GroupEntry>, value: string | null, missing: string, counts: GroupCounts) {
-  const label = value?.trim().replace(/\s+/g, " ") ?? "";
-  const key = label.toLowerCase();
-  const entry = groups.get(key) ?? { group: { key, label: missing, sold: 0, held: 0, bookings: 0 }, spellings: new Map<string, number>() };
-  entry.group.sold += counts.sold;
-  entry.group.held += counts.held;
-  entry.group.bookings += counts.bookings;
-  if (label) entry.spellings.set(label, (entry.spellings.get(label) ?? 0) + 1);
-  groups.set(key, entry);
-}
-
-function rankedGroups(groups: Map<string, GroupEntry>): Group[] {
-  return [...groups.values()].map(({ group, spellings }) => {
-    const [preferred] = [...spellings].sort(([a, aCount], [b, bCount]) => bCount - aCount || a.localeCompare(b, "es"));
-    return { ...group, label: preferred?.[0] ?? group.label };
-  }).sort(compareSeatGroups);
+function addBooking(groups: Map<string, Group>, listId: string | null, label: string, counts: GroupCounts) {
+  const key = listId ?? "";
+  const group = groups.get(key) ?? { key, label, sold: 0, held: 0, bookings: 0 };
+  group.sold += counts.sold;
+  group.held += counts.held;
+  group.bookings += counts.bookings;
+  groups.set(key, group);
 }
 
 export async function bookingStats({ month }: { month?: string }): Promise<BookingStats> {
@@ -41,27 +30,30 @@ export async function bookingStats({ month }: { month?: string }): Promise<Booki
     passengerDocument, inArray(passengerDocuments.status, ["pendiente", "vencido"]),
   ));
   const rows = await db.select({
-    advisor: bookings.advisor, agency: bookings.agency, kind: bookings.kind, heldSeats: bookings.heldSeats,
+    advisorId: bookings.advisorId, advisor: advisors.name, agencyId: bookings.agencyId, agency: agencies.name,
+    kind: bookings.kind, heldSeats: bookings.heldSeats,
     sold: db.$count(passengers, activePassenger),
     documentsToReview: db.$count(passengers, and(activePassenger, gt(departures.date, today), or(notExists(document), exists(documentToReview)))),
   }).from(bookings)
     .innerJoin(departures, eq(departures.id, bookings.departureId))
     .innerJoin(departureOperations, eq(departureOperations.departureId, departures.id))
+    .leftJoin(advisors, eq(advisors.id, bookings.advisorId))
+    .leftJoin(agencies, eq(agencies.id, bookings.agencyId))
     .where(and(
       eq(bookings.status, "activa"), eq(departureOperations.type, "bloqueo"),
       notInArray(departureOperations.opState, ["cerrada", "anulada"]), gte(departures.date, today),
       month ? sql`to_char(${departures.date}, 'YYYY-MM') = ${month}` : undefined,
     ));
 
-  const advisors = new Map<string, GroupEntry>();
-  const agencies = new Map<string, GroupEntry>();
+  const byAdvisor = new Map<string, Group>();
+  const byAgency = new Map<string, Group>();
   for (const row of rows) {
     const counts = { sold: row.sold, held: row.heldSeats ?? 0, bookings: row.kind === "reserva" ? 1 : 0 };
-    addBooking(advisors, row.advisor, "Sin asesor", counts);
-    addBooking(agencies, row.agency, "Sin agencia", counts);
+    addBooking(byAdvisor, row.advisorId, row.advisor ?? "Sin asesor", counts);
+    addBooking(byAgency, row.agencyId, row.agency ?? "Sin agencia", counts);
     stats.activeBookings += counts.bookings;
     stats.heldSeats += counts.held;
     stats.documentsToReview += row.documentsToReview;
   }
-  return { ...stats, advisors: rankedGroups(advisors), agencies: rankedGroups(agencies) };
+  return { ...stats, advisors: [...byAdvisor.values()].sort(compareSeatGroups), agencies: [...byAgency.values()].sort(compareSeatGroups) };
 }

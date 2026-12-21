@@ -65,7 +65,6 @@ export function PassengerBoard({ detail, canWrite }: { detail: DepartureDetail; 
       booking, passenger, editable: canWrite && index === 0, number: passenger ? ++position : "—",
     }));
   });
-  const advisors = bookings.flatMap(({ advisor }) => advisor ? [advisor] : []);
 
   return (
     <div className="grid min-w-0 gap-3 xl:grid-cols-[minmax(0,1fr)_250px]">
@@ -155,7 +154,7 @@ export function PassengerBoard({ detail, canWrite }: { detail: DepartureDetail; 
           <div><Link href={detailPath(row.departureId, "notas")} className={buttonSecondary}>Gestionar notas e imágenes</Link></div>
         </div>
       </Panel>
-      {canWrite && editing && <BookingEditor row={row} booking={editedBooking} completing={editing.completing} advisors={advisors} onClose={() => setEditing(null)} />}
+      {canWrite && editing && <BookingEditor row={row} booking={editedBooking} completing={editing.completing} onClose={() => setEditing(null)} />}
       {canWrite && returnedBooking && <CancelDialog target={{
         kind: "hold", id: returnedBooking.id, version: returnedBooking.version,
         label: `${returnedBooking.agency} · ${returnedBooking.heldSeats} ${returnedBooking.heldSeats === 1 ? "silla" : "sillas"}`,

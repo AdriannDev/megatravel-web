@@ -152,7 +152,10 @@ test("R1/R7: a booking, note, attachment, deadline and movement can all commit o
   signIn("administrador");
   const target = { departureId };
   const results = await Promise.all([
-    createBooking({ ...target, agency: "Agencia", passengers: [{ name: "Ana" }] }),
+    createBooking({
+      ...target, agency: "Agencia", advisor: "Pilar", externalId: "0001",
+      passengers: [{ name: "Ana", documents: [{ type: "dni", number: "01234567", status: "ok" }] }],
+    }),
     addNote({ ...target, body: "Documentos revisados" }),
     uploadAttachment({ ...target, file: png }),
     addDeadline({ ...target, label: "Confirmación", dueOn: "2099-07-01" }),

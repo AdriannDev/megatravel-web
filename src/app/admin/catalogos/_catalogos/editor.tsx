@@ -1,12 +1,13 @@
 "use client";
 
-import { Edit3, ImageIcon, Plus, Search, Trash2, X } from "lucide-react";
+import { Edit3, ImageIcon, Merge, Plus, Search, Trash2, X } from "lucide-react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState, useTransition } from "react";
 import { AirlineName, CountryName, flagPath } from "../../../../components/programs/country-airline";
 import type { CatalogKind } from "../../../../lib/content/catalogs";
 import { formatUsd } from "../../../../lib/content/format";
+import type { BookingListItem, BookingListKind } from "../../../../lib/operations/booking-lists";
 import { confirmDelete, previewDelete } from "../../programas/actions";
 import { TitlePreview } from "../../_components/title-preview";
 import { MediaPicker, type PickedImage } from "../../_picker/media-picker";
@@ -15,7 +16,7 @@ import { ConfirmDelete } from "../../_ui/confirm-delete";
 import { SafeImage } from "../../_ui/safe-image";
 import { buttonPrimary, buttonSecondary, field } from "../../_ui/styles";
 import { useToast } from "../../_ui/toast";
-import { upsertCatalogItemAction } from "../actions";
+import { mergeBookingListItemsAction, renameBookingListItemAction, upsertCatalogItemAction } from "../actions";
 
 export type Item = { id: string; name: string; iso2?: string | null; iata?: string | null; color?: string | null;
   body?: string; amount?: string | null; cities?: string[]; logoUrl?: string | null; logoBg?: string | null; city?: string | null; mediaAssetId?: string | null };
@@ -356,5 +357,94 @@ export function CatalogEditor({ kind, label: title, items, ...controls }: Contro
       </li>)}
     </Cards>}
     {dialogs}
+  </section>;
+}
+
+export function BookingCatalog({ kind, title, items, canWrite }: {
+  kind: BookingListKind; title: string; items: readonly BookingListItem[]; canWrite: boolean;
+}) {
+  const router = useRouter();
+  const { toast } = useToast();
+  const [pending, start] = useTransition();
+  const [edit, setEdit] = useState<{ source: BookingListItem; merge: boolean } | null>(null);
+  const [value, setValue] = useState("");
+  const [error, setError] = useState("");
+  // Show the canonical result until the refreshed server list arrives.
+  const [saved, setSaved] = useState<{ before: typeof items; after: BookingListItem[] } | null>(null);
+  const rows = saved?.before === items ? saved.after : items;
+  const targets = rows.filter((item) => item.id !== edit?.source.id);
+  const target = targets.find((item) => item.id === value);
+  const noun = kind === "agency" ? "agencia" : "asesor";
+
+  function open(source: BookingListItem, merge: boolean) {
+    setEdit({ source, merge });
+    setValue(merge ? "" : source.name);
+    setError("");
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!canWrite || !edit || pending || (edit.merge ? !target : !value.trim())) return;
+    const { source, merge } = edit;
+    setError("");
+    start(async () => {
+      const result = await (merge
+        ? mergeBookingListItemsAction(kind, source.id, value)
+        : renameBookingListItemAction(kind, source.id, value.trim())).catch(() => null);
+      if (!result) return setError(writeFailure);
+      if ("error" in result) {
+        setError(result.error === "conflict" ? "La lista cambió. Actualiza la página antes de volver a intentarlo." : errors[result.error]);
+        return;
+      }
+      const after = rows.filter(({ id }) => id !== source.id && id !== result.item.id);
+      after.push(result.item);
+      setSaved({ before: items, after: after.sort((a, b) => a.name.localeCompare(b.name, "es")) });
+      setEdit(null);
+      toast(merge ? `Reservas trasladadas a ${result.item.name}.` : "Nombre actualizado.");
+      router.refresh();
+    });
+  }
+
+  return <section aria-label={title} className="space-y-4 rounded-2xl border border-mt-border bg-white p-4 sm:p-5">
+    <h2 className="text-sm font-bold text-mt-ink">{title} <span className="font-semibold text-mt-muted">({rows.length})</span></h2>
+    {!rows.length ? <p className="text-sm text-mt-muted">El catálogo está vacío.</p> :
+      <ul aria-label={`Lista de ${title}`} className="divide-y divide-mt-border">
+        {rows.map((item) => <li className="flex items-center justify-between gap-4 py-2" key={item.id}>
+          <span className="min-w-0 text-sm font-bold wrap-anywhere text-mt-ink">{item.name}</span>
+          {canWrite && <div className="flex shrink-0 gap-2">
+            <button className={buttonSecondary} type="button" aria-label={`Renombrar ${item.name}`} onClick={() => open(item, false)}>
+              <Edit3 aria-hidden="true" className="size-3.5" />Renombrar
+            </button>
+            {rows.length > 1 && <button className={buttonSecondary} type="button" aria-label={`Unir ${item.name}`} onClick={() => open(item, true)}>
+              <Merge aria-hidden="true" className="size-3.5" />Unir
+            </button>}
+          </div>}
+        </li>)}
+      </ul>}
+    {canWrite && edit && <AdminDialog title={`${edit.merge ? "Unir" : "Renombrar"} ${noun}`} description={edit.source.name}
+      busy={pending} onClose={() => setEdit(null)}
+      footer={<>
+        <button type="button" className={buttonSecondary} disabled={pending} onClick={() => setEdit(null)}>Cancelar</button>
+        <button type="submit" form="booking-catalog" className={buttonPrimary} disabled={pending || (edit.merge ? !target : !value.trim())}>
+          {pending ? "Guardando…" : edit.merge ? "Confirmar unión" : "Guardar nombre"}
+        </button>
+      </>}>
+      <form id="booking-catalog" className="grid gap-4" onSubmit={submit}>
+        {edit.merge ? <>
+          <label className={label}>{kind === "agency" ? "Agencia que se conserva" : "Asesor que se conserva"}
+            <select required data-initial-focus className={field} value={value} onChange={(event) => setValue(event.currentTarget.value)}>
+              <option value="" disabled>Seleccionar</option>
+              {targets.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </select>
+          </label>
+          {target && <p aria-live="polite" className="wrap-anywhere text-mt-secondary">
+            Las reservas de <strong>{edit.source.name}</strong> pasarán a <strong>{target.name}</strong>. {edit.source.name} desaparecerá de la lista.
+          </p>}
+        </> : <label className={label}>Nuevo nombre
+          <input required data-initial-focus className={field} maxLength={80} value={value} onChange={(event) => setValue(event.currentTarget.value)} />
+        </label>}
+        <Alert text={error} />
+      </form>
+    </AdminDialog>}
   </section>;
 }

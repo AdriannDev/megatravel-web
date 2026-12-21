@@ -91,7 +91,7 @@ export function parseCatalogInput(kind: CatalogKind, raw: unknown, mode: "create
   return input;
 }
 
-const isUniqueViolation = (error: unknown) => {
+export const isUniqueViolation = (error: unknown) => {
   const { code, cause } = error as { code?: unknown; cause?: { code?: unknown } };
   return code === "23505" || cause?.code === "23505";
 };

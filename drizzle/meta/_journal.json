@@ -148,6 +148,13 @@
       "when": 1797615530364,
       "tag": "0020_passenger_documents_and_holds",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797871828260,
+      "tag": "0021_booking_lists",
+      "breakpoints": true
     }
   ]
 }

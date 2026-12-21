@@ -4,6 +4,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { eq, getTableColumns, sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { resolveBookingListItem } from "../lib/operations/booking-lists";
 import { getDb } from "./client";
 import { createTestSchema, registerTestSchema } from "./test-schema";
 import {
@@ -193,7 +194,7 @@ const CATALOG_COLUMNS: Record<string, string[]> = {
   departure_operations: ["departure_id", "type", "op_state", "state_reason", "initial_quota", "last_seats_threshold", "internal_price", "air_lead_days", "pt_lead_days", "pt", "pt_qty", "version"],
   quota_movements: ["id", "departure_id", "kind", "delta", "reason", "origin"],
   operation_deadlines: ["id", "departure_id", "label", "due_on", "resolution", "closed_at", "closed_by", "version"],
-  bookings: ["id", "departure_id", "advisor", "agency", "agency_city", "external_id", "booked_on", "status", "kind", "held_seats", "reservation_status", "cancel_reason", "cancelled_at", "cancelled_by", "version"],
+  bookings: ["id", "departure_id", "advisor", "advisor_id", "agency", "agency_id", "agency_city", "external_id", "booked_on", "status", "kind", "held_seats", "reservation_status", "cancel_reason", "cancelled_at", "cancelled_by", "version"],
   passengers: ["id", "booking_id", "name", "title", "birth_date", "passport", "passport_expires", "passport_status", "room", "assist_card", "document", "observations", "advisor", "status", "cancel_reason", "cancelled_at", "cancelled_by", "version"],
   passenger_documents: ["id", "passenger_id", "type", "number", "expires_on", "status", "version"],
   operation_notes: ["id", "departure_id", "body"],
@@ -214,6 +215,10 @@ async function columnTypes(table: string, db: Pick<ReturnType<typeof getDb>, "ex
 
 test.each(Object.entries(CATALOG_COLUMNS))("creates catalog table %s with its columns", async (table, columns) => {
   expect(Object.keys(await columnTypes(table)).sort()).toEqual([...columns, ...AUDIT_COLUMNS].sort());
+});
+
+test.each(["agencies", "advisors"])("creates booking list table %s with its columns", async (table) => {
+  expect(Object.keys(await columnTypes(table)).sort()).toEqual(["id", "name", "normalized_key"]);
 });
 
 test("024 R6: rejects an invalid program tier at the database boundary", async () => {
@@ -1328,6 +1333,59 @@ test("0020 migrates legacy passports, validates documents and holds, and rolls b
     expect((await legacy()).rows).toEqual(original);
     await migrateNext();
     expect((await readDocuments()).rows).toHaveLength(1);
+  } finally {
+    await dispose();
+  }
+});
+
+test("0021 links legacy booking variants to the same list items and rolls back without changing bookings", async () => {
+  const { db, create, migrate, migrationsFolder, migrateNext, dispose, rewriteSql } = ownSchema(21);
+  try {
+    await create();
+    await migrate(migrationsFolder);
+    const [program] = (await db.execute(sql`
+      insert into programs (mtpe_code, title, days, nights) values (22003, 'Prueba de listas', 2, 1) returning id
+    `)).rows;
+    const [departure] = (await db.execute(sql`
+      insert into departures (program_id, date, quota_visible, price_double)
+      values (${program.id}, '2099-04-01', true, 100) returning id
+    `)).rows;
+    const original: { id: string; agency: string; advisor: string | null }[] = (await db.execute(sql`
+      insert into bookings (departure_id, agency, advisor) values
+        (${departure.id}, 'agencia súr', 'Ána Núñez'),
+        (${departure.id}, 'AGENCIA  SUR', 'ana nunez'),
+        (${departure.id}, ' Agencia Sur ', null)
+      returning id, agency, advisor
+    `)).rows;
+
+    await migrateNext();
+    const { rows: agencies } = await db.execute(sql`select * from agencies`);
+    const { rows: advisors } = await db.execute(sql`select * from advisors`);
+    expect(agencies).toMatchObject([{ name: "AGENCIA SUR", normalized_key: "AGENCIA SUR" }]);
+    expect(advisors).toMatchObject([{ name: "ANA NUNEZ", normalized_key: "ANA NUNEZ" }]);
+    const read = () => db.execute(sql`select id, agency, advisor, agency_id, advisor_id from bookings`);
+    expect((await read()).rows).toEqual(expect.arrayContaining(original.map((row) => ({
+      ...row, agency_id: agencies[0].id, advisor_id: row.advisor === null ? null : advisors[0].id,
+    }))));
+    await db.transaction(async (tx) => {
+      expect(await resolveBookingListItem(tx, "agency", { name: " \tAgencia SU\u0301R\u00a0 " })).toEqual({
+        item: { id: agencies[0].id, name: "AGENCIA SUR" },
+      });
+      expect(await resolveBookingListItem(tx, "advisor", { name: "áNa Núñez" })).toEqual({
+        item: { id: advisors[0].id, name: "ANA NUNEZ" },
+      });
+    });
+    await expect(db.execute(sql`delete from agencies`)).rejects.toMatchObject({ cause: { code: "23001" } });
+
+    const down = readFileSync("drizzle/rollback/0021_booking_lists.down.sql", "utf8").split("--> statement-breakpoint");
+    await db.transaction(async (tx) => {
+      for (const statement of down) await tx.execute(sql.raw(rewriteSql(statement)));
+    });
+    await expect(read()).rejects.toMatchObject({ cause: { code: "42703" } });
+    await expect(db.execute(sql`select * from advisors`)).rejects.toMatchObject({ cause: { code: "42P01" } });
+    expect((await db.execute(sql`select id, agency, advisor from bookings`)).rows).toEqual(expect.arrayContaining(original));
+    await migrateNext();
+    expect((await read()).rows).toHaveLength(3);
   } finally {
     await dispose();
   }
