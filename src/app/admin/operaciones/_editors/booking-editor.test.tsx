@@ -2,13 +2,14 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { byName, findAll, mountHooks, queryByName, textOf, type Element } from "../../../../components/programs/detail/hook-harness";
 import { useToast } from "../../_ui/toast";
 import { operationRow } from "../consolidado/_consolidado/test-row";
-import { cancelBookingAction, cancelPassengerAction, completeSeparationAction, saveBookingAction, updateSeparationAction } from "../salidas/[id]/[[...vista]]/actions";
+import { cancelBookingAction, cancelPassengerAction, completeSeparationAction, createBookingListItemAction, searchBookingListAction, saveBookingAction, updateSeparationAction } from "../salidas/[id]/[[...vista]]/actions";
 import { BookingEditor, type BookingView } from "./booking-editor";
 import { CancelDialog, type CancelTarget } from "./cancel-dialog";
 
 // BookingEditor and CancelDialog share the booking, its actions and its outcomes, so they share this file.
 const { refresh } = vi.hoisted(() => ({ refresh: vi.fn() }));
 vi.mock("../salidas/[id]/[[...vista]]/actions", () => ({
+  searchBookingListAction: vi.fn(), createBookingListItemAction: vi.fn(),
   saveBookingAction: vi.fn(), cancelBookingAction: vi.fn(), cancelPassengerAction: vi.fn(),
   updateSeparationAction: vi.fn(), completeSeparationAction: vi.fn(),
 }));
@@ -26,18 +27,19 @@ const at = new Date("2026-12-01T15:00:00Z");
 const stamps = { createdAt: at, updatedAt: at, createdBy: "u", updatedBy: "u", cancelReason: null, cancelledAt: null, cancelledBy: null };
 const passenger = (id: string, overrides: object = {}) => ({
   id, bookingId: "b-1", name: "Ana Pérez", title: "MRS", birthDate: "1980-05-04",
-  documents: [{ type: "pasaporte", number: "PA123", expiresOn: "2030-01-01", status: "ok" }],
+  documents: [{ type: "pasaporte", number: "PA1234", expiresOn: "2030-01-01", status: "ok" }],
   room: "Doble", assistCard: "emitida", document: null, observations: null, advisor: null, status: "activo", version: 3,
   ...stamps, ...overrides,
 });
 const booking = {
-  id: "b-1", departureId: DEPARTURE, advisor: "Carla Ruiz", agency: "Viajes Sol", agencyCity: "Lima", externalId: "R-77", bookedOn: "2026-11-20",
+  id: "b-1", departureId: DEPARTURE, advisor: "ANA RUIZ", advisorId: "r-1", agency: "VIAJES SOL", agencyId: "a-1", agencyCity: "Lima", externalId: "77", bookedOn: "2026-11-20",
   status: "activa", kind: "reserva", heldSeats: null, reservationStatus: "Pago confirmado", version: 2, ...stamps,
   passengers: [passenger("p-1"), passenger("p-2", { name: "Luis Pérez", status: "anulado" }), passenger("p-3", { name: "Rosa Vega", version: 5 })],
 } as BookingView;
 const hold: BookingView = { ...booking, kind: "separacion", heldSeats: 3, passengers: [], bookedOn: null, externalId: null };
 
 beforeEach(() => {
+  vi.mocked(searchBookingListAction).mockResolvedValue({ items: [], exact: null, candidateName: "" });
   vi.mocked(useToast).mockReturnValue({ toast, dismiss: vi.fn() });
   vi.mocked(saveBookingAction).mockResolvedValue({ ok: true });
   vi.mocked(updateSeparationAction).mockResolvedValue({ ok: true });
@@ -49,9 +51,9 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
-const INLINE = ["Field", "PassengerBlock"];
+const INLINE = ["Field", "PassengerBlock", "BookingPicker"];
 const mount = (current?: BookingView, completing = false) =>
-  mountHooks(BookingEditor, { row, booking: current, completing, advisors: ["Carla Ruiz"], onClose }, undefined, INLINE);
+  mountHooks(BookingEditor, { row, booking: current, completing, onClose }, undefined, INLINE);
 const named = (tree: Element, name: string) => findAll(tree, (element) => element.props.name === name);
 const field = (tree: Element, name: string) => {
   const [found] = named(tree, name);
@@ -71,6 +73,44 @@ const submit = async (harness: Harness) => {
 };
 const newKeys = (tree: Element) => findAll(tree, (element) => typeof element.props.name === "string" && /^name:new-/.test(element.props.name as string))
   .map((element) => (element.props.name as string).slice("name:".length));
+
+const agency = { id: "a-2", name: "AGENCIA SUR" };
+const advisor = { id: "r-2", name: "CARLA RUIZ" };
+const tick = async (harness: Harness) => {
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  return harness.render();
+};
+const options = (tree: Element) => findAll(tree, (item) => item.props.role === "option");
+function press(harness: Harness, name: string, key: string) {
+  const preventDefault = vi.fn();
+  harness.act(() => (field(harness.tree, name).props.onKeyDown as (event: unknown) => void)({ key, preventDefault }));
+  expect(preventDefault).toHaveBeenCalled();
+}
+async function choose(harness: Harness, kind: "agency" | "advisor", query = kind === "agency" ? "agencia sur" : "carla ruiz") {
+  const item = kind === "agency" ? agency : advisor;
+  vi.mocked(searchBookingListAction).mockResolvedValueOnce({ items: [item], exact: item, candidateName: "AGENCIA SÚR" });
+  change(harness, kind, query);
+  const tree = await tick(harness);
+  expect(searchBookingListAction).toHaveBeenLastCalledWith(kind, query);
+  expect(options(tree).map((entry) => textOf(entry))).toEqual([item.name]);
+  press(harness, kind, "ArrowDown");
+  expect(field(harness.tree, kind).props["aria-activedescendant"]).toBe(options(tree)[0].props.id);
+  press(harness, kind, "Enter");
+  expect(field(harness.tree, kind).props.value).toBe(item.name);
+  expect(options(harness.tree)).toHaveLength(0);
+}
+const dni = { type: "dni", number: "00001111", status: "pendiente", expiresOn: null };
+function fillDni(harness: Harness, key: string) {
+  change(harness, `document:${key}`, "dni");
+  change(harness, `dni:number:${key}`, dni.number);
+}
+function expectError(tree: Element, name: string, message: string) {
+  const { props } = field(tree, name);
+  expect(props["aria-invalid"]).toBe(true);
+  expect(props["aria-describedby"]).toBeTruthy();
+  const [error] = findAll(tree, (element) => element.props.id === props["aria-describedby"]);
+  expect(textOf(error)).toContain(message);
+}
 
 test("«Registrar reserva» starts with the booking fields and one passenger; the last one cannot be removed", () => {
   const harness = mount();
@@ -92,7 +132,7 @@ test("«Registrar reserva» starts with the booking fields and one passenger; th
 
 test("R11 holds request only the header and available seats, without hidden booking data", async () => {
   const harness = mount();
-  change(harness, "agency", "Agencia Demo");
+  await choose(harness, "agency");
   change(harness, "externalId", "R-1");
   click(harness, "Separación");
   for (const name of ["advisor", "agency", "agencyCity", "reservationStatus", "heldSeats"]) expect(named(harness.tree, name)).toHaveLength(1);
@@ -108,7 +148,7 @@ test("R11 holds request only the header and available seats, without hidden book
   await submit(harness);
   expect(saveBookingAction).toHaveBeenCalledExactlyOnceWith({
     departureId: DEPARTURE, kind: "separacion", heldSeats: 3,
-    agency: "Agencia Demo", advisor: null, agencyCity: null, reservationStatus: null,
+    agencyId: agency.id, advisorId: null, agencyCity: null, reservationStatus: null,
   });
 });
 
@@ -130,21 +170,24 @@ test("R11 completing a hold starts with one passenger per seat and preserves its
   expect(keys).toHaveLength(3);
   expect(field(harness.tree, "agency").props.value).toBe(hold.agency);
   change(harness, "externalId", " R-42 ");
-  keys.forEach((key, index) => change(harness, `name:${key}`, `Demo ${index}`));
+  keys.forEach((key) => {
+    change(harness, `name:${key}`, "Ana Pérez");
+    fillDni(harness, key);
+  });
   await submit(harness);
   expect(completeSeparationAction).toHaveBeenCalledExactlyOnceWith({
-    bookingId: hold.id, version: hold.version, externalId: "R-42",
-    passengers: keys.map((_, index) => expect.objectContaining({ name: `Demo ${index}` })),
+    bookingId: hold.id, version: hold.version, externalId: "42",
+    passengers: keys.map(() => expect.objectContaining({ name: "Ana Pérez", documents: [dni] })),
   });
   expect(saveBookingAction).not.toHaveBeenCalled();
 });
 
-test("R10 selects one document, resets the fields on type changes and allows removal", async () => {
+test("R10 selects one document, resets the fields on type changes and requires a replacement", async () => {
   const harness = mount(booking);
   const select = field(harness.tree, "document:p-1");
   expect(select.type).toBe("select");
   expect(findAll(select, (element) => element.type === "option").map((option) => textOf(option)))
-    .toEqual(["Sin documento", "DNI", "Pasaporte", "Carnet de extranjería"]);
+    .toEqual(["Seleccionar", "DNI", "Pasaporte", "Carnet de extranjería"]);
   expect(findAll(harness.tree, (element) => element.props.type === "checkbox")).toHaveLength(0);
   expect(field(harness.tree, "pasaporte:expiresOn:p-1").props.value).toBe("2030-01-01");
   change(harness, "document:p-1", "dni");
@@ -159,11 +202,15 @@ test("R10 selects one document, resets the fields on type changes and allows rem
   change(harness, "document:p-3", "");
   expect(named(harness.tree, "pasaporte:number:p-3")).toEqual([]);
   await submit(harness);
+  expect(saveBookingAction).not.toHaveBeenCalled();
+  expectError(harness.tree, "document:p-3", "Selecciona el tipo de documento.");
+  fillDni(harness, "p-3");
+  await submit(harness);
   expect(saveBookingAction).toHaveBeenCalledWith(expect.objectContaining({ passengers: [
     expect.objectContaining({ passengerId: "p-1", documents: [
       { type: "dni", number: "00001111", expiresOn: null, status: "pendiente" },
     ] }),
-    expect.objectContaining({ passengerId: "p-3", documents: [] }),
+    expect.objectContaining({ passengerId: "p-3", documents: [dni] }),
   ] }));
 });
 
@@ -172,51 +219,53 @@ test("R11 preserves legacy documents on a name edit and sends just the displayed
   const dni = { type: "dni", number: "00000001", expiresOn: null, status: "ok" } as const;
   const harness = mount({ ...booking, passengers: [{ ...saved, documents: [dni, ...saved.documents] }] });
   expect(field(harness.tree, "document:p-1").props.value).toBe("pasaporte");
-  expect(field(harness.tree, "pasaporte:number:p-1").props.value).toBe("PA123");
+  expect(field(harness.tree, "pasaporte:number:p-1").props.value).toBe("PA1234");
   expect(textOf(harness.tree)).toContain("También tiene registrado: DNI. Si cambias el documento, quedará solo el elegido.");
   change(harness, "name:p-1", "Viajera B");
   await submit(harness);
   const [edited] = vi.mocked(saveBookingAction).mock.calls[0];
   expect(edited).toMatchObject({ passengers: [{ name: "Viajera B" }] });
   expect(edited).not.toHaveProperty("passengers.0.documents");
-  change(harness, "pasaporte:number:p-1", "PA456");
+  change(harness, "pasaporte:number:p-1", "PA4567");
   await submit(harness);
   expect(vi.mocked(saveBookingAction).mock.calls[1][0]).toMatchObject({
-    passengers: [{ documents: [{ ...saved.documents[0], number: "PA456" }] }],
+    passengers: [{ documents: [{ ...saved.documents[0], number: "PA4567" }] }],
   });
   const fallback = mount({ ...booking, passengers: [{ ...saved, documents: [dni, { ...dni, type: "carnet_extranjeria" }] }] });
   expect(field(fallback.tree, "document:p-1").props.value).toBe("dni");
 });
 
-test("the age follows the birth date and the advisors come from the departure", () => {
+test("the age follows the birth date and both lists are searchable", () => {
   const harness = mount();
   const [key] = newKeys(harness.tree);
   change(harness, `birthDate:${key}`, "2018-03-01");
   expect(textOf(byName(harness.tree, "Edad actual"))).toBe("8");
-  expect(findAll(harness.tree, (element) => element.type === "option" && element.props.value === "Carla Ruiz")).toHaveLength(1);
+  for (const name of ["agency", "advisor"]) expect(field(harness.tree, name).props.role).toBe("combobox");
 });
 
 test("D9 a new booking is saved with its passengers in one call against the departure version", async () => {
   const harness = mount();
   const [first] = newKeys(harness.tree);
-  change(harness, "agency", "  Mundo Tours ");
-  change(harness, "advisor", "Carla Ruiz");
-  change(harness, "externalId", "");
+  await choose(harness, "agency");
+  await choose(harness, "advisor");
+  change(harness, "externalId", "0");
   change(harness, `name:${first}`, " Ana Pérez ");
   change(harness, `title:${first}`, "MRS");
   change(harness, `document:${first}`, "pasaporte");
   change(harness, `pasaporte:status:${first}`, "ok");
+  change(harness, `pasaporte:number:${first}`, "ab 1234");
   click(harness, "Agregar pasajero");
   const second = newKeys(harness.tree)[1];
+  fillDni(harness, second);
   change(harness, `name:${second}`, "Luis Pérez");
   change(harness, `birthDate:${second}`, "2018-03-01");
   await submit(harness);
   expect(saveBookingAction).toHaveBeenCalledExactlyOnceWith({
     departureId: DEPARTURE,
-    advisor: "Carla Ruiz", agency: "Mundo Tours", agencyCity: null, externalId: null, bookedOn: "2026-12-13", reservationStatus: null,
+    advisorId: advisor.id, agencyId: agency.id, agencyCity: null, externalId: "0", bookedOn: "2026-12-13", reservationStatus: null,
     passengers: [
-      { name: "Ana Pérez", title: "MRS", birthDate: null, documents: [{ type: "pasaporte", number: null, expiresOn: null, status: "ok" }], room: null, assistCard: "pendiente" },
-      { name: "Luis Pérez", title: null, birthDate: "2018-03-01", room: null, assistCard: "pendiente" },
+      { name: "Ana Pérez", title: "MRS", birthDate: null, documents: [{ type: "pasaporte", number: "AB1234", expiresOn: null, status: "ok" }], room: null, assistCard: "pendiente" },
+      { name: "Luis Pérez", title: null, birthDate: "2018-03-01", documents: [dni], room: null, assistCard: "pendiente" },
     ],
   });
   expect(toast).toHaveBeenCalledWith("Reserva guardada.");
@@ -227,19 +276,20 @@ test("D9 a new booking is saved with its passengers in one call against the depa
 test("editing passengers sends their changes independently of the booking header", async () => {
   const harness = mount(booking);
   expect(harness.tree.props.title).toBe("Editar reserva");
-  expect(field(harness.tree, "agency").props.value).toBe("Viajes Sol");
+  expect(field(harness.tree, "agency").props.value).toBe("VIAJES SOL");
   expect(named(harness.tree, "name:p-2")).toEqual([]);
   expect(field(harness.tree, "name:p-3").props.value).toBe("Rosa Vega");
   change(harness, "name:p-3", "Rosa Vega Díaz");
   click(harness, "Agregar pasajero");
   const [added] = newKeys(harness.tree);
+  fillDni(harness, added);
   change(harness, `name:${added}`, "Marco Díaz");
   await submit(harness);
   expect(saveBookingAction).toHaveBeenCalledExactlyOnceWith({
     departureId: DEPARTURE, bookingId: "b-1",
     passengers: [
       { passengerId: "p-3", version: 5, name: "Rosa Vega Díaz" },
-      { name: "Marco Díaz", title: null, birthDate: null, room: null, assistCard: "pendiente" },
+      { name: "Marco Díaz", documents: [dni], title: null, birthDate: null, room: null, assistCard: "pendiente" },
     ],
   });
 });
@@ -247,17 +297,17 @@ test("editing passengers sends their changes independently of the booking header
 test("R5 keeps a booking draft on conflict, marks refreshed fields and retries with its current version", async () => {
   vi.mocked(saveBookingAction).mockResolvedValueOnce({ error: "conflict", conflict: { record: "booking", id: booking.id } });
   const harness = mount(booking);
-  change(harness, "agency", "Agencia del borrador");
+  await choose(harness, "agency");
   const tree = await submit(harness);
   expect(queryByName(tree, "Otra persona cambió esta reserva")).toBeDefined();
   expect(refresh).toHaveBeenCalledOnce();
   expect(onClose).not.toHaveBeenCalled();
   harness.render({ booking: { ...booking, version: 3, agencyCity: "Cusco" } });
-  expect(field(harness.tree, "agency").props.value).toBe("Agencia del borrador");
+  expect(field(harness.tree, "agency").props.value).toBe(agency.name);
   const [changed] = findAll(harness.tree, (element) => element.props["data-concurrent-change"] === true);
   expect(textOf(changed.props.children)).toContain("Ciudad de la agencia");
   await submit(harness);
-  expect(saveBookingAction).toHaveBeenLastCalledWith({ departureId: DEPARTURE, bookingId: booking.id, bookingVersion: 3, agency: "Agencia del borrador", passengers: [] });
+  expect(saveBookingAction).toHaveBeenLastCalledWith({ departureId: DEPARTURE, bookingId: booking.id, bookingVersion: 3, agencyId: agency.id, passengers: [] });
   expect(onClose).toHaveBeenCalledOnce();
 });
 
@@ -265,11 +315,14 @@ test("R5 keeps the passenger and booking draft when the server rejects the avail
   vi.mocked(saveBookingAction).mockResolvedValueOnce({ error: "validation", message: "No quedan cupos en esta salida" });
   const harness = mount();
   const [key] = newKeys(harness.tree);
-  change(harness, "agency", "Mundo Tours");
+  await choose(harness, "agency");
+  await choose(harness, "advisor");
+  change(harness, "externalId", "12");
+  fillDni(harness, key);
   change(harness, `name:${key}`, "Ana Pérez");
   const tree = await submit(harness);
   expect(queryByName(tree, "No quedan cupos en esta salida")).toBeDefined();
-  expect(field(tree, "agency").props.value).toBe("Mundo Tours");
+  expect(field(tree, "agency").props.value).toBe(agency.name);
   expect(field(tree, `name:${key}`).props.value).toBe("Ana Pérez");
   expect(refresh).toHaveBeenCalledOnce();
   expect(onClose).not.toHaveBeenCalled();
@@ -279,11 +332,16 @@ test("client checks and server errors stay inline", async () => {
   const harness = mount();
   let tree = await submit(harness);
   expect(saveBookingAction).not.toHaveBeenCalled();
-  expect(queryByName(tree, "Completa la agencia.")).toBeDefined();
-  change(harness, "agency", "Mundo Tours");
+  expectError(tree, "agency", "Selecciona una agencia.");
+  expectError(tree, "advisor", "Selecciona un asesor.");
+  expectError(tree, "externalId", "Ingresa el N.º ID.");
+  await choose(harness, "agency");
+  await choose(harness, "advisor");
+  change(harness, "externalId", "12");
   tree = await submit(harness);
-  expect(queryByName(tree, "Completa el nombre de cada pasajero.")).toBeDefined();
   const [key] = newKeys(harness.tree);
+  expectError(tree, `name:${key}`, "Ingresa el nombre y apellido.");
+  fillDni(harness, key);
   change(harness, `name:${key}`, "Ana Pérez");
   change(harness, `birthDate:${key}`, "2027-05-01");
   tree = await submit(harness);
@@ -303,6 +361,38 @@ test("client checks and server errors stay inline", async () => {
   expect(onClose).not.toHaveBeenCalled();
 });
 
+test("R3 focuses the first invalid control and clears its feedback after correction", async () => {
+  const harness = mount(booking);
+  const focus = vi.fn();
+  const [form] = findAll(harness.tree, (entry) => entry.type === "form");
+  const ref = form.props.ref as { current: unknown };
+  ref.current = { querySelector: (selector: string) => {
+    expect(selector).toBe('[aria-invalid="true"]');
+    const [first] = findAll(harness.tree, (entry) => entry.props["aria-invalid"] === true);
+    return { focus: () => focus(first.props.name) };
+  } };
+  change(harness, "externalId", "");
+  change(harness, "name:p-1", "");
+  await submit(harness);
+  expect(focus).toHaveBeenCalledExactlyOnceWith("externalId");
+  change(harness, "externalId", "42");
+  expect(field(harness.tree, "externalId").props["aria-invalid"]).toBeUndefined();
+  expectError(harness.tree, "name:p-1", "Ingresa el nombre");
+  expect(focus).toHaveBeenCalledOnce();
+});
+
+test("R5 keeps the query when creating an agency fails", async () => {
+  const harness = mount(booking);
+  vi.mocked(searchBookingListAction).mockResolvedValue({ items: [], exact: null, candidateName: "NORTE" });
+  vi.mocked(createBookingListItemAction).mockResolvedValue({ error: "validation" });
+  change(harness, "agency", "Norte");
+  const [create] = options(await tick(harness));
+  harness.act(() => (create.props.onClick as () => void)());
+  expectError(await tick(harness), "agency", "No se pudo crear. Revisa el nombre e inténtalo de nuevo.");
+  expect(field(harness.tree, "agency").props.value).toBe("Norte");
+  expect(onClose).not.toHaveBeenCalled();
+});
+
 test("R5 saved passengers and the booking are cancelled with a reason, never removed", () => {
   const harness = mount(booking);
   expect(findAll(harness.tree, (element) => element.type === "button" && /eliminar|quitar/i.test(textOf(element)))).toEqual([]);
@@ -313,13 +403,13 @@ test("R5 saved passengers and the booking are cancelled with a reason, never rem
   expect(findAll(harness.tree, (element) => element.type === CancelDialog)).toEqual([]);
   click(harness, "Anular reserva");
   [dialog] = findAll(harness.tree, (element) => element.type === CancelDialog);
-  expect(dialog.props.target).toEqual({ kind: "booking", id: "b-1", version: 2, label: "Viajes Sol · Ana Pérez" });
+  expect(dialog.props.target).toEqual({ kind: "booking", id: "b-1", version: 2, label: "VIAJES SOL · Ana Pérez" });
   (dialog.props.onDone as () => void)();
   expect(onClose).toHaveBeenCalledOnce();
 });
 
 const mountCancel = (kind: CancelTarget["kind"]) =>
-  mountHooks(CancelDialog, { target: { kind, id: "id-1", version: 4, label: kind === "booking" ? "Viajes Sol · Ana Pérez" : "Ana Pérez" }, onClose, onDone });
+  mountHooks(CancelDialog, { target: { kind, id: "id-1", version: 4, label: kind === "booking" ? "VIAJES SOL · Ana Pérez" : "Ana Pérez" }, onClose, onDone });
 const reason = (harness: Harness, value: string) => harness.act(() => {
   const [textarea] = findAll(harness.tree, (element) => element.props.name === "reason");
   (textarea.props.onChange as (event: unknown) => void)({ target: { value } });
@@ -329,7 +419,7 @@ test("CancelDialog R5 the reason is required: nothing is sent without it", async
   const harness = mountCancel("booking");
   expect(harness.tree.props.title).toBe("Anular reserva");
   expect(harness.tree.props.alert).toBe(true);
-  expect(textOf(harness.tree.props.description)).toBe("Viajes Sol · Ana Pérez");
+  expect(textOf(harness.tree.props.description)).toBe("VIAJES SOL · Ana Pérez");
   const [textarea] = findAll(harness.tree, (element) => element.props.name === "reason");
   expect(textarea.props.required).toBe(true);
   reason(harness, "   ");
@@ -387,4 +477,128 @@ test("CancelDialog forbidden stays inline and the dialog stays open", async () =
   const tree = await submit(harness);
   expect(queryByName(tree, "Tu rol no permite realizar esta acción.")).toBeDefined();
   expect(onDone).not.toHaveBeenCalled();
+});
+test.each(["agencia sur", " agencia súr ", "AGENCIA  SUR"])("R6 selects the exact identity for %s", async (query) => {
+  const harness = mount(booking);
+  await choose(harness, "agency", query);
+  await submit(harness);
+  expect(createBookingListItemAction).not.toHaveBeenCalled();
+  expect(saveBookingAction).toHaveBeenCalledWith(expect.objectContaining({ agencyId: agency.id }));
+});
+
+test.each([
+  ["agency", "Crear agencia nueva", "SOL Y MAR", agency],
+  ["advisor", "Crear asesor nuevo", "CARLA RUIZ", advisor],
+] as const)("R5/R7 creates %s only from the last option and uses the returned identity", async (kind, label, candidateName, item) => {
+  const harness = mount(booking);
+  vi.mocked(searchBookingListAction).mockResolvedValue({ items: [item], exact: null, candidateName });
+  vi.mocked(createBookingListItemAction).mockResolvedValue({ item: { id: "new", name: "NUEVO" } });
+  change(harness, kind, "nuevo");
+  const tree = await tick(harness);
+  expect(options(tree).map((entry) => textOf(entry))).toEqual([item.name, `${label}: ${candidateName}`]);
+  expect(createBookingListItemAction).not.toHaveBeenCalled();
+  press(harness, kind, "ArrowUp");
+  press(harness, kind, "Enter");
+  await tick(harness);
+  expect(createBookingListItemAction).toHaveBeenCalledExactlyOnceWith(kind, candidateName);
+  expect(field(harness.tree, kind).props.value).toBe("NUEVO");
+  await submit(harness);
+  expect(saveBookingAction).toHaveBeenCalledWith(expect.objectContaining({ [`${kind}Id`]: "new" }));
+});
+
+test("R5 ignores stale results, Escape dismisses the list and unselected text cannot save", async () => {
+  const harness = mount(booking);
+  const delayed = Promise.withResolvers<Awaited<ReturnType<typeof searchBookingListAction>>>();
+  vi.mocked(searchBookingListAction).mockReturnValueOnce(delayed.promise)
+    .mockResolvedValueOnce({ items: [agency], exact: agency, candidateName: agency.name });
+  change(harness, "agency", "a");
+  change(harness, "agency", "agencia sur");
+  await tick(harness);
+  delayed.resolve({ items: [], exact: null, candidateName: "A" });
+  expect(options(await tick(harness)).map((entry) => textOf(entry))).toEqual([agency.name]);
+  press(harness, "agency", "Escape");
+  expect(options(harness.tree)).toHaveLength(0);
+  expectError(await submit(harness), "agency", "Selecciona una agencia.");
+  expect(saveBookingAction).not.toHaveBeenCalled();
+});
+
+test.each([false, true])("R1 corrects a legacy booking, completing=%s", async (completing) => {
+  const source = completing ? { ...hold, heldSeats: 1 } : { ...booking, passengers: [{ ...booking.passengers[0], documents: [] }] };
+  const harness = mount({ ...source, advisorId: null, advisor: null, agencyCity: "Lima2", externalId: null }, completing);
+  const key = completing ? newKeys(harness.tree)[0] : "p-1";
+  const tree = await submit(harness);
+  expectError(tree, "advisor", "Selecciona un asesor.");
+  expectError(tree, "agencyCity", "Usa letras");
+  expectError(tree, `document:${key}`, "Selecciona el tipo");
+  expect(onClose).not.toHaveBeenCalled();
+  await choose(harness, "advisor");
+  change(harness, "agencyCity", "Cañete");
+  change(harness, "externalId", "123");
+  change(harness, `name:${key}`, "José O’Neill");
+  fillDni(harness, key);
+  await submit(harness);
+  expect(completing ? completeSeparationAction : saveBookingAction).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    advisorId: advisor.id, agencyCity: "Cañete", externalId: "123", passengers: [expect.objectContaining({ documents: [dni] })],
+  }));
+});
+
+test.each([
+  ["dni", "1234567", "12345678", "9", "8 dígitos"],
+  ["carnet_extranjeria", "AB123456", "AB1234567", "8901", "9 a 12"],
+  ["pasaporte", "AB123", "AB1234", "5678901", "6 a 12"],
+])("R2/R3 validates and limits %s", async (type, short, min, extra, message) => {
+  const harness = mount(booking);
+  const name = `${type}:number:p-1`;
+  change(harness, "document:p-1", type);
+  expectError(await submit(harness), name, "Ingresa el número");
+  change(harness, name, short);
+  expectError(await submit(harness), name, message);
+  expect(saveBookingAction).not.toHaveBeenCalled();
+  expect(field(harness.tree, name).props.value).toBe(short);
+  if (type === "dni") expect(field(harness.tree, name).props.inputMode).toBe("numeric");
+  change(harness, name, " " + min.toLowerCase() + (type === "dni" ? "A" : "-"));
+  expect(field(harness.tree, name).props.value).toBe(min);
+  await submit(harness);
+  change(harness, name, min + extra);
+  expect(field(harness.tree, name).props.value).toBe((min + extra).slice(0, -1));
+  await submit(harness);
+  expect(saveBookingAction).toHaveBeenCalledTimes(2);
+});
+
+test("R2 checks names and limits numeric fields during input", async () => {
+  const harness = mount(booking);
+  expect(field(harness.tree, "externalId").props.inputMode).toBe("numeric");
+  change(harness, "externalId", "12A");
+  expect(field(harness.tree, "externalId").props.value).toBe("12");
+  change(harness, "externalId", "123456789012345678901");
+  change(harness, "name:p-1", "Ana2");
+  change(harness, "advisor", "María2");
+  const tree = await submit(harness);
+  expectError(tree, "name:p-1", "Usa letras");
+  expectError(tree, "advisor", "Usa letras");
+  expect(saveBookingAction).not.toHaveBeenCalled();
+  change(harness, "name:p-1", "Ana-María D'Arco Jr.");
+  await choose(harness, "advisor");
+  await submit(harness);
+  expect(saveBookingAction).toHaveBeenCalledWith(expect.objectContaining({ externalId: "12345678901234567890" }));
+  const separation = mount(hold);
+  expect(field(separation.tree, "heldSeats").props.inputMode).toBe("numeric");
+  for (const amount of ["1", "9999"]) {
+    change(separation, "heldSeats", amount);
+    await submit(separation);
+    expect(updateSeparationAction).toHaveBeenLastCalledWith(expect.objectContaining({ heldSeats: Number(amount) }));
+  }
+});
+
+test("R3 server field errors point to the active passenger and retain all drafts", async () => {
+  const harness = mount(booking);
+  vi.mocked(saveBookingAction).mockResolvedValueOnce({ error: "validation", fields: {
+    "passengers.1.documentNumber": "Revisa este número.", agencyCity: "Corrige la ciudad.",
+  } });
+  change(harness, "pasaporte:number:p-3", "abcdef");
+  const tree = await submit(harness);
+  expectError(tree, "pasaporte:number:p-3", "Revisa este número.");
+  expectError(tree, "agencyCity", "Corrige la ciudad.");
+  expect(field(tree, "pasaporte:number:p-3").props.value).toBe("ABCDEF");
+  expect(onClose).not.toHaveBeenCalled();
 });
