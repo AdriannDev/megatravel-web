@@ -16,7 +16,8 @@ import { saveConsolidatedColumnsAction } from "./operaciones/consolidado/actions
 import { listLibraryAction, mediaUsageAction } from "./medios/actions";
 import {
   addMovementAction, addNoteAction, cancelBookingAction, cancelPassengerAction, closeDeadlineAction,
-  completeSeparationAction, saveBookingAction, updateSeparationAction,
+  completeSeparationAction, createBookingListItemAction, saveBookingAction, searchBookingListAction,
+  updateSeparationAction,
 } from "./operaciones/salidas/[id]/[[...vista]]/actions";
 import { updateQuotasAction } from "./salidas/actions";
 
@@ -85,10 +86,11 @@ const writeActions = Object.entries(actionFiles).flatMap(([file, actions]) =>
     .map(([name, action]) => ({ name: `${file} ${name}`, action })),
 );
 
-// Spec 019: booking-scoped actions that Reservas may call (bookings.write); an empty input is then a validation error.
+// Booking and booking-list actions accept Reservas with bookings.write and reject empty input.
 const BOOKING_WRITE_ACTIONS: readonly unknown[] = [
   saveBookingAction, updateSeparationAction, completeSeparationAction,
   cancelBookingAction, cancelPassengerAction, addNoteAction, closeDeadlineAction,
+  searchBookingListAction, createBookingListItemAction,
 ];
 // Spec 019: quota movements of the departure detail (operations.movements, which Reservas also holds).
 const MOVEMENT_ACTIONS: readonly unknown[] = [addMovementAction];

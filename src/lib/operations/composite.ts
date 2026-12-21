@@ -2,7 +2,11 @@ import { getDb } from "../../db/client";
 import { invalidatePublicCatalog } from "../content/cache";
 import { isId, isVersion, VALIDATION, type ContentError } from "../content/programs";
 import { CONFLICT, FORBIDDEN, lockOperation, operationActor } from "./audit";
-import { addPassengerInTransaction, createBookingInTransaction, updateBookingInTransaction, updatePassenger, updatePassengerInTransaction, type BookingCreation, type PassengerDetails } from "./bookings";
+import type { BookingFieldErrors } from "./booking-validation";
+import {
+  addPassengerInTransaction, createBookingInTransaction, updateBookingInTransaction, updatePassenger,
+  updatePassengerInTransaction, validateSavedBooking, type BookingCreation, type PassengerDetails,
+} from "./bookings";
 import { addDeadlineInTransaction, updateDeadlineInTransaction } from "./deadlines";
 import { setOperationalState, setOperationalStateInTransaction, updateOperation, updateOperationInTransaction } from "./quota";
 
@@ -27,7 +31,7 @@ export type SaveBookingInput = { departureId: string } & (
 );
 
 type ConflictTarget = { record: "departure" | "booking" | "passenger" | "deadline"; id: string };
-export type OperationWriteError = ContentError & { message?: string; conflict?: ConflictTarget };
+export type OperationWriteError = ContentError & { message?: string; conflict?: ConflictTarget; fields?: BookingFieldErrors };
 type Result = { ok: true } | OperationWriteError;
 
 // Returning a domain error from a transaction callback would commit the preceding writes.
@@ -100,9 +104,12 @@ export async function saveOperation(input: SaveOperationInput): Promise<Result> 
 export async function saveBooking(input: SaveBookingInput): Promise<Result> {
   const actor = await operationActor("bookings.write");
   if (!actor) return FORBIDDEN;
-  const { departureId, bookingId, bookingVersion, passengers = [], agency, advisor, agencyCity, externalId, bookedOn, reservationStatus } = input;
+  const {
+    departureId, bookingId, bookingVersion, passengers = [],
+    agency, agencyId, advisor, advisorId, agencyCity, externalId, bookedOn, reservationStatus,
+  } = input;
   if (!isId(departureId) || !Array.isArray(passengers) || passengers.length > 9999) return VALIDATION;
-  const fields = { agency, advisor, agencyCity, externalId, bookedOn, reservationStatus };
+  const fields = { agency, agencyId, advisor, advisorId, agencyCity, externalId, bookedOn, reservationStatus };
   const editsBooking = Object.values(fields).some((value) => value !== undefined);
   if (bookingId !== undefined && (!isId(bookingId) || (editsBooking && !isVersion(bookingVersion)))) return VALIDATION;
 
@@ -130,6 +137,8 @@ export async function saveBooking(input: SaveBookingInput): Promise<Result> {
           });
         }
       }
+      const invalid = await validateSavedBooking(tx, input.bookingId, departureId);
+      if (invalid) saved(invalid, conflict);
       return added;
     });
   } catch (error) {

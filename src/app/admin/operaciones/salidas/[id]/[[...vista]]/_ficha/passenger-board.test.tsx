@@ -9,7 +9,7 @@ vi.mock("react", { spy: true });
 vi.mock("../actions", () => ({}));
 
 const hold: BookingView = {
-  id: "hold", departureId: "dep-1", advisor: "Asesor Demo", agency: "Agencia Demo", agencyCity: "Lima",
+  id: "hold", departureId: "dep-1", advisor: "Asesor Demo", advisorId: null, agency: "Agencia Demo", agencyId: null, agencyCity: "Lima",
   externalId: null, bookedOn: null, status: "activa", kind: "separacion", heldSeats: 3,
   reservationStatus: "En espera", version: 2, passengers: [], cancelReason: null, cancelledAt: null, cancelledBy: null,
   createdAt: new Date(), updatedAt: new Date(), createdBy: "u", updatedBy: "u",

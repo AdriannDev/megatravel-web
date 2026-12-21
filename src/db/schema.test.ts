@@ -4,6 +4,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { eq, getTableColumns, sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { resolveBookingListItem } from "../lib/operations/booking-lists";
 import { getDb } from "./client";
 import { createTestSchema, registerTestSchema } from "./test-schema";
 import {
@@ -1345,7 +1346,7 @@ test("0021 links legacy booking variants to the same list items and rolls back w
       insert into departures (program_id, date, quota_visible, price_double)
       values (${program.id}, '2099-04-01', true, 100) returning id
     `)).rows;
-    const original = (await db.execute(sql`
+    const original: { id: string; agency: string; advisor: string | null }[] = (await db.execute(sql`
       insert into bookings (departure_id, agency, advisor) values
         (${departure.id}, 'agencia súr', 'Ána Núñez'),
         (${departure.id}, 'AGENCIA  SUR', 'ana nunez'),
@@ -1362,10 +1363,14 @@ test("0021 links legacy booking variants to the same list items and rolls back w
     expect((await read()).rows).toEqual(expect.arrayContaining(original.map((row) => ({
       ...row, agency_id: agencies[0].id, advisor_id: row.advisor === null ? null : advisors[0].id,
     }))));
-    const { rows: [normalized] } = await db.execute(sql`
-      select booking_list_key(${" \tAgencia SU\u0301R\u00a0 "}) as agency, booking_list_key('áNa Núñez') as advisor
-    `);
-    expect(normalized).toEqual({ agency: agencies[0].normalized_key, advisor: advisors[0].normalized_key });
+    await db.transaction(async (tx) => {
+      expect(await resolveBookingListItem(tx, "agency", { name: " \tAgencia SU\u0301R\u00a0 " })).toEqual({
+        item: { id: agencies[0].id, name: "AGENCIA SUR" },
+      });
+      expect(await resolveBookingListItem(tx, "advisor", { name: "áNa Núñez" })).toEqual({
+        item: { id: advisors[0].id, name: "ANA NUNEZ" },
+      });
+    });
     await expect(db.execute(sql`delete from agencies`)).rejects.toMatchObject({ cause: { code: "23001" } });
 
     const down = readFileSync("drizzle/rollback/0021_booking_lists.down.sql", "utf8").split("--> statement-breakpoint");

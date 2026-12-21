@@ -9,7 +9,7 @@ import { validateBookingField } from "./booking-validation";
 
 export type BookingListKind = "agency" | "advisor";
 export type BookingListItem = { id: string; name: string };
-export type BookingListError = { error: "validation" | "forbidden" | "conflict"; message?: string };
+type BookingListError = { error: "validation" | "forbidden" | "conflict"; message?: string };
 type ItemResult = { item: BookingListItem } | BookingListError;
 type SearchResult = { items: BookingListItem[]; exact: BookingListItem | null; candidateName: string } | BookingListError;
 
@@ -86,7 +86,7 @@ export async function renameBookingListItem(kind: BookingListKind, id: string, n
       const [item] = await tx.update(table).set(values).where(eq(table.id, id))
         .returning({ id: table.id, name: table.name });
       if (!item) return conflict;
-      await moveBookings(tx, kind, id, item);
+      await moveBookings(tx, kind, id, item, actor);
       await recordCmsAudit(tx, { actor, entity: "catalog", entityId: id, action: "cambio", record: item.name, summary: { fields: ["name"] } });
       return { item };
     });
@@ -99,24 +99,26 @@ export async function renameBookingListItem(kind: BookingListKind, id: string, n
 export async function mergeBookingListItems(kind: BookingListKind, sourceId: string, targetId: string): Promise<ItemResult> {
   const actor = await operationActor("taxonomies.write");
   if (!actor) return forbidden;
-  if (!isList(kind) || !isId(sourceId) || !isId(targetId) || sourceId === targetId) return validation;
+  if (!isList(kind) || !isId(sourceId) || !isId(targetId) || sourceId.toLowerCase() === targetId.toLowerCase()) return validation;
   const table = lists[kind];
   return getDb().transaction(async (tx) => {
     const rows = await tx.select({ id: table.id, name: table.name }).from(table)
       .where(inArray(table.id, [sourceId, targetId])).orderBy(table.id).for("update");
-    const source = rows.find(({ id }) => id === sourceId);
-    const item = rows.find(({ id }) => id === targetId);
+    const source = rows.find(({ id }) => id === sourceId.toLowerCase());
+    const item = rows.find(({ id }) => id === targetId.toLowerCase());
     if (!source || !item) return conflict;
-    if (!optionalText(item.name, 80)) return validation;
-    await moveBookings(tx, kind, sourceId, item);
-    await tx.delete(table).where(eq(table.id, sourceId));
-    await recordCmsAudit(tx, { actor, entity: "catalog", entityId: sourceId, action: "baja", record: `${source.name} → ${item.name}` });
+    if (validateBookingField(kind, item.name, { required: true })) return validation;
+    await moveBookings(tx, kind, source.id, item, actor);
+    await tx.delete(table).where(eq(table.id, source.id));
+    await recordCmsAudit(tx, { actor, entity: "catalog", entityId: source.id, action: "baja", record: `${source.name} → ${item.name}` });
     return { item };
   });
 }
 
-async function moveBookings(tx: OperationsTx, kind: BookingListKind, sourceId: string, item: BookingListItem) {
+async function moveBookings(tx: OperationsTx, kind: BookingListKind, sourceId: string, item: BookingListItem, actor: string) {
   const id = kind === "agency" ? bookings.agencyId : bookings.advisorId;
   const fields = kind === "agency" ? { agencyId: item.id, agency: item.name } : { advisorId: item.id, advisor: item.name };
-  await tx.update(bookings).set(fields).where(eq(id, sourceId));
+  await tx.update(bookings).set({
+    ...fields, updatedAt: sql`now()`, updatedBy: actor, version: sql`${bookings.version} + 1`,
+  }).where(eq(id, sourceId));
 }

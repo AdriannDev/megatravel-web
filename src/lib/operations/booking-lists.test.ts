@@ -9,13 +9,11 @@ import { bookingStats } from "./booking-stats";
 
 registerTestSchema();
 const session = vi.hoisted(() => ({ role: "administrador" as Role, userId: crypto.randomUUID() }));
-vi.mock(import("../auth/dal"), async (original) => {
-  const dal = await original();
-  return { ...dal, requireRole: async (...allowed: Role[]) => {
-    if (!allowed.includes(session.role)) throw new dal.ForbiddenError();
-    return session;
-  } };
-});
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => ({ value: "session-token" }) }) }));
+vi.mock(import("../auth/session"), async (original) => ({
+  ...(await original()),
+  validateSessionToken: async () => session,
+}));
 
 beforeAll(async () => {
   await getDb().insert(users).values({

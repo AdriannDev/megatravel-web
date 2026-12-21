@@ -24,7 +24,7 @@ type Passenger = Booking["passengers"][number];
 const booking = (id: string, overrides: Partial<Booking>, passengers: (Partial<Passenger> & {
   passportStatus?: Passenger["documents"][number]["status"];
 })[]): Booking => ({
-  id, departureId: ID, advisor: "Carla Ruiz", agency: "Viajes Sol", agencyCity: "Lima", externalId: "R-77", bookedOn: "2026-11-20",
+  id, departureId: ID, advisor: "Carla Ruiz", advisorId: null, agency: "Viajes Sol", agencyId: null, agencyCity: "Lima", externalId: "R-77", bookedOn: "2026-11-20",
   status: "activa", kind: "reserva", heldSeats: null, reservationStatus: "Pago confirmado", version: 2,
   cancelReason: null, cancelledAt: null, cancelledBy: null, ...stamps, ...overrides,
   passengers: passengers.map(({ passportStatus = "ok", ...passenger }, index) => ({
