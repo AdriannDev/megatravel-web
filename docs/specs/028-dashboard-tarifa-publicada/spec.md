@@ -35,3 +35,4 @@ Hoy el dashboard (`/admin/operaciones`) solo cuenta las salidas de **bloqueo**. 
 ## Decisiones
 
 - **D1 (2026-12-21).** El responsable elige «Global con desglose» frente a solo un selector o dos secciones.
+- **D2 (2026-12-21).** R6 prevalece sobre R1 en Distribución. «Todos» conserva los conteos actuales. «Bloqueos» y «Tarifa publicada» acotan esos conteos a su tipo. «Cerrados y anulados» permanece en la distribución descriptiva de cada vista. La exclusión de esos estados se aplica a las cifras de sillas y reservas. En R7, el gráfico muestra los 10 primeros y «Otros». La tabla muestra todos los grupos. Ambos se ordenan por vendidas más separadas de los tipos seleccionados.
