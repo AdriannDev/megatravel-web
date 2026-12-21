@@ -26,6 +26,10 @@ Que el Word con el que Producto prepara cada programa rellene la ficha casi comp
 | **R14** | Revisión | El diálogo muestra los bloques nuevos (suplementos, salidas, tours, requisitos y condiciones) con el mismo nivel de confianza, comparación y selección. Todos empiezan sin marcar. Funciona en un programa nuevo y en uno existente. |
 | **R15** | Permisos | Tarifas, suplementos, hoteles y salidas respetan los permisos actuales de cada dato. Un rol sin permiso no recibe ni guarda esos bloques. |
 
+## Decisiones
+
+El precio en doble se importa como parte de la salida con `departures.write`. El permiso `rates.write` rige los bloques de tarifas, suplementos, notas de precio y hoteles.
+
 ## No debe cambiar
 
 Esquema de base de datos, importaciones CSV salvo la escritura correcta de los nombres con apóstrofo en el título (por ejemplo, «Xi’an»), límites y seguridad de la lectura, documentos Word y PDF generados, promociones, medios y salidas ya creadas.
