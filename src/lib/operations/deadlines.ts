@@ -53,12 +53,6 @@ export async function addDeadlineInTransaction(tx: OperationsTx, actor: string, 
   return { deadline };
 }
 
-export async function updateDeadline(input: DeadlineTarget & Partial<DeadlineFields>) {
-  const actor = await operationActor("operations.write");
-  if (!actor) return FORBIDDEN;
-  return getDb().transaction((tx) => updateDeadlineInTransaction(tx, actor, input));
-}
-
 export async function updateDeadlineInTransaction(
   tx: OperationsTx, actor: string, { deadlineId, version, label, dueOn }: DeadlineTarget & Partial<DeadlineFields>,
   expectedDepartureId?: string,

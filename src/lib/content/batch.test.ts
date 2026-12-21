@@ -6,7 +6,7 @@ import { getDb } from "../../db/client";
 import { bookings, cmsAuditEvents, departureOperations, departures, passengers, programs, promotions, quotaHistory, quotaMovements, stateChanges, users } from "../../db/schema";
 import { registerTestSchema } from "../../db/test-schema";
 import { type Role, SESSION_COOKIE } from "../auth/session";
-import { PUBLISH_REASON, QUICK_ADD_REASON, type QuickDepartureCommon, type QuickDepartureDate, createDepartures, publishDepartures, retireDepartures, setDepartureStateVersioned } from "./batch";
+import { PUBLISH_REASON, QUICK_ADD_REASON, createDepartures, publishDepartures, retireDepartures, setDepartureStateVersioned } from "./batch";
 import * as permissions from "./permissions";
 
 registerTestSchema();
@@ -19,7 +19,7 @@ vi.mock(import("../auth/session"), async (real) => ({ ...(await real()), validat
 vi.mock("next/cache", () => ({ updateTag: vi.fn() }));
 
 const HASH = `$argon2id$v=19$m=19456,t=2,p=1$${"B".repeat(21)}A$${"B".repeat(42)}A`;
-const COMMON = { quota: 0, quotaVisible: true, priceDouble: 1499 } satisfies QuickDepartureCommon;
+const COMMON = { quota: 0, quotaVisible: true, priceDouble: 1499 };
 const NOBODY = "00000000-0000-4000-8000-000000000000";
 const staff: Partial<Record<Role, string>> = {};
 let mtpe = ""; // program id
@@ -213,7 +213,7 @@ test("R8: quick add published logs 1 state_changes row per departure with the fi
 });
 
 test("018 B2: quick add combines shared fields, per-date overrides and an explicit promotion clear", async () => {
-  const dates: QuickDepartureDate[] = ["2027-08-01", {
+  const dates = ["2027-08-01", {
     date: "2027-08-02", priceDouble: 1700, pricePrevious: 1800, quota: 7, promotionId: null,
     priceCondition: "Por persona", priority: 2, retirementLeadDays: 9,
   }];

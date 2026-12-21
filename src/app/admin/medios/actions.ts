@@ -8,7 +8,7 @@ import { type ContentError, VALIDATION, isId, isVersion } from "../../../lib/con
 import * as assets from "../../../lib/media/assets";
 import { clearDownload, setDownloadLink, setProgramDownloadAuto } from "../../../lib/media/downloads";
 import { LIBRARY_PAGE_SIZE, deleteMediaAsset, listLibrary, mediaUsage } from "../../../lib/media/library";
-import { saveProgramMedia, saveProgramMediaSlot } from "../../../lib/media/program-media";
+import { saveProgramMediaSlot } from "../../../lib/media/program-media";
 import { isMediaFolder } from "../../../lib/media/rules";
 
 // Spec 005 R3, R4 and R7: session and permission before any database or R2 call; errors are codes (spec 002 §9).
@@ -38,25 +38,11 @@ export async function confirmVideoUploadAction(input: unknown) {
   if (!userId) return FORBIDDEN;
   return redactDbErrors("confirmVideoUpload", () => assets.confirmVideoUpload(input, userId));
 }
-export async function createExternalVideoAction(input: unknown) {
-  const userId = await folderActor(input);
-  if (!userId) return FORBIDDEN;
-  return redactDbErrors("createExternalVideo", () => assets.createExternalVideo(input, userId));
-}
 export async function updateMediaAssetAction(input: unknown) {
   const session = await allowed("media.write");
   if (!session) return FORBIDDEN;
   return invalidateOnSuccess(redactDbErrors("updateMediaAsset", () => assets.updateMediaAsset(input, session.userId, can("banners.write", session.role))));
 }
-/** R4: `{ programId, version, items }`, validated by saveProgramMedia; a stale version is a conflict. */
-export async function saveProgramMediaAction(input: unknown) {
-  const session = await allowed("program_media.write");
-  if (!session) return FORBIDDEN;
-  const { programId, version, items } = (typeof input === "object" && input !== null ? input : {}) as Record<string, unknown>;
-  if (!isId(programId) || typeof version !== "number" || !Array.isArray(items)) return VALIDATION;
-  return invalidateOnSuccess(redactDbErrors("saveProgramMedia", () => saveProgramMedia(programId, version, items, session.userId)));
-}
-
 export async function listLibraryAction(input: unknown = {}) {
   if (!await allowed("media.read")) return FORBIDDEN;
   const opts = record(input);

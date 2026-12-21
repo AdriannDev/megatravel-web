@@ -372,15 +372,6 @@ describe("ProgramCard home", () => {
     expect(html).not.toContain(">Escapada<");
   });
 
-  test("keeps every demo action on the page", () => {
-    vi.mocked(Link).mockClear();
-    const html = render({ descriptionUrl }, { ...home, demo: true, departuresHref: "#catalogo", detailHref: "#catalogo", whatsapp });
-
-    expect(html).toContain("MTPE DEMO-10038");
-    expect(html).not.toMatch(/target="_blank"|wa\.me|https:\/\/(reservas|cafe)/);
-    expect(html.match(/href="#catalogo"/g)).toHaveLength(4);
-  });
-
   test("renders an opaque square fallback and respects Next Image preload", () => {
     const missing = render({ departures: [], fromPrice: null }, home);
     const withImage = render({}, { ...home, image: { url: "/programas/10038.webp", alt: "Estambul" }, preload: true });

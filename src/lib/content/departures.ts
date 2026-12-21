@@ -1,9 +1,9 @@
 import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import { recordCmsAudit, recordCmsAudits } from "../admin/audit";
-import { departureOperations, departures, programs, quotaHistory, stateChanges } from "../../db/schema";
+import { departureOperations, departures, programs, quotaHistory } from "../../db/schema";
 import type { OperationsTx } from "../operations/audit";
-import { type ContentError, MANUAL_STATES, VALIDATION } from "./programs";
+import { type ContentError, VALIDATION } from "./programs";
 import { MAX_RETIREMENT_LEAD_DAYS } from "./rules";
 import { addDays } from "./time";
 
@@ -171,32 +171,4 @@ export async function publicationConflict(tx: OperationsTx, id: string) {
   const [operation] = await tx.select({ state: departureOperations.opState }).from(departureOperations)
     .where(eq(departureOperations.departureId, id));
   return operation?.state === "cerrada" || operation?.state === "anulada" ? CLOSED_OPERATION : null;
-}
-
-/** R6: manual retire or republish of a departure, logged in state_changes as `manual` (same flow as setProgramState). */
-export function setDepartureState(id: string, state: (typeof MANUAL_STATES)[number], reason: string, actor: string) {
-  return getDb().transaction(async (tx) => {
-    const [current] = await tx
-      .select({ state: departures.state, version: departures.version })
-      .from(departures)
-      .where(eq(departures.id, id))
-      .for("update");
-    if (!current) return CONFLICT;
-    if (state === "publicado") {
-      const conflict = await publicationConflict(tx, id);
-      if (conflict) return conflict;
-    }
-    if (current.state === state) return VALIDATION;
-    const [updated] = await tx
-      .update(departures)
-      .set({ state, updatedBy: actor, version: sql`${departures.version} + 1` })
-      .where(and(eq(departures.id, id), eq(departures.version, current.version)))
-      .returning({ version: departures.version });
-    if (!updated) return CONFLICT;
-    await tx.insert(stateChanges).values({
-      entity: "departure", entityId: id, fromState: current.state, toState: state, reason, source: "manual", actor,
-      createdBy: actor, updatedBy: actor,
-    });
-    return updated;
-  });
 }

@@ -5,7 +5,7 @@ import * as actions from "../../app/admin/medios/actions";
 import { getDb } from "../../db/client";
 import { registerTestSchema } from "../../db/test-schema";
 import * as s from "../../db/schema";
-import { confirmVideoUpload, listMediaAssets, uploadImage } from "./assets";
+import { confirmVideoUpload, uploadImage } from "./assets";
 import * as storage from "./storage";
 
 registerTestSchema();
@@ -34,16 +34,21 @@ beforeEach(async () => {
 const video = (key = "develop/banners/00000000-0000-4000-8000-000000000000.mp4") => ({ folder: "banners", objectKey: key, title: "V", mimeType: "video/mp4", bytes: 10 });
 
 test.each(["ventas", "reservas"] as const)("Spec 014 R2: %s cannot write media, and no session redirects", async (role) => {
-  const [{ id }] = await getDb().insert(s.mediaAssets).values({ ...video(), kind: "video", source: "r2", folder: "banners" }).returning();
+  const [{ id }] = await getDb().insert(s.mediaAssets).values({
+    folder: "banners", kind: "image", source: "r2", title: "Banner",
+    objectKey: "develop/banners/00000000-0000-4000-8000-000000000000.webp",
+    mimeType: "image/webp", bytes: 10, width: 10, height: 10, sha256: "a".repeat(64),
+  }).returning();
   actAs(role);
-  const calls = [actions.requestVideoUploadAction, actions.confirmVideoUploadAction, actions.createExternalVideoAction];
-  for (const call of calls) expect(await call({ ...video(), externalUrl: "https://youtu.be/abc" })).toEqual({ error: "forbidden" });
+  const calls = [actions.requestVideoUploadAction, actions.confirmVideoUploadAction];
+  for (const call of calls) expect(await call(video())).toEqual({ error: "forbidden" });
   expect(await actions.updateMediaAssetAction({ id, title: "X" })).toEqual({ error: "forbidden" });
   // A banner and a missing id give the same response to a read-only role.
   expect(await actions.updateMediaAssetAction({ id: "00000000-0000-4000-8000-0000000000ff", title: "X" })).toEqual({ error: "forbidden" });
-  expect((await listMediaAssets("banners"))[0].title).toBe("V");
+  expect(await actions.saveProgramMediaSlotAction({ programId: id, version: 1, slot: "gallery", items: [] })).toEqual({ error: "forbidden" });
+  expect(await actions.listLibraryAction({ folder: "banners" })).toMatchObject({ items: [{ id, title: "Banner" }] });
   actAs(null);
-  for (const call of [...calls, actions.updateMediaAssetAction, actions.saveProgramMediaAction]) await expect(call(video())).rejects.toThrow("NEXT_REDIRECT");
+  for (const call of [...calls, actions.updateMediaAssetAction, actions.saveProgramMediaSlotAction]) await expect(call(video())).rejects.toThrow("NEXT_REDIRECT");
   for (const fn of S3) expect(fn).not.toHaveBeenCalled();
   expect(await count()).toBe(1);
 });
@@ -57,7 +62,7 @@ test("R2: a real PNG becomes a WebP row at {env}/{folder}/{uuid}.webp; SVG or a 
   for (const file of [Buffer.from("<svg xmlns='http://www.w3.org/2000/svg'/>"), Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2])])
     expect(await uploadImage(file, "programas", { title: "x" }, user)).toEqual({ error: "validation" });
   expect(storage.putMediaObject).not.toHaveBeenCalled();
-  expect(await listMediaAssets("programas", "ITALIA")).toHaveLength(1);
+  expect(await actions.listLibraryAction({ folder: "programas", search: "ITALIA" })).toMatchObject({ items: [{ title: "Roma" }] });
 });
 
 const signVideo = async (mimeType = "video/mp4", bytes = 9) =>
@@ -65,7 +70,7 @@ const signVideo = async (mimeType = "video/mp4", bytes = 9) =>
 const confirmVideo = (objectKey: string) => actions.confirmVideoUploadAction({ ...video(objectKey), folder: "programas" });
 const MP4_OK = { bytes: 9, contentType: "video/mp4", mime: "video/mp4" } as const;
 
-test("R3: video request signs If-None-Match; an invalid upload burns its ticket and is deleted from R2; YouTube is stored as external", async () => {
+test("R3: video request signs If-None-Match; an invalid upload burns its ticket and is deleted from R2", async () => {
   expect(await actions.requestVideoUploadAction({ folder: "programas", mimeType: "video/mp4", bytes: 104_857_601 })).toEqual({ error: "validation" });
   expect(await signVideo("video/webm")).toMatchObject({
     expiresInSeconds: 300, alreadyExistsStatus: 412, requiredHeaders: { "Content-Type": "video/webm", "Content-Length": "9", "If-None-Match": "*" } });
@@ -78,10 +83,6 @@ test("R3: video request signs If-None-Match; an invalid upload burns its ticket 
   const key = (await signVideo()).objectKey;
   expect(await confirmVideo(key)).toMatchObject({ kind: "video", bytes: 9, objectKey: key });
   expect(storage.headAndSniffObject).toHaveBeenCalledTimes(2);
-  for (const externalUrl of ["http://youtu.be/abc", "javascript:alert(1)", "https://www.tiktok.com/@a/video/1"])
-    expect(await actions.createExternalVideoAction({ folder: "programas", externalUrl, title: "T" })).toEqual({ error: "validation" });
-  expect(await actions.createExternalVideoAction({ folder: "programas", externalUrl: "https://youtu.be/abc", title: "T" }))
-    .toMatchObject({ source: "external", provider: "YouTube", externalUrl: "https://www.youtube-nocookie.com/embed/abc", objectKey: null });
   expect(storage.putMediaObject).not.toHaveBeenCalled();
 });
 
@@ -110,7 +111,7 @@ test("metadata edits and program media go through their actions; a stale program
     .toEqual([{ entity: "media", action: "cambio", summary: { fields: ["alt", "tags"] } }]);
   const [program] = await getDb().insert(s.programs).values({ mtpeCode: 30001, title: "Roma", days: 5, nights: 4 }).returning();
   for (const bad of [{ programId: [program.id] }, { programId: { toString: () => program.id } }, { version: "1" }, { items: "[]" }])
-    expect(await actions.saveProgramMediaAction({ programId: program.id, version: 1, items: [], ...bad })).toEqual({ error: "validation" });
-  expect(await actions.saveProgramMediaAction({ programId: program.id, version: 1, items: [] })).toEqual({ version: 2 });
-  expect(await actions.saveProgramMediaAction({ programId: program.id, version: 1, items: [] })).toEqual({ error: "conflict" });
+    expect(await actions.saveProgramMediaSlotAction({ programId: program.id, version: 1, slot: "gallery", items: [], ...bad })).toEqual({ error: "validation" });
+  expect(await actions.saveProgramMediaSlotAction({ programId: program.id, version: 1, slot: "gallery", items: [] })).toEqual({ version: 2 });
+  expect(await actions.saveProgramMediaSlotAction({ programId: program.id, version: 1, slot: "gallery", items: [] })).toEqual({ error: "conflict" });
 });

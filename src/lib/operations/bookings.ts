@@ -244,14 +244,6 @@ async function checkAvailableSeats(tx: OperationsTx, { departure, operation }: N
   return { ...VALIDATION, message: insufficientSeatsMessage(available) };
 }
 
-export async function createBooking(input: BookingCreation) {
-  const actor = await operationActor("bookings.write");
-  if (!actor) return FORBIDDEN;
-  const result = await bookingTransaction((tx) => createBookingInTransaction(tx, actor, input));
-  if (!("error" in result) && (result.booking.kind === "separacion" || result.passengers.length > 0)) invalidatePublicCatalog();
-  return result;
-}
-
 export async function createBookingInTransaction(tx: OperationsTx, actor: string, input: BookingCreation) {
   const { departureId, kind = "reserva", heldSeats, passengers: requested = [] } = input;
   if (!isId(departureId) || !bookingKind.enumValues.includes(kind)) return VALIDATION;
@@ -286,16 +278,6 @@ export async function createBookingInTransaction(tx: OperationsTx, actor: string
   await recalculateQuota(tx, departureId, actor);
   await recordAudit(tx, { entity: "booking", entityId: booking.id, action: "alta", actor, before: null, after: { ...booking, passengers: created } });
   return { booking, passengers: created, departureVersion: version + 1 };
-}
-
-export async function updateBooking(input: VersionedBooking & Partial<BookingDetails>) {
-  const actor = await operationActor("bookings.write");
-  if (!actor) return FORBIDDEN;
-  return bookingTransaction(async (tx) => {
-    const result = await updateBookingInTransaction(tx, actor, input);
-    if ("error" in result) return result;
-    return await validateSavedBooking(tx, input.bookingId) ?? result;
-  });
 }
 
 export async function updateBookingInTransaction(tx: OperationsTx, actor: string, input: VersionedBooking & Partial<BookingDetails>, expectedDepartureId?: string) {

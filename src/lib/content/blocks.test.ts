@@ -5,7 +5,7 @@ import { getDb } from "../../db/client";
 import { registerTestSchema } from "../../db/test-schema";
 import * as t from "../../db/schema";
 import type { Role } from "../auth/session";
-import { type Block, blockAction, linkOptionalTour, listProgramTours } from "./blocks";
+import { type Block, blockAction, listProgramTours } from "./blocks";
 import { upsertCatalogItem } from "./catalogs";
 import { previewDelete } from "./delete";
 import { getProgramForEditor } from "./editor";
@@ -130,17 +130,19 @@ test("R10: valid monetary amounts with up to 2 decimals are saved and formatted"
 });
 
 test("015 R3: edits to a shared tour reach all linked programs and an in-use tour cannot be deleted", async () => {
-  expect(await linkOptionalTour(program, ref.tour, 2)).toEqual({ version: 2 });
-  expect(await linkOptionalTour(other, ref.tour, 0)).toEqual({ version: 2 });
+  expect(await saveBlockAction(program, 1, "sharedTours", [ref.tour])).toEqual({ version: 2 });
+  expect(await saveBlockAction(other, 1, "sharedTours", [ref.tour])).toEqual({ version: 2 });
   expect(await saveBlockAction(program, 2, "tours", [{ name: "Toledo", body: "", amount: null }])).toEqual({ version: 3 });
 
   signIn("administrador");
   const changed = { name: "Barcelona histórica", body: "Centro", city: "Barcelona", amount: "19.00" };
   expect(await upsertCatalogItem("tour", ref.tour, changed)).toEqual({ id: ref.tour });
-  expect(await listProgramTours(program)).toMatchObject([
-    { name: "Toledo", position: 0, shared: false },
-    { ...changed, id: ref.tour, position: 2, shared: true },
-  ]);
+  const tours = await listProgramTours(program);
+  expect(tours).toHaveLength(2);
+  expect(tours).toEqual(expect.arrayContaining([
+    expect.objectContaining({ name: "Toledo", position: 0, shared: false }),
+    expect.objectContaining({ ...changed, id: ref.tour, position: 0, shared: true }),
+  ]));
   expect(await listProgramTours(other)).toMatchObject([{ ...changed, id: ref.tour, position: 0, shared: true }]);
   expect(await previewDelete("tour", ref.tour, staff.administrador!)).toEqual({ error: "conflict" });
 });

@@ -16,13 +16,13 @@ const dateLabel = (date: Date) => `${date.getUTCDate()} ${monthFormat.format(dat
 const link = "inline-flex items-center gap-[7px] text-[13px] whitespace-nowrap text-home-navy";
 const arrow = "grid size-11 cursor-pointer place-items-center rounded-full border border-home-blog-border bg-home-surface text-home-navy enabled:hover:border-home-accent enabled:hover:text-home-accent focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-home-navy disabled:cursor-default disabled:opacity-35";
 
-/** Mega Blog carousel of the reference home (3/2/1 cards). `demo` (HOME_DEMO_CATALOG) keeps links and images local. */
-export function MegaBlogSection({ posts, demo = false }: { posts: readonly MegaBlogPost[]; demo?: boolean }) {
+/** Mega Blog carousel of the reference home (3/2/1 cards). */
+export function MegaBlogSection({ posts }: { posts: readonly MegaBlogPost[] }) {
   const track = useRef<HTMLDivElement>(null);
   const [range, setRange] = useState({ first: 0, last: 0, start: true, end: true });
   const articles = posts.flatMap((post) => {
-    const href = demo ? post.articleUrl : safeHttpsUrl(post.articleUrl);
-    return href ? [{ ...post, href, image: demo ? post.imageUrl : safeHttpsUrl(post.imageUrl) }] : [];
+    const href = safeHttpsUrl(post.articleUrl);
+    return href ? [{ ...post, href, image: safeHttpsUrl(post.imageUrl) }] : [];
   }).slice(0, 6);
   const newTab = { target: "_blank", rel: "noopener noreferrer" };
 
@@ -97,7 +97,7 @@ export function MegaBlogSection({ posts, demo = false }: { posts: readonly MegaB
         {articles.map(({ guid, href, title, category, image, publishedAt }, index) => (
           <article key={guid} role="group" aria-roledescription="diapositiva" aria-label={`${index + 1} de ${articles.length}`}
             className="min-w-0 snap-start overflow-hidden rounded-[var(--radius-home-xl)] border border-home-blog-border bg-home-surface shadow-home-blog-card transition-[translate,box-shadow] duration-180 has-[>a:hover]:-translate-y-[3px] has-[>a:hover]:shadow-home-blog-card-hover motion-reduce:transition-none">
-            <a href={href} {...(demo ? {} : newTab)} aria-label={blog.readAria(title, !demo)}
+            <a href={href} {...newTab} aria-label={blog.readAria(title)}
               className="group block h-full focus-visible:rounded-lg focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-home-navy">
               <div className="relative aspect-[16/10] overflow-hidden bg-home-blog-image">
                 {image && <Image src={image} alt="" fill sizes="(min-width: 901px) 33vw, (min-width: 641px) 50vw, 100vw"
