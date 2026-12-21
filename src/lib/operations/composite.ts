@@ -1,45 +1,47 @@
 import { getDb } from "../../db/client";
 import { invalidatePublicCatalog } from "../content/cache";
-import { VALIDATION, type ContentError } from "../content/programs";
-import { CONFLICT, FORBIDDEN, lockOperation, operationActor, validTarget } from "./audit";
+import { isId, isVersion, VALIDATION, type ContentError } from "../content/programs";
+import { CONFLICT, FORBIDDEN, lockOperation, operationActor } from "./audit";
 import { addPassengerInTransaction, createBookingInTransaction, updateBookingInTransaction, updatePassenger, updatePassengerInTransaction, type BookingCreation, type PassengerDetails } from "./bookings";
 import { addDeadlineInTransaction, updateDeadlineInTransaction } from "./deadlines";
 import { setOperationalState, setOperationalStateInTransaction, updateOperation, updateOperationInTransaction } from "./quota";
 
 type OperationFields = Omit<Parameters<typeof updateOperation>[0], "departureId" | "version">;
 type DeadlineFields = { label: string; dueOn: string };
-type DeadlineEdit = DeadlineFields & (
-  { deadlineId?: never; version?: never } | { deadlineId: string; version: number }
-);
+type DeadlineEdit = (DeadlineFields & { deadlineId?: never; version?: never }) | Parameters<typeof updateDeadlineInTransaction>[2];
 
 export type SaveOperationInput = OperationFields & {
   departureId: string;
-  operationVersion: number;
+  operationVersion?: number;
   opState?: Parameters<typeof setOperationalState>[0]["opState"];
   reason?: string | null;
   deadlines?: readonly DeadlineEdit[];
 };
 
-type BookingFields = Omit<BookingCreation, "departureId" | "version" | "passengers">;
+type BookingFields = Omit<BookingCreation, "departureId" | "passengers">;
 type PassengerEdit = (PassengerDetails & { passengerId?: never; version?: never }) | Parameters<typeof updatePassenger>[0];
 
-export type SaveBookingInput = BookingFields & { departureId: string } & (
-  | { departureVersion: number; bookingId?: never; bookingVersion?: never; passengers?: readonly PassengerDetails[] }
-  | { bookingId: string; bookingVersion: number; departureVersion?: never; passengers?: readonly PassengerEdit[] }
+export type SaveBookingInput = { departureId: string } & (
+  | (BookingFields & { bookingId?: never; bookingVersion?: never; passengers?: readonly PassengerDetails[] })
+  | (Partial<Omit<BookingFields, "kind" | "heldSeats">> & { bookingId: string; bookingVersion?: number; passengers?: readonly PassengerEdit[] })
 );
 
-type Result = { ok: true } | ContentError;
+type ConflictTarget = { record: "departure" | "booking" | "passenger" | "deadline"; id: string };
+export type OperationWriteError = ContentError & { message?: string; conflict?: ConflictTarget };
+type Result = { ok: true } | OperationWriteError;
 
 // Returning a domain error from a transaction callback would commit the preceding writes.
 class SaveRejected extends Error {
-  constructor(readonly result: ContentError) {
+  constructor(readonly result: OperationWriteError) {
     super(result.error);
   }
 }
 
-function saved<T extends object>(result: T | ContentError): T {
-  if ("error" in result) throw new SaveRejected(result);
-  return result;
+function saved<T extends object>(result: T | OperationWriteError, conflict?: ConflictTarget): Exclude<T, ContentError> {
+  if ("error" in result) {
+    throw new SaveRejected(result.error === "conflict" && conflict ? { ...result, conflict } : result);
+  }
+  return result as Exclude<T, ContentError>;
 }
 
 export async function saveOperation(input: SaveOperationInput): Promise<Result> {
@@ -49,37 +51,40 @@ export async function saveOperation(input: SaveOperationInput): Promise<Result> 
     departureId, operationVersion, opState, reason, deadlines = [],
     type, initialQuota, lastSeatsThreshold, internalPrice, airLeadDays, ptLeadDays, pt, ptQty,
   } = input;
-  if (!validTarget(departureId, operationVersion) || !Array.isArray(deadlines)) return VALIDATION;
   const fields = { type, initialQuota, lastSeatsThreshold, internalPrice, airLeadDays, ptLeadDays, pt, ptQty };
+  const editsOperation = Object.values(fields).some((value) => value !== undefined);
+  const checksVersion = editsOperation || opState !== undefined;
+  if (!isId(departureId) || !Array.isArray(deadlines) || (checksVersion && !isVersion(operationVersion))) return VALIDATION;
 
   let publishChanged: boolean;
   try {
     publishChanged = await getDb().transaction(async (tx) => {
       const locked = await lockOperation(tx, departureId);
-      if (!locked || locked.operation.version !== operationVersion) throw new SaveRejected(CONFLICT);
-      const changesState = opState !== undefined && opState !== locked.operation.opState;
+      const conflict = { record: "departure", id: departureId } as const;
+      if (!locked || (checksVersion && locked.operation.version !== operationVersion)) {
+        throw new SaveRejected({ ...CONFLICT, conflict });
+      }
+      const changesState = opState !== undefined && (opState !== locked.operation.opState ||
+        (reason !== undefined && (reason?.trim() || null) !== locked.operation.stateReason));
       if (changesState && !await operationActor("operations.state")) throw new SaveRejected(FORBIDDEN);
 
-      let version = operationVersion;
+      let version = locked.operation.version;
       let changed = false;
-      if (Object.values(fields).some((value) => value !== undefined)) {
-        const updated = await updateOperationInTransaction(tx, actor, { departureId, version, ...fields });
-        if ("error" in updated) throw new SaveRejected(updated);
+      if (editsOperation) {
+        const updated = saved(await updateOperationInTransaction(tx, actor, { departureId, version, ...fields }), conflict);
         version = updated.operation.version;
         changed = updated.publishChanged;
       }
       if (changesState) {
-        const updated = saved(await setOperationalStateInTransaction(tx, actor, { departureId, version, opState, reason }));
-        version = updated.operation.version;
+        const updated = saved(await setOperationalStateInTransaction(tx, actor, { departureId, version, opState, reason }), conflict);
         changed ||= updated.publishChanged;
       }
       for (const deadline of deadlines as readonly DeadlineEdit[]) {
         if (!deadline || typeof deadline !== "object") throw new SaveRejected(VALIDATION);
         if (deadline.deadlineId === undefined) {
-          const added = saved(await addDeadlineInTransaction(tx, actor, { ...deadline, departureId, version }));
-          version = added.operationVersion;
+          saved(await addDeadlineInTransaction(tx, actor, { ...deadline, departureId }), conflict);
         } else {
-          saved(await updateDeadlineInTransaction(tx, actor, deadline, departureId));
+          saved(await updateDeadlineInTransaction(tx, actor, deadline, departureId), { record: "deadline", id: deadline.deadlineId });
         }
       }
       return changed;
@@ -95,29 +100,34 @@ export async function saveOperation(input: SaveOperationInput): Promise<Result> 
 export async function saveBooking(input: SaveBookingInput): Promise<Result> {
   const actor = await operationActor("bookings.write");
   if (!actor) return FORBIDDEN;
-  const { departureId, bookingId, bookingVersion, passengers = [] } = input;
-  if (!Array.isArray(passengers) || passengers.length > 9999) return VALIDATION;
-  if (bookingId !== undefined && !validTarget(departureId, bookingVersion)) return VALIDATION;
+  const { departureId, bookingId, bookingVersion, passengers = [], agency, advisor, agencyCity, externalId, bookedOn, reservationStatus } = input;
+  if (!isId(departureId) || !Array.isArray(passengers) || passengers.length > 9999) return VALIDATION;
+  const fields = { agency, advisor, agencyCity, externalId, bookedOn, reservationStatus };
+  const editsBooking = Object.values(fields).some((value) => value !== undefined);
+  if (bookingId !== undefined && (!isId(bookingId) || (editsBooking && !isVersion(bookingVersion)))) return VALIDATION;
 
   let quotaChanged: boolean;
   try {
     quotaChanged = await getDb().transaction(async (tx) => {
       if (input.bookingId === undefined) {
-        const created = saved(await createBookingInTransaction(tx, actor, { ...input, version: input.departureVersion }));
+        const created = saved(await createBookingInTransaction(tx, actor, input), { record: "departure", id: departureId });
         return created.booking.kind === "separacion" || created.passengers.length > 0;
       }
 
-      const updated = saved(await updateBookingInTransaction(tx, actor, { ...input, version: input.bookingVersion }, departureId));
-      let version = updated.booking.version;
+      const conflict = { record: "booking", id: input.bookingId } as const;
+      if (editsBooking && isVersion(bookingVersion)) {
+        saved(await updateBookingInTransaction(tx, actor, { ...fields, bookingId: input.bookingId, version: bookingVersion }, departureId), conflict);
+      }
       let added = false;
       for (const passenger of passengers as readonly PassengerEdit[]) {
         if (!passenger || typeof passenger !== "object") throw new SaveRejected(VALIDATION);
         if (passenger.passengerId === undefined) {
-          const result = saved(await addPassengerInTransaction(tx, actor, { ...passenger, bookingId: input.bookingId, version }));
-          version = result.booking.version;
+          saved(await addPassengerInTransaction(tx, actor, { ...passenger, bookingId: input.bookingId }, departureId), conflict);
           added = true;
         } else {
-          saved(await updatePassengerInTransaction(tx, actor, passenger, input.bookingId));
+          saved(await updatePassengerInTransaction(tx, actor, passenger, input.bookingId, departureId), {
+            record: "passenger", id: passenger.passengerId,
+          });
         }
       }
       return added;

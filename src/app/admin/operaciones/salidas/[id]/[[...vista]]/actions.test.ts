@@ -25,7 +25,7 @@ vi.mock(import("../../../../../../lib/operations/deadlines"), () => ({ closeDead
 const DEPARTURE = "00000000-0000-4000-8000-000000000001";
 const BOOKING = "00000000-0000-4000-8000-000000000002";
 const PASSENGER = "00000000-0000-4000-8000-000000000003";
-const created: SaveBookingInput = { departureId: DEPARTURE, departureVersion: 4, agency: "Viajes Sol", passengers: [{ name: "Ana Pérez" }] };
+const created: SaveBookingInput = { departureId: DEPARTURE, agency: "Viajes Sol", passengers: [{ name: "Ana Pérez" }] };
 const edited: SaveBookingInput = {
   departureId: DEPARTURE, bookingId: BOOKING, bookingVersion: 2, agency: "Viajes Sol",
   passengers: [{ passengerId: PASSENGER, version: 3, name: "Ana Pérez Díaz" }, { name: "Luis Pérez" }],
@@ -40,7 +40,7 @@ beforeEach(() => {
   vi.mocked(saveBooking).mockResolvedValue({ ok: true });
   vi.mocked(cancelBooking).mockResolvedValue({ booking: { id: BOOKING } as never, departureVersion: 5 });
   vi.mocked(cancelPassenger).mockResolvedValue({ passenger: { id: PASSENGER } as never, departureVersion: 5 });
-  vi.mocked(addNote).mockResolvedValue({ note: { id: "note-1", body: "Hola" } as never, operationVersion: 8 });
+  vi.mocked(addNote).mockResolvedValue({ note: { id: "note-1", body: "Hola" } as never });
   vi.mocked(addMovement).mockResolvedValue({ movement: { id: "mov-1" } as never, quota: 10, version: 5 });
   vi.mocked(closeDeadline).mockResolvedValue({ deadline: { id: "dl-1" } as never });
   vi.mocked(closeAirDeadline).mockResolvedValue({ deadline: { id: "dl-air" } as never, operationVersion: 8 });
@@ -120,13 +120,13 @@ test("database errors keep only the operation name", async () => {
   await expect(saveBookingAction(created)).rejects.toThrow(/^saveBooking: database error 23505$/);
 });
 
-const note = { departureId: DEPARTURE, version: 7, body: "Confirmar habitaciones" };
-const movement = { departureId: DEPARTURE, version: 4, kind: "devuelto" as const, delta: -2, reason: "Devolución confirmada" };
+const note = { departureId: DEPARTURE, body: "Confirmar habitaciones" };
+const movement = { departureId: DEPARTURE, kind: "devuelto" as const, delta: -2, reason: "Devolución confirmada" };
 const extraDeadline = { deadlineId: "00000000-0000-4000-8000-000000000009", version: 2, resolution: "Se solicitó la devolución" };
 const airDeadline = { departureId: DEPARTURE, version: 7, dueOn: "2027-01-01", resolution: "Se devolvieron 4 sillas" };
 test.each(["reservas", "administrador"] as const)("%s adds a note and closes deadlines (bookings.write)", async (role) => {
   as(role);
-  expect(await addNoteAction(note)).toEqual({ ok: true, operationVersion: 8 });
+  expect(await addNoteAction(note)).toEqual({ ok: true, });
   expect(addNote).toHaveBeenCalledExactlyOnceWith(note);
   expect(await closeDeadlineAction(extraDeadline)).toEqual({ ok: true });
   expect(closeDeadline).toHaveBeenCalledExactlyOnceWith(extraDeadline);
@@ -145,7 +145,7 @@ test.each(["marketing", "producto", "ventas"] as const)("R2 %s cannot add notes 
   expect(revalidatePath).not.toHaveBeenCalled();
 });
 
-test.each(["producto", "reservas", "administrador"] as const)("%s registers a quota movement against departures.version (operations.movements)", async (role) => {
+test.each(["producto", "reservas", "administrador"] as const)("%s registers a quota movement (operations.movements)", async (role) => {
   as(role);
   expect(await addMovementAction(movement)).toEqual({ ok: true });
   expect(addMovement).toHaveBeenCalledExactlyOnceWith(movement);
@@ -167,7 +167,7 @@ test("R5 a movement or a deadline action without reason never reaches the 016 fu
   for (const write of [addMovement, closeDeadline, closeAirDeadline, addNote]) expect(write).not.toHaveBeenCalled();
 });
 
-test("R4 stale versions come back as conflicts for notes, movements and deadlines; nothing is revalidated", async () => {
+test("rejected notes, movements and deadline actions do not revalidate", async () => {
   as("administrador");
   vi.mocked(addNote).mockResolvedValue({ error: "conflict" });
   vi.mocked(addMovement).mockResolvedValue({ error: "conflict" });

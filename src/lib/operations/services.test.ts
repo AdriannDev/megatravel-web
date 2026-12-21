@@ -201,7 +201,7 @@ test.each([4, 3])("R1/R2: four bookings started together share a quota of %i", a
     })));
   expect(observed.map(({ version }) => version)).toEqual([1, 1, 1, 1]);
   expect(new Set(observed.map(({ connection }) => connection)).size).toBe(4);
-  const accepted = results.filter((result) => !("error" in result));
+  const accepted = results.filter((result) => "booking" in result);
   expect(accepted).toHaveLength(quota);
   expect(results.filter((result) => "error" in result)).toEqual(
     quota === 4 ? [] : [{ error: "validation", message: "Solo quedan 0 cupos en esta salida" }],
