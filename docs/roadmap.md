@@ -31,7 +31,7 @@ Estado: aprobado por el Board (MEG-25). Alcance del prototipo del CMS repartido 
 | 026 | **[Ficha en acordeón, popup y pestaña de anulados](specs/026-acordeon-ficha-y-anulados/spec.md):** cuatro secciones desplegables, menos espacio, popup más visible, un documento por pasajero, separaciones en amarillo y pestaña «Anulados o Devueltos» | Must | 025 | B y C | aprobada, en curso |
 | 027 | **[Varias personas a la vez en una salida](specs/027-concurrencia-operaciones/spec.md):** altas de Operaciones sin versión compartida, cupo comprobado al guardar y conflictos solo por registro, sin perder lo escrito | Must | 025, 026 | No | en revisión (PR) |
 | 029 | **[Reglas de campos y listas de agencias y asesores](specs/029-reservas-reglas-y-agencias/spec.md):** obligatorios y formatos en reservas, agencias y asesores sin duplicados, en mayúsculas | Must | 027 | No | en revisión (PR) |
-| 028 | **[Dashboard con bloqueos y tarifa publicada](specs/028-dashboard-tarifa-publicada/spec.md):** vista global con desglose por tipo, cupo referencial aparte y gráficos que distinguen ambos tipos | Must | 029 | No | aprobada, pendiente |
+| 028 | **[Dashboard con bloqueos y tarifa publicada](specs/028-dashboard-tarifa-publicada/spec.md):** vista global con desglose por tipo, cupo referencial aparte y gráficos que distinguen ambos tipos | Must | 029 | No | en revisión (PR) |
 | — | **Lanzamiento v1:** dictamen pre-merge, merge a `main` por el Board | — | 001–011, 013 | — | pendiente |
 | 012 | **v1.1: sincronización de cupos desde Google Drive y conciliación por correo** (RF-49) | v1.1 | 002, 009 | Sí (credenciales de Google) | pendiente |
 | — | **Futuro: chatbot** de consultas (RF-50), sin número ni fecha | Won't (v1) | 002 | — | — |

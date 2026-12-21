@@ -1,66 +1,103 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Bar, BarChart, CartesianGrid, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import type { distribution, monthlySeats } from "../../../../lib/operations/stats";
+import type { dashboardInventory, DashboardType, distribution } from "../../../../lib/operations/stats";
+import { typeNames } from "./chart-panels";
 import { formatMonth } from "./format";
 
 // Charts of the prototype (operaciones-next/components/charts.tsx), loaded in the client only (UX4, ADR-009).
-type MonthlySeats = ReturnType<typeof monthlySeats>;
+type MonthlySeats = ReturnType<typeof dashboardInventory>["monthly"];
 type Distribution = ReturnType<typeof distribution>;
-
-const SERIES = [
-  { key: "sold", label: "Sillas vendidas", color: "#0049FC" },
-  { key: "available", label: "Sillas disponibles", color: "#FF7420" },
-] as const;
-type SeriesKey = (typeof SERIES)[number]["key"];
-
-const tick = { fill: "#4f6077", fontSize: 12 };
+const tick = { fill: "var(--color-mt-secondary)", fontSize: 12 };
 // The legend keeps the prototype pill but the button reaches the 44 px target (UX7).
 const legend = "flex min-h-14 flex-wrap items-start justify-center gap-x-1.5 px-[13px] pb-1.5";
 const legendButton = "group inline-flex min-h-11 cursor-pointer items-center text-xs text-mt-muted";
 const legendPill = "inline-flex items-center gap-[5px] rounded-[5px] px-[5px] py-[3px] group-hover:bg-mt-canvas group-aria-pressed:bg-mt-blue-soft group-aria-pressed:text-mt-blue";
 const swatch = "size-2 rounded-[2px]";
 
-export function MonthlySeatsChart({ data }: { data: MonthlySeats }) {
-  const [visible, setVisible] = useState<SeriesKey[]>(["sold", "available"]);
+export function useSeatSeries(type: DashboardType, measures: readonly ("sold" | "held" | "available")[]) {
+  const id = useId();
+  const types = type === "todos" ? ["bloqueo", "tarifa_publicada"] as const : [type];
+  const [hidden, setHidden] = useState<string[]>([]);
+  const rows = types.map((kind) => {
+    const fare = kind === "tarifa_publicada";
+    const lines = measures.map((measure) => {
+      const key = `${kind}.${measure}`;
+      const available = measure === "available";
+      const label = available ? `Disponibles${fare ? " (referencial)" : ""}` : measure === "sold" ? "Vendidas" : "Separadas";
+      const color = fare || (type === "bloqueo" && available) ? "var(--color-mt-orange-ink)"
+        : type === "bloqueo" && measure === "held" ? "var(--color-mt-muted)" : "var(--color-mt-blue)";
+      const pattern = `${id}-${kind}-${measure}`;
+      const fill = measure === "sold" && !fare ? color : `url(#${pattern})`;
+      return { key, label, name: `${typeNames[kind]} · ${label}`, color, pattern, fill, measure };
+    });
+    return { kind, lines };
+  });
+  const visible = rows.flatMap(({ lines }) => lines).filter(({ key }) => !hidden.includes(key));
+  const controls = (
+    <div className="grid min-h-14 justify-center gap-x-2 px-3 pb-1.5 text-xs text-mt-secondary"
+      style={{ gridTemplateColumns: `auto repeat(${measures.length}, auto)` }} role="group" aria-label="Series del gráfico">
+      {rows.map(({ kind, lines }) => (
+        <div className="contents" key={kind}>
+          <span className="self-center font-bold">{typeNames[kind]}</span>
+          {lines.map(({ key, name, label, pattern, color, fill, measure }) => (
+            <button key={key} type="button" className={`${legendButton} aria-[pressed=false]:line-through`} aria-label={name} aria-pressed={!hidden.includes(key)}
+              onClick={() => setHidden(hidden.includes(key) ? hidden.filter((item) => item !== key)
+                : visible.length > 1 ? [...hidden, key] : hidden)}>
+              <span className={legendPill}>
+                <svg width="14" height="14" aria-hidden="true">
+                  <defs>
+                    <pattern id={pattern} width="6" height="6" patternUnits="userSpaceOnUse"
+                      patternTransform={kind === "tarifa_publicada" ? "rotate(90)" : undefined}>
+                      <rect width="6" height="6" fill={color} />
+                      {measure === "held" ? <rect x="2" y="1" width="2" height="4" rx="1" fill="white" /> :
+                        <path d={measure === "sold" ? "M0 3h6" : "M-1 1l2-2M0 6l6-6M5 7l2-2"} stroke="white" strokeWidth="1.5" />}
+                    </pattern>
+                  </defs>
+                  <rect width="14" height="14" rx="2" fill={fill} />
+                </svg>
+                {label}
+              </span>
+            </button>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+  return { visible, controls };
+}
+
+export function MonthlySeatsChart({ data, type }: { data: MonthlySeats; type: DashboardType }) {
+  const { visible, controls } = useSeatSeries(type, ["sold", "available"]);
   const points = data.map((seats) => ({ ...seats, label: formatMonth(seats.month, true), fullMonth: formatMonth(seats.month) }));
-  const toggle = (key: SeriesKey) => setVisible((previous) => previous.includes(key)
-    ? previous.length > 1 ? previous.filter((value) => value !== key) : previous
-    : SERIES.map((line) => line.key).filter((value) => value === key || previous.includes(value)));
   return (
     <>
       <div className="h-[220px] w-full min-w-0 px-3 pt-0.5 pb-[5px]" aria-hidden="true">
         <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 470, height: 216 }}>
           <BarChart data={points} margin={{ top: 9, right: 6, left: -16, bottom: 2 }} accessibilityLayer={false}>
-            <CartesianGrid vertical={false} stroke="#dde7f4" strokeDasharray="3 4" />
+            <CartesianGrid vertical={false} stroke="var(--color-mt-border)" strokeDasharray="3 4" />
             <XAxis dataKey="label" axisLine={false} tickLine={false} tick={tick} />
             <YAxis allowDecimals={false} axisLine={false} tickLine={false} tick={tick} />
-            <Tooltip cursor={{ fill: "#edf4ff" }} labelFormatter={(label, entries) => entries[0]?.payload?.fullMonth ?? label} />
-            {SERIES.filter((line) => visible.includes(line.key)).map((line) => (
-              <Bar key={line.key} dataKey={line.key} name={line.label} fill={line.color} radius={[4, 4, 0, 0]} maxBarSize={38} isAnimationActive={false} />
+            <Tooltip itemStyle={{ color: "var(--color-mt-ink)" }} cursor={{ fill: "var(--color-mt-blue-soft)" }} labelFormatter={(label, entries) => entries[0]?.payload?.fullMonth ?? label} />
+            {visible.map((line) => (
+              <Bar key={line.key} dataKey={line.key} name={line.name} fill={line.fill} radius={[4, 4, 0, 0]} maxBarSize={38} isAnimationActive={false} />
             ))}
           </BarChart>
         </ResponsiveContainer>
       </div>
-      <div className={legend} role="group" aria-label="Series del gráfico">
-        {SERIES.map((line) => (
-          <button type="button" key={line.key} className={legendButton} aria-pressed={visible.includes(line.key)} onClick={() => toggle(line.key)}>
-            <span className={legendPill}><i aria-hidden="true" className={swatch} style={{ background: line.color }} />{line.label}</span>
-          </button>
-        ))}
-      </div>
+      {controls}
     </>
   );
 }
 
-export function StockChart({ counts }: { counts: Distribution }) {
+export function StockChart({ counts, type }: { counts: Distribution; type: DashboardType }) {
   const [selected, setSelected] = useState("");
   const pieces = [
-    { label: "Disponibles", value: counts.available, fill: "#0049FC" },
-    { label: "Vendidos", value: counts.sold, fill: "#FF7420" },
-    { label: "Cerrados y anulados", value: counts.closed, fill: "#667793" },
-    { label: "Sin cupo", value: counts.noQuota, fill: "#FFD43B" },
+    { label: "Disponibles", value: counts.available, fill: "var(--color-mt-blue)" },
+    { label: "Vendidos", value: counts.sold, fill: "var(--color-mt-orange-ink)" },
+    { label: "Cerrados y anulados", value: counts.closed, fill: "var(--color-mt-muted)" },
+    { label: "Sin cupo", value: counts.noQuota, fill: "var(--color-mt-alert-missing-ink)" },
   ].filter((piece) => piece.value > 0);
   const total = counts.available + counts.sold + counts.closed + counts.noQuota;
   const current = pieces.find((piece) => piece.label === selected);
@@ -71,9 +108,9 @@ export function StockChart({ counts }: { counts: Distribution }) {
         <div className="size-full" aria-hidden="true">
           <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 300, height: 160 }}>
             <PieChart accessibilityLayer={false}>
-              <Tooltip />
+              <Tooltip formatter={(value, name) => [value, `${typeNames[type]} · ${name}`]} />
               <Pie
-                data={pieces.map((piece) => ({ ...piece, fill: !current || current.label === piece.label ? piece.fill : "#dce6f5" }))}
+                data={pieces.map((piece) => ({ ...piece, fill: !current || current.label === piece.label ? piece.fill : "var(--color-mt-blue-selected)" }))}
                 dataKey="value" nameKey="label" innerRadius="68%" outerRadius="93%" paddingAngle={3} stroke="none"
                 isAnimationActive={false} rootTabIndex={-1} onClick={(entry) => select(String(entry.name))}
                 className="cursor-pointer"

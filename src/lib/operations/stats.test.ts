@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { OperationRow } from "./rows";
-import { distribution, filterMonth, monthlySeats, monthKeys, saleState, seatStats, seatsBy, topWithOthers } from "./stats";
+import { countByType, dashboardGroups, dashboardInventory, distribution, filterMonth, monthlySeats, monthKeys, saleState, seatStats, seatsBy, topWithOthers } from "./stats";
 
 type StatsRow = Pick<OperationRow, "date" | "type" | "opState" | "guaranteed" | "sold" | "held" | "available" | "status" | "alertLevel" | "airline" | "tier" | "zone">;
 
@@ -8,6 +8,54 @@ function block(fields: Partial<StatsRow>): StatsRow {
   return { date: "2040-06-01", type: "bloqueo", opState: "abierta", guaranteed: 10, sold: 4, held: 0, available: 6,
     status: "abierta", alertLevel: null, airline: null, tier: null, zone: null, ...fields };
 }
+
+const mixed = [
+  block({ held: 2, available: 4, alertLevel: "black" }),
+  block({ type: "tarifa_publicada", guaranteed: 9, sold: 2, held: 1, available: 6, alertLevel: "red" }),
+  ...(["bloqueo", "tarifa_publicada"] as const).flatMap((type) =>
+    (["cerrada", "anulada"] as const).map((opState) => block({ type, opState, status: opState }))),
+  block({ date: "2040-07-01" }),
+];
+
+test("sums sold and held seats while keeping active inventory and priorities separate", () => {
+  const { seats } = dashboardInventory(filterMonth(mixed, "2040-06"), "todos");
+  expect(seats.bloqueo).toEqual({ current: 10, sold: 4, held: 2, free: 4, urgent: 1, exposed: 4, progress: 4 / 10 });
+  expect(seats.tarifa_publicada).toEqual({ current: 9, sold: 2, held: 1, free: 6, urgent: 0, exposed: 0, progress: 2 / 9 });
+  expect(countByType("todos", seats.bloqueo.sold, seats.tarifa_publicada.sold)).toEqual({ total: 6, bloqueo: 4, tarifa_publicada: 2 });
+  expect(countByType("todos", seats.bloqueo.held, seats.tarifa_publicada.held)).toEqual({ total: 3, bloqueo: 2, tarifa_publicada: 1 });
+  expect(countByType("tarifa_publicada", 4, 2)).toEqual({ total: 2, bloqueo: 0, tarifa_publicada: 2 });
+});
+
+test("preserves the block seat totals and timeline from the original mixed dashboard", () => {
+  const { seats, monthly } = dashboardInventory(mixed, "bloqueo");
+  expect(seats.bloqueo).toEqual(seatStats(mixed));
+  expect(monthly.map(({ month, bloqueo }) => ({ month, ...bloqueo }))).toEqual(monthlySeats(mixed));
+});
+
+test("keeps independent monthly series and omits months outside the selected type", () => {
+  expect(dashboardInventory(mixed, "todos").monthly).toEqual([
+    { month: "2040-06", bloqueo: { sold: 4, available: 4 }, tarifa_publicada: { sold: 2, available: 6 } },
+    { month: "2040-07", bloqueo: { sold: 4, available: 6 }, tarifa_publicada: { sold: 0, available: 0 } },
+  ]);
+  expect(dashboardInventory(mixed, "tarifa_publicada").monthly).toEqual([
+    { month: "2040-06", bloqueo: { sold: 0, available: 0 }, tarifa_publicada: { sold: 2, available: 6 } },
+  ]);
+});
+
+test("preserves the descriptive closed and cancelled counts in each distribution view", () => {
+  const rows = filterMonth(mixed, "2040-06");
+  expect(dashboardInventory(rows, "todos").distribution).toEqual({
+    counts: distribution(rows), totals: { total: 6, bloqueo: 3, tarifa_publicada: 3 },
+  });
+  expect(dashboardInventory(rows, "bloqueo").distribution).toEqual({
+    counts: distribution(rows.filter(({ type }) => type === "bloqueo")),
+    totals: { total: 3, bloqueo: 3, tarifa_publicada: 0 },
+  });
+  expect(dashboardInventory(rows, "tarifa_publicada").distribution).toEqual({
+    counts: { available: 1, sold: 0, closed: 2, noQuota: 0 },
+    totals: { total: 3, bloqueo: 0, tarifa_publicada: 3 },
+  });
+});
 
 test("calculates dashboard and sales aggregates from operational blocks", () => {
   const rows = [
@@ -73,6 +121,42 @@ test("combines the remaining inventory into Otros using total seats for ordering
     { key: "otros", label: "Otros", current: 12, sold: 5, held: 0, available: 7, progress: 5 / 12 },
   ]);
   expect(groups).toHaveLength(3);
+});
+
+test.each(["aerolinea", "categoria", "zona"] as const)("combines %s by key while retaining independent inventory", (dimension) => {
+  const rows = filterMonth(mixed, "2040-06");
+  const bloqueo = seatsBy(rows, dimension);
+  const tarifa_publicada = seatsBy(rows, dimension, "tarifa_publicada");
+  const blocks = dashboardGroups({ bloqueo, tarifa_publicada }, "bloqueo");
+  expect(blocks.table.map((group) => group.bloqueo)).toEqual(bloqueo);
+  expect(blocks.chart.map((group) => group.bloqueo)).toEqual(topWithOthers(bloqueo, 10));
+  expect(blocks.table.every((group) => group.tarifa_publicada === null)).toBe(true);
+
+  const { table } = dashboardGroups({ bloqueo, tarifa_publicada }, "todos");
+  expect(table).toEqual([{
+    key: "", label: bloqueo[0].label, sold: 6, held: 3,
+    bloqueo: expect.objectContaining({ current: 10, sold: 4, held: 2, available: 4, progress: 4 / 10 }),
+    tarifa_publicada: expect.objectContaining({ current: 9, sold: 2, held: 1, available: 6, progress: 2 / 9 }),
+  }]);
+});
+
+test("orders mixed groups by sales plus holds and totals each type in chart-only Otros", () => {
+  const bloqueo = Array.from({ length: 12 }, (_, index) => ({
+    key: index === 0 ? "otros" : String(index), label: `Agencia ${index}`, sold: 12 - index, held: 1, bookings: 2,
+  }));
+  const tarifa_publicada = [
+    { key: "9", label: "Agencia 9", sold: 12, held: 0, bookings: 3 },
+    { key: "10", label: "Agencia 10", sold: 0, held: 1, bookings: 1 },
+  ];
+  const { table, chart } = dashboardGroups({ bloqueo, tarifa_publicada }, "todos");
+  expect(table).toHaveLength(12);
+  expect(chart).toHaveLength(11);
+  expect(table[0]).toMatchObject({ key: "9", sold: 15, held: 1, bloqueo: bloqueo[9], tarifa_publicada: tarifa_publicada[0] });
+  expect(chart.at(-1)).toMatchObject({
+    key: "otros-", label: "Otros", sold: 3, held: 3,
+    bloqueo: { sold: 3, held: 2, bookings: 4 }, tarifa_publicada: { sold: 0, held: 1, bookings: 1 },
+  });
+  expect(table.map(({ key }) => key)).not.toContain("otros-");
 });
 
 test.each([
