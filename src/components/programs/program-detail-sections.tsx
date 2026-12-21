@@ -403,7 +403,7 @@ function Conditions({ items, notice, terms, href, mode }: NonNullable<SectionDat
       {items.length > 0 && (
         <ul className="mt-6 list-disc columns-2 gap-x-[68px] ps-[18px] text-[13px] leading-[1.65] text-mt-secondary max-[760px]:mt-5 max-[760px]:columns-1 max-[760px]:space-y-1.5 max-[760px]:leading-[1.6]">
           {items.map((text, index) => (
-            <li key={index} className={href && index >= 3 ? "break-inside-avoid hidden print:list-item" : "break-inside-avoid"}>{text}</li>
+              <li key={index} className={href && index >= 4 ? "break-inside-avoid hidden print:list-item" : "break-inside-avoid"}>{text}</li>
           ))}
         </ul>
       )}

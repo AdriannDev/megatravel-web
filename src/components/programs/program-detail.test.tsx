@@ -401,12 +401,14 @@ test("hides the general terms button without a URL", () => {
   expect(html).not.toContain("términos y condiciones generales");
 });
 
-test("summarizes the first three nonblank conditions with a document and keeps the rest for print", () => {
-  const program = { ...complete.program, conditions: ["Depósito", "   ", "Saldo", "Cambios", "Anulaciones"] };
+test("summarizes the first four nonblank conditions with a document and keeps the rest for print", () => {
+  const program = { ...complete.program, conditions: ["Depósito", "   ", "Saldo", "Cambios", "Anulaciones", "Reembolsos"] };
   const downloads = { conditionsUrl: "https://docs.example/completo", conditionsMode: "link" } as const;
   const section = between(render({ program, downloads }), 'id="condiciones"', "</section>");
-  expect(section.match(/<li /g)).toHaveLength(4);
-  expect(section).toMatch(/Ver términos y condiciones generales.*Depósito.*Saldo.*Cambios.*<li class="[^"]*hidden print:list-item[^"]*">Anulaciones/);
+  expect(section).toMatch(/Ver términos y condiciones generales.*Depósito.*Saldo.*Cambios.*Anulaciones/);
+  expect(section.match(/<li /g)).toHaveLength(5);
+  expect(section.match(/hidden print:list-item/g)).toHaveLength(1);
+  expect(section).toMatch(/<li class="[^"]*hidden print:list-item[^"]*">Reembolsos/);
   expect(section).toMatch(/Precios sujetos a cambio.*href="https:\/\/docs.example\/completo".*Ver documento completo de condiciones</);
   expect(section).not.toContain("(PDF)");
   expect(between(render({ program }), 'id="condiciones"', "</section>")).not.toContain("print:list-item");

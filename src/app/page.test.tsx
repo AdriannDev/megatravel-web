@@ -81,7 +81,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   useSnapshot(snapshot);
   vi.mocked(getAgencyConfig).mockResolvedValue({
-    contact: { email: "ventas@example.com" }, legalNotice: "Aviso de Megatravel", siteUrl: null, timezone: "America/Lima",
+    contact: { email: "ventas@example.com" }, siteUrl: null, timezone: "America/Lima",
   });
   vi.mocked(getPublicActiveBanners).mockResolvedValue({ hero: [], fin_catalogo: [], fin_catalogo_contador: [], rompetrafico: [], popup: [] });
   vi.mocked(getPublicMegaBlogPosts).mockResolvedValue([]);
@@ -159,8 +159,7 @@ test("renders a shared filtered URL with the public footer and all three card ac
   expect(html).toContain('href="https://reservas.example/viaje"');
   expect(html).toContain('href="/programas/10013-crucero-por-peru-13#salidas">Ver salidas');
   expect(html).toMatch(/<a\b(?=[^>]*href="https:\/\/cafe\.example\/viaje")[^>]*><svg[^>]*>.*?<\/svg>Ver descriptivo/);
-  expect(html).toContain('href="mailto:ventas@example.com"');
-  expect(html).toContain("Aviso de Megatravel");
+  expect(html).toMatch(/<footer\b.*href="mailto:ventas@example.com".*<\/footer>/);
   expect(html).toMatch(/aria-label="Página 2" aria-current="page"/);
   expect(html).toMatch(new RegExp(`<a\\b(?=[^>]*href="${escape(filteredHref)}")(?=[^>]*aria-label="Página anterior")`));
   expect(html).toMatch(new RegExp(`<a\\b(?=[^>]*href="${escape(filteredHref)}&pagina=3")(?=[^>]*aria-label="Página siguiente")`));
@@ -172,7 +171,7 @@ test.each([6, 7])("mounts the home in order and shows the break banner only afte
   vi.mocked(getPublicActiveBanners).mockResolvedValue(activeBanners);
   vi.mocked(getPublicMegaBlogPosts).mockResolvedValue(posts);
   vi.mocked(getAgencyConfig).mockResolvedValue({
-    contact: {}, legalNotice: null, siteUrl: null, timezone: "America/Bogota",
+    contact: {}, siteUrl: null, timezone: "America/Bogota",
   });
 
   const html = await render();
@@ -194,7 +193,7 @@ test.each([6, 7])("mounts the home in order and shows the break banner only afte
 
 test("links «con un asesor» to the agency WhatsApp with the program code", async () => {
   vi.mocked(getAgencyConfig).mockResolvedValue({
-    contact: { whatsapp: "+51 973 473 808" }, legalNotice: null, siteUrl: null, timezone: "America/Lima",
+    contact: { whatsapp: "+51 973 473 808" }, siteUrl: null, timezone: "America/Lima",
   });
   const html = await render();
 

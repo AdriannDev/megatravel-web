@@ -56,7 +56,7 @@ const program: PublishedProgramDetail["program"] = {
 
 const minimal: PublishedProgramDetail = {
   program: { ...program, zones: [], legalNotice: null },
-  agency: { contact: {}, legalNotice: null, siteUrl: null, timezone: "America/Lima" },
+  agency: { contact: {}, siteUrl: null, timezone: "America/Lima" },
   shareUrl: null,
   relatedPrograms: [],
   media: { heroImage: null, gallery: [], visualImage: null, itineraryPhotos: [] },
@@ -179,7 +179,6 @@ test("renders the public breadcrumb, anchor targets and configured actions", asy
     program,
     agency: {
       contact: { whatsapp: "+51999888777", email: "ventas@agencia.pe", phone: "+51 (1) 234-5678" },
-      legalNotice: "Sujeto a disponibilidad de la agencia",
       siteUrl: "https://agencia.pe",
       timezone: "America/Lima",
     },
@@ -212,8 +211,8 @@ test("renders the public breadcrumb, anchor targets and configured actions", asy
   expect(markup).toMatch(/<button[^>]*>Contactar asesor<\/button>/);
   expect(markup).toContain("Cotizar ahora");
   expect(markup.slice(markup.indexOf("<article"), markup.indexOf("</article>"))).not.toContain("Contacto comercial");
-  expect(markup.match(/Sujeto a disponibilidad de la agencia/g)).toHaveLength(1);
-  expect(markup).toContain("Aviso propio del programa");
+  expect(markup.match(/Aviso propio del programa/g)).toHaveLength(1);
+  expect(markup.split('id="condiciones"')[1].split("</section>")[0]).toContain("Aviso propio del programa");
   expect(markup).toMatch(/Andes · Selva<\/span>.*MTPE-10038/);
   expect(markup.slice(markup.indexOf('aria-label="Ruta de navegación"'), markup.indexOf("</nav>"))).not.toContain("Selva");
   expect(markup).toMatch(/<button(?![^>]* disabled="")[^>]*>(<svg[^]*?<\/svg>)?Compartir<\/button>/);
