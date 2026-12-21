@@ -7,7 +7,7 @@ import { departureOperations, departures, operationAttachments, operationAudit, 
 import { registerTestSchema } from "../../db/test-schema";
 import type { Role } from "../auth/session";
 import { listAttachments, uploadAttachment } from "./attachments";
-import { createBooking } from "./bookings";
+import { saveBooking } from "./composite";
 import { addDeadline } from "./deadlines";
 import { addNote } from "./notes";
 import { addMovement } from "./quota";
@@ -152,7 +152,7 @@ test("R1/R7: a booking, note, attachment, deadline and movement can all commit o
   signIn("administrador");
   const target = { departureId };
   const results = await Promise.all([
-    createBooking({
+    saveBooking({
       ...target, agency: "Agencia", advisor: "Pilar", externalId: "0001",
       passengers: [{ name: "Ana", documents: [{ type: "dni", number: "01234567", status: "ok" }] }],
     }),
@@ -162,7 +162,7 @@ test("R1/R7: a booking, note, attachment, deadline and movement can all commit o
     addMovement({ ...target, kind: "ampliacion", delta: 2, reason: "Más lugares" }),
   ]);
   expect(results).toMatchObject([
-    { booking: { departureId }, passengers: [{ name: "Ana" }] },
+    { ok: true },
     { note: { body: "Documentos revisados" } },
     { attachment: { departureId } },
     { deadline: { label: "Confirmación" } },

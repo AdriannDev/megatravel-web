@@ -51,7 +51,7 @@ test("does not read the catalogue for an alternate host or an unconfigured origi
   expect(loadSnapshot).not.toHaveBeenCalled();
 });
 
-test("does not list the demo-only home", async () => {
+test("lists the empty home with a stale catalog setting", async () => {
   vi.stubEnv("HOME_DEMO_CATALOG", "1");
-  expect(await sitemap()).toEqual([]);
+  expect(await sitemap()).toEqual([{ url: "https://viajes.example/" }]);
 });

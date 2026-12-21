@@ -137,16 +137,16 @@ test.each([{ zona: "Sudamérica" }, { pagina: "2" }, { pagina: "1" }, { vista: "
   },
 );
 
-test("does not advertise an empty demo catalogue or invent a public image from demo fixtures", async () => {
+test("keeps the empty home indexable and uses the default social image with a stale catalog setting", async () => {
   vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://viajes.example");
   vi.stubEnv("SEO_INDEXABLE", "1");
   vi.stubEnv("RAILWAY_ENVIRONMENT_NAME", "");
   vi.stubEnv("HOME_DEMO_CATALOG", "1");
   useSnapshot([]);
   const metadata = await generateMetadata({ searchParams: Promise.resolve({}) });
-  expect(metadata.robots).toEqual({ index: false });
+  expect(metadata.robots).toBeUndefined();
   expect(metadata.openGraph).toMatchObject({ images: [{ url: "https://viajes.example/seo-og.png" }] });
-  expect(await render()).not.toContain('"@type":"Organization"');
+  expect(await render()).toContain('"@type":"Organization"');
 });
 
 test("shows the public shell and hides card silhouettes from assistive technology while loading", () => {
@@ -362,56 +362,17 @@ test("renders the catalog when agency configuration cannot be loaded", async () 
 });
 
 test.each([
-  { variable: undefined, state: "empty" },
-  { variable: "1", state: "real" },
-  { variable: "0", state: "unavailable" },
-])("never shows the demo catalog with HOME_DEMO_CATALOG=$variable and a $state catalog", async ({ variable, state }) => {
-  if (variable !== undefined) vi.stubEnv("HOME_DEMO_CATALOG", variable);
-  if (state === "empty") useSnapshot([]);
-  if (state === "unavailable") vi.mocked(listPublishedCatalog).mockRejectedValue(new Error("Database unavailable"));
-  vi.mocked(getPublicMegaBlogPosts).mockResolvedValue(variable === "1" ? posts : []);
-  const html = await render();
-  vi.unstubAllEnvs();
-
-  expect(html).not.toMatch(/DEMO|\/demo\/|de muestra/);
-});
-
-test.each(["empty", "unavailable"])("fills an %s Mega Blog with six demo articles when HOME_DEMO_CATALOG=1", async (blog) => {
-  vi.stubEnv("HOME_DEMO_CATALOG", "1");
-  if (blog === "unavailable") vi.mocked(getPublicMegaBlogPosts).mockRejectedValue(new Error("Private blog trace"));
-  const html = await render();
-  vi.unstubAllEnvs();
-
-  expect(html).toContain("Crucero por Perú 1");
-  expect(html.match(/aria-roledescription="diapositiva"/g)).toHaveLength(6);
-  expect(html).toMatch(/<img[^>]*src="\/demo\/blog-capacitacion\.svg"/);
-  expect(html.match(/<a href="#catalogo" aria-label="[^"]*de muestra[^"]*"/g)).toHaveLength(6);
-  expect(html).not.toMatch(/<article[^>]*><a href="#catalogo" target=/);
-  expect(html).not.toContain("Private blog trace");
-});
-
-test.each(["empty", "unavailable"])("fills a %s catalog with the demo when HOME_DEMO_CATALOG=1", async (state) => {
+  ["empty", "Por ahora no hay programas con salidas disponibles", "Volver a consultar"],
+  ["unavailable", "El catálogo no está disponible en este momento", "Volver a intentar"],
+])("shows the %s state even with a stale catalog setting", async (state, message, action) => {
   vi.stubEnv("HOME_DEMO_CATALOG", "1");
   if (state === "empty") useSnapshot([]);
   else vi.mocked(listPublishedCatalog).mockRejectedValue(new Error("Database unavailable"));
   const html = await render();
-  vi.unstubAllEnvs();
 
-  expect(html.match(/<article\b(?=[^>]*font-home)[^>]*rounded-\(--radius-home-lg\)/g)).toHaveLength(9);
-  for (const state of ["Origen</span></dt><dd>Lima</dd>", "Origen</span></dt><dd>Por confirmar</dd>", "Destino</span></dt><dd>Estambul</dd>",
-    "Por persona en habitación triple", "bg-promo-red", ">Semana Santa</span>", ">NUEVO</span>", "¡Últimos cupos!", "<del", "--color-home-flash-from"]) {
-    expect(html).toContain(state);
-  }
-  expect(html).toContain("MTPE DEMO-01");
-  expect(html.match(/MTPE DEMO-\d{2}(?=<)/g)?.slice(0, 3)).toEqual(["MTPE DEMO-01", "MTPE DEMO-02", "MTPE DEMO-03"]);
-  expect(html).toMatch(/<img[^>]*src="\/demo\/card-estambul\.svg"/);
-  for (const tab of ["Todas las salidas", "Crucero Mega", "Semana Santa", "Fiestas Patrias", "Flash Sale", "Nuevo producto"]) {
-    expect(html).toContain(`>${tab}</a>`);
-  }
-  expect(html).toContain("Banner rectangular de muestra");
-  expect(html).toContain("Banner cuadrado de muestra");
-  expect(html).not.toMatch(/href="\/programas\/|target="_blank"[^>]*>(?:<span>)?Reservar/);
-  expect(html).toContain('href="#catalogo">Ver salidas');
+  expect(html).toContain(message);
+  expect(html).toContain(action);
+  expect(html).not.toMatch(/\/demo\/|megablog-title|Database unavailable/);
 });
 
 test("offers a date-only recovery for an empty range and preserves errors for correction", async () => {

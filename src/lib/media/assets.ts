@@ -1,9 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { and, arrayContains, desc, eq, gt, ilike, lte, ne, or, sql } from "drizzle-orm";
+import { and, eq, gt, lte, ne, sql } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import { mediaAssets, mediaVideoUploads as tickets } from "../../db/schema";
 import { recordCmsAudit } from "../admin/audit";
-import { embedProvider, visualResource } from "../content/embed";
 import { type ContentError, VALIDATION, isId } from "../content/programs";
 import { optimizeImage } from "./optimize";
 import { type MediaFolder, isMediaFolder } from "./rules";
@@ -119,16 +118,6 @@ export async function confirmVideoUpload(raw: unknown, actor: string) {
   });
 }
 
-/** R3: YouTube or Vimeo HTTPS link (visualResource), stored as its embed URL; nothing goes to R2. */
-export async function createExternalVideo(raw: unknown, actor: string) {
-  const input = record(raw), meta = parseMeta(input, false);
-  const resource = typeof input.externalUrl === "string" ? visualResource(input.externalUrl) : undefined;
-  const provider = resource && !resource.mp4 ? embedProvider(resource) : null;
-  if (!meta || !isFolder(input.folder) || (provider !== "YouTube" && provider !== "Vimeo")) return VALIDATION;
-  const values = { title: meta.title!, ...meta, folder: input.folder, kind: "video", source: "external", externalUrl: resource!.preview } as const;
-  return { ...(await insert({ ...values, mimeType: "text/html", bytes: 0 }, actor)), provider };
-}
-
 /** Edits title, alt and tags; without `canBanners` (banners.write) `banners` is out of scope, so a banner and a missing id look alike. */
 export async function updateMediaAsset(raw: unknown, actor: string, canBanners: boolean): Promise<ContentError | { id: string }> {
   const input = record(raw), meta = parseMeta(input, true);
@@ -142,12 +131,4 @@ export async function updateMediaAsset(raw: unknown, actor: string, canBanners: 
       record: found.title, summary: { fields: Object.keys(meta) } });
     return { id: found.id };
   });
-}
-
-/** Library listing, newest first, by folder and a search over the title or an exact tag. */
-export async function listMediaAssets(folder?: MediaFolder, search = "") {
-  const term = search.trim().toLowerCase();
-  const matches = term ? or(ilike(mediaAssets.title, `%${term.replace(/[\\%_]/g, "\\$&")}%`), arrayContains(mediaAssets.tags, [term])) : undefined;
-  const rows = await getDb().select().from(mediaAssets).where(and(folder && eq(mediaAssets.folder, folder), matches)).orderBy(desc(mediaAssets.createdAt)).limit(200);
-  return rows.map(view);
 }

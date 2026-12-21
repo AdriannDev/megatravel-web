@@ -152,14 +152,6 @@ export async function setProgramState(id: unknown, state: unknown, reason: unkno
   return invalidateOnSuccess(redactDbErrors("setProgramState", () => programs.setProgramState(id, manual, why, userId)));
 }
 
-export async function createDeparture(programId: unknown, data: unknown) {
-  const userId = await actor("departures.write");
-  if (!userId) return FORBIDDEN;
-  const input = departures.parseDepartureInput(data, "create");
-  if (!programs.isId(programId) || !input) return programs.VALIDATION;
-  return invalidateOnSuccess(redactDbErrors("createDeparture", () => departures.createDeparture(programId, input, userId)));
-}
-
 export async function updateDeparture(id: unknown, version: unknown, data: unknown) {
   const userId = await actor("departures.write");
   if (!userId) return FORBIDDEN;
@@ -176,14 +168,6 @@ export async function updateQuota(id: unknown, version: unknown, quota: unknown,
   const result = await invalidateOnSuccess(redactDbErrors("updateQuota", () =>
     updateQuotas([{ id: id.toLowerCase(), version }], quota, reason, undefined, userId)));
   return "error" in result ? result : { version: result.departures[0].version };
-}
-
-export async function setDepartureState(id: unknown, state: unknown, reason: unknown) {
-  const userId = await actor("departures.state");
-  if (!userId) return FORBIDDEN;
-  const target = programs.MANUAL_STATES.find((candidate) => candidate === state);
-  if (!programs.isId(id) || !target || typeof reason !== "string" || !reason.trim()) return programs.VALIDATION;
-  return invalidateOnSuccess(redactDbErrors("setDepartureState", () => departures.setDepartureState(id, target, reason.trim(), userId)));
 }
 
 /** R8 step 1: Administrador only; returns the cascade count without deleting. */

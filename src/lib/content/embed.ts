@@ -105,17 +105,3 @@ export function visualResource(value: string): VisualResource | undefined {
   const result = resolveEmbedUrl(value);
   if (!("error" in result)) return { mode: result.mode, preview: result.preview };
 }
-
-const providers: [prefix: string, name: EmbedProvider][] = [
-  ["https://www.youtube-nocookie.com/", "YouTube"],
-  ["https://player.vimeo.com/", "Vimeo"],
-  ["https://www.instagram.com/", "Instagram"],
-  ["https://www.tiktok.com/", "TikTok"],
-  ["https://www.facebook.com/", "Facebook"],
-];
-
-/** Readable provider name for the accessible facade (R7). */
-export function embedProvider(resource: VisualResource): EmbedProvider {
-  if (resource.mp4) return "Video MP4";
-  return providers.find(([prefix]) => resource.preview.startsWith(prefix))?.[1] ?? "Video MP4";
-}

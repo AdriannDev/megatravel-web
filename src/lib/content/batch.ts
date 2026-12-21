@@ -140,12 +140,6 @@ export async function setDepartureStateVersioned(id: string, version: number, st
   });
 }
 
-type QuickDepartureOverrides = {
-  priceDouble?: number; pricePrevious?: number | null; quota?: number; promotionId?: string | null;
-  priceCondition?: string; priority?: number | null; retirementLeadDays?: number;
-};
-export type QuickDepartureDate = string | ({ date: string } & QuickDepartureOverrides);
-export type QuickDepartureCommon = QuickDepartureOverrides & { quotaVisible: boolean; lastSeats?: boolean };
 type QuickDeparture = NewDeparture & { promotionId?: string | null };
 
 /** Shared and per-row fields use the same departure parser after applying overrides. */

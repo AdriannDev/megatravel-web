@@ -1,6 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
-import { homeDemoBlogPosts } from "../../lib/content/home-demo";
 import { MegaBlogSection } from "./mega-blog-section";
 
 const thumbnail = "https://media.example/mega-blog/cusco.webp";
@@ -67,14 +66,4 @@ test("keeps the image area without a thumbnail, falls back to the Mega Blog cate
   expect(markup).toContain("&lt;b&gt;Título&lt;/b&gt;");
   expect(markup).not.toMatch(/<b>/);
   expect(markup).toMatch(/role="status"[^>]*>Artículo 1 de 1<\/span>/);
-});
-
-test("keeps the six demo articles on the page with local images and no new tab", () => {
-  const markup = renderToStaticMarkup(<MegaBlogSection posts={homeDemoBlogPosts} demo />);
-
-  expect(markup.match(/<article\b/g)).toHaveLength(6);
-  expect(markup.match(/<a href="#catalogo" aria-label="[^"]+"/g)).toHaveLength(6);
-  expect(markup).toMatch(/<img alt=""[^>]*src="\/demo\/blog-capacitacion\.svg"/);
-  expect(markup).not.toMatch(/<article[^>]*><a[^>]*target="_blank"|abre el artículo/);
-  expect(markup).toContain('href="https://www.megatravel.pe/es/blog" target="_blank"');
 });

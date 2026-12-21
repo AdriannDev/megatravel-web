@@ -7,8 +7,9 @@ import { registerTestSchema } from "../../db/test-schema";
 import type { Role } from "../auth/session";
 import { PUBLIC_CATALOG_TAG } from "../content/cache";
 import { markAlertsRead } from "./alerts";
-import { addPassenger, cancelBooking, cancelPassenger, completeSeparation, createBooking, createBookingInTransaction, listBookings, updateBooking, updatePassenger, updateSeparation } from "./bookings";
-import { addDeadline, closeAirDeadline, closeDeadline, updateDeadline } from "./deadlines";
+import { addPassenger, cancelBooking, cancelPassenger, completeSeparation, createBookingInTransaction, listBookings, updatePassenger, updateSeparation } from "./bookings";
+import { saveBooking, saveOperation } from "./composite";
+import { addDeadline, closeAirDeadline, closeDeadline } from "./deadlines";
 import { addNote, listNotes } from "./notes";
 import { addMovement, setOperationalState, updateOperation } from "./quota";
 
@@ -56,14 +57,21 @@ const conflict = { error: "conflict" };
 const validBooking = { agency: "Agencia", advisor: "Julia", externalId: "0001" };
 const travelerWithDni = (name: string) => ({ name, documents: [{ type: "dni", number: "01234567", status: "ok" }] } as const);
 
+async function readBooking(departureId: string, kind: typeof bookings.$inferSelect.kind) {
+  const result = await listBookings(departureId);
+  if ("error" in result) throw new Error(result.error);
+  const booking = result.bookings.find((entry) => entry.kind === kind);
+  if (!booking) throw new Error("Expected a booking of kind " + kind);
+  return booking;
+}
+
 test.each([
   [0, "No quedan cupos en esta salida"],
   [1, "Solo queda 1 cupo en esta salida"],
   [2, "Solo quedan 2 cupos en esta salida"],
 ])("rejects a quota return with %i seats available", async (available, message) => {
   const departureId = await departure(4);
-  const hold = await createBooking({ departureId, agency: "Agencia", kind: "separacion", heldSeats: 4 - available });
-  if ("error" in hold) throw new Error(hold.error);
+  expect(await saveBooking({ departureId, agency: "Agencia", kind: "separacion", heldSeats: 4 - available })).toEqual({ ok: true });
 
   expect(await addMovement({ departureId, kind: "devuelto", delta: -(available + 1), reason: "Ajuste" }))
     .toEqual({ error: "validation", message });
@@ -71,18 +79,17 @@ test.each([
 
 test("holds seats against sales and other holds and releases them on return", async () => {
   const departureId = await departure(9);
-  const sale = await createBooking({ departureId, ...validBooking, passengers: ["Viajera A", "Viajero B"].map(travelerWithDni) });
-  if ("error" in sale) throw new Error(sale.error);
+  expect(await saveBooking({ departureId, ...validBooking, passengers: ["Viajera A", "Viajero B"].map(travelerWithDni) })).toEqual({ ok: true });
   const input = { departureId, agency: "Agencia", kind: "separacion", heldSeats: 3 } as const;
-  expect(await createBooking({ ...input, heldSeats: 8 })).toEqual({ error: "validation", message: "Solo quedan 7 cupos en esta salida" });
-  expect(await createBooking({ ...input, externalId: "PRUEBA-001" })).toEqual(validation);
-  expect(await createBooking({ ...input, passengers: [{ name: "Viajera C" }] })).toEqual(validation);
-  const hold = await createBooking(input);
-  if ("error" in hold) throw new Error(hold.error);
-  const target = { bookingId: hold.booking.id, version: hold.booking.version };
+  expect(await saveBooking({ ...input, heldSeats: 8 })).toEqual({ error: "validation", message: "Solo quedan 7 cupos en esta salida" });
+  expect(await saveBooking({ ...input, externalId: "PRUEBA-001" })).toEqual(validation);
+  expect(await saveBooking({ ...input, passengers: [{ name: "Viajera C" }] })).toEqual(validation);
+  expect(await saveBooking(input)).toEqual({ ok: true });
+  const hold = await readBooking(departureId, "separacion");
+  const target = { bookingId: hold.id, version: hold.version };
   expect(await publicRow(departureId)).toMatchObject({ quota: 4 });
-  expect(await createBooking({ ...input, heldSeats: 5 })).toEqual({ error: "validation", message: "Solo quedan 4 cupos en esta salida" });
-  expect(await createBooking({
+  expect(await saveBooking({ ...input, heldSeats: 5 })).toEqual({ error: "validation", message: "Solo quedan 4 cupos en esta salida" });
+  expect(await saveBooking({
     departureId, ...validBooking, agency: "Otra agencia",
     passengers: Array.from({ length: 5 }, () => travelerWithDni("Pasajero")),
   })).toEqual({ error: "validation", message: "Solo quedan 4 cupos en esta salida" });
@@ -109,9 +116,9 @@ test("holds seats against sales and other holds and releases them on return", as
 
 test.each([[3, 3], [6, 0]])("completes a hold of five with %i passengers and leaves %i available", async (count, quota) => {
   const departureId = await departure(6);
-  const hold = await createBooking({ departureId, agency: "Agencia", kind: "separacion", heldSeats: 5 });
-  if ("error" in hold) throw new Error(hold.error);
-  const target = { bookingId: hold.booking.id, version: hold.booking.version, externalId: "0002", advisor: "Julia" };
+  expect(await saveBooking({ departureId, agency: "Agencia", kind: "separacion", heldSeats: 5 })).toEqual({ ok: true });
+  const hold = await readBooking(departureId, "separacion");
+  const target = { bookingId: hold.id, version: hold.version, externalId: "0002", advisor: "Julia" };
   const travelers = (length: number) => Array.from({ length }, () => travelerWithDni("Pasajero"));
   expect(await completeSeparation({ ...target, passengers: travelers(7) })).toEqual({ error: "validation", message: "Solo queda 1 cupo en esta salida" });
   as("ventas");
@@ -132,10 +139,10 @@ test("validates passenger documents and replaces them only when explicitly edite
   const input = { departureId, ...validBooking };
   for (const documents of [[dni, passport], [dni, dni], [{ ...dni, expiresOn: passport.expiresOn }],
     [{ ...dni, type: "carnet_extranjeria" as const, number: "CE1234567", expiresOn: passport.expiresOn }]]) {
-    expect(await createBooking({ ...input, passengers: [{ name: "Viajera A", documents }] })).toEqual(validation);
+    expect(await saveBooking({ ...input, passengers: [{ name: "Viajera A", documents }] })).toEqual(validation);
   }
-  const created = await createBooking({ ...input, passengers: [{ name: "Viajera A", documents: [passport] }] });
-  if ("error" in created) throw new Error(created.error);
+  expect(await saveBooking({ ...input, passengers: [{ name: "Viajera A", documents: [passport] }] })).toEqual({ ok: true });
+  const created = await readBooking(departureId, "reserva");
   const [traveler] = created.passengers;
   const target = { passengerId: traveler.id, version: traveler.version };
   const listed = () => listBookings(departureId);
@@ -159,9 +166,9 @@ test("validates passenger documents and replaces them only when explicitly edite
 test("lists passengers in booking order and appends later arrivals", async () => {
   const departureId = await departure();
   const initial = ["Luis", "Ana", "Carla"].map(travelerWithDni);
-  const created = await createBooking({ departureId, ...validBooking, passengers: initial });
-  if ("error" in created) throw new Error(created.error);
-  const { id: bookingId } = created.booking;
+  expect(await saveBooking({ departureId, ...validBooking, passengers: initial })).toEqual({ ok: true });
+  const created = await readBooking(departureId, "reserva");
+  const { id: bookingId } = created;
   const expected = { bookings: [{ id: bookingId, passengers: initial }] };
   expect(await listBookings(departureId)).toMatchObject(expected);
   expect(await listBookings(departureId)).toMatchObject(expected);
@@ -177,11 +184,11 @@ test("R3 stores available seats, history and audit before invalidating public ca
   const departureId = await departure();
   let committed: ReturnType<typeof publicRow> | undefined;
   vi.mocked(updateTag).mockImplementationOnce(() => { committed = publicRow(departureId); });
-  const created = await createBooking({ departureId, ...validBooking, passengers: ["Ana", "Luis"].map(travelerWithDni) });
-  if ("error" in created) throw new Error(created.error);
+  expect(await saveBooking({ departureId, ...validBooking, passengers: ["Ana", "Luis"].map(travelerWithDni) })).toEqual({ ok: true });
+  const created = await readBooking(departureId, "reserva");
   expect(await committed).toMatchObject({ quota: 8, version: 2 });
   expect(updateTag).toHaveBeenLastCalledWith(PUBLIC_CATALOG_TAG);
-  expect(await audit(created.booking.id)).toMatchObject([{ action: "alta", before: null, after: { agency: "AGENCIA" } }]);
+  expect(await audit(created.id)).toMatchObject([{ action: "alta", before: null, after: { agency: "AGENCIA" } }]);
 
   const passenger = created.passengers[0];
   expect(await cancelPassenger({ passengerId: passenger.id, version: 1, reason: "Cambio" }))
@@ -248,8 +255,8 @@ test("rejects invalid limits and keeps a failed CMS transaction atomic", async (
   expect(await addMovement(input)).toEqual(validation);
   expect(await addMovement({ ...input, kind: "devuelto" })).toEqual(validation);
   expect(await addMovement({ ...input, kind: "no_devuelto", delta: 0, reason: "x".repeat(381) })).toEqual(validation);
-  expect(await createBooking({ departureId, ...validBooking, agency: "x".repeat(81), passengers: [travelerWithDni("Ana")] })).toMatchObject(validation);
-  expect(await createBooking({ departureId, ...validBooking, passengers: [{ ...travelerWithDni("Ana"), birthDate: "2026-02-30" }] }))
+  expect(await saveBooking({ departureId, ...validBooking, agency: "x".repeat(81), passengers: [travelerWithDni("Ana")] })).toMatchObject(validation);
+  expect(await saveBooking({ departureId, ...validBooking, passengers: [{ ...travelerWithDni("Ana"), birthDate: "2026-02-30" }] }))
     .toEqual(validation);
 
   const abort = new Error("abort CMS update");
@@ -270,16 +277,16 @@ test("rejects invalid limits and keeps a failed CMS transaction atomic", async (
 
 test.each(["cerrada", "anulada"] as const)("blocks adding active passengers when %s and records web state", async (opState) => {
   const departureId = await departure();
-  const existing = await createBooking({ departureId, ...validBooking, passengers: [travelerWithDni("Ana")] });
-  if ("error" in existing) throw new Error(existing.error);
+  expect(await saveBooking({ departureId, ...validBooking, passengers: [travelerWithDni("Ana")] })).toEqual({ ok: true });
+  const existing = await readBooking(departureId, "reserva");
   as("producto");
   expect(await setOperationalState({ departureId, version: 1, opState })).toEqual(validation);
   expect(await setOperationalState({ departureId, version: 1, opState, reason: "Terminó" })).toMatchObject({ operation: { opState, version: 2 } });
   expect(await setOperationalState({ departureId, version: 1, opState: "abierta" })).toEqual(conflict);
   expect(await publicRow(departureId)).toMatchObject({ state: "retirado", version: 3 });
   as("reservas");
-  expect(await addPassenger({ bookingId: existing.booking.id, ...travelerWithDni("Ana") })).toEqual(validation);
-  expect(await createBooking({ departureId, ...validBooking, passengers: [travelerWithDni("Ana")] })).toEqual(validation);
+  expect(await addPassenger({ bookingId: existing.id, ...travelerWithDni("Ana") })).toEqual(validation);
+  expect(await saveBooking({ departureId, ...validBooking, passengers: [travelerWithDni("Ana")] })).toEqual(validation);
   as("producto");
   expect(await setOperationalState({ departureId, version: 2, opState: "abierta" })).toMatchObject({ operation: { opState: "abierta" } });
   expect(await publicRow(departureId)).toMatchObject({ state: "publicado", version: 4 });
@@ -297,12 +304,12 @@ test("reopening beyond the retirement date leaves the website state retired", as
 
 test("enforces per-role access, optimistic versions and audits updates", async () => {
   const departureId = await departure(11);
-  const created = await createBooking({ departureId, ...validBooking, passengers: [travelerWithDni("Luis")] });
-  if ("error" in created) throw new Error(created.error);
-  const bookingId = created.booking.id;
+  expect(await saveBooking({ departureId, ...validBooking, passengers: [travelerWithDni("Luis")] })).toEqual({ ok: true });
+  const created = await readBooking(departureId, "reserva");
+  const bookingId = created.id;
   as("marketing");
   expect(await listBookings(departureId)).toEqual(forbidden);
-  expect(await updateBooking({ bookingId, version: 1, advisor: "Carla" })).toEqual(forbidden);
+  expect(await saveBooking({ departureId, bookingId, bookingVersion: 1, advisor: "Carla" })).toEqual(forbidden);
   expect(await addPassenger({ bookingId, name: "Ana" })).toEqual(forbidden);
   expect(await listNotes(departureId)).toEqual(forbidden);
   expect(await addNote({ departureId, body: "Nota" })).toEqual(forbidden);
@@ -319,8 +326,9 @@ test("enforces per-role access, optimistic versions and audits updates", async (
   expect(await addMovement({ departureId, kind: "no_devuelto", delta: 0, reason: "Retenido" })).toMatchObject({ quota: 11, version: 4 });
   expect(await addMovement({ departureId, kind: "no_devuelto", delta: 0, reason: "Retenido", origin: "cms", version: 3 })).toEqual(conflict);
   expect(await history(departureId)).toHaveLength(2);
-  expect(await updateBooking({ bookingId, version: 1, advisor: "Carla" })).toMatchObject({ booking: { version: 2 } });
-  expect(await updateBooking({ bookingId, version: 1, advisor: "María" })).toEqual(conflict);
+  expect(await saveBooking({ departureId, bookingId, bookingVersion: 1, advisor: "Carla" })).toEqual({ ok: true });
+  expect(await listBookings(departureId)).toMatchObject({ bookings: [{ id: bookingId, version: 2 }] });
+  expect(await saveBooking({ departureId, bookingId, bookingVersion: 1, advisor: "María" })).toEqual({ ...conflict, conflict: { record: "booking", id: bookingId } });
   expect(await audit(bookingId)).toMatchObject([
     { before: null, after: { advisor: "JULIA" } }, { before: { advisor: "JULIA" }, after: { advisor: "CARLA" } },
   ]);
@@ -354,11 +362,11 @@ test("updates operation data, closes deadlines, appends notes and reads alerts i
   const created = await addDeadline({ departureId, label: "Pago", dueOn: "2099-02-15" });
   if ("error" in created) throw new Error(created.error);
   const deadlineId = created.deadline.id;
-  expect(await updateDeadline({ deadlineId, version: 1, dueOn: "2099-02-20" })).toMatchObject({ deadline: { version: 2 } });
+  expect(await saveOperation({ departureId, deadlines: [{ deadlineId, version: 1, dueOn: "2099-02-20" }] })).toEqual({ ok: true });
   expect(await closeDeadline({ deadlineId, version: 2, resolution: "Pagado" })).toEqual(forbidden);
   as("reservas");
   expect(await closeDeadline({ deadlineId, version: 1, resolution: "Pagado" })).toEqual(conflict);
-  expect(await closeDeadline({ deadlineId, version: 2, resolution: "Pagado" })).toMatchObject({ deadline: { closedBy: userIds.get("reservas") } });
+  expect(await closeDeadline({ deadlineId, version: 2, resolution: "Pagado" })).toMatchObject({ deadline: { dueOn: "2099-02-20", closedBy: userIds.get("reservas") } });
   const air = await closeAirDeadline({ departureId, version: 2, dueOn: "2099-03-05", resolution: "Emitido" });
   expect(air).toMatchObject({ deadline: { label: "T/L aéreo", dueOn: "2099-03-05" } });
   if ("error" in air) throw new Error(air.error);
