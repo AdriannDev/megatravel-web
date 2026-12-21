@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import { departureOperations, operationDeadlines } from "../../db/schema";
-import { isDate, VALIDATION } from "../content/programs";
+import { isDate, isId, VALIDATION } from "../content/programs";
 import { CONFLICT, FORBIDDEN, lockOperation, operationActor, recordAudit, requiredText, validTarget, versionedBy, type OperationsTx } from "./audit";
 import { AIR_DEADLINE_LABEL, airDeadline } from "./rules";
 
@@ -38,21 +38,19 @@ async function changeDeadline(
   return { deadline };
 }
 
-export async function addDeadline(input: DepartureTarget & DeadlineFields) {
+export async function addDeadline(input: { departureId: string } & DeadlineFields) {
   const actor = await operationActor("operations.write");
   if (!actor) return FORBIDDEN;
   return getDb().transaction((tx) => addDeadlineInTransaction(tx, actor, input));
 }
 
-export async function addDeadlineInTransaction(tx: OperationsTx, actor: string, { departureId, version, label, dueOn }: DepartureTarget & DeadlineFields) {
-  if (!validTarget(departureId, version) || !validLabel(label) || !isDate(dueOn)) return VALIDATION;
+export async function addDeadlineInTransaction(tx: OperationsTx, actor: string, { departureId, label, dueOn }: Parameters<typeof addDeadline>[0]) {
+  if (!isId(departureId) || !validLabel(label) || !isDate(dueOn)) return VALIDATION;
 
-  const locked = await lockOperation(tx, departureId);
-  if (!locked || locked.operation.version !== version) return CONFLICT;
+  if (!await lockOperation(tx, departureId)) return CONFLICT;
   const [deadline] = await tx.insert(operationDeadlines).values({ departureId, label: label.trim(), dueOn, ...stamps(actor) }).returning();
-  await tx.update(departureOperations).set(versionedBy(actor, version)).where(eq(departureOperations.departureId, departureId));
   await recordAudit(tx, { entity: "deadline", entityId: deadline.id, action: "alta", actor, before: null, after: deadline });
-  return { deadline, operationVersion: version + 1 };
+  return { deadline };
 }
 
 export async function updateDeadline(input: DeadlineTarget & Partial<DeadlineFields>) {
