@@ -40,7 +40,7 @@ export const homeCopy = {
     previous: "Ver artículos anteriores", next: "Ver artículos siguientes",
     track: "Artículos de Mega Blog. Usa las flechas izquierda y derecha para navegar.",
     read: "Leer artículo", newTab: ", abre otra pestaña",
-    readAria: (title: string, newTab: boolean) => `${title}${newTab ? ", abre el artículo en otra pestaña" : ""}`,
+    readAria: (title: string) => `${title}, abre el artículo en otra pestaña`,
     status: (first: number, last: number, total: number) => `${first === last ? `Artículo ${first}` : `Artículos ${first}–${last}`} de ${total}`,
   },
   help: {
