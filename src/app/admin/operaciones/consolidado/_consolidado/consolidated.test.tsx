@@ -1,3 +1,4 @@
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { byName, findAll, mountHooks, queryByName, textOf, type Element } from "../../../../../components/programs/detail/hook-harness";
 import { useToast } from "../../../_ui/toast";
@@ -71,6 +72,19 @@ test("sorting toggles direction and month separators show only when sorted by da
   sortBy("Programa");
   expect(bodyRows(harness.tree)).toEqual(["dep-3", "dep-2", "dep-1"]);
   expect(findAll(harness.tree, (element) => element.props["aria-sort"] === "descending")).toHaveLength(1);
+});
+
+test.each(["td", "th"])("the airline %s shows only the name or «Por confirmar» without an image", (tag) => {
+  const rows = [
+    operationRow({ airline: { iata: "IB", name: " Iberia ", logoUrl: "https://media.example.org/ib.png" } }),
+    operationRow({ departureId: "dep-2", airline: null }),
+  ];
+  const { tree } = mountHooks(Consolidated, { ...props, rows }, undefined, ["StockDetail", "AirlineName"]);
+  for (const name of ["Iberia", "Por confirmar"]) {
+    const cell = byName(tree, name, tag);
+    expect(textOf(cell)).toBe(name);
+    expect(renderToStaticMarkup(cell)).not.toContain("<img");
+  }
 });
 
 test("R5/R6: stock has no plane and category stays in the grid outside the optional columns", () => {
