@@ -14,6 +14,10 @@ test.each([
   expect(css).toContain(`${token}: ${value};`);
 });
 
+test("the grid frame contains absolutely positioned labels so they cannot extend page scroll", () => {
+  expect(css).toMatch(/\.mt-cms \.mt-excel-grid-frame \{[^}]*position: relative/);
+});
+
 test("UX3 ships the shared grid rules: frame focus, frozen columns and editable cells of 44 px", () => {
   for (const selector of [
     ".mt-cms .mt-excel-grid-frame:focus-visible",

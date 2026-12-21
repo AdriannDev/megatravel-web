@@ -87,6 +87,14 @@ test.each(["td", "th"])("the airline %s shows only the name or «Por confirmar»
   }
 });
 
+test("the screen reader label for the fare stays inside the scrollable grid frame", () => {
+  const { tree } = mount({ rows: [operationRow()] });
+  const frame = byName(tree, "Grilla de salidas");
+  expect(frame.props.className).toContain("mt-excel-grid-frame");
+  expect(frame.props.className).toContain("overflow-auto");
+  expect(byName(frame, "Tarifa aérea:", "span").props.className).toContain("sr-only");
+});
+
 test("R5/R6: stock has no plane and category stays in the grid outside the optional columns", () => {
   const { tree } = mount({ rows: [operationRow({ tier: "estandar" })] });
   const [stock] = findAll(tree, (element) => element.props["aria-label"] === "Estadísticas de bloqueos");
