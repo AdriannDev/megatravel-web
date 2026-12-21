@@ -1,4 +1,4 @@
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
@@ -6,6 +6,7 @@ import { DetailSections } from "../../../components/programs/program-detail-sect
 import { getDb } from "../../../db/client";
 import * as t from "../../../db/schema";
 import { registerTestSchema } from "../../../db/test-schema";
+import { updateDeparture } from "../../../lib/content/departures";
 import { listPrograms } from "../../../lib/content/editor";
 import { getPublishedProgramJson } from "../../../lib/content/export";
 import { PERMISSIONS } from "../../../lib/content/permissions";
@@ -297,6 +298,43 @@ test("023: omite fechas existentes en cualquier estado y vuelve a comprobar la v
   const next = [{ date: "2031-08-20", priceDouble: 900 }];
   const competing = await Promise.all([saveWordDeparturesAction(id, 2, next), saveWordDeparturesAction(id, 2, next)]);
   expect(competing).toEqual(expect.arrayContaining([{ version: 3, created: 1, skipped: [] }, { error: "conflict" }]));
+});
+
+test("023 R9: waits for a manual date edit before deciding which departures to insert", async () => {
+  const [{ id }] = await db().insert(t.programs).values(newFields()).returning({ id: t.programs.id });
+  const [{ id: departureId }] = await db().insert(t.departures).values({
+    programId: id, date: "2031-06-16", quota: 2, quotaVisible: true, priceDouble: "650.00",
+  }).returning({ id: t.departures.id });
+  const target = departures[0];
+  const edited = Promise.withResolvers<number>();
+  const commit = Promise.withResolvers<void>();
+  const manualEdit = db().transaction(async (tx) => {
+    expect(await updateDeparture(departureId, 1, { date: target.date }, productId, tx)).toEqual({ version: 2 });
+    const { rows: [{ pid }] } = await tx.execute<{ pid: number }>(sql`select pg_backend_pid() as pid`);
+    edited.resolve(pid);
+    await commit.promise;
+  });
+  void manualEdit.catch(edited.reject);
+
+  const writer = await edited.promise;
+  let finished = false;
+  const apply = saveWordDeparturesAction(id, 1, [target]).finally(() => { finished = true; });
+  try {
+    await vi.waitFor(async () => {
+      if (finished) return;
+      const waiting = await db().execute(sql`select 1 from pg_stat_activity where ${writer} = any(pg_blocking_pids(pid))`);
+      expect(finished || waiting.rows.length > 0).toBe(true);
+    }, { timeout: 15_000, interval: 100 });
+  } finally {
+    commit.resolve();
+    await manualEdit;
+  }
+
+  const result = await apply;
+  expect(await db().select({ id: t.departures.id, date: t.departures.date, priceDouble: t.departures.priceDouble })
+    .from(t.departures).where(eq(t.departures.programId, id)))
+    .toEqual([{ id: departureId, date: target.date, priceDouble: "650.00" }]);
+  expect(result).toEqual({ version: 1, created: 0, skipped: [{ date: target.date, priceDiffers: true }] });
 });
 
 test("023: vuelve a comprobar los permisos con selecciones y guardados directos", async () => {
