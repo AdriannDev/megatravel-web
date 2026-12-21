@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, Globe2, MapPin, Moon, Plane, Sun } from "lucide-react";
-import { AirlineName, CountryName } from "./country-airline";
+import { CountryName } from "./country-airline";
 import Link from "next/link";
 import Image from "next/image";
 import React from "react";
@@ -183,22 +183,22 @@ function Presentation({ program, departures, contact, shareUrl, downloads, media
               className="col-start-2 row-[1/4] h-auto w-full self-center max-lg:row-[1/3]" />}
           </div>
           {(flightTitle || program.airRoute?.trim() || carriers.length > 0) && (
-            <div className={`${panel} grid min-h-[134px] grid-cols-[40px_minmax(0,1fr)] justify-items-start gap-x-3 gap-y-4 px-[22px] pb-[15px] pt-[18px]
-              max-[760px]:order-4 max-[760px]:min-h-[70px] max-[760px]:grid-cols-[40px_minmax(0,1fr)_auto] max-[760px]:items-center max-[760px]:gap-2 max-[760px]:p-3`}>
+            <div className={`${panel} grid grid-cols-[40px_minmax(0,1fr)] items-center gap-3 px-[22px] py-[18px] print:break-inside-avoid
+              max-[760px]:order-4 max-[760px]:min-h-[70px] max-[760px]:gap-2 max-[760px]:p-3`}>
               <span className="grid size-10 place-items-center rounded-home-card bg-home-outline-hover text-home-navy">
                 <Plane aria-hidden="true" size={20} strokeWidth={1.75} />
               </span>
-              {(flightTitle || program.airRoute?.trim()) && <div className="min-w-0">
+              <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 wrap-anywhere">
                 {flightTitle && <strong className="text-[15px] text-home-ink">{flightTitle}</strong>}
-                {program.airRoute?.trim() && <p className="mt-[3px] text-xs leading-[15px] text-home-catalog-muted">{program.airRoute}</p>}
-              </div>}
-              {carriers.length > 0 && (
-                <div className="col-start-2 flex min-w-0 max-w-full flex-wrap gap-2 max-[760px]:col-span-2">
-                  {carriers.map((airline) => <span key={airline.name} className="inline-flex min-h-[42px] max-w-full items-center rounded-home-md border border-home-outline-border bg-home-bg px-2 text-xs font-bold text-home-navy">
-                    <AirlineName {...airline} />
-                  </span>)}
-                </div>
-              )}
+                {carriers.map(({ name, logoUrl, logoBg }) => {
+                  const src = safeHttpsUrl(logoUrl);
+                  if (!src) return <span key={name} className="text-xs font-bold text-home-navy">{name}</span>;
+                  return <Image key={name} src={src} alt={name} width={120} height={28}
+                    className="h-7 max-w-full object-contain print:[print-color-adjust:exact]"
+                    style={logoBg && /^#[0-9a-f]{6}$/i.test(logoBg) ? { backgroundColor: logoBg } : undefined} />;
+                })}
+                {program.airRoute?.trim() && <p className="basis-full text-xs leading-[15px] text-home-catalog-muted">{program.airRoute}</p>}
+              </div>
             </div>
           )}
           <div className="min-w-0 max-[760px]:order-6 print:hidden"><DepartureDateSummary departures={departures} /></div>

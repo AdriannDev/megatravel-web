@@ -169,10 +169,33 @@ test("shows only local country flags and always keeps the country name", () => {
   expect(countries).toMatch(/<span class="[^"]*">Chipre<\/span>/);
 });
 
-test("shows every airline logo with its background, or the airline name without a logo", () => {
-  const flight = between(render(), "Vuelo incluido", "fechas de salida");
-  expect(flight).toMatch(/<img(?=[^>]*alt="")(?=[^>]*background-color:#ffffff)(?=[^>]*aerolineas%2Fa3\.png)[^>]*\/><\/span><span>Aegean<\/span>/);
-  expect(flight).toMatch(/<span class="[^"]*">Iberia<\/span>/);
+test("shows an accessible logo and a text-only carrier beside the flight label, above the route", () => {
+  const row = between(render(), "Vuelo incluido", "Lima – Atenas");
+  const logo = row.match(/<img[^>]*alt="Aegean"[^>]*>/)?.[0] ?? "";
+  expect(logo).toContain("aerolineas%2Fa3.png");
+  expect(logo).toContain("background-color:#ffffff");
+  expect(logo).toContain('width="120"');
+  expect(logo).toContain('height="28"');
+  expect(logo).toContain("object-contain");
+  expect(row).not.toContain(">Aegean<");
+  expect(row).toContain(">Iberia<");
+});
+
+test("keeps several airline logos in order and falls back to text for an unusable logo", () => {
+  const html = render({ airlines: [
+    { name: "Iberia", iata: "IB", logoUrl: "https://media.example/aerolineas/ib.png", logoBg: null },
+    { name: "Aegean", iata: "A3", logoUrl: "https://media.example/aerolineas/a3.png", logoBg: null },
+    { name: "Sky", iata: null, logoUrl: "javascript:alert(1)", logoBg: null },
+  ] });
+  const row = between(html, "Vuelo incluido", "Lima – Atenas");
+  expect(row).toMatch(/alt="Iberia".*alt="Aegean".*>Sky</);
+  expect(row).not.toMatch(/background-color|javascript:|>Iberia<|>Aegean</);
+});
+
+test("keeps just the flight label and route when there are no airlines", () => {
+  const flight = between(render({ airlines: [] }), "Vuelo incluido", "fechas de salida");
+  expect(flight).toContain("Lima – Atenas");
+  expect(flight).not.toMatch(/<img|Aegean|Iberia/);
 });
 
 test("keeps carriers and routes separate from an optional flight label", () => {
@@ -180,7 +203,8 @@ test("keeps carriers and routes separate from an optional flight label", () => {
     const html = render({ program: { ...complete.program, flightLabel: null, airRoute } });
     const flight = between(html, "Ciudades", "fechas de salida");
     expect(flight).not.toMatch(/Vuelo incluido|<strong[^>]*>Aegean<\/strong>/);
-    expect(flight).toContain(">Aegean</span>");
+    expect(flight).toContain('alt="Aegean"');
+    expect(flight).toContain(">Iberia<");
     if (airRoute) expect(flight).toContain(airRoute);
   }
 });
