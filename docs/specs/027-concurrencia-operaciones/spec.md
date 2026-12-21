@@ -11,7 +11,7 @@ Hasta cuatro personas de Reservas pueden trabajar a la vez en la misma salida: r
 | Id | Requisito | Aceptación |
 |---|---|---|
 | **R1** | Altas sin versión compartida | Registrar una reserva o una separación, añadir un pasajero a una reserva, una nota, un adjunto, un plazo o un movimiento de cupo no exige la versión de la salida ni la de su operación. Las altas sobre una misma salida se ordenan con el bloqueo de fila que ya existe (`lockOperation`) y todas se guardan. |
-| **R2** | Cupo comprobado al guardar | El cupo disponible (vigente − vendidos − separados) se calcula dentro de la transacción, después del bloqueo. Si no alcanza, nada se guarda y el formulario sigue abierto, con lo escrito y con el mensaje «Solo quedan N cupos en esta salida». Nunca se vende ni se separa por encima del cupo vigente. |
+| **R2** | Cupo comprobado al guardar | El cupo disponible (vigente − vendidos − separados) se calcula dentro de la transacción, después del bloqueo. Si no alcanza, nada se guarda y el formulario sigue abierto, con lo escrito y con el mensaje «Solo quedan N cupos en esta salida» («Solo queda 1 cupo en esta salida» con uno y «No quedan cupos en esta salida» con cero; D2). Nunca se vende ni se separa por encima del cupo vigente. |
 | **R3** | Ediciones por registro | Editar o anular una reserva, una separación, un pasajero o un plazo exige solo la versión de ese registro. Un cambio en otra reserva, pasajero o plazo de la misma salida no provoca conflicto. |
 | **R4** | Datos compartidos protegidos | Los datos generales de la salida (cupo total, estado operativo, datos de la operación y cierre del plazo aéreo) conservan la versión de la operación o de la salida, como hoy. |
 | **R5** | Conflicto sin perder lo escrito | Si dos personas editan el mismo registro, la segunda recibe el aviso «Otra persona cambió esta reserva» (o «este pasajero», «este plazo», «esta salida»), el formulario sigue abierto con lo que escribió y se marcan los campos que la otra persona cambió. Puede volver a guardar, y entonces se aplican sus valores sobre la versión actual, o cancelar. Lo mismo vale para el mensaje de cupo de R2. |
@@ -20,7 +20,7 @@ Hasta cuatro personas de Reservas pueden trabajar a la vez en la misma salida: r
 
 ## Pruebas obligatorias
 
-- Cuatro altas concurrentes de reservas sobre la misma salida, cada una iniciada con la misma versión leída: con cupo para las cuatro, se guardan las cuatro. Con cupo para tres, se guardan tres y la cuarta recibe el mensaje de R2 con «0».
+- Cuatro altas concurrentes de reservas sobre la misma salida, cada una iniciada con la misma versión leída: con cupo para las cuatro, se guardan las cuatro. Con cupo para tres, se guardan tres y la cuarta recibe «No quedan cupos en esta salida».
 - Una nota, un adjunto, un plazo y un movimiento de cupo guardados mientras otra persona registra una reserva en la misma salida: se guardan todos.
 - Dos ediciones del mismo pasajero con la misma versión: la primera se guarda y la segunda da conflicto. Dos ediciones de pasajeros distintos de la misma salida: se guardan ambas.
 - Un cambio de cupo total con una versión anterior de la operación sigue dando conflicto (R4).
@@ -35,3 +35,4 @@ Hasta cuatro personas de Reservas pueden trabajar a la vez en la misma salida: r
 ## Decisiones
 
 - **D1 (2026-12-21).** El responsable elige protección por registro frente a avisos de presencia en vivo o «el último guarda». Refina ADR-005 para las altas de Operaciones: se serializan con el bloqueo de fila y no comprueban la versión compartida. Sin dependencias ni migraciones.
+- **D2 (2026-12-21).** El aviso de cupo concuerda en número: «No quedan cupos…», «Solo queda 1 cupo…» y «Solo quedan N cupos…».
