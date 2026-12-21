@@ -72,7 +72,8 @@ export function tourCandidate(elements: WordElement[], checkTime: () => void) {
       }
       if (review) issues.push(wordIssue("tour_price_review", "amount", row));
       for (const { amount, qualifier } of prices) {
-        data.push({ name: qualifier ? name + " (" + qualifier + ")" : name, body, amount });
+        const suffix = !qualifier || (qualifier.startsWith("(") && qualifier.endsWith(")")) ? qualifier : `(${qualifier})`;
+        data.push({ name: suffix ? `${name} ${suffix}` : name, body, amount });
       }
     }
   }

@@ -17,6 +17,7 @@ export type { WordBlockId, WordCatalogs, WordPreview } from "./word/types";
 type WordReadOptions = {
   catalogs?: WordCatalogs;
   allowRates?: boolean;
+  allowDepartures?: boolean;
   deadline?: number;
   now?: () => number;
   today?: string;
@@ -49,13 +50,18 @@ export function readWord(bytes: Uint8Array, options: WordReadOptions = {}): Word
   readWordPackage(bytes, parser, checkTime);
   const { sections, departureDates } = wordSections(elements, checkTime);
   const allowRates = options.allowRates !== false;
-  const restrictedIssues = allowRates ? [] : [wordIssue("forbidden")];
+  const allowDepartures = options.allowDepartures !== false;
+  const restricted = wordBlock([], false, [wordIssue("forbidden")]);
   const includes = wordList(sections.includes, "incluye", checkTime);
   const general = generalCandidate(sections.general, includes.data, checkTime);
   const itinerary = itineraryCandidate(sections.itinerary, checkTime);
   const { days } = general.data;
-  const fares = allowRates ? fareCandidates(sections.rates, sections.departures, options.today ?? todayIn("America/Lima"), days, checkTime) : undefined;
-  const issues = (departureDates || fares?.sawDate) && !fares?.departures.data.length ? [wordIssue("departure_dates")] : [];
+  const fares = allowRates || allowDepartures
+    ? fareCandidates(sections.rates, sections.departures, options.today ?? todayIn("America/Lima"), days, checkTime)
+    : undefined;
+  const issues = allowDepartures && (departureDates || fares?.sawDate) && !fares?.departures.data.length
+    ? [wordIssue("departure_dates")]
+    : [];
   if (days !== undefined && itinerary.data.length > 0 && days !== itinerary.data.length) {
     issues.push({ ...wordIssue("duration_mismatch", "days"), detail: `Cabecera: ${days} días. Itinerario: ${itinerary.data.length} días.` });
   }
@@ -65,11 +71,11 @@ export function readWord(bytes: Uint8Array, options: WordReadOptions = {}): Word
       includes,
       excludes: wordList(sections.excludes, "no_incluye", checkTime),
       itinerary,
-      hotels: allowRates ? hotelCandidate(sections.hotels, checkTime) : wordBlock([], false, restrictedIssues),
-      rates: fares?.rates ?? wordBlock([], false, restrictedIssues),
-      supplements: fares?.supplements ?? wordBlock([], false, restrictedIssues),
-      notes: fares?.notes ?? wordBlock([], false, restrictedIssues),
-      departures: fares?.departures ?? wordBlock([], false, restrictedIssues),
+      hotels: allowRates ? hotelCandidate(sections.hotels, checkTime) : restricted,
+      rates: allowRates && fares ? fares.rates : restricted,
+      supplements: allowRates && fares ? fares.supplements : restricted,
+      notes: allowRates && fares ? fares.notes : restricted,
+      departures: allowDepartures && fares ? fares.departures : restricted,
       tours: tourCandidate(sections.visits, checkTime),
       conditions: conditionCandidate(sections.conditions, checkTime),
     },

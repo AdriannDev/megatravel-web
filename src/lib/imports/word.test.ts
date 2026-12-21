@@ -112,7 +112,7 @@ test("conserva los rótulos y no asigna referencias de catálogo ambiguas", () =
 });
 
 test("omite las propuestas restringidas cuando el rol no permite editarlas", () => {
-  const result = readWord(fixture, { allowRates: false, catalogs });
+  const result = readWord(fixture, { allowRates: false, allowDepartures: false, catalogs });
   expect(result.blocks.general.data).toHaveProperty("mtpeCode", 990011);
   for (const id of ["hotels", "rates", "supplements", "notes", "departures"]) {
     expect(result.blocks).toHaveProperty(id, {

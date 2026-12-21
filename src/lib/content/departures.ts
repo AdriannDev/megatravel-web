@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "../../db/client";
 import { recordCmsAudit, recordCmsAudits } from "../admin/audit";
 import { departureOperations, departures, programs, quotaHistory, stateChanges } from "../../db/schema";
@@ -114,9 +114,9 @@ export function parseWordDepartures(raw: unknown): NewDeparture[] | null {
 
 /** The caller holds the program lock or has just inserted the program in this transaction. */
 export async function importWordDepartures(tx: OperationsTx, programId: string, rows: NewDeparture[], actor: string) {
-  const dates = [...new Set(rows.map(({ date }) => date))];
+  // Any existing departure can move to an imported date during a manual edit.
   const existing = await tx.select({ date: departures.date, priceDouble: departures.priceDouble }).from(departures)
-    .where(and(eq(departures.programId, programId), inArray(departures.date, dates)));
+    .where(eq(departures.programId, programId)).for("no key update");
   const prices = new Map<string, Set<string>>();
   for (const { date, priceDouble } of existing) {
     const values = prices.get(date) ?? new Set<string>();

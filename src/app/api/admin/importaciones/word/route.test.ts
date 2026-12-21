@@ -2,11 +2,14 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { eq } from "drizzle-orm";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
-import { countries, sessions, users } from "../../../../../db/schema";
+import { createProgramFromWordAction, saveWordDeparturesAction } from "../../../../admin/programas/actions";
+import { countries, departures, programs, sessions, users } from "../../../../../db/schema";
 import { registerTestSchema } from "../../../../../db/test-schema";
 import { hashPassword } from "../../../../../lib/auth/password";
 import { createSession, hashToken, type Role } from "../../../../../lib/auth/session";
 import { PERMISSIONS } from "../../../../../lib/content/permissions";
+import { internalFormat } from "../../../../../lib/imports/fixtures/internal-format";
+import type { WordPreview } from "../../../../../lib/imports/word";
 import { POST } from "./route";
 
 const cookie = vi.hoisted(() => ({ value: "" }));
@@ -96,6 +99,40 @@ test("023 R15: separa los permisos de salidas y de tarifas en la respuesta", asy
     } } });
   } finally {
     allowed.mockRestore();
+  }
+});
+
+test("023 R15: un rol sin permisos de tarifas puede revisar y guardar salidas", async () => {
+  cookie.value = tokens.get("producto")!;
+  const denyRates = vi.spyOn(PERMISSIONS["rates.write"], "includes").mockReturnValue(false);
+  try {
+    const res = await POST(upload({ bytes: new Uint8Array(internalFormat()) }));
+    expect(res.status).toBe(200);
+    const { data: { blocks } } = await res.json() as { data: WordPreview };
+    for (const block of ["rates", "hotels", "supplements", "notes"] as const) {
+      expect(blocks[block]).toMatchObject({ data: [], issues: [{ code: "forbidden" }] });
+    }
+    const rows = blocks.departures.data;
+    expect(rows).toMatchObject([
+      { date: expect.stringMatching(/^\d{4}-04-08$/), priceDouble: 500 },
+      { date: expect.stringMatching(/^\d{4}-04-18$/), priceDouble: 520 },
+    ]);
+
+    const draft = await createProgramFromWordAction({ mtpeCode: 990023, title: "Circuito Prisma", days: 3, nights: 2 }, { departures: rows });
+    expect(draft).toMatchObject({ departures: { created: 2, skipped: [] } });
+    if ("error" in draft) throw new Error(draft.error);
+    const [{ id }] = await db.insert(programs).values({ mtpeCode: 990024, title: "Circuito Nube", days: 3, nights: 2 })
+      .returning({ id: programs.id });
+    expect(await saveWordDeparturesAction(id, 1, rows)).toEqual({ version: 2, created: 2, skipped: [] });
+    for (const programId of [draft.id, id]) {
+      expect(await db.select({ date: departures.date, priceDouble: departures.priceDouble })
+        .from(departures).where(eq(departures.programId, programId)).orderBy(departures.date)).toEqual([
+        { date: rows[0].date, priceDouble: "500.00" },
+        { date: rows[1].date, priceDouble: "520.00" },
+      ]);
+    }
+  } finally {
+    denyRates.mockRestore();
   }
 });
 

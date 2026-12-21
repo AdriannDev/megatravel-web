@@ -9,7 +9,6 @@ import { can } from "../../../../../lib/content/permissions";
 import {
   MAX_WORD_BYTES, WORD_TIMEOUT_MS, WordReadError, readWord, resolveWordCatalogs,
 } from "../../../../../lib/imports/word";
-import { wordBlock, wordIssue } from "../../../../../lib/imports/word/types";
 import { readMediaUpload } from "../../../../../lib/media/picker";
 
 const MAX_ANALYSES = 2;
@@ -54,14 +53,6 @@ async function preview(request: Request, options: { allowRates: boolean; allowDe
   const bytes = new Uint8Array(await upload.file.arrayBuffer());
   checkTime();
   const data = readWord(bytes, options);
-  const restricted = wordBlock([], false, [wordIssue("forbidden")]);
-  if (!options.allowRates) {
-    for (const block of ["rates", "hotels", "supplements", "notes"] as const) data.blocks[block] = restricted;
-  }
-  if (!options.allowDepartures) {
-    data.blocks.departures = restricted;
-    data.issues = data.issues.filter(({ code, field }) => code !== "departure_dates" && field !== "departures");
-  }
   const catalogs = await loadCatalogs(options.allowRates);
   checkTime();
   resolveWordCatalogs(data, catalogs, checkTime);
