@@ -40,6 +40,23 @@ test("visible filters (zone, airline, month, status) and «Más filtros» (type,
   expect(ids({ public: "visible" })).toEqual(["dep-1", "dep-3", "dep-4"]);
 });
 
+test.each([
+  ["estandar", "dep-1"], ["confort", "dep-2"], ["plus", "dep-3"], ["none", "dep-4"],
+])("category %s scopes both stock and grid rows", (tier, id) => {
+  const departures = [
+    operationRow({ tier: "estandar" }),
+    operationRow({ departureId: "dep-2", tier: "confort" }),
+    operationRow({ departureId: "dep-3", tier: "plus" }),
+    operationRow({ departureId: "dep-4", tier: null }),
+  ];
+  const filters = { ...EMPTY_FILTERS, tier };
+  const result = filterRows(departures, filters);
+  expect(result.scoped.map((row) => row.departureId)).toEqual([id]);
+  expect(result.rows.map((row) => row.departureId)).toEqual([id]);
+  expect(activeFilterCount(filters)).toBe(1);
+  expect(filterRows(departures, EMPTY_FILTERS).rows).toEqual(departures);
+});
+
 test("the stock cards read the rows before the status filter", () => {
   const { scoped, rows: shown } = filterRows(rows, { ...EMPTY_FILTERS, status: "vendido" });
   expect(scoped).toHaveLength(4);

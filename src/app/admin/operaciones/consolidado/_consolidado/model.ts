@@ -64,6 +64,8 @@ export type Column = {
 };
 
 const tierLabels = { estandar: "Estándar", confort: "Confort", plus: "Plus" } satisfies Record<NonNullable<OperationRow["tier"]>, string>;
+export const tierChoices = Object.entries({ ...tierLabels, none: "Sin categoría" });
+export const tierKey = (row: OperationRow) => row.tier ?? "none";
 
 export const COLUMNS: readonly Column[] = [
   { id: "code", label: "MTPE", width: 112, value: (row) => row.mtpe },
@@ -90,7 +92,7 @@ export function optionalColumnIds(columns: readonly string[]): ColumnId[] {
   return COLUMNS.filter(({ id, optional }) => optional && columns.includes(id)).map(({ id }) => id);
 }
 
-export const EMPTY_FILTERS = { search: "", zone: "", airline: "", month: "", status: "", type: "", urgency: "", from: "", to: "", public: "" };
+export const EMPTY_FILTERS = { search: "", zone: "", airline: "", tier: "", month: "", status: "", type: "", urgency: "", from: "", to: "", public: "" };
 export type Filters = typeof EMPTY_FILTERS;
 export type StatusFilter = "" | "available" | "closed-group" | OperationRow["status"];
 
@@ -111,6 +113,7 @@ export function filterRows(all: readonly OperationRow[], filters: Filters) {
     (!filters.month || row.date.startsWith(filters.month)) &&
     (!filters.zone || zoneName(row) === filters.zone) &&
     (!filters.airline || airlineName(row) === filters.airline) &&
+    (!filters.tier || tierKey(row) === filters.tier) &&
     (!filters.type || row.type === filters.type) &&
     (!filters.urgency || row.alertLevel === filters.urgency) &&
     (!filters.from || row.date >= filters.from) &&
