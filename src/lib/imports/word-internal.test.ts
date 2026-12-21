@@ -309,9 +309,14 @@ test.each([
 test("R11: retains both amounts in an explicitly priced range", () => {
   const { tours } = readWord(internalFormat({ tourRows: [["Mirador", "Recorrido", "USD 275 – USD 350 (MAY, JUN)"]] })).blocks;
   expect(tours.data.map(({ name, amount }) => [name, amount])).toEqual([
-    ["Mirador", 275], ["Mirador ((MAY, JUN))", 350],
+    ["Mirador", 275], ["Mirador (MAY, JUN)", 350],
   ]);
   expect(tours.issues).toEqual([]);
+});
+
+test.each(["(15 ENE – 02 MAR)", "15 ENE – 02 MAR"])("wraps the tour price dates once: %s", (dates) => {
+  const { tours } = readWord(internalFormat({ tourRows: [["Mirador", "Recorrido", `USD 350 ${dates}`]] })).blocks;
+  expect(tours.data).toEqual([{ name: "Mirador (15 ENE – 02 MAR)", body: "Recorrido", amount: 350 }]);
 });
 
 test("R11: preserves dates and counts as text and flags an ambiguous second amount", () => {
