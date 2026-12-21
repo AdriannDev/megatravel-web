@@ -105,7 +105,7 @@ async function CatalogPage({ searchParams }: HomePageProps) {
   }) : null;
   const analytics = getPublicPageAnalytics(!demo && isIndexableHost(requestHeaders.get("host")),
     canonicalUrl ? { kind: "home", canonicalUrl } : null);
-  const shell = { variant: "home" as const, contact: agency?.contact, legalNotice: agency?.legalNotice, analytics };
+  const shell = { variant: "home" as const, contact: agency?.contact, analytics };
 
   return (
     <div id="home-catalog-document" className="font-home">

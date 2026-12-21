@@ -93,7 +93,7 @@ async function PublishedProgram({ params }: Props) {
   }) : null;
   const analytics = getPublicPageAnalytics(isIndexableHost((await headers()).get("host")),
     canonicalUrl ? { kind: "program", canonicalUrl, mtpe: program.code } : null);
-  const shell = { variant: "detail" as const, contact: agency.contact, legalNotice: agency.legalNotice, analytics };
+  const shell = { variant: "detail" as const, contact: agency.contact, analytics };
   return <PublicShell {...shell}>
     {breadcrumbs && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: breadcrumbs }} />}
     <DetailFocus code={program.code} />

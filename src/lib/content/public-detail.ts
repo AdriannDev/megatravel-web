@@ -22,7 +22,6 @@ export { parsePublicProgramCode } from "./public-program-url";
 
 export type PublicAgencyConfig = {
   contact: AgencyContact;
-  legalNotice: string | null;
   /** Public HTTPS base URL without trailing slash (e.g. "https://bloqueosmegatravel.pe"), or null when not configured. */
   siteUrl: string | null;
   /** IANA zone of the agency (`settings.timezone`) for catalog banner countdowns. */
@@ -64,7 +63,7 @@ export async function getAgencyConfig(): Promise<PublicAgencyConfig> {
   "use cache";
   cacheTag(PUBLIC_CATALOG_TAG);
   cacheLife({ stale: 30, revalidate: 60, expire: 60 });
-  const [row] = await getDb().select({ whatsapp: settings.whatsapp, legalNotice: settings.legalNotice, timezone: settings.timezone })
+  const [row] = await getDb().select({ whatsapp: settings.whatsapp, timezone: settings.timezone })
     .from(settings);
   return {
     contact: {
@@ -72,7 +71,6 @@ export async function getAgencyConfig(): Promise<PublicAgencyConfig> {
       email: email(process.env.AGENCY_CONTACT_EMAIL),
       phone: phone(process.env.AGENCY_CONTACT_PHONE),
     },
-    legalNotice: text(row?.legalNotice),
     siteUrl: getPublicSiteOrigin(),
     timezone: row?.timezone ?? "America/Lima",
   };

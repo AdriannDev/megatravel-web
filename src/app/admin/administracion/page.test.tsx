@@ -79,6 +79,7 @@ test("Administrador has three linked tabs and the settings default", async () =>
     expect(html).toContain(label);
   }
   expect(html.match(/aria-current="page"/g)).toHaveLength(1);
+  expect(html).toMatch(/Aviso legal global \(predeterminado para las condiciones del programa\)<textarea[^>]*name="legalNotice"[^>]*>Aviso<\/textarea>/);
   expect(html).not.toMatch(/vigencia|Correos observados/i);
   const users = await page({ pestana: "usuarios" });
   expect(users).toContain("Sin nombre");

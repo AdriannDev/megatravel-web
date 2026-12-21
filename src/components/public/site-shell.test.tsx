@@ -44,12 +44,17 @@ test("shares home navigation and places the passed content in a single main land
   expect(html).toContain("focus-visible:outline-web-focus");
 });
 
-test("offers configured channels and displays the notice as plain text", () => {
+test.each(["home", "detail", "default"] as const)("keeps the global notice out of the %s footer", (variant) => {
+  const props = { variant, legalNotice: "Aviso global de la agencia" };
+  const html = renderToStaticMarkup(<PublicShell {...props}><p>Viajes</p></PublicShell>);
+  expect(html).not.toContain("Aviso global de la agencia");
+});
+
+test("offers configured channels in the simple footer", () => {
   const html = renderToStaticMarkup(<PublicShell contact={{
     email: "ventas+web@example.com", phone: "+51 (1) 555-0123", whatsapp: "+51 999 888 777",
-  }} legalNotice="<Aviso> & condiciones"><p>Detalle</p></PublicShell>);
+  }}><p>Detalle</p></PublicShell>);
   expect(html).toMatch(/<footer\b.*Contacto comercial.*mailto:ventas%2Bweb@example.com.*Correo.*tel:\+5115550123.*Teléfono.*https:\/\/wa\.me\/51999888777\?text=.*WhatsApp/);
-  expect(html).toContain("&lt;Aviso&gt; &amp; condiciones");
 });
 
 test("omits invalid channels independently", () => {
@@ -78,9 +83,9 @@ test("renders the home landmarks, official logo and hero benefits in order", () 
 test("uses the configured WhatsApp in all four home placements and preserves the other channels", () => {
   const html = renderToStaticMarkup(<PublicShell variant="home" contact={{
     email: "ventas+web@example.com", phone: "+51 (1) 555-0123", whatsapp: "+51 999 888 777",
-  }} legalNotice="Condiciones particulares"><p>Portada</p></PublicShell>);
+  }}><p>Portada</p></PublicShell>);
   expect(html.match(/href="https:\/\/wa\.me\/51999888777\?text=/g)).toHaveLength(4);
-  expect(html).toMatch(/Equipo comercial.*Contactar al equipo.*<footer\b.*tel:\+5115550123.*mailto:ventas%2Bweb@example.com.*Condiciones particulares.*<\/footer>.*¿Tienes consultas\?.*Escríbenos/);
+  expect(html).toMatch(/Equipo comercial.*Contactar al equipo.*<footer\b.*tel:\+5115550123.*mailto:ventas%2Bweb@example.com.*<\/footer>.*¿Tienes consultas\?.*Escríbenos/);
   expect(html.match(/focus-visible:bg-home-orange/g)).toHaveLength(5);
   const floating = html.match(/<a [^>]*class="group fixed [^>]*bg-home-whatsapp[^>]*>.*?<\/a>/g);
   expect(floating).toHaveLength(1);

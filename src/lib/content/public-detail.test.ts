@@ -352,18 +352,18 @@ describe("getPublishedProgramDetail against PostgreSQL (R16, R18, R20, R22)", ()
 });
 
 describe("getAgencyConfig (R17, R22)", () => {
-  test("settings give WhatsApp; an empty legal notice and missing env give null", async () => {
+  test("settings give WhatsApp and missing env gives null", async () => {
     expect(await getAgencyConfig()).toEqual({
-      contact: { whatsapp: "+51 999 888 777", email: null, phone: null }, legalNotice: null, siteUrl: null, timezone: "America/Lima",
+      contact: { whatsapp: "+51 999 888 777", email: null, phone: null }, siteUrl: null, timezone: "America/Lima",
     });
   });
 
-  test("valid env and legal notice are returned trimmed", async () => {
+  test("returns trimmed contact details without the global legal notice", async () => {
     await conn().update(settings).set({ whatsapp: "", legalNotice: " Precios sujetos a cambio. " });
     env({ AGENCY_CONTACT_EMAIL: " ventas@agencia.pe ", AGENCY_CONTACT_PHONE: "+51 (1) 234-5678", NEXT_PUBLIC_SITE_URL: "https://web.pe/" });
     expect(await getAgencyConfig()).toEqual({
       contact: { whatsapp: null, email: "ventas@agencia.pe", phone: "+51 (1) 234-5678" },
-      legalNotice: "Precios sujetos a cambio.", siteUrl: "https://web.pe", timezone: "America/Lima",
+      siteUrl: "https://web.pe", timezone: "America/Lima",
     });
   });
 

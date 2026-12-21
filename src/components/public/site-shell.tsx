@@ -21,11 +21,10 @@ type PublicShellProps = {
   analytics?: PublicPageAnalytics | null;
   children: ReactNode;
   contact?: AgencyContact | null;
-  legalNotice?: string | null;
   variant?: "default" | "home" | "detail";
 };
 
-export function PublicShell({ children, contact, legalNotice, analytics, variant = "default" }: PublicShellProps) {
+export function PublicShell({ children, contact, analytics, variant = "default" }: PublicShellProps) {
   const email = contact?.email?.trim();
   const phone = contact?.phone?.trim().replace(/[\s().-]/g, "");
   const whatsapp = contact?.whatsapp?.trim().replace(/[\s().-]/g, "");
@@ -89,7 +88,7 @@ export function PublicShell({ children, contact, legalNotice, analytics, variant
           {children}
           {!detail && <AgencyHelp whatsappHref={whatsappHref} />}
         </main>
-        <SiteFooter contacts={footerContacts} legalNotice={legalNotice} className={chrome}>
+        <SiteFooter contacts={footerContacts} className={chrome}>
           <PrivacyControls analytics={analytics} detail={detail} />
         </SiteFooter>
         {!detail && whatsappHref && <aside aria-label="Contacto por WhatsApp"><WhatsAppContact href={whatsappHref} /></aside>}
@@ -114,7 +113,6 @@ export function PublicShell({ children, contact, legalNotice, analytics, variant
               <li key={label}><a href={href} className={link}>{label}</a></li>
             ))}</ul>
           </section>}
-          {legalNotice?.trim() && <p className="text-sm text-web-muted">{legalNotice}</p>}
           <PrivacyControls analytics={analytics} />
         </div>
       </footer>
@@ -153,7 +151,7 @@ function AgencyHelp({ whatsappHref }: { whatsappHref: string | null }) {
   );
 }
 
-function SiteFooter({ contacts, legalNotice, className = "", children }: { contacts: FooterContacts; legalNotice?: string | null; className?: string; children: ReactNode }) {
+function SiteFooter({ contacts, className = "", children }: { contacts: FooterContacts; className?: string; children: ReactNode }) {
   const { tagline, social, socialLabel, groups, contact, address, website, legal, copyright } = homeCopy.footer;
   const navLink = `${footerLink} gap-[5px] text-[12.5px] leading-[1.45] hover:text-home-footer-hover focus-visible:text-home-footer-hover`;
   const contactLink = "rounded-sm hover:text-home-footer-hover hover:underline hover:underline-offset-3 focus-visible:outline-2 focus-visible:outline-offset-2";
@@ -205,7 +203,6 @@ function SiteFooter({ contacts, legalNotice, className = "", children }: { conta
         </div>
       </div>
       <div className={`${homeWidth} flex flex-wrap items-center justify-between gap-[14px] border-t border-white/18 py-5 text-[11.5px] max-[600px]:flex-col max-[600px]:items-start max-[600px]:gap-2.5 max-[600px]:text-[11px] max-[760px]:pb-20`}>
-        {legalNotice?.trim() && <p className="w-full">{legalNotice}</p>}
         <p>{copyright(new Date().getFullYear())}</p>
         <ul className="flex flex-wrap items-center gap-x-5 gap-y-1">
           <li>{children}</li>

@@ -147,7 +147,7 @@ export function SettingsEditor({ values }: { values: Values }) {
       <div className="grid grid-cols-3 gap-4 border-t border-mt-border pt-4">
         {groups.map(group => <TemplateRows group={group} key={group[0]} lines={values[group[0]]} />)}
       </div>
-      <label className={label}>Aviso legal global (franja naranja del pie)
+      <label className={label}>Aviso legal global (predeterminado para las condiciones del programa)
         <textarea rows={2} className={field} name="legalNotice" defaultValue={values.legalNotice} />
       </label>
     </fieldset>
