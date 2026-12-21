@@ -3,8 +3,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useState } from "react";
-import type { Group } from "../../../../lib/operations/booking-stats";
-import { type seatsBy, topWithOthers } from "../../../../lib/operations/stats";
+import type { dashboardGroups, DashboardType, topWithOthers } from "../../../../lib/operations/stats";
 import { segmented, segmentedItem } from "../../_ui/styles";
 import { Panel } from "../_ui/panel";
 import { formatPct } from "./format";
@@ -16,7 +15,6 @@ const series = [
   { key: "available", label: "Sillas disponibles", color: "var(--color-mt-orange)" },
 ] as const;
 const tick = { fill: "var(--color-mt-secondary)", fontSize: 12 };
-type Groups = ReturnType<typeof seatsBy> | Group[];
 
 const DimensionChart = dynamic(() => import("recharts").then(({ Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis }) => {
   return function StackedSeats({ data, showAvailable }: { data: ReturnType<typeof topWithOthers>; showAvailable: boolean }) {
@@ -59,19 +57,25 @@ const DimensionChart = dynamic(() => import("recharts").then(({ Bar, BarChart, C
   loading: () => <div data-chart-placeholder="" aria-hidden="true" className="mx-3 h-full animate-pulse rounded-xl bg-mt-canvas" />,
 });
 
-export function DimensionPanel({ dimension, month, groups }: {
+export function DimensionPanel({ dimension, month, type, groups }: {
   dimension: keyof typeof dimensions;
   month: string;
-  groups: Groups;
+  type: DashboardType;
+  groups: ReturnType<typeof dashboardGroups>;
 }) {
   const showAvailable = dimension !== "asesor" && dimension !== "agencia";
   const headers = showAvailable
     ? ["Vigente", "Vendidas", "Separadas", "Disponibles", "% avance"]
     : ["Sillas vendidas", "Separadas", "Reservas activas"];
-  const data = topWithOthers(groups, 10);
+  const primaryType = type === "tarifa_publicada" ? type : "bloqueo";
+  const data = groups.chart.flatMap((group) => {
+    const selected = group[primaryType];
+    return selected ? [{ ...selected, key: group.key }] : [];
+  });
+  const table = groups.table.flatMap((group) => group[primaryType] ?? []);
   const title = "Sillas por " + dimensions[dimension].toLowerCase();
   return (
-    <Panel title={title} subtitle={groups.length > 10 ? "Los 10 primeros por sillas vendidas y separadas. El resto se agrupa en «Otros»." : undefined}
+    <Panel title={title} subtitle={groups.table.length > 10 ? "Los 10 primeros por sillas vendidas y separadas. El resto se agrupa en «Otros»." : undefined}
       actions={
         <nav aria-label="Ver por" className="flex items-center gap-3 text-xs font-bold text-mt-secondary">
           Ver por:
@@ -85,7 +89,7 @@ export function DimensionPanel({ dimension, month, groups }: {
         </nav>
       }
     >
-      {!groups.length ? <p className="px-3 py-[22px] text-center text-mt-muted">Sin datos para este mes</p> : (
+      {!table.length ? <p className="px-3 py-[22px] text-center text-mt-muted">Sin datos para este mes</p> : (
         <>
           <div style={{ height: Math.max(200, data.length * 40 + 92) }}>
             <DimensionChart data={data} showAvailable={showAvailable} />
@@ -100,7 +104,7 @@ export function DimensionPanel({ dimension, month, groups }: {
                 </tr>
               </thead>
               <tbody>
-                {groups.map((group) => (
+                {table.map((group) => (
                   <tr key={group.key} className="mt-excel-data-row bg-white">
                     <th scope="row" className="max-w-xs px-2.5 py-2 text-left wrap-anywhere">{group.label}</th>
                     {"current" in group && <td className="px-2.5 py-2">{group.current}</td>}

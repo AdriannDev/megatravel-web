@@ -30,7 +30,8 @@ export function seatStats(rows: readonly InventoryRow[], type: OperationRow["typ
   return { ...stats, progress: stats.current > 0 ? stats.sold / stats.current : 0 };
 }
 
-export function compareSeatGroups(a: Group | SeatGroup, b: Group | SeatGroup) {
+type GroupOrder = Pick<Group, "key" | "label" | "sold" | "held">;
+export function compareSeatGroups(a: GroupOrder, b: GroupOrder) {
   return (b.sold + b.held) - (a.sold + a.held) || a.label.localeCompare(b.label, "es") || a.key.localeCompare(b.key, "es");
 }
 
@@ -42,9 +43,9 @@ function dimensionGroup({ airline, tier, zone }: DimensionRow, dimension: Dimens
   }
 }
 
-export function seatsBy(rows: readonly DimensionRow[], dimension: Dimension): SeatGroup[] {
+export function seatsBy(rows: readonly DimensionRow[], dimension: Dimension, type: OperationRow["type"] = "bloqueo"): SeatGroup[] {
   const groups = new Map<string, SeatGroup>();
-  for (const row of rows.filter((row) => active(row, "bloqueo"))) {
+  for (const row of rows.filter((row) => active(row, type))) {
     const { key, label } = dimensionGroup(row, dimension);
     const group = groups.get(key) ?? { key, label, current: 0, sold: 0, held: 0, available: 0, progress: 0 };
     group.current += row.guaranteed;
@@ -59,7 +60,7 @@ export function seatsBy(rows: readonly DimensionRow[], dimension: Dimension): Se
 
 export function topWithOthers(groups: readonly SeatGroup[], limit: number): SeatGroup[];
 export function topWithOthers(groups: readonly Group[], limit: number): Group[];
-export function topWithOthers(groups: readonly SeatGroup[] | readonly Group[], limit: number): (SeatGroup | Group)[];
+export function topWithOthers(groups: readonly (SeatGroup | Group)[], limit: number): (SeatGroup | Group)[];
 export function topWithOthers(groups: readonly (SeatGroup | Group)[], limit: number): (SeatGroup | Group)[] {
   const sorted = [...groups].sort(compareSeatGroups);
   if (sorted.length <= limit) return sorted;
@@ -83,6 +84,38 @@ export function topWithOthers(groups: readonly (SeatGroup | Group)[], limit: num
   return [...chart, "current" in rest[0]
     ? { ...others, current, available, progress: current > 0 ? others.sold / current : 0 }
     : { ...others, bookings }];
+}
+
+type DashboardGroup = GroupOrder & ByType<SeatGroup | Group | null>;
+
+export function dashboardGroups(groups: ByType<readonly (SeatGroup | Group)[]>, type: DashboardType) {
+  const byKey = new Map<string, DashboardGroup>();
+  for (const kind of ["bloqueo", "tarifa_publicada"] as const) {
+    if (type !== "todos" && type !== kind) continue;
+    for (const group of groups[kind]) {
+      const { key, label, sold, held } = group;
+      const entry = byKey.get(key) ?? { key, label, sold: 0, held: 0, bloqueo: null, tarifa_publicada: null };
+      entry[kind] = group;
+      entry.sold += sold;
+      entry.held += held;
+      byKey.set(key, entry);
+    }
+  }
+  const table = [...byKey.values()].sort(compareSeatGroups);
+  const limit = 10;
+  if (table.length <= limit) return { chart: table, table };
+
+  const rest = table.slice(limit);
+  const [bloqueo] = topWithOthers(rest.flatMap((group) => group.bloqueo ?? []), 0);
+  const [tarifa_publicada] = topWithOthers(rest.flatMap((group) => group.tarifa_publicada ?? []), 0);
+  let key = "otros";
+  while (byKey.has(key)) key += "-";
+  const others: DashboardGroup = {
+    key, label: "Otros", bloqueo: bloqueo ?? null, tarifa_publicada: tarifa_publicada ?? null,
+    sold: (bloqueo?.sold ?? 0) + (tarifa_publicada?.sold ?? 0),
+    held: (bloqueo?.held ?? 0) + (tarifa_publicada?.held ?? 0),
+  };
+  return { chart: [...table.slice(0, limit), others], table };
 }
 
 export function monthlySeats(rows: readonly (SaleSeats & DatedRow)[], type: OperationRow["type"] = "bloqueo") {

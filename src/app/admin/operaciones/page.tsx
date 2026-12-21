@@ -5,7 +5,7 @@ import { can } from "../../../lib/content/permissions";
 import { listAlerts } from "../../../lib/operations/alert-list";
 import { bookingStats } from "../../../lib/operations/booking-stats";
 import { listOperationRows } from "../../../lib/operations/rows";
-import { countByType, dashboardInventory, filterMonth, monthKeys, seatsBy } from "../../../lib/operations/stats";
+import { countByType, dashboardGroups, dashboardInventory, filterMonth, monthKeys, seatsBy } from "../../../lib/operations/stats";
 import { PageHeader } from "../_ui/page-header";
 import { buttonSecondary } from "../_ui/styles";
 import { DistributionPanel, MonthlySeatsPanel } from "./_dashboard/chart-panels";
@@ -38,8 +38,12 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   ]);
   const activeBookings = countByType(type, blockBookings?.activeBookings ?? 0, fareBookings?.activeBookings ?? 0);
   const documentsToReview = countByType(type, blockBookings?.documentsToReview ?? 0, fareBookings?.documentsToReview ?? 0);
-  const bookings = primaryType === "bloqueo" ? blockBookings : fareBookings;
-  const groups = dimension === "asesor" ? bookings?.advisors ?? [] : dimension === "agencia" ? bookings?.agencies ?? [] : seatsBy(view, dimension);
+  const groups = dashboardGroups(
+    dimension === "asesor" ? { bloqueo: blockBookings?.advisors ?? [], tarifa_publicada: fareBookings?.advisors ?? [] }
+      : dimension === "agencia" ? { bloqueo: blockBookings?.agencies ?? [], tarifa_publicada: fareBookings?.agencies ?? [] }
+        : { bloqueo: seatsBy(view, dimension), tarifa_publicada: seatsBy(view, dimension, "tarifa_publicada") },
+    type,
+  );
   const documents = (
     <Metric label="Pasajeros con documentos por revisar" value={documentsToReview.total} detail="Pendientes o vencidos" icon={FileSearch} tone="orange" />
   );
@@ -71,7 +75,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         <MonthlySeatsPanel data={monthly.map((point) => ({ month: point.month, ...point[primaryType] }))} />
         <DistributionPanel counts={distribution.counts} />
       </div>
-      <DimensionPanel key={dimension} dimension={dimension} month={month} groups={groups} />
+      <DimensionPanel key={dimension} dimension={dimension} month={month} type={type} groups={groups} />
       <Panel
         title="Prioridades comerciales"
         subtitle="Ordenadas por fecha límite"

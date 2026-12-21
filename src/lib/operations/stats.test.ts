@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { OperationRow } from "./rows";
-import { countByType, dashboardInventory, distribution, filterMonth, monthlySeats, monthKeys, saleState, seatStats, seatsBy, topWithOthers } from "./stats";
+import { countByType, dashboardGroups, dashboardInventory, distribution, filterMonth, monthlySeats, monthKeys, saleState, seatStats, seatsBy, topWithOthers } from "./stats";
 
 type StatsRow = Pick<OperationRow, "date" | "type" | "opState" | "guaranteed" | "sold" | "held" | "available" | "status" | "alertLevel" | "airline" | "tier" | "zone">;
 
@@ -121,6 +121,42 @@ test("combines the remaining inventory into Otros using total seats for ordering
     { key: "otros", label: "Otros", current: 12, sold: 5, held: 0, available: 7, progress: 5 / 12 },
   ]);
   expect(groups).toHaveLength(3);
+});
+
+test.each(["aerolinea", "categoria", "zona"] as const)("combines %s by key while retaining independent inventory", (dimension) => {
+  const rows = filterMonth(mixed, "2040-06");
+  const bloqueo = seatsBy(rows, dimension);
+  const tarifa_publicada = seatsBy(rows, dimension, "tarifa_publicada");
+  const blocks = dashboardGroups({ bloqueo, tarifa_publicada }, "bloqueo");
+  expect(blocks.table.map((group) => group.bloqueo)).toEqual(bloqueo);
+  expect(blocks.chart.map((group) => group.bloqueo)).toEqual(topWithOthers(bloqueo, 10));
+  expect(blocks.table.every((group) => group.tarifa_publicada === null)).toBe(true);
+
+  const { table } = dashboardGroups({ bloqueo, tarifa_publicada }, "todos");
+  expect(table).toEqual([{
+    key: "", label: bloqueo[0].label, sold: 6, held: 3,
+    bloqueo: expect.objectContaining({ current: 10, sold: 4, held: 2, available: 4, progress: 4 / 10 }),
+    tarifa_publicada: expect.objectContaining({ current: 9, sold: 2, held: 1, available: 6, progress: 2 / 9 }),
+  }]);
+});
+
+test("orders mixed groups by sales plus holds and totals each type in chart-only Otros", () => {
+  const bloqueo = Array.from({ length: 12 }, (_, index) => ({
+    key: index === 0 ? "otros" : String(index), label: `Agencia ${index}`, sold: 12 - index, held: 1, bookings: 2,
+  }));
+  const tarifa_publicada = [
+    { key: "9", label: "Agencia 9", sold: 12, held: 0, bookings: 3 },
+    { key: "10", label: "Agencia 10", sold: 0, held: 1, bookings: 1 },
+  ];
+  const { table, chart } = dashboardGroups({ bloqueo, tarifa_publicada }, "todos");
+  expect(table).toHaveLength(12);
+  expect(chart).toHaveLength(11);
+  expect(table[0]).toMatchObject({ key: "9", sold: 15, held: 1, bloqueo: bloqueo[9], tarifa_publicada: tarifa_publicada[0] });
+  expect(chart.at(-1)).toMatchObject({
+    key: "otros-", label: "Otros", sold: 3, held: 3,
+    bloqueo: { sold: 3, held: 2, bookings: 4 }, tarifa_publicada: { sold: 0, held: 1, bookings: 1 },
+  });
+  expect(table.map(({ key }) => key)).not.toContain("otros-");
 });
 
 test.each([
