@@ -5,12 +5,12 @@ import { can } from "../../../lib/content/permissions";
 import { listAlerts } from "../../../lib/operations/alert-list";
 import { bookingStats } from "../../../lib/operations/booking-stats";
 import { listOperationRows } from "../../../lib/operations/rows";
-import { distribution, filterMonth, monthKeys, monthlySeats, seatsBy, seatStats } from "../../../lib/operations/stats";
+import { countByType, dashboardInventory, filterMonth, monthKeys, seatsBy } from "../../../lib/operations/stats";
 import { PageHeader } from "../_ui/page-header";
 import { buttonSecondary } from "../_ui/styles";
 import { DistributionPanel, MonthlySeatsPanel } from "./_dashboard/chart-panels";
 import { DimensionPanel } from "./_dashboard/dimension-panel";
-import { formatPct, pickMonth } from "./_dashboard/format";
+import { dashboardFilters, formatPct } from "./_dashboard/format";
 import { MonthFilter } from "./_dashboard/month-filter";
 import { AlertTable } from "./_ui/alert-table";
 import { Metric } from "./_ui/metric";
@@ -24,17 +24,20 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const { userId, role } = await verifySession();
   const [rows, alerts, params] = await Promise.all([listOperationRows(), listAlerts(userId), searchParams]);
   const months = monthKeys(rows);
-  const month = pickMonth(params.mes, months);
+  const { month, type, dimension } = dashboardFilters(params, months);
   const view = filterMonth(rows, month || undefined);
-  const totals = seatStats(view);
+  const { seats, monthly, distribution } = dashboardInventory(view, type);
+  const primaryType = type === "tarifa_publicada" ? type : "bloqueo";
+  const totals = seats[primaryType];
+  const sold = countByType(type, seats.bloqueo.sold, seats.tarifa_publicada.sold);
+  const held = countByType(type, seats.bloqueo.held, seats.tarifa_publicada.held);
   const bookings = await bookingStats({ month: month || undefined });
-  const { ver } = params;
-  const dimension = ver === "categoria" || ver === "asesor" || ver === "zona" || ver === "agencia" ? ver : "aerolinea";
   const groups = dimension === "asesor" ? bookings.advisors : dimension === "agencia" ? bookings.agencies : seatsBy(view, dimension);
   const documents = (
     <Metric label="Pasajeros con documentos por revisar" value={bookings.documentsToReview} detail="Pendientes o vencidos" icon={FileSearch} tone="orange" />
   );
-  const priorities = filterMonth(alerts, month || undefined).filter(({ level }) => PENDING.has(level));
+  const priorities = type === "tarifa_publicada" ? []
+    : filterMonth(alerts, month || undefined).filter(({ level, programType }) => programType === "bloqueo" && PENDING.has(level));
 
   return (
     <main className="grid gap-[14px] px-4 pt-2 pb-6 font-sans text-mt-ink md:px-6">
@@ -48,8 +51,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         <Metric label="Sillas disponibles" value={totals.free} detail="Sobre los bloqueos activos" icon={CircleCheck} tone="green" />
         <Metric label="Salidas prioritarias" value={totals.urgent} detail="Alertas negras o rojas" icon={CircleAlert} tone="orange" />
         <Metric label="Sillas por gestionar" value={totals.exposed} detail="Disponibles en salidas prioritarias" icon={Ticket} tone="orange" />
-        <Metric label="Sillas vendidas" value={totals.sold} detail="Sobre los bloqueos activos" icon={Armchair} />
-        <Metric label="Sillas separadas" value={totals.held} detail="Pendientes de venta" icon={Bookmark} />
+          <Metric label="Sillas vendidas" value={sold.total} detail="Sobre los bloqueos activos" icon={Armchair} />
+          <Metric label="Sillas separadas" value={held.total} detail="Pendientes de venta" icon={Bookmark} />
         <Metric label="Reservas activas" value={bookings.activeBookings} detail="Sin incluir separaciones" icon={ClipboardList} />
         {can("bookings.view", role) ? (
           <Link href="/admin/operaciones/reservas" className="grid rounded-2xl hover:ring-2 hover:ring-mt-blue">
@@ -58,8 +61,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         ) : documents}
       </div>
       <div className="grid grid-cols-[minmax(0,1.7fr)_minmax(245px,1fr)] gap-[13px]">
-        <MonthlySeatsPanel data={monthlySeats(view)} />
-        <DistributionPanel counts={distribution(view)} />
+          <MonthlySeatsPanel data={monthly.map((point) => ({ month: point.month, ...point[primaryType] }))} />
+          <DistributionPanel counts={distribution.counts} />
       </div>
       <DimensionPanel key={dimension} dimension={dimension} month={month} groups={groups} />
       <Panel

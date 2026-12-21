@@ -6,20 +6,23 @@ type DatedRow = Pick<OperationRow, "date">;
 type Dimension = "aerolinea" | "categoria" | "zona";
 type DimensionRow = SaleSeats & Pick<OperationRow, "airline" | "tier" | "zone" | "held">;
 type SeatGroup = { key: string; label: string; current: number; sold: number; held: number; available: number; progress: number };
+export type DashboardType = "todos" | OperationRow["type"];
+type ByType<T> = Record<OperationRow["type"], T>;
 
 const tierLabels = { estandar: "Estándar", confort: "Confort", plus: "Plus" } satisfies Record<NonNullable<OperationRow["tier"]>, string>;
 
 // Inputs come from the date-scoped Operations list. Keep calculations independent of the clock.
-const activeBlock = (row: SaleSeats) => row.type === "bloqueo" && row.opState !== "cerrada" && row.opState !== "anulada";
+const active = (row: SaleSeats, type: OperationRow["type"]) => row.type === type && row.opState !== "cerrada" && row.opState !== "anulada";
 
-export function seatStats(rows: readonly (SaleSeats & Pick<OperationRow, "alertLevel" | "held">)[]) {
+type InventoryRow = SaleSeats & Pick<OperationRow, "alertLevel" | "held">;
+export function seatStats(rows: readonly InventoryRow[], type: OperationRow["type"] = "bloqueo") {
   const stats = { current: 0, sold: 0, held: 0, free: 0, urgent: 0, exposed: 0 };
-  for (const row of rows.filter(activeBlock)) {
+  for (const row of rows.filter((row) => active(row, type))) {
     stats.current += row.guaranteed;
     stats.sold += row.sold;
     stats.held += row.held;
     stats.free += row.available;
-    if (row.alertLevel === "red" || row.alertLevel === "black") {
+    if (type === "bloqueo" && (row.alertLevel === "red" || row.alertLevel === "black")) {
       stats.urgent++;
       stats.exposed += row.available;
     }
@@ -41,7 +44,7 @@ function dimensionGroup({ airline, tier, zone }: DimensionRow, dimension: Dimens
 
 export function seatsBy(rows: readonly DimensionRow[], dimension: Dimension): SeatGroup[] {
   const groups = new Map<string, SeatGroup>();
-  for (const row of rows.filter(activeBlock)) {
+  for (const row of rows.filter((row) => active(row, "bloqueo"))) {
     const { key, label } = dimensionGroup(row, dimension);
     const group = groups.get(key) ?? { key, label, current: 0, sold: 0, held: 0, available: 0, progress: 0 };
     group.current += row.guaranteed;
@@ -82,9 +85,9 @@ export function topWithOthers(groups: readonly (SeatGroup | Group)[], limit: num
     : { ...others, bookings }];
 }
 
-export function monthlySeats(rows: readonly (SaleSeats & DatedRow)[]) {
+export function monthlySeats(rows: readonly (SaleSeats & DatedRow)[], type: OperationRow["type"] = "bloqueo") {
   const months = new Map<string, { month: string; sold: number; available: number }>();
-  for (const row of rows.filter(activeBlock)) {
+  for (const row of rows.filter((row) => active(row, type))) {
     const month = row.date.slice(0, 7);
     const seats = months.get(month) ?? { month, sold: 0, available: 0 };
     seats.sold += row.sold;
@@ -103,6 +106,40 @@ export function distribution(rows: readonly Pick<OperationRow, "status">[]) {
     else counts.available++;
   }
   return counts;
+}
+
+export function countByType(type: DashboardType, bloqueo: number, tarifa_publicada: number) {
+  const blockCount = type === "tarifa_publicada" ? 0 : bloqueo;
+  const fareCount = type === "bloqueo" ? 0 : tarifa_publicada;
+  return { bloqueo: blockCount, tarifa_publicada: fareCount, total: blockCount + fareCount };
+}
+
+type MonthlyPoint = { month: string } & ByType<{ sold: number; available: number }>;
+
+export function dashboardInventory(rows: readonly (InventoryRow & DatedRow & Pick<OperationRow, "status">)[], type: DashboardType) {
+  const blocks = rows.filter((row) => row.type === "bloqueo");
+  const fares = rows.filter((row) => row.type === "tarifa_publicada");
+  const seats = { bloqueo: seatStats(blocks), tarifa_publicada: seatStats(fares, "tarifa_publicada") };
+  const months = new Map<string, MonthlyPoint>();
+  const monthlyByType = {
+    bloqueo: type === "tarifa_publicada" ? [] : monthlySeats(blocks),
+    tarifa_publicada: type === "bloqueo" ? [] : monthlySeats(fares, "tarifa_publicada"),
+  };
+  for (const kind of ["bloqueo", "tarifa_publicada"] as const) {
+    for (const { month, sold, available } of monthlyByType[kind]) {
+      const point = months.get(month) ?? { month, bloqueo: { sold: 0, available: 0 }, tarifa_publicada: { sold: 0, available: 0 } };
+      point[kind] = { sold, available };
+      months.set(month, point);
+    }
+  }
+  return {
+    seats,
+    monthly: [...months.values()].sort((a, b) => a.month.localeCompare(b.month)),
+    distribution: {
+      counts: distribution(type === "todos" ? rows : type === "bloqueo" ? blocks : fares),
+      totals: countByType(type, blocks.length, fares.length),
+    },
+  };
 }
 
 export function saleState({ guaranteed, sold }: Pick<OperationRow, "guaranteed" | "sold">) {

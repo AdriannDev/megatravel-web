@@ -93,6 +93,29 @@ test("R1 an unknown month falls back to every month", async () => {
   expect(html).toContain("17 de 42 sillas vigentes");
 });
 
+test("an unknown departure type falls back to Todos while retaining month and dimension", async () => {
+  const params = { mes: "2027-04", ver: "agencia" };
+  const html = await render({ ...params, tipo: "desconocida" });
+  expect(html).toBe(await render({ ...params, tipo: "todos" }));
+  expect(html).toContain(">Agencia B<");
+  expect(html).toContain('value="2027-04" selected=""');
+});
+
+test("published fares use their own inventory and omit block priorities", async () => {
+  vi.mocked(listOperationRows).mockResolvedValue([
+    ...rows,
+    operationRow({ date: "2027-04-12", type: "tarifa_publicada", guaranteed: 9, sold: 3, held: 2, available: 4 }),
+    operationRow({ date: "2027-03-12", type: "tarifa_publicada", guaranteed: 9, sold: 7, available: 2 }),
+  ]);
+  const html = await render({ tipo: "tarifa_publicada", mes: "2027-04", ver: "agencia" });
+  expect(html).toContain("3 de 9 sillas vigentes");
+  expect(html).toMatch(/Sillas disponibles.*>4<\/strong>/);
+  expect(html).toMatch(/Sillas vendidas<.*?>3<\/strong>/);
+  expect(html).toMatch(/Sillas separadas<.*?>2<\/strong>/);
+  expect(html).toContain("2 salidas: Disponibles 1, Vendidos 0, Cerrados y anulados 0, Sin cupo 1.");
+  expect(dataRows(html)).toBe(0);
+});
+
 test("R1 «Prioridades comerciales» shows the first 7 pending alerts and links to every alert", async () => {
   const html = await render();
   expect(html).toMatch(/Prioridades comerciales.*Ordenadas por fecha límite/);
