@@ -3,7 +3,7 @@ import { getDb } from "../../db/client";
 import { bookings, departureOperations, departures, operationState, operationType, passengers, quotaHistory, quotaMovementKind, quotaMovementOrigin, quotaMovements, settings, stateChanges } from "../../db/schema";
 import { invalidatePublicCatalog } from "../content/cache";
 import { parseDepartureInput } from "../content/departures";
-import { VALIDATION } from "../content/programs";
+import { isId, VALIDATION } from "../content/programs";
 import { retirementDate } from "../content/rules";
 import { todayIn } from "../content/time";
 import { CONFLICT, FORBIDDEN, lockOperation, operationActor, optionalText, recordAudit, requiredText, validTarget, versionedBy, type OperationsTx } from "./audit";
@@ -11,10 +11,8 @@ import { CONFLICT, FORBIDDEN, lockOperation, operationActor, optionalText, recor
 type Operation = typeof departureOperations.$inferSelect;
 type Movement = typeof quotaMovements.$inferSelect;
 type Departure = typeof departures.$inferSelect;
-type MovementInput = Pick<Movement, "departureId" | "kind" | "delta" | "reason"> & {
-  version: number;
-  origin?: Movement["origin"];
-};
+type MovementInput = Pick<Movement, "departureId" | "kind" | "delta" | "reason"> &
+  ({ origin: "cms"; version: number } | { origin?: "operaciones"; version?: never });
 type OperationInput = { departureId: string; version: number; internalPrice?: number | null } &
   Partial<Pick<Operation, "type" | "initialQuota" | "lastSeatsThreshold" | "airLeadDays" | "ptLeadDays" | "pt" | "ptQty">>;
 type StateInput = Pick<Operation, "departureId" | "opState" | "version"> & { reason?: string | null };
@@ -41,6 +39,12 @@ export function minimumQuotaMessage(occupied: number) {
   return `El cupo total no puede ser menor que los vendidos y separados (${occupied})`;
 }
 
+export function insufficientSeatsMessage(available: number) {
+  if (available <= 0) return "No quedan cupos en esta salida";
+  if (available === 1) return "Solo queda 1 cupo en esta salida";
+  return `Solo quedan ${available} cupos en esta salida`;
+}
+
 /** The caller owns the transaction and invalidates the public catalog after it commits. */
 export async function recalculateQuota(tx: OperationsTx, departureId: string, actorId: string): Promise<number> {
   const locked = await lockOperation(tx, departureId);
@@ -64,15 +68,18 @@ export async function addMovement(input: MovementInput, transaction?: Operations
   if (!actor) return FORBIDDEN;
   const { departureId, version, kind, delta, reason, origin = "operaciones" } = input;
   const sign = { ampliacion: 1, devuelto: -1, no_devuelto: 0 };
-  if (!validTarget(departureId, version) || !quotaMovementKind.enumValues.includes(kind) ||
+  if (!isId(departureId) || (origin === "cms" && !validTarget(departureId, version)) || !quotaMovementKind.enumValues.includes(kind) ||
       !quotaMovementOrigin.enumValues.includes(origin) || !requiredText(reason, 380) ||
       !Number.isInteger(delta) || Math.abs(delta) > MAX_QUOTA || Math.sign(delta) !== sign[kind]) return VALIDATION;
 
   async function write(tx: OperationsTx, actorId: string) {
     const locked = await lockOperation(tx, departureId);
-    if (!locked || locked.departure.version !== version) return CONFLICT;
+    if (!locked || (origin === "cms" && locked.departure.version !== version)) return CONFLICT;
     const { current, sold, held } = await quotaBalance(tx, departureId, locked.operation.initialQuota);
     const total = current + delta;
+    if (origin === "operaciones" && total < sold + held) {
+      return { ...VALIDATION, message: insufficientSeatsMessage(current - sold - held) };
+    }
     if (total < 0 || total > MAX_QUOTA) return VALIDATION;
     if (total < sold + held) return { ...VALIDATION, message: minimumQuotaMessage(sold + held) };
 
@@ -80,9 +87,9 @@ export async function addMovement(input: MovementInput, transaction?: Operations
       .values({ departureId, kind, delta, reason: reason.trim(), origin, ...stamps(actorId) }).returning();
     let quota = locked.departure.quota;
     if (delta !== 0) quota = await recalculateQuota(tx, departureId, actorId);
-    else await tx.update(departures).set(versionedBy(actorId, version)).where(eq(departures.id, departureId));
+    else await tx.update(departures).set(versionedBy(actorId, locked.departure.version)).where(eq(departures.id, departureId));
     await recordAudit(tx, { entity: "movement", entityId: movement.id, action: "alta", actor: actorId, before: null, after: movement });
-    return { movement, quota, version: version + 1 };
+    return { movement, quota, version: locked.departure.version + 1 };
   }
 
   if (transaction) return write(transaction, actor);

@@ -4,11 +4,11 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { desc, eq } from "drizzle-orm";
 import sharp from "sharp";
 import { getDb } from "../../db/client";
-import { departureOperations, operationAttachments } from "../../db/schema";
+import { operationAttachments } from "../../db/schema";
 import { isId, VALIDATION } from "../content/programs";
 import { boundedR2, createR2Connection } from "../media/storage";
 import { sniffImage } from "../media/validate";
-import { CONFLICT, FORBIDDEN, lockOperation, operationActor, recordAudit, requiredText, validTarget, versionedBy } from "./audit";
+import { CONFLICT, FORBIDDEN, lockOperation, operationActor, recordAudit, requiredText } from "./audit";
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const MAX_SIDE = 1280;
@@ -37,10 +37,10 @@ async function encodeAttachment(file: File) {
   }
 }
 
-export async function uploadAttachment({ departureId, version, file }: { departureId: string; version: number; file: File }) {
+export async function uploadAttachment({ departureId, file }: { departureId: string; file: File }) {
   const actor = await operationActor("bookings.write");
   if (!actor) return FORBIDDEN;
-  if (!validTarget(departureId, version) || !(file instanceof File) || !requiredText(file.name) || file.size > MAX_BYTES) return VALIDATION;
+  if (!isId(departureId) || !(file instanceof File) || !requiredText(file.name) || file.size > MAX_BYTES) return VALIDATION;
 
   const image = await encodeAttachment(file);
   if (!image) return VALIDATION;
@@ -54,21 +54,19 @@ export async function uploadAttachment({ departureId, version, file }: { departu
 
   try {
     return await db.transaction(async (tx) => {
-      const locked = await lockOperation(tx, departureId);
-      if (!locked || locked.operation.version !== version) return CONFLICT;
+      if (!await lockOperation(tx, departureId)) return CONFLICT;
 
       const [attachment] = await tx.insert(operationAttachments).values({
         id, departureId, storageKey, name: file.name.trim(), mime: JPEG, bytes: image.data.byteLength,
         width: image.info.width, height: image.info.height, createdBy: actor, updatedBy: actor,
       }).returning();
-      await tx.update(departureOperations).set(versionedBy(actor, version)).where(eq(departureOperations.departureId, departureId));
       await recordAudit(tx, { entity: "attachment", entityId: id, action: "alta", actor, before: null, after: attachment });
 
       uploadStarted = true;
       await boundedR2((abortSignal) => client.send(new PutObjectCommand({
         ...object, Body: image.data, ContentType: JPEG, ContentLength: image.data.byteLength, CacheControl: "private, no-store",
       }), { abortSignal }));
-      return { attachment, operationVersion: version + 1 };
+      return { attachment };
     });
   } catch (error) {
     if (uploadStarted) {

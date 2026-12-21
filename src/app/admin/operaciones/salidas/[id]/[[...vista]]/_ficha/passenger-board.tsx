@@ -48,6 +48,8 @@ export function PassengerBoard({ detail, canWrite }: { detail: DepartureDetail; 
   const bookings = detail.bookings ?? [];
   const [editing, setEditing] = useState<{ booking?: BookingView; completing?: boolean } | null>(null);
   const [returning, setReturning] = useState<BookingView | null>(null);
+  const editedBooking = bookings.find(({ id }) => id === editing?.booking?.id) ?? editing?.booking;
+  const returnedBooking = returning && (bookings.find(({ id }) => id === returning.id) ?? returning);
   const [image, setImage] = useState<Attachment | null>(null);
   const today = todayIn("America/Lima");
   const [note] = notes;
@@ -153,10 +155,11 @@ export function PassengerBoard({ detail, canWrite }: { detail: DepartureDetail; 
           <div><Link href={detailPath(row.departureId, "notas")} className={buttonSecondary}>Gestionar notas e imágenes</Link></div>
         </div>
       </Panel>
-      {canWrite && editing && <BookingEditor row={row} {...editing} advisors={advisors} onClose={() => setEditing(null)} />}
-      {canWrite && returning && <CancelDialog target={{
-        kind: "hold", id: returning.id, version: returning.version,
-        label: `${returning.agency} · ${returning.heldSeats} ${returning.heldSeats === 1 ? "silla" : "sillas"}`,
+      {canWrite && editing && <BookingEditor row={row} booking={editedBooking} completing={editing.completing} advisors={advisors} onClose={() => setEditing(null)} />}
+      {canWrite && returnedBooking && <CancelDialog target={{
+        kind: "hold", id: returnedBooking.id, version: returnedBooking.version,
+        label: `${returnedBooking.agency} · ${returnedBooking.heldSeats} ${returnedBooking.heldSeats === 1 ? "silla" : "sillas"}`,
+        ...((returnedBooking.status !== "activa" || returnedBooking.kind !== "separacion") && { active: false, cancelReason: returnedBooking.cancelReason }),
       }} onClose={() => setReturning(null)} onDone={() => setReturning(null)} />}
       {image && renderAttachmentDialog(image, () => setImage(null))}
     </div>

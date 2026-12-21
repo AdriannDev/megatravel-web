@@ -21,7 +21,7 @@ const DEPARTURE = "00000000-0000-4000-8000-000000000001";
 const toast = vi.fn();
 const onClose = vi.fn();
 const onDone = vi.fn();
-const row = operationRow({ departureId: DEPARTURE, departureVersion: 7, programName: "Europa Clásica", date: "2027-02-10" });
+const row = operationRow({ departureId: DEPARTURE, programName: "Europa Clásica", date: "2027-02-10" });
 const at = new Date("2026-12-01T15:00:00Z");
 const stamps = { createdAt: at, updatedAt: at, createdBy: "u", updatedBy: "u", cancelReason: null, cancelledAt: null, cancelledBy: null };
 const passenger = (id: string, overrides: object = {}) => ({
@@ -99,7 +99,7 @@ test("R11 holds request only the header and available seats, without hidden book
   for (const name of ["externalId", "bookedOn"]) expect(named(harness.tree, name)).toEqual([]);
   expect(newKeys(harness.tree)).toEqual([]);
   expect(queryByName(harness.tree, "Agregar pasajero", "button")).toBeUndefined();
-  for (const invalid of ["0", "2.5", "16"]) {
+  for (const invalid of ["0", "2.5", "10000"]) {
     change(harness, "heldSeats", invalid);
     await submit(harness);
     expect(saveBookingAction).not.toHaveBeenCalled();
@@ -107,7 +107,7 @@ test("R11 holds request only the header and available seats, without hidden book
   change(harness, "heldSeats", "3");
   await submit(harness);
   expect(saveBookingAction).toHaveBeenCalledExactlyOnceWith({
-    departureId: DEPARTURE, departureVersion: 7, kind: "separacion", heldSeats: 3,
+    departureId: DEPARTURE, kind: "separacion", heldSeats: 3,
     agency: "Agencia Demo", advisor: null, agencyCity: null, reservationStatus: null,
   });
 });
@@ -120,8 +120,7 @@ test("R11 editing a hold reuses its own seats and version", async () => {
   change(harness, "heldSeats", "18");
   await submit(harness);
   expect(updateSeparationAction).toHaveBeenCalledExactlyOnceWith({
-    bookingId: hold.id, version: hold.version, heldSeats: 18, agency: hold.agency, advisor: hold.advisor,
-    agencyCity: hold.agencyCity, reservationStatus: hold.reservationStatus,
+    bookingId: hold.id, version: hold.version, heldSeats: 18,
   });
 });
 
@@ -213,7 +212,7 @@ test("D9 a new booking is saved with its passengers in one call against the depa
   change(harness, `birthDate:${second}`, "2018-03-01");
   await submit(harness);
   expect(saveBookingAction).toHaveBeenCalledExactlyOnceWith({
-    departureId: DEPARTURE, departureVersion: 7,
+    departureId: DEPARTURE,
     advisor: "Carla Ruiz", agency: "Mundo Tours", agencyCity: null, externalId: null, bookedOn: "2026-12-13", reservationStatus: null,
     passengers: [
       { name: "Ana Pérez", title: "MRS", birthDate: null, documents: [{ type: "pasaporte", number: null, expiresOn: null, status: "ok" }], room: null, assistCard: "pendiente" },
@@ -225,7 +224,7 @@ test("D9 a new booking is saved with its passengers in one call against the depa
   expect(onClose).toHaveBeenCalledOnce();
 });
 
-test("editing sends the booking version, only changed or new passengers, and never the cancelled ones", async () => {
+test("editing passengers sends their changes independently of the booking header", async () => {
   const harness = mount(booking);
   expect(harness.tree.props.title).toBe("Editar reserva");
   expect(field(harness.tree, "agency").props.value).toBe("Viajes Sol");
@@ -237,21 +236,43 @@ test("editing sends the booking version, only changed or new passengers, and nev
   change(harness, `name:${added}`, "Marco Díaz");
   await submit(harness);
   expect(saveBookingAction).toHaveBeenCalledExactlyOnceWith({
-    departureId: DEPARTURE, bookingId: "b-1", bookingVersion: 2,
-    advisor: "Carla Ruiz", agency: "Viajes Sol", agencyCity: "Lima", externalId: "R-77", bookedOn: "2026-11-20", reservationStatus: "Pago confirmado",
+    departureId: DEPARTURE, bookingId: "b-1",
     passengers: [
-      { passengerId: "p-3", version: 5, name: "Rosa Vega Díaz", title: "MRS", birthDate: "1980-05-04", room: "Doble", assistCard: "emitida" },
+      { passengerId: "p-3", version: 5, name: "Rosa Vega Díaz" },
       { name: "Marco Díaz", title: null, birthDate: null, room: null, assistCard: "pendiente" },
     ],
   });
 });
 
-test("R4 a conflict shows a toast, refreshes and closes", async () => {
-  vi.mocked(saveBookingAction).mockResolvedValue({ error: "conflict" });
-  await submit(mount(booking));
-  expect(toast).toHaveBeenCalledWith("Otra persona cambió esta reserva. Se cargaron los datos actuales.", "warning");
+test("R5 keeps a booking draft on conflict, marks refreshed fields and retries with its current version", async () => {
+  vi.mocked(saveBookingAction).mockResolvedValueOnce({ error: "conflict", conflict: { record: "booking", id: booking.id } });
+  const harness = mount(booking);
+  change(harness, "agency", "Agencia del borrador");
+  const tree = await submit(harness);
+  expect(queryByName(tree, "Otra persona cambió esta reserva")).toBeDefined();
   expect(refresh).toHaveBeenCalledOnce();
+  expect(onClose).not.toHaveBeenCalled();
+  harness.render({ booking: { ...booking, version: 3, agencyCity: "Cusco" } });
+  expect(field(harness.tree, "agency").props.value).toBe("Agencia del borrador");
+  const [changed] = findAll(harness.tree, (element) => element.props["data-concurrent-change"] === true);
+  expect(textOf(changed.props.children)).toContain("Ciudad de la agencia");
+  await submit(harness);
+  expect(saveBookingAction).toHaveBeenLastCalledWith({ departureId: DEPARTURE, bookingId: booking.id, bookingVersion: 3, agency: "Agencia del borrador", passengers: [] });
   expect(onClose).toHaveBeenCalledOnce();
+});
+
+test("R5 keeps the passenger and booking draft when the server rejects the available seats", async () => {
+  vi.mocked(saveBookingAction).mockResolvedValueOnce({ error: "validation", message: "No quedan cupos en esta salida" });
+  const harness = mount();
+  const [key] = newKeys(harness.tree);
+  change(harness, "agency", "Mundo Tours");
+  change(harness, `name:${key}`, "Ana Pérez");
+  const tree = await submit(harness);
+  expect(queryByName(tree, "No quedan cupos en esta salida")).toBeDefined();
+  expect(field(tree, "agency").props.value).toBe("Mundo Tours");
+  expect(field(tree, `name:${key}`).props.value).toBe("Ana Pérez");
+  expect(refresh).toHaveBeenCalledOnce();
+  expect(onClose).not.toHaveBeenCalled();
 });
 
 test("client checks and server errors stay inline", async () => {
@@ -341,16 +362,21 @@ test("CancelDialog R11 returns held seats with a required reason", async () => {
   expect(toast).toHaveBeenCalledWith("Separación devuelta. Las sillas vuelven a estar disponibles.");
 });
 
-test("CancelDialog cancels a passenger; a conflict refreshes with a warning", async () => {
-  vi.mocked(cancelPassengerAction).mockResolvedValue({ error: "conflict" });
+test("CancelDialog keeps the cancellation reason and retries with the refreshed passenger version", async () => {
+  vi.mocked(cancelPassengerAction).mockResolvedValueOnce({ error: "conflict" });
   const harness = mountCancel("passenger");
   expect(harness.tree.props.title).toBe("Anular pasajero");
   expect(textOf(byName(harness.tree.props.footer, "Anular pasajero", "button"))).toBe("Anular pasajero");
   reason(harness, "Viaje cancelado");
-  await submit(harness);
+  const tree = await submit(harness);
   expect(cancelPassengerAction).toHaveBeenCalledExactlyOnceWith({ passengerId: "id-1", version: 4, reason: "Viaje cancelado" });
-  expect(toast).toHaveBeenCalledWith("Otra persona cambió esta reserva. Se cargaron los datos actuales.", "warning");
+  expect(queryByName(tree, "Otra persona cambió este pasajero")).toBeDefined();
   expect(refresh).toHaveBeenCalledOnce();
+  expect(onDone).not.toHaveBeenCalled();
+  harness.render({ target: { kind: "passenger", id: "id-1", version: 5, label: "Ana Pérez Vega" } });
+  expect(field(harness.tree, "reason").props.value).toBe("Viaje cancelado");
+  await submit(harness);
+  expect(cancelPassengerAction).toHaveBeenLastCalledWith({ passengerId: "id-1", version: 5, reason: "Viaje cancelado" });
   expect(onDone).toHaveBeenCalledOnce();
 });
 

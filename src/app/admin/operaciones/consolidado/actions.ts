@@ -8,11 +8,11 @@ import { ForbiddenError, requireRole } from "../../../../lib/auth/dal";
 import { redactDbErrors, type Role, type Session } from "../../../../lib/auth/session";
 import { PERMISSIONS } from "../../../../lib/content/permissions";
 import { VALIDATION, isId, type ContentError } from "../../../../lib/content/programs";
-import { saveOperation, type SaveOperationInput } from "../../../../lib/operations/composite";
+import { saveOperation, type OperationWriteError, type SaveOperationInput } from "../../../../lib/operations/composite";
 import { operationDeadlines, type DeadlineView } from "../../../../lib/operations/detail";
 import { optionalColumnIds } from "./_consolidado/model";
 
-// Spec 019 B5/B6. Errors are codes, never UI text; DB errors keep only operation + SQLSTATE (A-01).
+// Spec 019 B5/B6. DB errors keep only operation + SQLSTATE (A-01).
 const FORBIDDEN: ContentError = { error: "forbidden" };
 
 /** True when the session's role may run the action. Literal requireRole: guard.test.ts looks for it in action files. */
@@ -31,7 +31,7 @@ async function mayRun(roles: readonly Role[]) {
  * in one transaction checked against `operationVersion`. `saveOperation` also requires `operations.state` to change the state.
  * On success every Operations view, the bell and the menu counter refresh (R6).
  */
-export async function saveOperationAction(input: SaveOperationInput) {
+export async function saveOperationAction(input: SaveOperationInput): Promise<{ ok: true } | OperationWriteError> {
   if (!await mayRun(PERMISSIONS["operations.write"])) return FORBIDDEN;
   const result = await redactDbErrors("saveOperation", () => saveOperation(input));
   if (!("error" in result)) revalidatePath("/admin/operaciones", "layout");

@@ -6,15 +6,13 @@ import { redactDbErrors } from "../../../../../../lib/auth/session";
 import { PERMISSIONS } from "../../../../../../lib/content/permissions";
 import { VALIDATION, type ContentError } from "../../../../../../lib/content/programs";
 import { cancelBooking, cancelPassenger, completeSeparation, updateSeparation } from "../../../../../../lib/operations/bookings";
-import { saveBooking, type SaveBookingInput } from "../../../../../../lib/operations/composite";
+import { saveBooking, type OperationWriteError, type SaveBookingInput } from "../../../../../../lib/operations/composite";
 import { closeAirDeadline, closeDeadline } from "../../../../../../lib/operations/deadlines";
 import { addNote } from "../../../../../../lib/operations/notes";
 import { addMovement } from "../../../../../../lib/operations/quota";
 
 // Spec 019 B5/B6 for the departure detail. DB errors keep only operation + SQLSTATE (A-01).
-type Result = { ok: true } | (ContentError & { message?: string });
-/** Versioned writes return the next `departure_operations.version`. */
-type VersionedResult = { ok: true; operationVersion: number } | ContentError;
+type Result = { ok: true } | OperationWriteError;
 const FORBIDDEN: ContentError = { error: "forbidden" };
 const isObject = (input: unknown): input is object => typeof input === "object" && input !== null;
 const blankField = (input: unknown, key: string) =>
@@ -34,20 +32,12 @@ function forbidden(error: unknown) {
 /** On success every Operations view, the bell and the menu counter refresh (R6); the result never carries passenger data. */
 async function run(operation: string, write: () => Promise<object>): Promise<Result> {
   const result = await redactDbErrors(operation, write);
-  if ("error" in result) return result as ContentError;
+  if ("error" in result) return result as OperationWriteError;
   revalidatePath("/admin/operaciones", "layout");
   return { ok: true };
 }
 
-/** `run` for writes on `departure_operations.version` (ADR-005): only the new version goes back to the client. */
-async function runVersioned(operation: string, write: () => Promise<{ operationVersion: number } | ContentError>): Promise<VersionedResult> {
-  const result = await redactDbErrors(operation, write);
-  if ("error" in result) return result;
-  revalidatePath("/admin/operaciones", "layout");
-  return { ok: true, operationVersion: result.operationVersion };
-}
-
-/** D9: a booking with its new or edited passengers in one transaction, against `departureVersion` (new) or `bookingVersion` (R4). */
+/** Save the booking and its passengers in one transaction. */
 export async function saveBookingAction(input: SaveBookingInput): Promise<Result> {
   if (!await bookingsWriter()) return FORBIDDEN;
   if (!isObject(input)) return VALIDATION;
@@ -81,21 +71,22 @@ export async function cancelPassengerAction(input: { passengerId: string; versio
 }
 
 
-/** «Guardar nota» (bookings.write) against `departure_operations.version`. */
-export async function addNoteAction(input: { departureId: string; version: number; body: string }): Promise<VersionedResult> {
+/** «Guardar nota» (bookings.write). */
+export async function addNoteAction(input: { departureId: string; body: string }): Promise<Result> {
   if (!await bookingsWriter()) return FORBIDDEN;
   if (blankField(input, "body")) return VALIDATION;
-  return runVersioned("addNote", () => addNote(input));
+  const { departureId, body } = input;
+  return run("addNote", () => addNote({ departureId, body }));
 }
 
-/** «Registrar movimiento» (operations.movements) against `departures.version`; the reason is required (R5). */
+/** «Registrar movimiento» (operations.movements); the reason is required. */
 export async function addMovementAction(input: {
-  departureId: string; version: number; kind: "ampliacion" | "devuelto" | "no_devuelto"; delta: number; reason: string;
+  departureId: string; kind: "ampliacion" | "devuelto" | "no_devuelto"; delta: number; reason: string;
 }): Promise<Result> {
   if (!await movementsWriter()) return FORBIDDEN;
   if (blank(input)) return VALIDATION;
-  const { departureId, version, kind, delta, reason } = input;
-  return run("addMovement", () => addMovement({ departureId, version, kind, delta, reason }));
+  const { departureId, kind, delta, reason } = input;
+  return run("addMovement", () => addMovement({ departureId, kind, delta, reason }));
 }
 
 /**

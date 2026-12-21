@@ -52,7 +52,7 @@ test("a stale deadline rolls back the operation, quota, public state and audit",
   expect(await saveOperation({
     departureId, operationVersion: 1, initialQuota: 7, opState: "cerrada", reason: "Fin de ventas",
     deadlines: [{ label: "Transporte", dueOn: "2099-03-02" }, { deadlineId: deadline.id, version: 1, label: "Hotel nuevo", dueOn: "2099-03-02" }],
-  })).toEqual({ error: "conflict" });
+  })).toEqual({ error: "conflict", conflict: { record: "deadline", id: deadline.id } });
   expect(await db.select().from(departures).where(eq(departures.id, departureId))).toMatchObject([{ state: "publicado", quota: 5, version: 1 }]);
   expect(await db.select().from(departureOperations).where(eq(departureOperations.departureId, departureId)))
     .toMatchObject([{ initialQuota: 5, opState: "abierta", version: 1 }]);
@@ -78,7 +78,7 @@ test("closing retires and reopening republishes in the CMS", async () => {
 test("appends passengers in the order supplied in a single booking edit", async () => {
   const departureId = await publishedDeparture();
   const first = { name: "Ada" };
-  expect(await saveBooking({ departureId, departureVersion: 1, agency: "Agencia", passengers: [first] })).toEqual({ ok: true });
+  expect(await saveBooking({ departureId, agency: "Agencia", passengers: [first] })).toEqual({ ok: true });
   const [booking] = await getDb().select().from(bookings).where(eq(bookings.departureId, departureId));
 
   const added = [{ name: "Luis" }, { name: "Carla" }, { name: "Beatriz" }];
@@ -90,16 +90,56 @@ test("appends passengers in the order supplied in a single booking edit", async 
   });
 });
 
+test("R3: parallel booking saves only conflict when they edit the same passenger", async () => {
+  const db = getDb();
+  const departureId = await publishedDeparture();
+  expect(await saveBooking({ departureId, agency: "Agencia", passengers: [{ name: "Ada" }, { name: "Luis" }] })).toEqual({ ok: true });
+  const [booking] = await db.select().from(bookings).where(eq(bookings.departureId, departureId));
+  const [ada, luis] = await db.select().from(passengers).where(eq(passengers.bookingId, booking.id)).orderBy(passengers.name);
+  const target = { departureId, bookingId: booking.id };
+  const edit = (passenger: typeof ada, name: string) =>
+    saveBooking({ ...target, passengers: [{ passengerId: passenger.id, version: passenger.version, name }] });
+
+  const same = await Promise.all([edit(ada, "Ana"), edit(ada, "Alba")]);
+  expect(same).toContainEqual({ ok: true });
+  expect(same).toContainEqual({ error: "conflict", conflict: { record: "passenger", id: ada.id } });
+  const [current] = await db.select().from(passengers).where(eq(passengers.id, ada.id));
+  expect(current.version).toBe(2);
+  expect(await Promise.all([
+    edit(current, "Ada"), edit(luis, "Lucas"),
+    saveBooking({ ...target, passengers: [{ name: "Carlos" }] }),
+    saveBooking({ ...target, bookingVersion: booking.version, agency: "Nueva" }),
+  ])).toEqual(Array(4).fill({ ok: true }));
+  expect(await listBookings(departureId)).toMatchObject({ bookings: [{
+    agency: "Nueva", version: 2,
+    passengers: [{ name: "Ada", version: 3 }, { name: "Lucas", version: 2 }, { name: "Carlos", version: 1 }],
+  }] });
+});
+
+test("R3/R4: a stale shared version blocks changing total quota while deadline-only saves succeed", async () => {
+  const departureId = await publishedDeparture();
+  const [deadline] = await getDb().insert(operationDeadlines).values({
+    departureId, label: "Hotel", dueOn: "2099-03-01",
+  }).returning();
+  expect(await saveOperation({ departureId, operationVersion: 1, initialQuota: 7 })).toEqual({ ok: true });
+  expect(await Promise.all([
+    saveOperation({ departureId, operationVersion: 1, initialQuota: 8 }),
+    saveOperation({ departureId, deadlines: [{ deadlineId: deadline.id, version: 1, dueOn: "2099-03-04" }] }),
+    saveOperation({ departureId, deadlines: [{ label: "Transporte", dueOn: "2099-03-03" }] }),
+  ])).toEqual([{ error: "conflict", conflict: { record: "departure", id: departureId } }, { ok: true }, { ok: true }]);
+  expect(await getDb().select().from(departures).where(eq(departures.id, departureId))).toMatchObject([{ quota: 7 }]);
+});
+
 test("a stale passenger rolls back booking edits, passenger additions and available quota", async () => {
   const db = getDb();
   const departureId = await publishedDeparture();
-  expect(await saveBooking({ departureId, departureVersion: 1, agency: "Agencia", passengers: [{ name: "Ada" }] })).toEqual({ ok: true });
+  expect(await saveBooking({ departureId, agency: "Agencia", passengers: [{ name: "Ada" }] })).toEqual({ ok: true });
   const [booking] = await db.select().from(bookings).where(eq(bookings.departureId, departureId));
   const [passenger] = await db.select().from(passengers).where(eq(passengers.bookingId, booking.id));
   expect(await saveBooking({
     departureId, bookingId: booking.id, bookingVersion: booking.version, agency: "Otra",
     passengers: [{ name: "Luis" }, { passengerId: passenger.id, version: passenger.version + 1, name: "Ana" }],
-  })).toEqual({ error: "conflict" });
+  })).toEqual({ error: "conflict", conflict: { record: "passenger", id: passenger.id } });
   expect(await db.select().from(bookings).where(eq(bookings.id, booking.id))).toEqual([booking]);
   expect(await db.select().from(passengers).where(eq(passengers.bookingId, booking.id))).toEqual([passenger]);
   expect(await db.select().from(departures).where(eq(departures.id, departureId))).toMatchObject([{ quota: 4, version: 2 }]);
@@ -126,12 +166,12 @@ test("checks that edited deadlines, bookings and passengers belong to the select
 
   expect(await saveOperation({ departureId, operationVersion: 1, initialQuota: 6, deadlines: [
     { deadlineId: deadline.id, version: deadline.version, label: "Transporte", dueOn: "2099-03-05" },
-  ] })).toEqual({ error: "conflict" });
+  ] })).toEqual({ error: "conflict", conflict: { record: "deadline", id: deadline.id } });
   expect(await saveBooking({ departureId, bookingId: otherBooking.id, bookingVersion: otherBooking.version, agency: "Otra" }))
-    .toEqual({ error: "conflict" });
+    .toEqual({ error: "conflict", conflict: { record: "booking", id: otherBooking.id } });
   expect(await saveBooking({ departureId, bookingId: booking.id, bookingVersion: booking.version, agency: "Otra", passengers: [
     { passengerId: passenger.id, version: passenger.version, name: "Ana" },
-  ] })).toEqual({ error: "conflict" });
+  ] })).toEqual({ error: "conflict", conflict: { record: "passenger", id: passenger.id } });
   expect(await db.select().from(operationDeadlines).where(eq(operationDeadlines.id, deadline.id))).toEqual([deadline]);
   expect(await db.select().from(bookings).where(eq(bookings.id, booking.id))).toEqual([booking]);
   expect(await db.select().from(passengers).where(eq(passengers.id, passenger.id))).toEqual([passenger]);
@@ -145,6 +185,6 @@ test.each([
   session.role = role;
   expect(await saveOperation({ departureId, operationVersion: 1, internalPrice: 600 }))
     .toEqual(operation ? { ok: true } : { error: "forbidden" });
-  expect(await saveBooking({ departureId, departureVersion: 1, agency: "Agencia" }))
+  expect(await saveBooking({ departureId, agency: "Agencia" }))
     .toEqual(booking ? { ok: true } : { error: "forbidden" });
 });

@@ -16,11 +16,10 @@ import { formatTime } from "./format";
 // Spec 019 §2 «Notas e imágenes» (operaciones-next/components/departure-detail.tsx `Notes`): notes and private images (R7).
 
 type Attachment = DepartureDetail["attachments"][number];
-type UploadResult = { ok: true; version: number } | ContentError;
+type UploadResult = { ok: true } | ContentError;
 
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
-const CONFLICT = "Otra persona cambió esta salida. Se cargaron los datos actuales.";
 const ERRORS = {
   forbidden: "Tu rol no permite realizar esta acción.",
   failure: "No pudimos confirmar el cambio. Revisa los datos actuales antes de reintentar.",
@@ -53,14 +52,6 @@ export function NotesBoard({ detail, canWrite }: { detail: DepartureDetail; canW
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [image, setImage] = useState<Attachment | null>(null);
-  // Notes and images bump departure_operations.version; chain on the newest one known until the refresh brings it (ADR-005).
-  const [chained, setChained] = useState(row.operationVersion);
-  const version = Math.max(chained, row.operationVersion);
-
-  function conflict() {
-    toast(CONFLICT, "warning");
-    router.refresh();
-  }
 
   async function saveNote(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -69,15 +60,13 @@ export function NotesBoard({ detail, canWrite }: { detail: DepartureDetail; canW
     if (!body) return setError("Escribe una nota antes de guardarla.");
     setError("");
     setSaving(true);
-    const result = await addNoteAction({ departureId: row.departureId, version, body }).catch(() => null);
+    const result = await addNoteAction({ departureId: row.departureId, body }).catch(() => null);
     setSaving(false);
     if (result && "ok" in result) {
-      setChained(result.operationVersion);
       setNote("");
       toast("Nota guardada.");
-      router.refresh();
-    } else if (result?.error === "conflict") conflict();
-    else setError(result?.error === "forbidden" ? ERRORS.forbidden : ERRORS.failure);
+    } else setError(result?.error === "forbidden" ? ERRORS.forbidden : ERRORS.failure);
+    router.refresh();
   }
 
   async function upload(event: ChangeEvent<HTMLInputElement>) {
@@ -90,30 +79,24 @@ export function NotesBoard({ detail, canWrite }: { detail: DepartureDetail; canW
     }
     setError("");
     setUploading(true);
-    let current = version;
     let uploaded = 0;
     for (const file of files) {
       const form = new FormData();
       form.set("departureId", row.departureId);
-      form.set("version", String(current));
       form.set("file", file);
       const result = await fetch("/api/admin/operaciones/adjuntos", { method: "POST", body: form })
         .then((response) => response.json() as Promise<UploadResult>)
         .catch(() => null);
       if (result && "ok" in result) {
-        current = result.version;
         uploaded++;
         continue;
       }
-      if (result?.error === "conflict") conflict();
-      else if (result?.error === "validation") setError(`No pudimos procesar ${file.name}. Usa una imagen JPG, PNG o WebP de hasta 5 MB.`);
+      if (result?.error === "validation") setError(`No pudimos procesar ${file.name}. Usa una imagen JPG, PNG o WebP de hasta 5 MB.`);
       else setError(result?.error === "forbidden" ? ERRORS.forbidden : ERRORS.failure);
       break;
     }
-    setChained(current);
     setUploading(false);
-    if (!uploaded) return;
-    toast(uploaded === 1 ? "Imagen adjuntada." : "Imágenes adjuntadas.");
+    if (uploaded) toast(uploaded === 1 ? "Imagen adjuntada." : "Imágenes adjuntadas.");
     router.refresh();
   }
 

@@ -7,7 +7,7 @@
  * Props:
  * - `row` (OperationRow): the departure; `operationVersion` closes the computed T/L aéreo.
  * - `deadline` (DeadlineView): a stored one (`id` and its own `version`) or the computed T/L aéreo (`id: null`, `dueOn`).
- * - `onClose()`: unmounts the dialog (after a save or a conflict too).
+ * - `onClose()`: unmounts the dialog after a save or cancellation.
  *
  * Sends 016 `closeDeadline` / `closeAirDeadline` through `closeDeadlineAction` (R4); the action text is required.
  */
@@ -31,26 +31,34 @@ const ERRORS = {
 export function DeadlineActionEditor({ row, deadline, onClose }: { row: OperationRow; deadline: DeadlineView; onClose: () => void }) {
   const router = useRouter();
   const { toast } = useToast();
+  const [opened] = useState({ deadline, version: deadline.version ?? row.operationVersion });
+  const [retry, setRetry] = useState<number>();
   const [resolution, setResolution] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
+  const version = deadline.version ?? row.operationVersion;
+  const blocked = Boolean(deadline.closedAt) || !deadline.dueOn || retry === version;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending) return;
+    if (pending || blocked) return;
     const text = resolution.trim();
     if (!text) return setError("Describe la acción realizada.");
     setError("");
     setPending(true);
-    const result = await closeDeadlineAction(deadline.id !== null && deadline.version !== null
-      ? { deadlineId: deadline.id, version: deadline.version, resolution: text }
-      : { departureId: row.departureId, version: row.operationVersion, dueOn: deadline.dueOn ?? "", resolution: text }).catch(() => null);
+    const attempted = retry === undefined ? opened : { deadline, version };
+    const result = await closeDeadlineAction(attempted.deadline.id !== null
+      ? { deadlineId: attempted.deadline.id, version: attempted.version, resolution: text }
+      : { departureId: row.departureId, version: attempted.version, dueOn: attempted.deadline.dueOn ?? "", resolution: text }).catch(() => null);
     setPending(false);
-    if (result && "ok" in result) toast("Acción registrada.");
-    else if (result?.error === "conflict") toast("Otra persona cambió este plazo. Se cargaron los datos actuales.", "warning");
-    else return setError(result && result.error in ERRORS ? ERRORS[result.error as keyof typeof ERRORS] : ERRORS.failure);
     router.refresh();
-    onClose();
+    if (result && "ok" in result) {
+      toast("Acción registrada.");
+      onClose();
+    } else if (result?.error === "conflict") {
+      setRetry(attempted.version);
+      setError(opened.deadline.id === null ? "Otra persona cambió esta salida" : "Otra persona cambió este plazo");
+    } else setError(result && result.error in ERRORS ? ERRORS[result.error as keyof typeof ERRORS] : ERRORS.failure);
   }
 
   return (
@@ -58,9 +66,12 @@ export function DeadlineActionEditor({ row, deadline, onClose }: { row: Operatio
       footer={<>
         {error && <p role="alert" className="me-auto self-center text-sm text-rose-700">{error}</p>}
         <button type="button" className={buttonSecondary} onClick={onClose} disabled={pending}>Cancelar</button>
-        <button type="submit" form={FORM_ID} className={buttonPrimary} disabled={pending}>{pending ? "Guardando…" : "Guardar acción"}</button>
+        <button type="submit" form={FORM_ID} className={buttonPrimary} disabled={pending || blocked}>{pending ? "Guardando…" : "Guardar acción"}</button>
       </>}>
       <form id={FORM_ID} onSubmit={submit} noValidate className="grid gap-2">
+        {retry !== undefined && deadline.label !== opened.deadline.label && <p className="text-sm text-amber-800">Concepto actualizado · {deadline.label}</p>}
+        {retry !== undefined && deadline.dueOn !== opened.deadline.dueOn && <p className="text-sm text-amber-800">Fecha límite actualizada · {formatDate(deadline.dueOn)}</p>}
+        {deadline.closedAt && <p className="text-sm text-amber-800">El plazo ya se cerró. {deadline.resolution}</p>}
         <label className="grid gap-1 text-xs font-bold text-mt-secondary">
           Acción realizada
           <textarea name="resolution" className={field} rows={3} maxLength={550} required value={resolution} data-initial-focus

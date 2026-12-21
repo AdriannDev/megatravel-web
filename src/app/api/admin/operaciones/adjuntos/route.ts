@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { isSameOrigin } from "../../../../../lib/auth/same-origin";
 import { SESSION_COOKIE, redactDbErrors, validateSessionToken } from "../../../../../lib/auth/session";
 import { can } from "../../../../../lib/content/permissions";
-import { isId, isVersion, type ContentError } from "../../../../../lib/content/programs";
+import { isId, type ContentError } from "../../../../../lib/content/programs";
 import { uploadAttachment } from "../../../../../lib/operations/attachments";
 
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
@@ -44,23 +44,22 @@ export async function POST(request: Request) {
   if (!body) return fail(413, "validation");
   const form = await new Response(body, { headers: { "content-type": contentType } }).formData().catch(() => null);
   const departureId = form?.get("departureId");
-  const initialVersion = Number(form?.get("version"));
   const files = form?.getAll("file") ?? [];
-  if (!isId(departureId) || !isVersion(initialVersion) || !files.length || !files.every((file) => file instanceof File)) {
+  if (!isId(departureId) || !files.length || !files.every((file) => file instanceof File)) {
     return fail(400, "validation");
   }
   if (files.some((file) => file.size > MAX_IMAGE_BYTES)) return fail(413, "validation");
   if (files.some((file) => file.size === 0 || !IMAGE_TYPES.includes(file.type))) return fail(400, "validation");
 
-  let version = initialVersion;
+  let uploaded = false;
   try {
     for (const file of files) {
-      const result = await redactDbErrors("uploadAttachment", () => uploadAttachment({ departureId, version, file }));
+      const result = await redactDbErrors("uploadAttachment", () => uploadAttachment({ departureId, file }));
       if ("error" in result) return fail(errorStatus[result.error], result.error);
-      version = result.operationVersion;
+      uploaded = true;
     }
-    return Response.json({ ok: true, version }, { status: 201 });
+    return Response.json({ ok: true }, { status: 201 });
   } finally {
-    if (version !== initialVersion) revalidatePath("/admin/operaciones", "layout");
+    if (uploaded) revalidatePath("/admin/operaciones", "layout");
   }
 }
