@@ -194,7 +194,7 @@ function Presentation({ program, departures, contact, shareUrl, downloads, media
                   const src = safeHttpsUrl(logoUrl);
                   if (!src) return <span key={name} className="text-xs font-bold text-home-navy">{name}</span>;
                   return <Image key={name} src={src} alt={name} width={120} height={28}
-                    className="h-7 max-w-full object-contain print:[print-color-adjust:exact]"
+                    className="h-7 w-auto min-w-0 max-w-[120px] object-contain print:[print-color-adjust:exact]"
                     style={logoBg && /^#[0-9a-f]{6}$/i.test(logoBg) ? { backgroundColor: logoBg } : undefined} />;
                 })}
                 {program.airRoute?.trim() && <p className="basis-full text-xs leading-[15px] text-home-catalog-muted">{program.airRoute}</p>}

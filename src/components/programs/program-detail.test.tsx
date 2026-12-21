@@ -181,6 +181,14 @@ test("shows an accessible logo and a text-only carrier beside the flight label, 
   expect(row).toContain(">Iberia<");
 });
 
+test("sizes airline logos by aspect ratio and only uses 120px as a width limit", () => {
+  const row = between(render(), "Vuelo incluido", "Lima – Atenas");
+  const classes = row.match(/<img[^>]*class="([^"]*)"/)?.[1].split(" ") ?? [];
+  expect(classes).toEqual(expect.arrayContaining(["h-7", "w-auto", "max-w-[120px]"]));
+  expect(classes).not.toContain("w-[120px]");
+  expect(classes).not.toContain("w-30");
+});
+
 test("keeps several airline logos in order and falls back to text for an unusable logo", () => {
   const html = render({ airlines: [
     { name: "Iberia", iata: "IB", logoUrl: "https://media.example/aerolineas/ib.png", logoBg: null },
