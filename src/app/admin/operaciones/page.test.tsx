@@ -156,6 +156,8 @@ test("published fares use their own inventory and omit block priorities", async 
   expect(html).toMatch(/Sillas disponibles.*>4<\/strong>/);
   expect(html).toMatch(/Sillas vendidas<.*?>3<\/strong>/);
   expect(html).toMatch(/Sillas separadas<.*?>2<\/strong>/);
+  expect(html).toContain("Abril de 2027: Tarifa publicada, 3 sillas vendidas y 4 disponibles (referencial).");
+  expect(html).toMatch(/Distribución de salidas<\/h2><p[^>]*>Tarifa publicada</);
   expect(html).toContain("2 salidas: Disponibles 1, Vendidos 0, Cerrados y anulados 0, Sin cupo 1.");
   expect(dataRows(html)).toBe(0);
 });
@@ -186,10 +188,11 @@ test("R1 «Prioridades comerciales» shows the first 7 pending alerts and links 
 
 test("UX4 R10 each chart panel carries a textual summary and a same-height placeholder until it loads", async () => {
   const html = await render();
-  expect(html).toMatch(/Venta de sillas por mes de salida.*Bloqueos activos · cupo vigente/);
-  expect(html).toContain("Marzo de 2027: 15 sillas vendidas y 15 disponibles. Abril de 2027: 2 sillas vendidas y 10 disponibles.");
+  expect(html).toMatch(/Venta de sillas por mes de salida.*Bloqueos y tarifa publicada/);
+  expect(html).toContain("Marzo de 2027: Bloqueos, 15 sillas vendidas y 15 disponibles. Tarifa publicada, 0 sillas vendidas y 0 disponibles (referencial). Abril de 2027: Bloqueos, 2 sillas vendidas y 10 disponibles.");
   expect(html).toMatch(/Distribución de salidas.*Bloqueos y tarifa publicada/);
   expect(html).toContain("5 salidas: Disponibles 2, Vendidos 1, Cerrados y anulados 1, Sin cupo 1.");
+  expect(html).toContain("5 salidas · Bloqueos 4 · Tarifa publicada 1");
   expect(html.match(/data-chart-placeholder/g)).toHaveLength(3);
 });
 
@@ -197,9 +200,16 @@ test("R1 empty states for charts and priorities", async () => {
   vi.mocked(listOperationRows).mockResolvedValue([]);
   vi.mocked(listAlerts).mockResolvedValue([]);
   const html = await render();
-  expect(html).toContain("Sin bloqueos activos en este período.");
+  expect(html).toContain("Sin bloqueos activos ni salidas de tarifa publicada en este período.");
   expect(html).toContain("Sin salidas en este período.");
   expect(html).toContain("Sin plazos para mostrar en esta vista.");
   expect(html).not.toContain("data-chart-placeholder");
   expect(html).toContain("0 de 0 sillas vigentes");
+});
+
+test("Bloqueos scopes both chart summaries and keeps closed departures in distribution", async () => {
+  const html = await render({ tipo: "bloqueo", mes: "2027-04" });
+  expect(html).toContain("Abril de 2027: Bloqueos, 2 sillas vendidas y 10 disponibles.");
+  expect(html).toContain("2 salidas: Disponibles 1, Vendidos 0, Cerrados y anulados 1, Sin cupo 0.");
+  expect(html).toMatch(/Distribución de salidas<\/h2><p[^>]*>Bloqueos</);
 });

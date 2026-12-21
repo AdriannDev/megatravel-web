@@ -92,8 +92,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         ) : documents}
       </div>
       <div className="grid grid-cols-[minmax(0,1.7fr)_minmax(245px,1fr)] gap-[13px]">
-        <MonthlySeatsPanel data={monthly.map((point) => ({ month: point.month, ...point[primaryType] }))} />
-        <DistributionPanel counts={distribution.counts} />
+        <MonthlySeatsPanel data={monthly} type={type} />
+        <DistributionPanel {...distribution} type={type} />
       </div>
       <DimensionPanel key={dimension} dimension={dimension} month={month} type={type} groups={groups} />
       <Panel
