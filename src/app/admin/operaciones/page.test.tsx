@@ -5,14 +5,18 @@ import { listAlerts } from "../../../lib/operations/alert-list";
 import { bookingStats } from "../../../lib/operations/booking-stats";
 import { listOperationRows } from "../../../lib/operations/rows";
 import { alertItem, operationRow, pct, ROLES } from "./_dashboard/fixtures";
+import { MonthFilter } from "./_dashboard/month-filter";
+import { DashboardFilters } from "./_dashboard/type-filter";
 import DashboardPage from "./page";
 
 vi.mock("../../../lib/auth/dal", () => ({ verifySession: vi.fn() }));
 vi.mock("../../../lib/operations/rows", () => ({ listOperationRows: vi.fn() }));
 vi.mock("../../../lib/operations/alert-list", () => ({ listAlerts: vi.fn() }));
 vi.mock("../../../lib/operations/booking-stats", () => ({ bookingStats: vi.fn() }));
+const replace = vi.fn();
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace: vi.fn() }), usePathname: () => "/admin/operaciones", redirect: vi.fn(),
+  useRouter: () => ({ replace }), usePathname: () => "/admin/operaciones", redirect: vi.fn(),
+  useSearchParams: () => new URLSearchParams("mes=2027-04&tipo=bloqueo&ver=zona"),
 }));
 
 const rows = [
@@ -49,10 +53,10 @@ afterEach(() => vi.resetAllMocks());
 
 test.each(ROLES)("R1 R14 %s sees the eight KPIs and only bookings.view can follow the documents link", async (role) => {
   vi.mocked(verifySession).mockResolvedValue({ userId: "user-1", role } as Awaited<ReturnType<typeof verifySession>>);
-  const html = await render();
+  const html = await render({ tipo: "bloqueo" });
   expect(html).toContain("Dashboard de operaciones");
   expect(html).toMatch(new RegExp(`Avance de ventas.*${pct(17 / 42)}.*17 de 42 sillas vigentes`));
-  expect(html).toMatch(/Sillas disponibles.*>25<\/strong>.*Sobre los bloqueos activos/);
+  expect(html).toMatch(/Sillas disponibles.*>25<\/strong>.*Bloqueos/);
   expect(html).toMatch(/Salidas prioritarias.*>2<\/strong>.*Alertas negras o rojas/);
   expect(html).toMatch(/Sillas por gestionar.*>10<\/strong>.*Disponibles en salidas prioritarias/);
   expect(listAlerts).toHaveBeenCalledWith("user-1");
@@ -60,6 +64,37 @@ test.each(ROLES)("R1 R14 %s sees the eight KPIs and only bookings.view can follo
   expect(html).toMatch(/Reservas activas<.*?>4<\/strong>/);
   expect(html).toMatch(/Pasajeros con documentos por revisar<.*?>3<\/strong>/);
   expect(html.includes('href="/admin/operaciones/reservas"')).toBe(role !== "marketing");
+});
+
+test("changing or clearing a filter preserves the other filters without scrolling", () => {
+  const [month, type] = DashboardFilters({ month: "2027-04", months: ["2027-04"], type: "bloqueo" }).props.children;
+  const select = MonthFilter(month.props).props.children[1];
+  select.props.onChange({ target: { value: "" } });
+  expect(replace).toHaveBeenCalledWith("/admin/operaciones?tipo=bloqueo&ver=zona", { scroll: false });
+  type.props.children[1].props.onChange({ target: { value: "tarifa_publicada" } });
+  expect(replace).toHaveBeenCalledWith("/admin/operaciones?mes=2027-04&tipo=tarifa_publicada&ver=zona", { scroll: false });
+});
+
+test("Todos shows both subtotals but never pools the two capacities", async () => {
+  vi.mocked(listOperationRows).mockResolvedValue([
+    operationRow({ guaranteed: 10, sold: 4, held: 2, available: 4 }),
+    operationRow({ type: "tarifa_publicada", guaranteed: 9, sold: 2, held: 1, available: 6 }),
+  ]);
+  vi.mocked(bookingStats).mockImplementation(async ({ type }) => type === "tarifa_publicada"
+    ? { ...blockStats, activeBookings: 3, documentsToReview: 2 } : blockStats);
+  const html = await render();
+  expect(html).toContain('value="todos" selected="">Todos</option><option value="bloqueo">Bloqueos</option><option value="tarifa_publicada">Tarifa publicada</option>');
+  for (const [label, total, blocks, fares] of [
+    ["Sillas vendidas", 6, 4, 2], ["Sillas separadas", 3, 2, 1],
+    ["Reservas activas", 7, 4, 3], ["Pasajeros con documentos por revisar", 5, 3, 2],
+  ]) {
+    expect(html).toMatch(new RegExp(`${label}.*?>${total}</strong><small[^>]*>Bloqueos ${blocks} · Tarifa publicada ${fares}<`));
+  }
+  expect(html).toContain(`Tarifa publicada: ${pct(2 / 9)} (referencial)`);
+  expect(html).toContain("Tarifa publicada: 6 (referencial)");
+  expect(html).toMatch(/Avance de ventas.*?Bloqueos.*?40%.*?4 de 10 sillas vigentes/);
+  expect(html).toMatch(/Sillas disponibles.*?Bloqueos.*?>4<\/strong>/);
+  expect(html.match(/Solo bloqueos/g)).toHaveLength(3);
 });
 
 test("R13 R14 the selected month scopes the booking query, seats and default airline table", async () => {
@@ -112,6 +147,12 @@ test("published fares use their own inventory and omit block priorities", async 
   ]);
   const html = await render({ tipo: "tarifa_publicada", mes: "2027-04", ver: "agencia" });
   expect(html).toContain("3 de 9 sillas vigentes");
+  expect(html).toContain('value="tarifa_publicada" selected=""');
+  expect(html.match(/No aplica a tarifa publicada/g)).toHaveLength(3);
+  expect(html).not.toContain("Ver todas las alertas");
+  expect(html).toMatch(/Avance de ventas.*?<small[^>]*>Tarifa publicada \(referencial\)/);
+  expect(html).toMatch(/Sillas disponibles.*?>4<\/strong><small[^>]*>Tarifa publicada \(referencial\)/);
+  expect(html).toMatch(/Sillas vendidas.*?>3<\/strong><small[^>]*>Tarifa publicada/);
   expect(html).toMatch(/Sillas disponibles.*>4<\/strong>/);
   expect(html).toMatch(/Sillas vendidas<.*?>3<\/strong>/);
   expect(html).toMatch(/Sillas separadas<.*?>2<\/strong>/);

@@ -11,7 +11,7 @@ import { buttonSecondary } from "../_ui/styles";
 import { DistributionPanel, MonthlySeatsPanel } from "./_dashboard/chart-panels";
 import { DimensionPanel } from "./_dashboard/dimension-panel";
 import { dashboardFilters, formatPct } from "./_dashboard/format";
-import { MonthFilter } from "./_dashboard/month-filter";
+import { DashboardFilters } from "./_dashboard/type-filter";
 import { AlertTable } from "./_ui/alert-table";
 import { Metric } from "./_ui/metric";
 import { Panel } from "./_ui/panel";
@@ -44,8 +44,20 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         : { bloqueo: seatsBy(view, dimension), tarifa_publicada: seatsBy(view, dimension, "tarifa_publicada") },
     type,
   );
+  const all = type === "todos";
+  const faresOnly = type === "tarifa_publicada";
+  const typeLabel = faresOnly ? "Tarifa publicada" : "Bloqueos";
+  const detail = (count: ReturnType<typeof countByType>, hint: string) => all
+    ? `Bloqueos ${count.bloqueo} · Tarifa publicada ${count.tarifa_publicada}`
+    : `${typeLabel} · ${hint}`;
+  const capacity = (fare: string | number, hint: string) => all
+    ? `Tarifa publicada: ${fare} (referencial)`
+    : `${typeLabel}${faresOnly ? " (referencial)" : ""} · ${hint}`;
+  const ratio = `${totals.sold} de ${totals.current} sillas vigentes`;
+  const notApplicable = "No aplica a tarifa publicada";
+  const priorityMessage = <span className="block text-sm tracking-normal">{notApplicable}</span>;
   const documents = (
-    <Metric label="Pasajeros con documentos por revisar" value={documentsToReview.total} detail="Pendientes o vencidos" icon={FileSearch} tone="orange" />
+    <Metric label="Pasajeros con documentos por revisar" value={documentsToReview.total} detail={detail(documentsToReview, "Pendientes o vencidos")} icon={FileSearch} tone="orange" />
   );
   const priorities = type === "tarifa_publicada" ? []
     : filterMonth(alerts, month || undefined).filter(({ level, programType }) => programType === "bloqueo" && PENDING.has(level));
@@ -55,16 +67,24 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       <PageHeader
         title="Dashboard de operaciones"
         description="Avance de ventas, estado de las salidas y próximos plazos de devolución."
-        actions={<MonthFilter value={month} months={months} />}
+        actions={<DashboardFilters month={month} months={months} type={type} />}
       />
       <div className="grid grid-cols-4 gap-[11px]">
-        <Metric label="Avance de ventas" value={formatPct(totals.progress)} detail={`${totals.sold} de ${totals.current} sillas vigentes`} icon={ChartNoAxesColumnIncreasing} />
-        <Metric label="Sillas disponibles" value={totals.free} detail="Sobre los bloqueos activos" icon={CircleCheck} tone="green" />
-        <Metric label="Salidas prioritarias" value={totals.urgent} detail="Alertas negras o rojas" icon={CircleAlert} tone="orange" />
-        <Metric label="Sillas por gestionar" value={totals.exposed} detail="Disponibles en salidas prioritarias" icon={Ticket} tone="orange" />
-        <Metric label="Sillas vendidas" value={sold.total} detail="Sobre los bloqueos activos" icon={Armchair} />
-        <Metric label="Sillas separadas" value={held.total} detail="Pendientes de venta" icon={Bookmark} />
-        <Metric label="Reservas activas" value={activeBookings.total} detail="Sin incluir separaciones" icon={ClipboardList} />
+        <Metric
+          label={all ? "Avance de ventas · Bloqueos" : "Avance de ventas"}
+          value={<>{formatPct(totals.progress)}{all && <span className="ml-2 inline-block text-xs font-normal tracking-normal text-mt-secondary">{ratio}</span>}</>}
+          detail={capacity(formatPct(seats.tarifa_publicada.progress), ratio)}
+          icon={ChartNoAxesColumnIncreasing}
+        />
+        <Metric label={all ? "Sillas disponibles · Bloqueos" : "Sillas disponibles"} value={totals.free}
+          detail={capacity(seats.tarifa_publicada.free, "Salidas activas")} icon={CircleCheck} tone="green" />
+        <Metric label="Salidas prioritarias" value={faresOnly ? priorityMessage : totals.urgent}
+          detail={faresOnly ? "" : "Solo bloqueos · Alertas negras o rojas"} icon={CircleAlert} tone="orange" />
+        <Metric label="Sillas por gestionar" value={faresOnly ? priorityMessage : totals.exposed}
+          detail={faresOnly ? "" : "Solo bloqueos · Disponibles en salidas prioritarias"} icon={Ticket} tone="orange" />
+        <Metric label="Sillas vendidas" value={sold.total} detail={detail(sold, "Salidas activas")} icon={Armchair} />
+        <Metric label="Sillas separadas" value={held.total} detail={detail(held, "Pendientes de venta")} icon={Bookmark} />
+        <Metric label="Reservas activas" value={activeBookings.total} detail={detail(activeBookings, "Sin incluir separaciones")} icon={ClipboardList} />
         {can("bookings.view", role) ? (
           <Link href="/admin/operaciones/reservas" className="grid rounded-2xl hover:ring-2 hover:ring-mt-blue">
             {documents}
@@ -78,10 +98,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       <DimensionPanel key={dimension} dimension={dimension} month={month} type={type} groups={groups} />
       <Panel
         title="Prioridades comerciales"
-        subtitle="Ordenadas por fecha límite"
-        actions={<Link href="/admin/operaciones/alertas" className={buttonSecondary}>Ver todas las alertas</Link>}
+        subtitle={faresOnly ? notApplicable : "Solo bloqueos · Ordenadas por fecha límite"}
+        actions={!faresOnly && <Link href="/admin/operaciones/alertas" className={buttonSecondary}>Ver todas las alertas</Link>}
       >
-        <AlertTable rows={priorities} limit={7} />
+        {!faresOnly && <AlertTable rows={priorities} limit={7} />}
       </Panel>
     </main>
   );
