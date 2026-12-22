@@ -32,14 +32,14 @@ const program: ProgramJson = {
 };
 
 test("projects the web title, MTPE, price and saved timestamp", () => {
-  expect(projectProgramsApiSummary({ program, text: "" }, origin)).toBeNull();
-  expect(projectProgramsApiSummary({ program, text: "", lastModified: stamp }, origin)).toEqual({
+  expect(projectProgramsApiSummary({ program, words: [] }, origin)).toBeNull();
+  expect(projectProgramsApiSummary({ program, words: [], lastModified: stamp }, origin)).toEqual({
     code: 42, title: "Viaje sintético", canonicalUrl: `${origin}/programas/42-viaje-sintetico`, lastModified: stamp.toISOString(), fromPrice: 88,
   });
 });
 
 test("only emits the exact full v1 keys, including nested objects", () => {
-  const summary = projectProgramsApiSummary({ program, text: "", lastModified: stamp }, origin)!;
+  const summary = projectProgramsApiSummary({ program, words: [], lastModified: stamp }, origin)!;
   const image = { url: "https://media.example/stored.webp", alt: "Alt sintético", id: "private-image" };
   const tour = { name: "Tour sintético", body: "Texto sintético", city: "Ciudad", amount: null, imageUrl: image.url, id: "private-tour" };
   const detail = projectProgramsApiDetail(summary, { ...program,
@@ -74,7 +74,7 @@ test("only emits the exact full v1 keys, including nested objects", () => {
 });
 
 test("projects only the selected sections and retains the common fields", () => {
-  const summary = projectProgramsApiSummary({ program, text: "", lastModified: stamp }, origin)!;
+  const summary = projectProgramsApiSummary({ program, words: [], lastModified: stamp }, origin)!;
   expect(projectProgramsApiDetail(summary, program, ["itinerario", "precios"], {})).toEqual({
     ...summary, rates: program.rates, supplements: program.supplements, rateNotes: [], supplementNotes: [], itinerary: program.itinerary,
   });

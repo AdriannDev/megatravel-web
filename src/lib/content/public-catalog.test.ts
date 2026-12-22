@@ -32,6 +32,57 @@ const program = (code: number, extra: Partial<ProgramJson> = {}): ProgramJson =>
 const codes = (result: { items: ProgramJson[] }) => result.items.map((item) => item.code);
 const flashId = "00000000-0000-4000-8000-000000000001";
 
+describe("catalog search over assigned program data", () => {
+  const snapshot = [
+    indexProgram(program(10038, {
+      title: "Riviera Francesa", cities: ["Roma", "Estambul"], countries: ["Italia"], zones: ["Mediterráneo"],
+      destination: "Costa Azul", airlines: ["Turkish Airlines"], tier: "estandar",
+      excludes: ["Propinas"], requirements: ["Pasaporte"], conditions: ["Reembolsable"],
+      rateNotes: ["Temporada"], supplementNotes: ["Ocupación"], flightLabel: "Vuelo incluido", airRoute: "Lima-Estambul",
+    }), ["TK"]),
+    indexProgram(program(20001, { title: "Escapada Romántica", countries: ["Francia"], airlines: ["Turkish Airlines"], tier: "confort" })),
+    indexProgram(program(100380, { title: "Aroma de Mad/Mad 10038", tier: "plus" })),
+  ];
+  const search = (q: string) => codes(filterCatalogSnapshot(snapshot, parseCatalogParams({ q })));
+
+  test.each([
+    ["city", "roma", [10038]],
+    ["country", "italia", [10038]],
+    ["zone with different case and accents", "MEDITERRANEO", [10038]],
+    ["destination", "costa azul", [10038]],
+    ["title words separated by punctuation in the query", "riviera/francesa", [10038]],
+    ["title word next to punctuation in the data", "mad", [100380]],
+    ["airline name", "turkish airlines", [10038, 20001]],
+    ["airline IATA code", "TK", [10038]],
+    ["Estándar tier", "Estándar", [10038]],
+    ["Confort tier", "Confort", [20001]],
+    ["Plus tier", "Plus", [100380]],
+    ["unknown exact word with a valid prefix", "estam", [10038]],
+    ["substring with no valid prefix", "oma", []],
+    ["two terms in different fields", "roma turkish", [10038]],
+    ["two terms that would only match together using a prefix", "roma francia", []],
+    ["literal MTPE number", "10038", [10038]],
+    ["uppercase MTPE code", "MTPE-10038", [10038]],
+    ["lowercase MTPE code", "mtpe-10038", [10038]],
+    ["MTPE code with punctuation and another term", '"MTPE-10038", turkish', [10038]],
+    ["partial MTPE number", "1003", []],
+    ["partial prefixed MTPE code", "mtpe-1003", []],
+    ["empty query", "", [10038, 20001, 100380]],
+    ["punctuation-only query", '"«»!? /', [10038, 20001, 100380]],
+  ])("searches by %s", (_, q, expected) => {
+    expect(search(q)).toEqual(expected);
+  });
+
+  test.each(["propinas", "pasaporte", "reembolsable", "temporada", "ocupacion", "vuelo", "lima"])(
+    "ignores the unassigned word %s", (q) => expect(search(q)).toEqual([]),
+  );
+
+  test("an exact word takes precedence across the snapshot before applying filters", () => {
+    const result = filterCatalogSnapshot(snapshot, parseCatalogParams({ q: "roma", pais: "Francia" }));
+    expect(codes(result)).toEqual([]);
+  });
+});
+
 describe("filterCatalogSnapshot (R11–R13)", () => {
   test("25 matches give pages of 12, 12 and 1; out-of-range pages clamp to the last one", () => {
     const snapshot = Array.from({ length: 25 }, (_, index) => indexProgram(program(1000 + index)));
@@ -253,7 +304,7 @@ describe("listPublishedCatalog against PostgreSQL (R9–R11, R15, R18)", () => {
     await conn().insert(programCardPromotions).values({ programId: a.id, promotionId: flash.id, position: 1 });
     await conn().insert(itineraryDays).values({ programId: a.id, day: 1, title: "Estambul", body: "Visita a Capadocia en globo" });
     await conn().insert(programHotels)
-      .values({ programId: a.id, country: "Turquía", city: "Estambul", hotel: "Hôtel Lumière", hotelCategory: "Primera", position: 0 });
+      .values({ programId: a.id, country: "Turquía", city: "Bursa", hotel: "Hôtel Lumière", hotelCategory: "Primera", position: 0 });
     await conn().insert(programListItems).values({ programId: a.id, kind: "incluye", body: "Vuelos internacionales", position: 0 });
     await conn().insert(optionalTours).values({ programId: a.id, name: "Paseo nocturno", body: "Amanecer sobre Göreme", position: 0 });
     // 005 R13: a safe card for 10038 and the draft, an unsafe key for 110038 (left out), none for 20001.
@@ -388,22 +439,23 @@ describe("listPublishedCatalog against PostgreSQL (R9–R11, R15, R18)", () => {
 
   const search = async (raw: RawCatalogParams) => codes(await listPublishedCatalog(raw));
   test.each([
-    ["an itinerary day", "capadocia", [10038]],
-    ["a hotel without accents", "LUMIERE", [10038]],
+    ["a city only in the itinerary", "capadocia", []],
+    ["a city only on a hotel", "bursa", []],
+    ["a hotel without accents", "LUMIERE", []],
     ["a city prefix", "Estam", [10038]],
-    ["a note", "vigencia", [10038]],
-    ["an optional tour", "goreme", [10038]],
-    ["an included item", "internacionales", [10038]],
+    ["a note", "vigencia", []],
+    ["an optional tour", "goreme", []],
+    ["an included item", "internacionales", []],
     ["an airline name", "turkish airlines", [10038]],
     ["an airline IATA code", "TK", [10038]],
-    ["a cruise line", "MSC", [20001]],
+    ["a cruise line", "MSC", []],
     ["a zone", "mediterraneo", [10038]],
     ["a destination", "mar oriental", [20001]],
     ["a country", "bahamas", [20001]],
     ["the code with prefix, not a code containing it", "mtpe-10038", [10038]],
     ["the code alone", "10038", [10038]],
     ["the longer code", "MTPE-110038", [110038]],
-    ["two terms in different fields", "estambul globo", [10038]],
+    ["two terms in different fields", "estambul turkish", [10038]],
     ["a term that is missing", "estambul caribe", []],
     ["a draft-only country", "islandia", []],
     ["quotes and SQL", `"estambul" '; drop table programs; --`, []],
@@ -445,7 +497,7 @@ const PROGRAMS = 300;
 const DEPARTURES = 20;
 const LIMIT_MS = 500;
 const QUERIES = [
-  {}, { q: "estambul" }, { q: "hotel 150 dia" }, { q: "mtpe-50150" }, { pais: "País 7", mes: "2027-06" },
+  {}, { q: "estambul" }, { q: "circuito estam" }, { q: "mtpe-50150" }, { pais: "País 7", mes: "2027-06" },
   { zona: "Zona 2", orden: "precio_asc", pagina: "5" }, { promocion: "activas", crucero: "1" }, { q: "ausente" },
   { pais: ["País 1", "País 2", "País 3"], categoria: "confort", aerolinea: "Aerolínea 1", mes: "2027-05" },
   { promocion: ["nuevo", "FLASH SALE"], naviera: "Naviera 2", zona: ["Zona 1", "Zona 3"] },
