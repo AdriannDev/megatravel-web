@@ -41,6 +41,14 @@ const caption = (tree: Element) => textOf(findAll(tree, (element) => element.pro
 const bodyRows = (tree: Element) => findAll(tree, (element) => element.type === "tr" && element.props["data-departure"] !== undefined)
   .map((element) => element.props["data-departure"]);
 
+test("colors the MTPE bar for an uppercase zone without accents", () => {
+  const row = operationRow({ zone: { id: "z1", name: "SUR AMERICA" } });
+  const { tree } = mount({ rows: [row] });
+  const [cell] = findAll(tree, (element) => element.type === "td" && textOf(element) === row.mtpe);
+  const [bar] = findAll(cell, (element) => element.props["aria-hidden"] === "true");
+  expect(bar.props.style).toMatchObject({ backgroundColor: "#50b848" });
+});
+
 test("wraps full-length text inside the PT and Cantidad PT grid columns", () => {
   const pt = "A".repeat(80);
   const ptQty = "B".repeat(80);
