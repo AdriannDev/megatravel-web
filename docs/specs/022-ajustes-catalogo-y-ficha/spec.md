@@ -44,6 +44,7 @@ Pedidos por el responsable durante la ronda de comentarios en `develop`.
 | **R18** | Cuadro de fechas de salida | Cabecera 17 px, «Salidas {año}» 12 px, meses 15 px, días 14,5 px y «Ver salidas con precios» 15 px. |
 | **R19** | Blog en la ficha | La sección de blog del catálogo aparece también en la ficha, entre «Programas relacionados» y «Condiciones», con el ancho y los márgenes de la ficha. Sin artículos o con un fallo de lectura no se muestra y la ficha sigue disponible. No se imprime ni añade pestaña al menú de la ficha. |
 | **R20** | Buscador por datos asignados | Busca solo en ciudades, países, zona, destino, nombre, aerolínea (nombre y código IATA), categoría y código MTPE. No cuentan itinerario, hoteles, notas, opcionales ni programas relacionados. Compara palabras completas, sin distinguir mayúsculas ni tildes. Si ningún programa tiene la palabra completa, vale el comienzo («estam» encuentra Estambul). Varias palabras deben cumplirse todas. |
+| **R21** | Salto a las salidas | «Ver salidas con precios», «Salidas» y cualquier enlace a `#salidas` dejan visible el título «Elige tu fecha de salida», por debajo del menú fijo en tableta y escritorio y separado del borde superior en móvil. El foco sigue pasando al título. |
 
 ## No debe cambiar
 
