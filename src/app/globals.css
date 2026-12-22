@@ -223,8 +223,12 @@
   --mt-sidebar-collapsed-width: 74px;
 }
 
-/* Solo con sesión: el marco existe cuando el layout pinta el menú (#menu-admin); /admin/login queda igual. */
 @layer base {
+  :where(button:enabled:not([aria-disabled="true"], .mt-cms, .mt-cms *)) {
+    cursor: pointer;
+  }
+
+  /* Solo con sesión: el marco existe cuando el layout pinta el menú (#menu-admin); /admin/login queda igual. */
   .mt-cms:has(#menu-admin) {
     --font-sans: var(--font-admin-body);
     font-family: var(--font-admin-body);

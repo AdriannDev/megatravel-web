@@ -57,7 +57,7 @@ function mount(page: import("./ga4-analytics").AnalyticsPage | null = home, id: 
 }
 
 function choose(accepted: boolean) {
-  privacy.savePreferences({ analytics: accepted, social: false });
+  privacy.savePreferences({ analytics: accepted });
 }
 
 function events() {

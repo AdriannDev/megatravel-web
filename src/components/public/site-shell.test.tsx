@@ -4,8 +4,15 @@ import { expect, test } from "vitest";
 import { HeroBenefits } from "./hero-benefits";
 import { PublicShell } from "./site-shell";
 
-test.each(["home", "detail", "default"] as const)("keeps privacy settings available in the %s footer without GA", (variant) => {
-  const html = renderToStaticMarkup(<PublicShell variant={variant}><p>Viajes</p></PublicShell>);
+test.each(["home", "detail", "default"] as const)("omits privacy settings and empty slots in the %s footer without GA", (variant) => {
+  const html = renderToStaticMarkup(<PublicShell analytics={null} variant={variant}><p>Viajes</p></PublicShell>);
+  expect(html).not.toMatch(/Preferencias de cookies|googletagmanager|Configurar|<li><\/li>/);
+  if (variant === "default") expect(html).not.toContain("<footer");
+});
+
+test.each(["home", "detail", "default"] as const)("offers settings in the %s footer with GA", (variant) => {
+  const analytics = { measurementId: "G-ABCDEFGHIJ", page: { kind: "home", canonicalUrl: "https://example.org/" } } as const;
+  const html = renderToStaticMarkup(<PublicShell analytics={analytics} variant={variant}><p>Viajes</p></PublicShell>);
   expect(html).toMatch(/<footer.*Preferencias de cookies.*<\/footer>/);
   expect(html).not.toMatch(/googletagmanager|Configurar/);
 });
@@ -38,7 +45,7 @@ test("Task 2 P2: the header always ends with «Equipo comercial», on the protot
 test("shares home navigation and places the passed content in a single main landmark", () => {
   const html = renderToStaticMarkup(<PublicShell><h1>Viajes</h1></PublicShell>);
   expect(html).toMatch(/<header\b.*href="\/">Megatravel<\/a>.*<nav\b.*href="\/">Catálogo<\/a>.*<\/header>/);
-  expect(html).toMatch(/<main\b[^>]*><h1>Viajes<\/h1><\/main><footer\b/);
+  expect(html).toMatch(/<main\b[^>]*><h1>Viajes<\/h1><\/main>/);
   expect(html).not.toContain("Contacto comercial");
   expect(html).not.toMatch(/font-home|Ir al catálogo|¿Tienes consultas\?/);
   expect(html).toContain("focus-visible:outline-web-focus");

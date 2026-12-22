@@ -5,12 +5,12 @@ import { PromoCountdown, type PromoBanner } from "./promo-popup";
 
 type StripBanner = PromoBanner & Pick<PublicBanner, "slot" | "countdownEndsAt"> & { countdownEnabled?: boolean };
 
-export function PromoBannerStrip({ banners, timezone = "America/Lima", embedsAllowed }: {
-  banners: readonly StripBanner[]; timezone?: string; embedsAllowed?: boolean;
+export function PromoBannerStrip({ banners, timezone = "America/Lima" }: {
+  banners: readonly StripBanner[]; timezone?: string;
 }) {
   const visible = banners.filter((banner) => banner.media).slice(0, 2);
   if (!visible.length) return null;
-  if (visible[0].slot === "rompetrafico") return <HomeHeroBanner banners={visible} embedsAllowed={embedsAllowed} controls={false} label="Promoción entre resultados" />;
+  if (visible[0].slot === "rompetrafico") return <HomeHeroBanner banners={visible} controls={false} label="Promoción entre resultados" />;
 
   const paired = visible.length === 2;
   const sizes = paired ? "(min-width: 1400px) 616px, (min-width: 531px) 50vw, calc(100vw - 36px)"
@@ -27,7 +27,7 @@ export function PromoBannerStrip({ banners, timezone = "America/Lima", embedsAll
           return <ArtworkBanner key={banner.id} banner={{ ...banner, media: banner.media }} sizes={sizes} aspect={aspect} />;
         }
         return (
-          <PromoCard key={banner.id} banner={banner} sizes={sizes} embedsAllowed={embedsAllowed} overlay aspect={aspect}>
+          <PromoCard key={banner.id} banner={banner} sizes={sizes} overlay aspect={aspect}>
             {end !== undefined && (
               <>
                 <time className="sr-only" dateTime={new Date(end).toISOString()}>

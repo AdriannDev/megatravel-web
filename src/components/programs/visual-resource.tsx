@@ -5,7 +5,6 @@ import Image from "next/image";
 import { useEffect, useId, useRef, useState } from "react";
 import { resolveEmbedUrl, visualResource } from "../../lib/content/embed";
 import { safeHttpsUrl } from "../../lib/content/format";
-import { usePrivacy, useSocialEmbed } from "../public/privacy-state";
 import type { ProgramCardImage } from "./program-card";
 
 import { SocialPost } from "./social-post";
@@ -13,7 +12,6 @@ import { SocialPost } from "./social-post";
 type VisualResourceProps = {
   title?: string;
   embedUrl?: string | null;
-  embedsAllowed?: boolean;
   fitSection?: boolean;
   visualImage?: ProgramCardImage | null;
   posterUrl?: string | null;
@@ -26,30 +24,28 @@ type VisualResourceProps = {
 const focus = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-web-focus";
 
 export function VisualResource({
-  title = "", embedUrl, embedsAllowed = true, fitSection = false, visualImage, posterUrl, galleryUrl, cardUrl, preload,
+  title = "", embedUrl, fitSection = false, visualImage, posterUrl, galleryUrl, cardUrl, preload,
   sizes = "(min-width: 1280px) 1248px, calc(100vw - 2rem)",
 }: VisualResourceProps) {
   const source = safeHttpsUrl(embedUrl);
   const resource = resolveEmbedUrl(embedUrl ?? "");
-  const { preferences } = usePrivacy();
-  const { active, activate } = useSocialEmbed(embedsAllowed && !("error" in resource) ? source : null);
-  const [status, setStatus] = useState<"loading" | "ready" | "error" | null>(null);
+  const [playback, setPlayback] = useState<{ source: string; status: "loading" | "ready" | "error" } | null>(null);
   const [failed, setFailed] = useState<string[]>([]);
   const player = useRef<HTMLIFrameElement>(null);
   const notice = useId();
   const toggle = useRef<HTMLButtonElement>(null);
   const imageUrl = safeHttpsUrl(visualImage?.url);
-  if (!active && status !== null) setStatus(null);
-  const loading = active && status === "loading";
-  const playing = active && (loading || status === "ready");
-  const error = active && status === "error";
+  if (playback && playback.source !== source) setPlayback(null);
+  const loading = playback?.status === "loading";
+  const playing = loading || playback?.status === "ready";
+  const error = playback?.status === "error";
 
   useEffect(() => {
     if (!loading) return;
     player.current?.focus();
-    const timeout = setTimeout(() => setStatus("error"), 15000);
+    const timeout = setTimeout(() => setPlayback({ ...playback, status: "error" }), 15000);
     return () => clearTimeout(timeout);
-  }, [loading]);
+  }, [loading, playback]);
 
   useEffect(() => {
     if (error) toggle.current?.focus({ preventScroll: true });
@@ -88,20 +84,18 @@ export function VisualResource({
     ? publication ? "(max-width: 760px) 304px, min(43vw, 407px)" : "(max-width: 760px) 288px, min(43vw, 439px)"
     : social ? "304px" : sizes;
   const action = provider === "Instagram" && preview.includes("/p/") ? "Ver publicación" : "Ver video";
-  const needsConsentNotice = !preferences?.social;
-  const message = !embedsAllowed ? "Para reproducir este contenido, acepta las cookies de terceros"
-    : error ? "No se pudo cargar el recurso" : null;
+  const message = error ? "No se pudo cargar el recurso" : null;
   const media = (
     <div className="relative size-full min-h-0 overflow-hidden bg-home-navy">
       {cover && <Image key={cover} src={cover} alt="" fill sizes={coverSizes}
         loading="lazy" fetchPriority="low" className="object-cover" onError={() => setFailed([...failed, cover])} />}
       <button ref={toggle} type="button" aria-label={`${action} de ${provider}`} aria-describedby={notice}
-        disabled={!embedsAllowed} onClick={() => { activate(); setStatus("loading"); }}
-        className="absolute inset-0 grid place-items-center text-white enabled:cursor-pointer focus-visible:z-[1] focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-white">
-        {embedsAllowed && <span className={publication ? "drop-shadow-[0_1px_4px_rgb(0_0_0/0.65)]" :
+        onClick={() => setPlayback({ source, status: "loading" })}
+        className="absolute inset-0 grid place-items-center text-white focus-visible:z-[1] focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-white">
+        <span className={publication ? "drop-shadow-[0_1px_4px_rgb(0_0_0/0.65)]" :
           "grid size-16 place-items-center rounded-full border border-white/70 bg-black/55"}>
           <Play fill="currentColor" className={publication ? "size-10" : "ml-1 size-7"} aria-hidden="true" />
-        </span>}
+        </span>
         {message && <span className="absolute inset-x-3 top-1/4 z-[1] rounded bg-black/85 px-2 py-2 text-sm">{message}</span>}
       </button>
     </div>
@@ -115,21 +109,18 @@ export function VisualResource({
         {playing ? <iframe ref={player} src={preview} title={provider} sandbox={sandbox} allow={allow}
           referrerPolicy={referrerPolicy} allowFullScreen loading="lazy"
           className={social && !vertical ? "absolute aspect-video w-full" : "absolute size-full"}
-          onLoad={() => setStatus("ready")} onError={() => setStatus("error")} />
+          onLoad={() => setPlayback({ source, status: "ready" })} onError={() => setPlayback({ source, status: "error" })} />
           : <SocialPost provider={provider} source={source} title={title}>{media}</SocialPost>}
         <p id={notice} role="status" className="sr-only">
           {loading ? "Cargando recurso…" : !playing && [message, `Se conectará con ${provider}`].filter(Boolean).join(". ")}
         </p>
       </div>
-      {needsConsentNotice && <p className={`mt-2 text-sm text-home-ink-body print:hidden${playing ? " invisible" : ""}`}>
-        Al reproducir te conectas con {provider}, que puede usar cookies.
-      </p>}
     </div>
   );
   if (!grow) return post;
   const intrinsicHeight = publication
-    ? needsConsentNotice ? "min-[761px]:[contain-intrinsic-height:640px]" : "min-[761px]:[contain-intrinsic-height:584px]"
-    : needsConsentNotice ? "min-[761px]:[contain-intrinsic-height:568px]" : "min-[761px]:[contain-intrinsic-height:512px]";
+    ? "min-[761px]:[contain-intrinsic-height:584px]"
+    : "min-[761px]:[contain-intrinsic-height:512px]";
   // Let the lists set the row height without the growing post feeding back into it.
   return <div className={`grid min-w-0 self-stretch items-center print:hidden min-[761px]:[container-type:size] ${intrinsicHeight}`}>
     {post}

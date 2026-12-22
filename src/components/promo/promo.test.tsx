@@ -68,14 +68,11 @@ test("keeps uploaded video on demand and does not preload the following image", 
   expect(html).not.toContain('rel="preload"');
 });
 
-test("keeps the external player behind consent and preserves both destinations", () => {
+test("loads the external player on demand and preserves both destinations", () => {
   const external = { ...first, media: { ...first.media, kind: "video" as const, url: "https://www.youtube.com/watch?v=aqz-KE-bpKQ" } };
-  const blocked = renderToStaticMarkup(<HomeHeroBanner banners={[external]} embedsAllowed={false} />);
-  expect(blocked).toContain("Para reproducir este contenido, acepta las cookies de terceros");
-  expect(blocked).toContain("Abrir en YouTube");
-  expect(blocked).toContain('aria-label="Ver promoción: Promoción Cusco"');
-  expect(blocked).not.toContain("<iframe");
   const allowed = renderToStaticMarkup(<HomeHeroBanner banners={[external]} />);
+  expect(allowed).toContain("Abrir en YouTube");
+  expect(allowed).toContain('aria-label="Ver promoción: Promoción Cusco"');
   expect(allowed).toContain(">Reproducir</button>");
   expect(allowed).not.toContain("<iframe");
 });
@@ -96,7 +93,7 @@ test.each([
   ["https://vimeo.com/123", "https://player.vimeo.com/video/123"],
   ["https://player.vimeo.com/video/123?h=abcdef1234", "https://player.vimeo.com/video/123"],
 ])("plays %s with the original promotion URL and iframe attributes", (url, preview) => {
-  vi.mocked(useState).mockReturnValueOnce([null, vi.fn()]).mockReturnValueOnce([{ key: url, revision: 0 }, vi.fn()]);
+  vi.mocked(useState).mockReturnValueOnce([null, vi.fn()]).mockReturnValueOnce([url, vi.fn()]);
   const html = renderToStaticMarkup(<PromoVideo media={{ kind: "video", alt: "", url }} title={first.title} />);
   expect(html).toContain(`<iframe src="${preview}"`);
   expect(html).toContain('width="640" height="360" sandbox="allow-scripts allow-same-origin allow-presentation"');
@@ -204,7 +201,7 @@ test.each(["texto", "solo_imagen", "carrusel"] as const)("uses a contrasting clo
   const html = renderToStaticMarkup(<PromoPopup banners={[{ ...first, popupFormat, slides: popupSlides }]} />);
   const close = html.match(/<button[^>]*aria-label="Cerrar".*?class="(.*?)"/)?.[1]?.split(" ");
   expect(close).toEqual(expect.arrayContaining([
-    "size-11", "rounded-full", "cursor-pointer", "bg-home-ink/85", "hover:bg-home-ink", "text-white", "focus-visible:outline-2",
+    "size-11", "rounded-full", "bg-home-ink/85", "hover:bg-home-ink", "text-white", "focus-visible:outline-2",
   ]));
 });
 
