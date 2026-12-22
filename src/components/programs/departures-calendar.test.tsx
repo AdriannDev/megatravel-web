@@ -174,11 +174,14 @@ test("keeps the anchor and an empty state without controls when nothing is publi
 
 test("summarizes the dates by month with chips that link to their rows", () => {
   const markup = renderToStaticMarkup(<DepartureDateSummary departures={props.departures} />);
-  expect(markup).toMatch(/aria-expanded="true"[^>]*>[^]*4 fechas de salida/);
+  expect(markup).toMatch(/aria-expanded="true"[^>]*text-\[17px\][^>]*>[^]*4 fechas de salida/);
+  expect(markup).toMatch(/<p[^>]*text-xs[^>]*>Salidas 2027/);
+  expect(markup).toMatch(/<strong[^>]*text-\[15px\][^>]*>Febrero 2028/);
+  expect(markup).toMatch(/<a[^>]*text-\[14\.5px\][^>]*>14</);
   expect(markup).toMatch(/Salidas 2027[^]*Enero[^]*Abril[^]*Febrero 2028/);
   expect(markup).toMatch(/href="#salida-2027-01-14" aria-label="jueves, 14 de enero de 2027"[^>]*>14</);
   expect(markup).toMatch(/href="#salida-2027-01-28" aria-label="jueves, 28 de enero de 2027, Últimos cupos" class="[^"]*detail-last-seats/);
-  expect(markup).toMatch(/href="#salidas"[^>]*>Ver salidas con precios/);
+  expect(markup).toMatch(/href="#salidas"[^>]*text-\[15px\][^>]*>Ver salidas con precios/);
   expect(markup).not.toContain(soldOut.date);
 });
 

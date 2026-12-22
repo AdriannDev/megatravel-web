@@ -6,6 +6,7 @@ import { visualResource } from "../../lib/content/embed";
 import type { ProgramJson } from "../../lib/content/export";
 import { formatUsd, safeHttpsUrl } from "../../lib/content/format";
 import { formatMtpe } from "../../lib/content/mtpe";
+import { MegaBlogSection } from "../promo/mega-blog-section";
 import { buttonOrange, buttonOutline, container, eyebrow, focusRing, photoTag } from "./detail";
 import { Carousel } from "./detail/carousel";
 import { ItineraryDialogButton, ItineraryTimeline, SupplementsDialogButton } from "./detail/detail-dialogs";
@@ -114,7 +115,7 @@ function PriceTable({ rows, columns, visible = rows.length, roomRates = false }:
           {rows.map(({ label, amount }, index) => (
             <tr key={index} className={index < visible ? undefined : "hidden noscript:table-row print:table-row"}>
               <td className={td}>{label}{roomRates && label === "Niño" && <small className="text-xs text-home-catalog-muted"> (2 a 11 años)</small>}</td>
-              <td className={`${td} whitespace-nowrap text-right text-base font-bold tracking-[-.2px] text-home-ink tabular-nums max-[760px]:text-sm`}>{formatUsd(amount)}</td>
+              <td className={`${td} whitespace-nowrap text-right text-base font-bold tracking-[-.2px] text-home-blue tabular-nums max-[760px]:text-sm`}>{formatUsd(amount)}</td>
             </tr>
           ))}
         </tbody>
@@ -123,10 +124,10 @@ function PriceTable({ rows, columns, visible = rows.length, roomRates = false }:
   );
 }
 
-type SectionsProps = SectionData & { whatsapp?: string | null };
+type SectionsProps = SectionData & Pick<ProgramDetailProps, "blogPosts"> & { whatsapp?: string | null };
 
 /** Sections under Salidas (spec 017 §3.8–14), each hidden without data; wrapped in `#descriptivo` (target of the card link). */
-export function DetailSections({ program, media, tours, passengerPhotos, relatedPrograms, conditions, whatsapp }: SectionsProps) {
+export function DetailSections({ program, media, tours, passengerPhotos, relatedPrograms, conditions, whatsapp, blogPosts }: SectionsProps) {
   return (
     <div id="descriptivo" className="scroll-mt-[76px] max-[760px]:scroll-mt-4">
       <div className="empty:hidden [&>section:last-child_details]:border-b">
@@ -137,6 +138,7 @@ export function DetailSections({ program, media, tours, passengerPhotos, related
       </div>
       <Experiences photos={passengerPhotos.map(({ url, alt, width, height, caption }) => ({ url, alt, width, height, caption }))} />
       <RelatedPrograms programs={relatedOf(relatedPrograms)} subtitle={program.relatedSubtitle} />
+      {!!blogPosts?.length && <MegaBlogSection posts={blogPosts} className={`${container} py-12 max-[760px]:py-8 print:hidden`} />}
       {conditions && <Conditions {...conditions} />}
     </div>
   );
@@ -328,8 +330,8 @@ function OptionalTours({ tours }: { tours: DetailTour[] }) {
                 <h3 title={name} className={`${clamp2} mt-2 min-h-[2lh] text-[17px] font-bold leading-tight text-home-ink`}>{name}</h3>
                 <p title={body} className={`${clamp2} mb-3 mt-1.5 min-h-[2lh] whitespace-pre-line text-[13px] leading-[1.45] text-home-catalog-muted`}>{body}</p>
                 <p className="mt-auto border-t border-home-border pt-2.5">
-                  {amount === null ? <strong className="text-base text-home-ink">Precio a consultar</strong>
-                    : <><strong className="text-xl tracking-[-.6px] text-home-ink tabular-nums">{formatUsd(amount)}</strong> <small className="text-xs text-home-catalog-muted">por persona</small></>}
+                  {amount === null ? <strong className="text-base text-home-blue">Precio a consultar</strong>
+                    : <><strong className="text-xl tracking-[-.6px] text-home-blue tabular-nums">{formatUsd(amount)}</strong> <small className="text-xs text-home-catalog-muted">por persona</small></>}
                 </p>
               </div>
             </article>
@@ -372,7 +374,7 @@ function RelatedPrograms({ programs, subtitle }: { programs: ProgramCardProps[];
                 <p title={route ?? undefined} className={`${clamp2} mb-3.5 mt-1.5 min-h-[2lh] text-[11px] leading-normal text-home-catalog-muted`}>{route}</p>
                 <p className="mt-auto grid border-t border-home-border pt-3.5 text-xs leading-[1.45] text-home-catalog-muted">
                   <span>{program.fromPrice === null ? "Tarifa" : "Desde"}</span>
-                  <strong className="text-[28px] leading-[1.1] tracking-[-.8px] text-home-ink tabular-nums">{program.fromPrice === null ? "Consultar" : formatUsd(program.fromPrice)}</strong>
+                  <strong className="text-[28px] leading-[1.1] tracking-[-.8px] text-home-blue tabular-nums">{program.fromPrice === null ? "Consultar" : formatUsd(program.fromPrice)}</strong>
                   <span>{program.fromPrice === null ? " " : "Por persona en habitación doble"}</span>
                 </p>
                 <div className="mt-3.5 print:hidden">

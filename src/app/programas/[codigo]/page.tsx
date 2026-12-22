@@ -14,6 +14,8 @@ import {
 } from "../../../lib/content/public-metadata";
 import { isIndexableHost } from "../../../lib/content/public-origin";
 import { buildPublicProgramPath, parsePublicProgramSegment } from "../../../lib/content/public-program-url";
+import { logServerError } from "../../../lib/log-server-error";
+import { getPublicMegaBlogPosts } from "../../../lib/media/blog";
 import { DetailFocus } from "./detail-focus";
 
 type Props = { params: Promise<{ codigo: string }> };
@@ -76,7 +78,10 @@ async function PublishedProgram({ params }: Props) {
   const code = parsePublicProgramSegment((await params).codigo);
   if (code === null) notFound();
 
-  const detail = await loadDetail(code);
+  const [detail, posts] = await Promise.all([
+    loadDetail(code),
+    getPublicMegaBlogPosts().catch((error) => logServerError("getPublicMegaBlogPosts", error, [])),
+  ]);
   if (!detail) notFound();
   await connection(); // request-time render, as the home: the shell footer reads the current year
 
@@ -97,7 +102,7 @@ async function PublishedProgram({ params }: Props) {
   return <PublicShell {...shell}>
     {breadcrumbs && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: breadcrumbs }} />}
     <DetailFocus code={program.code} />
-    <ProgramDetail program={program} contact={agency.contact} shareUrl={rest.shareUrl} relatedPrograms={rest.relatedPrograms}
+    <ProgramDetail program={program} contact={agency.contact} shareUrl={rest.shareUrl} relatedPrograms={rest.relatedPrograms} blogPosts={posts}
       media={rest.media} passengerPhotos={rest.passengerPhotos} countries={rest.countries} airlines={rest.airlines}
       optionalTours={rest.optionalTours} generalTermsUrl={rest.generalTermsUrl} downloads={rest.downloads} showPendingActions={false} />
   </PublicShell>;

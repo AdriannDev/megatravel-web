@@ -250,7 +250,7 @@ test("023: guarda los bloques nuevos y conserva la plantilla de la nota sin sele
   }));
   expect(html).toContain("Posada del Arco");
   expect(html).not.toMatch(/scope="col"[^>]*>País<|· <\/span>/);
-  expect(indexProgram(published).text).toContain("posada del arco");
+  expect(indexProgram(published).words).not.toContain("posada");
   const document = projectProgramDocument(published, "word");
   expect(document.blocks).toContainEqual(expect.objectContaining({
     role: "table",

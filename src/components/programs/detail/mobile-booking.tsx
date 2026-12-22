@@ -27,7 +27,7 @@ export function MobileBooking({ title, code, fromPrice, bookingUrl, whatsapp }: 
         border-t border-home-border bg-home-surface px-4 pb-[calc(12px+env(safe-area-inset-bottom))] pt-2.5 font-home shadow-detail-mobile-bar min-[761px]:hidden print:hidden`}>
         <p className="grid min-w-0 gap-px">
           <span className="text-[11px] text-home-catalog-muted">{fromPrice === null ? "Tarifa" : "Desde"}</span>
-          <strong className="truncate text-[17px] tracking-[-.3px] text-home-ink tabular-nums">{fromPrice === null ? "Consultar" : formatUsd(fromPrice)}</strong>
+          <strong className="truncate text-[17px] tracking-[-.3px] text-home-blue tabular-nums">{fromPrice === null ? "Consultar" : formatUsd(fromPrice)}</strong>
         </p>
         {quoteUrl && (
           <a href={quoteUrl} target="_blank" rel="noopener noreferrer" className={`${buttonOutline} min-h-[49px] px-4 text-[15px] max-[370px]:px-3 max-[370px]:text-sm`}>

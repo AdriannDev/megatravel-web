@@ -118,7 +118,7 @@ Borrador para el Board · Base `534f913` · [Spec, R15–R22](spec.md)
 
 ### 5. Interacciones y validaciones
 
-- Desde cualquier card, «Ver salidas» lleva a `/programas/{codigo}#salidas`. Una vez cargado el contenido, desplazar y enfocar «Elige tu fecha de salida». «Ver descriptivo» abre la ficha y enfoca el H1 identificado por `#detalle-programa`. Una URL de entrada con ese fragmento llega al mismo encabezado. Ambos destinos admiten foco programático y Tab continúa desde el destino. En 404, el destino de lectura es su H1.
+- Desde cualquier card, «Ver salidas» lleva a `/programas/{codigo}#salidas`. Una vez cargado el contenido, desplazar y enfocar «Elige tu fecha de salida». «Ver descriptivo» abre la ficha y enfoca el H1 identificado por `#detalle-programa`. Una URL de entrada con ese fragmento llega al mismo encabezado. Ambos destinos admiten foco programático y Tab continúa desde el destino. En 404, el destino de lectura es su H1. **Ajuste 022 (R16):** la acción se llama «Ver más información» y abre la ficha desde el principio.
 - Ambos enlaces internos abren en la misma pestaña. «Reservar» mantiene el enlace externo y el aviso accesible de nueva pestaña de la Parte 1. «Copiar enlace» y «Compartir» usan la URL pública HTTPS de la ficha, incluso si se llegó por `#salidas`.
 - El orden de Tab sigue cabecera, miga, regreso, acciones del detalle y pie. El recorrido inverso usa Shift+Tab. Enter sigue enlaces. Enter o Espacio activa botones. Aplicar a miga, regreso, reintento y 404 el mismo contorno `focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-web-focus`, contraste AA y áreas de 44 × 44 px de Parte 1 §5.
 

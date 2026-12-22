@@ -78,6 +78,22 @@ const markup = (element: React.ReactElement) => renderToStaticMarkup(element).re
 const render = (props: Partial<ProgramDetailProps> = {}) => markup(<ProgramDetail {...complete} {...props} />);
 const between = (html: string, from: string, to: string) => html.slice(html.indexOf(from), html.indexOf(to, html.indexOf(from)));
 
+test("uses electric blue for the title and current prices, keeping previous prices muted", () => {
+  const html = render();
+  expect(html).toMatch(/<h1[^>]*text-home-blue[^>]*>Islas del Egeo/);
+  const prices = html.match(/<(?:strong|td) [^>]*>(?:<span class="sr-only">Precio vigente <\/span>)?(?:USD [\d,.]+|Precio a consultar)</g);
+  expect(prices?.length).toBeGreaterThan(10);
+  for (const price of prices ?? []) expect(price).toContain("text-home-blue");
+  expect(html).toMatch(/text-home-catalog-muted">Desde<del class="ms-2 tabular-nums">/);
+  expect(html).toMatch(/<del[^>]*text-home-catalog-muted[^>]*>/);
+  expect(html).not.toMatch(/<del[^>]*text-home-blue/);
+});
+
+test("uses the price color for Consultar in the summary, related programs and mobile bar", () => {
+  const html = render({ program: minimal, relatedPrograms: [{ ...card(20000), program: minimal }] });
+  expect(html.match(/<strong[^>]*text-home-blue[^>]*>Consultar<\/strong>/g)).toHaveLength(3);
+});
+
 test("023 R12: omits the country column when empty and labels the dash in a mixed table", () => {
   const hotel = { country: "", city: "Villa Prisma", hotel: "Posada del Arco", category: "3 estrellas" };
   const withoutCountry = render({ program: { ...complete.program, hotels: [hotel] } });

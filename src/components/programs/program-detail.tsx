@@ -7,6 +7,7 @@ import type { ProgramJson } from "../../lib/content/export";
 import { formatUsd, safeHttpsUrl } from "../../lib/content/format";
 import { formatMtpe } from "../../lib/content/mtpe";
 import type { PublishedProgramDetail } from "../../lib/content/public-detail";
+import type { MegaBlogSection } from "../promo/mega-blog-section";
 import { WhatsAppContact } from "../public/whatsapp-contact";
 import { ProgramActionBar } from "./action-bar";
 import { DepartureDateSummary, DeparturesCalendar } from "./departures-calendar";
@@ -46,6 +47,7 @@ export type ProgramDetailProps = {
   media?: ProgramDetailMedia;
   passengerPhotos?: PassengerPhoto[];
   relatedPrograms?: ProgramCardProps[];
+  blogPosts?: React.ComponentProps<typeof MegaBlogSection>["posts"];
   /** Spec 017 §4: catalog countries with flags; without them the program's country names are listed. */
   countries?: DetailCountry[];
   /** Spec 017 §4: catalog airlines with logos; without them the program's airline names are used. */
@@ -59,7 +61,7 @@ export type ProgramDetailProps = {
 const panel = "rounded-home-lg border border-home-border";
 /** The program page (spec 017 §3): presentation, sticky nav, departures, the descriptive sections and the mobile bar. */
 export function ProgramDetail({
-  program, contact, shareUrl, downloads, media, passengerPhotos = [], relatedPrograms = [],
+  program, contact, shareUrl, downloads, media, passengerPhotos = [], relatedPrograms = [], blogPosts,
   countries, airlines, optionalTours, generalTermsUrl, showPendingActions,
 }: ProgramDetailProps) {
   const { code, title, bookingUrl } = program;
@@ -81,7 +83,7 @@ export function ProgramDetail({
         media={media} countries={countries} airlines={airlines} showPendingActions={showPendingActions} />
       <ProgramNav title={title} code={code} bookingUrl={bookingUrl} sections={sections} />
       <DeparturesCalendar code={code} title={title} departures={departures} bookingUrl={bookingUrl} whatsapp={contact?.whatsapp} />
-      <DetailSections {...sectionData} whatsapp={contact?.whatsapp} />
+      <DetailSections {...sectionData} whatsapp={contact?.whatsapp} blogPosts={blogPosts} />
       <WhatsAppContact href={quoteUrl} desktopOnly />
       <MobileBooking title={title} code={code} fromPrice={program.fromPrice} bookingUrl={bookingUrl} whatsapp={contact?.whatsapp} />
     </article>
@@ -103,6 +105,7 @@ function Presentation({ program, departures, contact, shareUrl, downloads, media
   const stats = ([[days, "días", Sun], [nights, "noches", Moon], [places.length, "países", Globe2], [cities.length, "ciudades", MapPin]] as const)
     .filter(([value], index) => index < 2 || value > 0);
   const previous = departures.find(({ priceDouble }) => priceDouble === fromPrice)?.pricePrevious ?? null;
+  const price = fromPrice === null ? "Consultar" : formatUsd(fromPrice);
   const flightTitle = program.flightLabel?.trim();
   const airRoute = program.airRoute?.trim();
 
@@ -119,7 +122,7 @@ function Presentation({ program, departures, contact, shareUrl, downloads, media
                 {formatMtpe(code)}
               </span>
             </p>
-            <h1 id="detalle-programa" tabIndex={-1} className="mt-[5px] text-balance text-[clamp(38px,3.62vw,52px)] font-semibold leading-[1.05] tracking-[-1.8px] text-home-ink-body outline-none
+            <h1 id="detalle-programa" tabIndex={-1} className="mt-[5px] text-balance text-[clamp(38px,3.62vw,52px)] font-semibold leading-[1.05] tracking-[-1.8px] text-home-blue outline-none
               max-[760px]:text-[clamp(27px,8.21vw,36px)] max-[760px]:leading-[1.1] max-[760px]:tracking-[-1px]">{title}</h1>
           </div>
           <div className="flex flex-none translate-y-[5px] gap-[22px] max-[960px]:gap-2 max-[760px]:hidden print:hidden">
@@ -168,20 +171,24 @@ function Presentation({ program, departures, contact, shareUrl, downloads, media
               </li>
             ))}
           </ul>
-          <div className={`${panel} grid min-h-[122px] content-center px-[22px] py-[18px] max-[760px]:order-3 max-[760px]:min-h-[102px] max-[760px]:px-[18px] max-[760px]:py-3
-            ${tier ? "grid-cols-[minmax(0,1fr)_min(32%,120px)] gap-x-2" : ""}`}>
-            <span className="text-[13px] leading-4 text-home-catalog-muted">
+          <div className={`${panel} @container grid min-h-[122px] grid-cols-1 content-center gap-x-2 px-[22px] py-[18px]
+            max-[760px]:order-3 max-[760px]:min-h-[102px] max-[760px]:px-[18px] max-[760px]:py-3`}>
+            <span className="text-[13px] leading-4 whitespace-nowrap text-home-catalog-muted">
               {fromPrice === null ? "Tarifa" : "Desde"}
               {fromPrice !== null && previous !== null && previous > fromPrice && (
                 <del className="ms-2 tabular-nums"><span className="sr-only">Precio anterior </span>{formatUsd(previous)}</del>
               )}
             </span>
-            <strong className="mb-[5px] text-[40px] leading-[1.1] tracking-[-1.25px] text-home-ink tabular-nums max-[760px]:mb-1 max-[760px]:text-[34px]">
-              {fromPrice === null ? "Consultar" : <><span className="sr-only">Precio vigente </span>{formatUsd(fromPrice)}</>}
-            </strong>
-            {fromPrice !== null && <span className="text-[13px] leading-4 text-home-catalog-muted max-lg:col-span-full">Por persona en habitación doble</span>}
+            <div className="@container mb-[5px] max-[760px]:mb-1">
+              {/* Reserve 0.56em per character of the formatted USD amount in the available text column. */}
+              <strong className="block leading-[1.1] tracking-[-1.25px] whitespace-nowrap text-home-blue tabular-nums [--price-max:40px] max-[760px]:[--price-max:34px]"
+                style={{ fontSize: `min(var(--price-max), calc(100cqw / ${price.length} / 0.56))` }}>
+                {fromPrice !== null && <span className="sr-only">Precio vigente </span>}{price}
+              </strong>
+            </div>
+            {fromPrice !== null && <span className={`text-[13px] leading-4 text-home-catalog-muted ${tier ? "@[280px]:max-lg:col-span-2" : ""}`}>Por persona en habitación doble</span>}
             {tier && <Image src={`/categorias/${tier}.svg`} alt={`Categoría ${tierLabels[tier]}`} width={120} height={60}
-              className="col-start-2 row-[1/4] h-auto w-full self-center max-lg:row-[1/3]" />}
+              className="mt-2 h-auto w-24 self-center @[280px]:col-start-2 @[280px]:row-[1/4] @[280px]:mt-0 @[280px]:w-[min(32cqw,120px)] @[280px]:max-lg:row-[1/3]" />}
           </div>
           {(flightTitle || airRoute || carriers.length > 0) && (
             <div className={`${panel} @container flex flex-wrap items-center gap-x-4 gap-y-3 px-[22px] py-[18px] wrap-anywhere print:break-inside-avoid

@@ -21,23 +21,19 @@ import { hoursSince } from "./time";
 // Server-only. Spec 003 Parte 2 §6 (Board P4 option a): search and filters run in JS over a cached snapshot of the
 // published catalog (≤ 300 programs, RNF-03); `unaccent` is not installed, so text is folded like editor.ts.
 
-/** A public program, its RF-02 content folded for search (lower case, no accents) and its card image (005 R13). */
-export type CatalogEntry = { program: ProgramJson; text: string; cardImage?: ProgramCardImage | null; lastModified?: Date };
+/** A public program, its normalized search words and its card image (005 R13). */
+export type CatalogEntry = { program: ProgramJson; words: string[]; cardImage?: ProgramCardImage | null; lastModified?: Date };
 
 const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
-/** R10: every searchable block of RF-02 except the MTPE code, which is matched exactly (110038 is not 10038). */
+/** Index the assigned catalog fields. MTPE queries use the program's code directly. */
 export function indexProgram(program: ProgramJson, airlineIatas: (string | null)[] = []): CatalogEntry {
-  const text = [
-    program.title, ...program.zones, ...program.countries, ...program.cities, program.destination ?? "", ...program.airlines,
-    ...airlineIatas, program.cruiseLine ?? "", program.flightLabel ?? "", program.airRoute ?? "",
-    ...program.itinerary.flatMap((day) => [day.title, day.body]),
-    ...program.hotels.flatMap((hotel) => [hotel.country, hotel.city, hotel.hotel, hotel.category]),
-    ...program.includes, ...program.excludes, ...program.requirements, ...program.conditions,
-    ...program.hotelNotes, ...program.rateNotes, ...program.supplementNotes,
-    ...program.optionalTours.flatMap((tour) => [tour.name, tour.body]),
-  ].join("\n");
-  return { program, text: fold(text) };
+  const fields = [
+    ...program.cities, ...program.countries, ...program.zones, program.destination, program.title,
+    ...program.airlines, ...airlineIatas, program.tier,
+  ];
+  const words = fold(fields.join(" ")).match(/[\p{L}\p{N}]+/gu) ?? [];
+  return { program, words: [...new Set(words)] };
 }
 
 /** Current instant, read through time.ts (the only module that reads the clock, spec 002 §6). */
@@ -171,9 +167,21 @@ export async function loadPublishedCatalogSnapshot(): Promise<CatalogEntry[]> {
     }));
 }
 
-/** R10: every term must match; a term that is an MTPE code (`10038`, `MTPE-10038`) also matches that exact program. */
-const matchesTerms = (terms: string[]) => (entry: CatalogEntry) =>
-  terms.every((term) => parseMtpe(term) === entry.program.code || entry.text.includes(term));
+/** Exact words anywhere in the snapshot take precedence over prefixes for each query term. */
+function matchesTerms(snapshot: CatalogEntry[], query: string) {
+  // Keep explicit MTPE codes together, including codes entered with a space.
+  const terms = fold(query).match(/mtpe(?:-|\s+)\d+(?![\p{L}\p{N}])|[\p{L}\p{N}]+/gu) ?? [];
+  const checks = terms.map((term) => {
+    const codeTerm = term.replace(/\s+/, "-");
+    const code = parseMtpe(codeTerm);
+    if (codeTerm.startsWith("mtpe-") || (code !== null && snapshot.some(({ program }) => program.code === code))) {
+      return (entry: CatalogEntry) => entry.program.code === code;
+    }
+    if (snapshot.some(({ words }) => words.includes(term))) return (entry: CatalogEntry) => entry.words.includes(term);
+    return (entry: CatalogEntry) => entry.words.some((word) => word.startsWith(term));
+  });
+  return (entry: CatalogEntry) => checks.every((check) => check(entry));
+}
 
 /** An empty group does not filter; otherwise one of its values must match (OR). */
 const anyOf = <T>(selected: readonly T[], matches: (value: T) => boolean) => selected.length === 0 || selected.some(matches);
@@ -252,11 +260,10 @@ function facetsOf(programs: ProgramJson[]): CatalogFacetOptions {
 
 /** Pure (R10–R13): applies q, filters, sort (ties by MTPE code) and pagination; facets cover the whole snapshot. */
 export function filterCatalogSnapshot(snapshot: CatalogEntry[], query: CatalogQuery): CatalogPageResult {
-  const terms = fold(query.q).split(/\s+/).map((term) => term.replace(/["“”«»]/g, "")).filter(Boolean);
   const key = SORT_KEYS[query.orden];
   const rangeErrors = catalogRangeErrors(query);
   const filters = rangeErrors ? { ...query, desde: undefined, hasta: undefined } : query;
-  const matches = snapshot.filter(matchesTerms(terms))
+  const matches = snapshot.filter(matchesTerms(snapshot, query.q))
     .filter((entry) => matchesFilters(entry.program, filters))
     .map((entry) => ({ entry, key: key(entry.program) }))
     .sort((a, b) => compareKeys(a.key, b.key) || a.entry.program.code - b.entry.program.code)

@@ -47,6 +47,7 @@ export function ProgramCard({ program, departuresHref, detailHref, image, preloa
   }
 
   const promotion = lowestDeparture?.promotion ?? departures.find(({ promotion }) => promotion)?.promotion;
+  const descriptionUrl = safeHttpsUrl(program.descriptionUrl);
   const [zone] = program.zones;
   const isCruise = program.cruiseLine !== null;
 
@@ -114,20 +115,23 @@ export function ProgramCard({ program, departuresHref, detailHref, image, preloa
         </div>
 
         <div className="grid gap-2">
-          <div className="flex flex-wrap items-start gap-2">
+          <div className="flex flex-wrap gap-2">
             {bookingUrl ? (
               <a className={`${link} grow bg-web-reserve text-web-on-reserve`} href={bookingUrl} target="_blank" rel="noopener noreferrer">
                 Reservar<span className="sr-only">. Se abre en una pestaña nueva</span>
               </a>
             ) : (
-              <div className="grow text-center text-web-muted">
-                <button className={`${action} w-full border border-web-border`} type="button" disabled>Reservar</button>
-                <p className="mt-1 text-sm">Reserva no disponible</p>
-              </div>
+              <Link className={`${link} grow border border-web-border text-web-muted`} href={departuresHref}>Reservar</Link>
             )}
-            <Link className={`${link} grow bg-web-brand text-web-on-brand`} href={departuresHref}>Ver salidas</Link>
+            <Link className={`${link} grow bg-web-brand text-web-on-brand`} href={detailHref}>Ver más información</Link>
           </div>
-          <Link className={`${link} justify-self-center text-web-brand`} href={detailHref}>Ver descriptivo</Link>
+          {descriptionUrl ? (
+            <a className={`${link} justify-self-center text-web-brand`} href={descriptionUrl} target="_blank" rel="noopener noreferrer">
+              Descargar descriptivo<span className="sr-only">. Se abre en una pestaña nueva</span>
+            </a>
+          ) : (
+            <Link className={`${link} justify-self-center text-web-brand`} href={`${detailHref}#descriptivo`}>Descargar descriptivo</Link>
+          )}
         </div>
       </div>
     </article>
@@ -139,7 +143,7 @@ type Departure = ProgramJson["departures"][number];
 // Prototype card (operaciones-next home.tsx:16-78, home.css:110-204). Sizes are the desktop ones; <= 480 px enlarges them like the
 // prototype, and 481-760 px keeps the desktop sizes instead of the prototype's 6.5 px text (spec 017 §2).
 const focus = "focus-visible:outline-2 focus-visible:outline-offset-2";
-const button = `inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-[6px] px-[5px] py-[7px] text-center text-[12px] leading-[1.4] font-bold whitespace-nowrap transition-colors duration-150 motion-reduce:transition-none max-[480px]:text-[13px] ${focus}`;
+const button = `inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-[6px] px-[5px] py-[7px] text-center text-[12px] leading-[1.4] font-bold text-balance transition-colors duration-150 motion-reduce:transition-none max-[480px]:text-[13px] ${focus}`;
 
 function LastSeats({ flash }: { flash: boolean }) {
   return (
@@ -244,8 +248,8 @@ function HomeProgramCard({ program, departuresHref, detailHref, image, preload, 
 
   const tripleButton = "bg-white text-promo-ink hover:bg-promo-hover hover:shadow-promo-button focus-visible:outline-white active:bg-promo-active";
   const reserveClass = `${button} ${triple ? tripleButton : flash ? "bg-home-flash-highlight text-home-ink hover:bg-home-flash-highlight-hover" : "bg-home-orange text-home-reserve-ink hover:bg-home-orange-hover"}`;
-  const departuresClass = `${button} ${triple ? tripleButton : flash ? "bg-home-promo-bg text-home-promo-ink hover:bg-home-promo-border" : "bg-home-blue text-white hover:bg-home-blue-hover"}`;
-  const descriptionClass = `inline-flex min-h-11 items-center gap-[5px] self-center px-[5px] pt-[9px] pb-px text-[13px] font-[650] hover:underline max-[480px]:text-[14px] ${
+  const detailClass = `${button} ${triple ? tripleButton : flash ? "bg-home-promo-bg text-home-promo-ink hover:bg-home-promo-border" : "bg-home-blue text-white hover:bg-home-blue-hover"}`;
+  const descriptionClass = `inline-flex min-h-11 max-w-full items-center gap-[5px] self-center px-[5px] pt-[9px] pb-px text-center text-[13px] font-[650] hover:underline max-[480px]:text-[14px] ${
     triple ? "text-white hover:text-promo-mint focus-visible:outline-white" : flash ? "text-white focus-visible:outline-white" : "text-home-blue focus-visible:outline-home-blue"} ${focus}`;
   const booking = (
     <div className={`flex min-w-0 flex-col ${list
@@ -270,12 +274,12 @@ function HomeProgramCard({ program, departuresHref, detailHref, image, preload, 
         ) : (
           <Link className={reserveClass} href={departuresHref}>Reservar</Link>
         )}
-        <Link className={departuresClass} href={departuresHref}>Ver salidas</Link>
+        <Link className={detailClass} href={detailHref}>Ver más información</Link>
       </div>
       {descriptionUrl ? (
-        <a className={descriptionClass} href={descriptionUrl} {...external}><CatalogIcon name="file" size={15} />Ver descriptivo{newTab}</a>
+        <a className={descriptionClass} href={descriptionUrl} {...external}><CatalogIcon name="file" size={15} />Descargar descriptivo{newTab}</a>
       ) : (
-        <Link className={descriptionClass} href={`${detailHref}#descriptivo`}><CatalogIcon name="file" size={15} />Ver descriptivo</Link>
+        <Link className={descriptionClass} href={`${detailHref}#descriptivo`}><CatalogIcon name="file" size={15} />Descargar descriptivo</Link>
       )}
     </div>
   );
