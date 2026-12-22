@@ -4,11 +4,13 @@ import { connection } from "next/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { loadPublishedCatalogSnapshot } from "../../../lib/content/public-catalog";
 import { getPublishedProgramDetail, type PublishedProgramDetail } from "../../../lib/content/public-detail";
+import { getPublicMegaBlogPosts } from "../../../lib/media/blog";
 import ProgramNotFound from "./not-found";
 import ProgramPage, { generateMetadata } from "./page";
 
 vi.mock("next/headers", () => ({ headers: async () => new Headers({ host: "viajes.example" }) }));
 vi.mock("next/server", () => ({ connection: vi.fn().mockResolvedValue(undefined) }));
+vi.mock("../../../lib/media/blog", () => ({ getPublicMegaBlogPosts: vi.fn() }));
 vi.mock("../../../lib/content/public-catalog", () => ({ loadPublishedCatalogSnapshot: vi.fn().mockResolvedValue([]) }));
 vi.mock("../../../lib/content/public-detail", async (importOriginal) => ({
   ...await importOriginal<typeof import("../../../lib/content/public-detail")>(),
@@ -80,10 +82,37 @@ const loadDetail = vi.mocked(getPublishedProgramDetail);
 
 beforeEach(() => {
   loadDetail.mockReset();
+  vi.mocked(getPublicMegaBlogPosts).mockResolvedValue([]);
   vi.mocked(loadPublishedCatalogSnapshot).mockResolvedValue([]);
 });
 
 afterEach(() => vi.unstubAllEnvs());
+
+test.each([true, false])("puts Mega Blog before conditions with related programs present: %s", async (related) => {
+  loadDetail.mockResolvedValue({ ...minimal, program, relatedPrograms: related ? [{
+    program: { ...program, code: 10039 }, detailHref: "/programas/10039", departuresHref: "/programas/10039#salidas",
+  }] : [] });
+  vi.mocked(getPublicMegaBlogPosts).mockResolvedValue([{
+    guid: "cusco", title: "Guía de Cusco", summary: "Valle Sagrado", category: "Perú",
+    publishedAt: null, articleUrl: "https://blog.example/cusco", imageUrl: null,
+  }]);
+  const markup = await renderPage();
+  const sections = [...markup.matchAll(/<section [^>]*aria-labelledby="([^"]+)"/g)].map(([, id]) => id);
+  expect(sections.slice(related ? -3 : -2)).toEqual([
+    ...(related ? ["relacionados-titulo"] : []), "megablog-title", "condiciones-titulo",
+  ]);
+  expect(markup).toMatch(/<section aria-labelledby="megablog-title"[^>]*print:hidden[^>]*>[^]*Guía de Cusco/);
+  expect(markup).not.toContain('href="#megablog');
+});
+
+test.each(["empty", "failed"])("keeps the program and conditions without an %s blog", async (state) => {
+  loadDetail.mockResolvedValue({ ...minimal, program });
+  if (state === "failed") vi.mocked(getPublicMegaBlogPosts).mockRejectedValueOnce(new Error("Private blog trace"));
+  const markup = await renderPage();
+  expect(markup).toContain(program.title);
+  expect(markup).toContain('id="condiciones"');
+  expect(markup).not.toMatch(/megablog-|Private blog trace/);
+});
 
 test("renders the canonical segment and describes the page using its public title and itinerary", async () => {
   vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://viajes.example");
@@ -124,7 +153,7 @@ test("uses the card image after an unsuitable hero and adds duration and destina
   vi.stubEnv("SEO_INDEXABLE", "0");
   const cardImage = { url: "https://media.example/tarjeta.webp", alt: "Cusco" };
   loadDetail.mockResolvedValue({ ...minimal, media: { heroImage: { url: "http://media.example/hero.webp", alt: "Hero" } } });
-  vi.mocked(loadPublishedCatalogSnapshot).mockResolvedValue([{ program, text: "", cardImage }]);
+  vi.mocked(loadPublishedCatalogSnapshot).mockResolvedValue([{ program, words: [], cardImage }]);
   const metadata = await generateMetadata({ params: Promise.resolve({ codigo: "10038-slug-anterior" }) });
   expect(metadata.description).toMatch(/5 días.*Cusco/);
   expect(metadata.alternates?.canonical).toBe("https://viajes.example/programas/10038-escapada-a-cusco");

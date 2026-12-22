@@ -173,8 +173,8 @@ test("renders a shared filtered URL with the public footer and all three card ac
   expect(html.match(/<article\b/g)).toHaveLength(12);
   expect(html).toContain("Sin imagen");
   expect(html).toContain('href="https://reservas.example/viaje"');
-  expect(html).toContain('href="/programas/10013-crucero-por-peru-13#salidas">Ver salidas');
-  expect(html).toMatch(/<a\b(?=[^>]*href="https:\/\/cafe\.example\/viaje")[^>]*><svg[^>]*>.*?<\/svg>Ver descriptivo/);
+  expect(html).toContain('href="/programas/10013-crucero-por-peru-13">Ver más información');
+  expect(html).toMatch(/<a\b(?=[^>]*href="https:\/\/cafe\.example\/viaje")[^>]*><svg[^>]*>.*?<\/svg>Descargar descriptivo/);
   expect(html).toMatch(/<footer\b.*href="mailto:ventas@example.com".*<\/footer>/);
   expect(html).toMatch(/aria-label="Página 2" aria-current="page"/);
   expect(html).toMatch(new RegExp(`<a\\b(?=[^>]*href="${escape(filteredHref)}")(?=[^>]*aria-label="Página anterior")`));

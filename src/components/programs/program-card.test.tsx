@@ -71,6 +71,11 @@ function render(overrides: Partial<ProgramJson> = {}, props: Partial<Omit<Progra
 }
 
 describe("ProgramCard", () => {
+  test("links directly to an available description document", () => {
+    const html = render({ descriptionUrl: "https://docs.example/viaje.pdf" });
+    expect(html).toMatch(/href="https:\/\/docs\.example\/viaje\.pdf"[^>]*>Descargar descriptivo/);
+  });
+
   test.each([{}, { variant: "home" }, { variant: "home", view: "lista" }] as const)(
     "shows plain country names only on the default card in %j", (props) => {
       const html = render({ countries: ["Perú", "Chile"], airlines: ["Aire Sur"] }, props);
@@ -180,21 +185,21 @@ describe("ProgramCard", () => {
     vi.mocked(Link).mockClear();
     const html = render({}, { departuresHref, detailHref });
 
-    expect(vi.mocked(Link).mock.calls.map(([props]) => props.href)).toEqual([departuresHref, detailHref]);
+    expect(vi.mocked(Link).mock.calls.map(([props]) => props.href)).toEqual([detailHref, `${detailHref}#descriptivo`]);
     expect(html.match(/<a\b/g)).toHaveLength(3);
     expect(html.match(/target="_blank"/g)).toHaveLength(1);
     expect(html).toMatch(/href="https:\/\/reservas\.example\/10038" target="_blank" rel="noopener noreferrer">Reservar.*Se abre en una pestaña nueva/);
-    expect(html).toContain(`href="${departuresHref}">Ver salidas</a>`);
-    expect(html).toContain(`href="${detailHref}">Ver descriptivo</a>`);
+    expect(html).toContain(`href="${detailHref}">Ver más información</a>`);
+    expect(html).toContain(`href="${detailHref}#descriptivo">Descargar descriptivo</a>`);
   });
 
   test.each([null, "javascript:alert(1)", "http://reservas.example/10038", "https://user@reservas.example/"])(
-    "keeps booking disabled when its URL is %s",
+    "links booking to departures when its URL is %s",
     (bookingUrl) => {
       const html = render({ bookingUrl });
 
-      expect(html.match(/<a\b/g)).toHaveLength(2);
-      expect(html).toMatch(/<button[^>]*disabled="">Reservar<\/button>.*Reserva no disponible/);
+      expect(html.match(/<a\b/g)).toHaveLength(3);
+      expect(html).toMatch(/href="\/programas\/10038#salidas">Reservar<\/a>/);
     },
   );
 
@@ -205,7 +210,7 @@ describe("ProgramCard", () => {
   ])("omits the date and price details with unavailable departures or price (%#)", (overrides) => {
     const html = render(overrides);
 
-    expect(html).toMatch(/MTPE-10038.*Turquía, Grecia y Dubái.*Precio no disponible.*Reservar.*Ver salidas.*Ver descriptivo/);
+    expect(html).toMatch(/MTPE-10038.*Turquía, Grecia y Dubái.*Precio no disponible.*Reservar.*Ver más información.*Descargar descriptivo/);
     expect(html).not.toMatch(/Próx\. salida|<time|<del|Desde|Por persona/);
   });
 
@@ -221,7 +226,7 @@ describe("ProgramCard", () => {
 
   test("keeps the explicit default identical to the existing related card", () => {
     expect(render({}, { variant: "default", view: "lista" })).toBe(render());
-    expect(render()).toMatch(/font-sans.*href="\/programas\/10038">Ver descriptivo/);
+    expect(render()).toMatch(/font-sans.*href="\/programas\/10038#descriptivo">Descargar descriptivo/);
   });
 });
 
@@ -241,11 +246,11 @@ describe("ProgramCard home", () => {
     expect(html).toMatch(/bg-home-date-bg[^>]*><svg[^>]*>.*?<\/svg><span[^>]*>Próxima salida<\/span><time dateTime="2027-01-14"[^>]*>14 ene\. 2027<\/time>/);
     expect(html).toMatch(/Consulta disponibilidad <a[^>]*href="https:\/\/wa\.me\/51973473808\?text=[^"]*MTPE-10038[^"]*"[^>]*target="_blank"[^>]*>con un asesor/);
     expect(html).toMatch(/<a[^>]*bg-home-orange[^>]*text-home-reserve-ink[^>]*href="https:\/\/reservas\.example\/10038"[^>]*>Reservar<span class="sr-only">/);
-    expect(html).toMatch(/<a[^>]*bg-home-blue[^>]*href="\/programas\/10038#salidas">Ver salidas<\/a>/);
-    expect(html).toMatch(/<a[^>]*href="https:\/\/cafe\.example\/programas\/10038"[^>]*><svg[^>]*>.*?<\/svg>Ver descriptivo/);
+    expect(html).toMatch(/<a[^>]*bg-home-blue[^>]*href="\/programas\/10038">Ver más información<\/a>/);
+    expect(html).toMatch(/<a[^>]*href="https:\/\/cafe\.example\/programas\/10038"[^>]*><svg[^>]*>.*?<\/svg>Descargar descriptivo/);
     expect(html.match(/<a\b[^>]*min-h-11/g)).toHaveLength(3);
     expect(html).not.toMatch(/Reservar en Meganet|Desde Lima|disabled/);
-    expect(vi.mocked(Link).mock.calls.map(([props]) => props.href)).toEqual(["/programas/10038#salidas"]);
+    expect(vi.mocked(Link).mock.calls.map(([props]) => props.href)).toEqual(["/programas/10038"]);
   });
 
   test("falls back to «Por confirmar», hides a missing destination and leaves the advisor as text without WhatsApp", () => {
@@ -257,14 +262,14 @@ describe("ProgramCard home", () => {
     expect(html).not.toContain("wa.me");
   });
 
-  test("links Reservar to the departures and Ver descriptivo to the description section without their URLs", () => {
+  test("links Reservar to the departures and Descargar descriptivo to the description section without their URLs", () => {
     vi.mocked(Link).mockClear();
     const html = render({ bookingUrl: "javascript:alert(1)", descriptionUrl: "http://cafe.example/10038" }, home);
 
     expect(vi.mocked(Link).mock.calls.map(([props]) => props.href))
-      .toEqual(["/programas/10038#salidas", "/programas/10038#salidas", "/programas/10038#descriptivo"]);
+      .toEqual(["/programas/10038#salidas", "/programas/10038", "/programas/10038#descriptivo"]);
     expect(html).toMatch(/href="\/programas\/10038#salidas">Reservar<\/a>/);
-    expect(html).toMatch(/href="\/programas\/10038#descriptivo"><svg[^>]*>.*?<\/svg>Ver descriptivo<\/a>/);
+    expect(html).toMatch(/href="\/programas\/10038#descriptivo"><svg[^>]*>.*?<\/svg>Descargar descriptivo<\/a>/);
     expect(html).not.toMatch(/target="_blank"|<button|Reserva no disponible/);
   });
 
@@ -275,7 +280,7 @@ describe("ProgramCard home", () => {
       { ...departure, date: "2027-03-05", pricePrevious: 1899 },
     ] }, home);
 
-    expect(html).toMatch(/<small[^>]*>Desde<\/small><strong[^>]*>USD 1,499<\/strong>/);
+    expect(html).toMatch(/<small[^>]*>Desde<\/small><strong[^>]*text-home-ink[^>]*>USD 1,499<\/strong>/);
     expect(html).toContain("Por persona en habitación doble con desayuno");
     expect(html).not.toMatch(/USD 1,799|USD 1,899|Por persona en triple|Antes/);
     if (pricePrevious === null) expect(html).not.toContain("<del");
@@ -367,7 +372,7 @@ describe("ProgramCard home", () => {
     expect(html).toMatch(/<article[^>]*--color-home-flash-from[^>]*--color-home-flash-to/);
     expect(html).toMatch(/bg-home-flash-highlight text-home-ink[^>]*>14 días \/ 13 noches/);
     expect(html).toMatch(/<a[^>]*bg-home-flash-highlight text-home-ink[^>]*>Reservar/);
-    expect(html).toMatch(/<a[^>]*bg-home-promo-bg text-home-promo-ink[^>]*>Ver salidas/);
+    expect(html).toMatch(/<a[^>]*bg-home-promo-bg text-home-promo-ink[^>]*>Ver más información/);
     expect(html).toContain("-rotate-45");
     expect(html).not.toContain(">Escapada<");
   });

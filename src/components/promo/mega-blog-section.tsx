@@ -17,7 +17,9 @@ const link = "inline-flex items-center gap-[7px] text-[13px] whitespace-nowrap t
 const arrow = "grid size-11 cursor-pointer place-items-center rounded-full border border-home-blog-border bg-home-surface text-home-navy enabled:hover:border-home-accent enabled:hover:text-home-accent focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-home-navy disabled:cursor-default disabled:opacity-35";
 
 /** Mega Blog carousel of the reference home (3/2/1 cards). */
-export function MegaBlogSection({ posts }: { posts: readonly MegaBlogPost[] }) {
+export function MegaBlogSection({
+  posts, className = "pt-[42px] pb-[46px] max-[641px]:pt-[34px] max-[641px]:pb-[38px]",
+}: { posts: readonly MegaBlogPost[]; className?: string }) {
   const track = useRef<HTMLDivElement>(null);
   const [range, setRange] = useState({ first: 0, last: 0, start: true, end: true });
   const articles = posts.flatMap((post) => {
@@ -62,7 +64,7 @@ export function MegaBlogSection({ posts }: { posts: readonly MegaBlogPost[] }) {
   if (articles.length === 0) return null;
 
   return (
-    <section aria-labelledby="megablog-title" aria-roledescription="carrusel" className="min-w-0 pt-[42px] pb-[46px] text-home-ink-body max-[641px]:pt-[34px] max-[641px]:pb-[38px]">
+    <section aria-labelledby="megablog-title" aria-roledescription="carrusel" className={`min-w-0 text-home-ink-body ${className}`}>
       <div className="mb-[22px] flex items-end justify-between gap-6 max-[641px]:mb-[18px] max-[641px]:block">
         <div>
           <p className="flex items-center gap-2 text-[9px] font-[750] tracking-[1.7px] text-home-eyebrow min-[1500px]:text-[10px]">{blog.eyebrow}</p>

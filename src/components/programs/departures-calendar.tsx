@@ -167,7 +167,7 @@ function DepartureRow({ row, selected, reserveUrl, quoteUrl }: { row: Row; selec
       </div>
       <p className="grid min-w-0 wrap-anywhere max-[760px]:justify-items-end max-[760px]:text-right">
         <span className="text-[11px] leading-4 text-home-catalog-muted">Desde</span>
-        <strong className="text-lg leading-[21px] tracking-[-.45px] text-home-ink tabular-nums">{formatUsd(priceDouble)}</strong>
+        <strong className="text-lg leading-[21px] tracking-[-.45px] text-home-blue tabular-nums">{formatUsd(priceDouble)}</strong>
         {pricePrevious !== null && pricePrevious > priceDouble && (
           <del className="text-xs text-home-catalog-muted tabular-nums"><span className="sr-only">Precio anterior </span>{formatUsd(pricePrevious)}</del>
         )}
@@ -304,27 +304,27 @@ export function DepartureDateSummary({ departures }: { departures: readonly Depa
   if (!rows.length) return null;
   const firstYear = rows[0].date.slice(0, 4);
   return (
-    <div className="overflow-hidden rounded-home-lg border border-home-navy print:hidden">
+    <div className="@container overflow-hidden rounded-home-lg border border-home-navy print:hidden">
       <button type="button" aria-controls="resumen-salidas" aria-expanded={expanded} onClick={() => setOpened(!expanded)}
-        className="flex min-h-[55px] w-full items-center gap-3 bg-home-outline-hover px-5 text-left text-[15px] font-bold text-home-navy focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-home-navy">
-        <CalendarDays aria-hidden="true" size={18} />{plural(rows.length, "fecha de salida", "fechas de salida")}
-        <ChevronDown aria-hidden="true" size={18} className={`ml-auto transition-transform motion-reduce:transition-none ${expanded ? "" : "-rotate-90"}`} />
+        className="flex min-h-[62px] w-full items-center gap-3 bg-home-outline-hover px-5 text-left text-[17px] font-bold text-home-navy focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-home-navy @max-[260px]:gap-2 @max-[260px]:px-3">
+        <CalendarDays aria-hidden="true" size={21} className="shrink-0" />{plural(rows.length, "fecha de salida", "fechas de salida")}
+        <ChevronDown aria-hidden="true" size={21} className={`ml-auto shrink-0 transition-transform motion-reduce:transition-none ${expanded ? "" : "-rotate-90"}`} />
       </button>
       {expanded && (
-        <div id="resumen-salidas" className="px-5 pb-4 pt-[15px]">
-          <p className={`${eyebrow} pb-2`}>Salidas {firstYear}</p>
+        <div id="resumen-salidas" className="px-5 pb-4 pt-[15px] @max-[260px]:px-3">
+          <p className={`${eyebrow} pb-2 text-xs!`}>Salidas {firstYear}</p>
           {Array.from(groupByMonth(rows), ([month, group]) => (
-            <div key={month} className="grid min-h-[39px] grid-cols-[94px_minmax(0,1fr)] items-center border-t border-home-border py-1.5">
-              <strong className="text-[13px] font-semibold text-home-ink">{monthName(month)}{month.startsWith(firstYear) ? "" : ` ${month.slice(0, 4)}`}</strong>
-              <div className="flex flex-wrap gap-x-3 gap-y-[18px] py-1">
+            <div key={month} className="grid grid-cols-[144px_minmax(0,1fr)] items-center border-t border-home-border py-1.5 @max-[252px]:grid-cols-1 @max-[252px]:gap-1.5">
+              <strong className="text-[15px] font-semibold text-home-ink">{monthName(month)}{month.startsWith(firstYear) ? "" : ` ${month.slice(0, 4)}`}</strong>
+              <div className="flex flex-wrap gap-x-3 gap-y-4 py-1">
                 {group.map((row) => (
                   <a key={row.id} href={`#${row.id}`} aria-label={row.lastSeats ? `${dateLabel(row.date)}, Últimos cupos` : dateLabel(row.date)}
                     onClick={(event) => {
                       event.preventDefault();
                       window.dispatchEvent(new CustomEvent(SELECT_EVENT, { detail: row.date }));
                     }}
-                    className={`relative inline-grid min-h-[26px] min-w-8 place-items-center rounded-home-sm border px-[5px] py-[3px] text-[12.5px] font-semibold leading-4 tabular-nums
-                      before:absolute before:inset-x-[-6px] before:inset-y-[-9px] before:content-[''] hover:border-home-navy ${focusRing}
+                    className={`relative inline-grid min-h-[30px] min-w-[37px] place-items-center rounded-home-sm border px-1.5 py-1 text-[14.5px] font-semibold leading-5 tabular-nums
+                      before:absolute before:-inset-x-1.5 before:-inset-y-2 before:content-[''] hover:border-home-navy ${focusRing}
                       ${row.lastSeats ? "border-detail-last-seats-border bg-detail-last-seats-bg text-detail-last-seats-ink" : "border-home-outline-border bg-home-surface text-home-ink-body"}`}>
                     {Number(row.date.slice(8))}
                   </a>
@@ -332,8 +332,8 @@ export function DepartureDateSummary({ departures }: { departures: readonly Depa
               </div>
             </div>
           ))}
-          <a href="#salidas" className={`mt-3 inline-flex min-h-11 items-center gap-2 text-[13px] font-semibold text-home-blue underline-offset-4 hover:underline ${focusRing}`}>
-            Ver salidas con precios<ArrowRight aria-hidden="true" size={15} />
+          <a href="#salidas" className={`mt-3 inline-flex min-h-11 items-center gap-2 text-[15px] font-semibold text-home-blue underline-offset-4 hover:underline ${focusRing}`}>
+            Ver salidas con precios<ArrowRight aria-hidden="true" size={18} className="shrink-0" />
           </a>
         </div>
       )}

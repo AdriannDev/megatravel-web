@@ -112,7 +112,7 @@ export function SupplementsDialogButton({ title, code, supplements, notes, class
                 {supplements.map(({ label, amount }, index) => (
                   <tr key={`${label}-${index}`} className="border-t border-home-border">
                     <td className="px-5 py-3 text-home-ink-body">{label}</td>
-                    <td className="whitespace-nowrap px-5 py-3 text-right text-base font-bold tabular-nums tracking-[-.2px] text-home-ink">{formatUsd(amount)}</td>
+                    <td className="whitespace-nowrap px-5 py-3 text-right text-base font-bold tabular-nums tracking-[-.2px] text-home-blue">{formatUsd(amount)}</td>
                   </tr>
                 ))}
               </tbody>

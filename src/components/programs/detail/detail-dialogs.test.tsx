@@ -65,7 +65,7 @@ test("opens every supplement with the notes and closes with «Entendido»", () =
     { ...program, supplements, notes: ["Sujeto a cambios"] }, "Ver suplementos completos");
   expect(opened.props).toMatchObject({ title: "Grecia & islas", eyebrow: "Suplementos completos", subtitle: "MTPE-10038 · Importes adicionales en USD" });
   expect(markup.match(/<tr/g)).toHaveLength(4);
-  expect(markup).toMatch(/Noche extra[^]*USD 95/);
+  expect(markup).toMatch(/Noche extra[^]*<td[^>]*text-home-blue[^>]*>USD 95/);
   expect(markup).toMatch(/Ten en cuenta[^]*Sujeto a cambios/);
   expect(markup).toContain("Los importes se reconfirman al momento de reservar.");
   harness.act(() => (byName(opened.props.footer, "Entendido", "button").props.onClick as () => void)());
