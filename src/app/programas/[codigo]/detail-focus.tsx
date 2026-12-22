@@ -25,16 +25,15 @@ export function DetailFocus({ code }: { code: number }) {
       }
 
       const departures = hash === "#salidas";
-      const heading = departures
-        ? document.getElementById("salidas-titulo") ?? document.getElementById("salidas")
-        : document.getElementById("detalle-programa");
-      if (!heading) return;
+      const target = document.getElementById(departures ? "salidas" : "detalle-programa");
+      if (!target) return;
+      const heading = departures ? document.getElementById("salidas-titulo") ?? target : target;
 
       if (departures) {
         heading.tabIndex = -1;
         heading.classList.add("focus-visible:outline-2", "focus-visible:outline-offset-2", "focus-visible:outline-home-navy");
       }
-      if (hash) heading.scrollIntoView({ block: "start" });
+      if (hash) target.scrollIntoView({ block: "start" });
       heading.focus({ preventScroll: true });
     }
 

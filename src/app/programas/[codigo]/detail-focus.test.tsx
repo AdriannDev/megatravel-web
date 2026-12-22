@@ -63,13 +63,28 @@ test("restores only the sections opened for printing", () => {
   expect([itinerary.open, rates.open]).toEqual([true, false]);
 });
 
-test.each([
-  ["#salidas", "salidas-titulo"],
-  ["#detalle-programa", "detalle-programa"],
-] as const)("scrolls to and focuses the resolved heading for %j", (hash, target) => {
-  const { elements } = mount(hash);
-  expect(elements[target]?.scrollIntoView).toHaveBeenCalledExactlyOnceWith({ block: "start" });
-  expect(elements[target]?.focus).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
+test("scrolls to and focuses the detail heading for #detalle-programa", () => {
+  const { elements } = mount("#detalle-programa");
+  expect(elements["detalle-programa"].scrollIntoView).toHaveBeenCalledExactlyOnceWith({ block: "start" });
+  expect(elements["detalle-programa"].focus).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
+});
+
+test.each(["arrival", "hash change", "repeated click"])("scrolls to #salidas and focuses its title on %s", (action) => {
+  const { browser, elements } = mount(action === "hash change" ? "" : "#salidas");
+  const title = elements["salidas-titulo"];
+  if (action === "hash change") {
+    browser.location.hash = "#salidas";
+    browser.dispatchEvent(new Event("hashchange"));
+  } else if (action === "repeated click") {
+    vi.clearAllMocks();
+    vi.stubGlobal("Element", EventTarget);
+    Object.assign(browser, { closest: () => ({ getAttribute: () => "#salidas" }) });
+    browser.dispatchEvent(new Event("click"));
+  }
+  expect(elements.salidas.scrollIntoView).toHaveBeenCalledExactlyOnceWith({ block: "start" });
+  expect(title?.focus).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
+  expect(title?.scrollIntoView).not.toHaveBeenCalled();
+  expect(elements.salidas.focus).not.toHaveBeenCalled();
 });
 
 test("focuses the detail heading without scrolling when there is no fragment", () => {
@@ -98,6 +113,7 @@ test("makes the calendar heading programmatically focusable and handles hash cha
 
 test("falls back to the departures section when the calendar heading is absent", () => {
   const { elements } = mount("#salidas", false);
+  expect(elements.salidas.scrollIntoView).toHaveBeenCalledExactlyOnceWith({ block: "start" });
   expect(elements.salidas.focus).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
 });
 

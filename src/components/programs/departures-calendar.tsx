@@ -238,7 +238,7 @@ export function DeparturesCalendar({ code, title, departures, bookingUrl, whatsa
       {description && <p className="mt-3 max-w-[65ch] text-[15px] leading-relaxed text-mt-secondary">{description}</p>}
     </header>
   );
-  const section = `scroll-mt-16 bg-home-bg py-12 font-home text-home-ink-body outline-none max-[760px]:py-8 ${focusRing}`;
+  const section = `scroll-mt-16 max-[760px]:scroll-mt-4 bg-home-bg py-12 font-home text-home-ink-body outline-none max-[760px]:py-8 ${focusRing}`;
 
   if (!month) {
     return (
