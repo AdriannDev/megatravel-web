@@ -42,6 +42,7 @@ describe("catalog search over assigned program data", () => {
     }), ["TK"]),
     indexProgram(program(20001, { title: "Escapada Romántica", countries: ["Francia"], airlines: ["Turkish Airlines"], tier: "confort" })),
     indexProgram(program(100380, { title: "Aroma de Mad/Mad 10038", tier: "plus" })),
+    indexProgram(program(30001, { title: "Europa 2027" })),
   ];
   const search = (q: string) => codes(filterCatalogSnapshot(snapshot, parseCatalogParams({ q })));
 
@@ -61,14 +62,19 @@ describe("catalog search over assigned program data", () => {
     ["substring with no valid prefix", "oma", []],
     ["two terms in different fields", "roma turkish", [10038]],
     ["two terms that would only match together using a prefix", "roma francia", []],
-    ["literal MTPE number", "10038", [10038]],
+    ["title with a year", "europa 2027", [30001]],
+    ["year alone", "2027", [30001]],
+    ["literal MTPE number also present in another title", "10038", [10038]],
+    ["MTPE code with a space", "MTPE 10038", [10038]],
     ["uppercase MTPE code", "MTPE-10038", [10038]],
     ["lowercase MTPE code", "mtpe-10038", [10038]],
     ["MTPE code with punctuation and another term", '"MTPE-10038", turkish', [10038]],
-    ["partial MTPE number", "1003", []],
+    ["numeric title prefix without a matching code", "1003", [100380]],
     ["partial prefixed MTPE code", "mtpe-1003", []],
-    ["empty query", "", [10038, 20001, 100380]],
-    ["punctuation-only query", '"«»!? /', [10038, 20001, 100380]],
+    ["prefixed year with a hyphen and no matching code", "mtpe-2027", []],
+    ["prefixed year with a space and no matching code", "mtpe 2027", []],
+    ["empty query", "", [10038, 20001, 30001, 100380]],
+    ["punctuation-only query", '"«»!? /', [10038, 20001, 30001, 100380]],
   ])("searches by %s", (_, q, expected) => {
     expect(search(q)).toEqual(expected);
   });
@@ -454,6 +460,7 @@ describe("listPublishedCatalog against PostgreSQL (R9–R11, R15, R18)", () => {
     ["a country", "bahamas", [20001]],
     ["the code with prefix, not a code containing it", "mtpe-10038", [10038]],
     ["the code alone", "10038", [10038]],
+    ["a numeric prefix of a code", "1003", []],
     ["the longer code", "MTPE-110038", [110038]],
     ["two terms in different fields", "estambul turkish", [10038]],
     ["a term that is missing", "estambul caribe", []],

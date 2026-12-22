@@ -9,7 +9,7 @@ vi.mock("../../../../../lib/content/public-catalog", () => ({ loadPublishedCatal
 const snapshot = vi.mocked(loadPublishedCatalogSnapshot);
 const head = (codigo: string) =>
   route.HEAD(new Request(`http://127.0.0.1/api/programas/disponibles/${codigo}`, { method: "HEAD" }), { params: Promise.resolve({ codigo }) });
-const available = (...codes: number[]) => snapshot.mockResolvedValue(codes.map((code) => ({ program: { code, title: "¡Perú & Japón!" } as ProgramJson, text: "" })));
+const available = (...codes: number[]) => snapshot.mockResolvedValue(codes.map((code) => ({ program: { code, title: "¡Perú & Japón!" } as ProgramJson, words: [] })));
 
 afterEach(() => {
   vi.resetAllMocks();

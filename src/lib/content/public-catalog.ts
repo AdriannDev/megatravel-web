@@ -169,11 +169,14 @@ export async function loadPublishedCatalogSnapshot(): Promise<CatalogEntry[]> {
 
 /** Exact words anywhere in the snapshot take precedence over prefixes for each query term. */
 function matchesTerms(snapshot: CatalogEntry[], query: string) {
-  // Keep MTPE-prefixed codes together when splitting on punctuation.
-  const terms = fold(query).match(/mtpe-\d+(?![\p{L}\p{N}])|[\p{L}\p{N}]+/gu) ?? [];
+  // Keep explicit MTPE codes together, including codes entered with a space.
+  const terms = fold(query).match(/mtpe(?:-|\s+)\d+(?![\p{L}\p{N}])|[\p{L}\p{N}]+/gu) ?? [];
   const checks = terms.map((term) => {
-    const code = parseMtpe(term);
-    if (code !== null) return (entry: CatalogEntry) => entry.program.code === code;
+    const codeTerm = term.replace(/\s+/, "-");
+    const code = parseMtpe(codeTerm);
+    if (codeTerm.startsWith("mtpe-") || (code !== null && snapshot.some(({ program }) => program.code === code))) {
+      return (entry: CatalogEntry) => entry.program.code === code;
+    }
     if (snapshot.some(({ words }) => words.includes(term))) return (entry: CatalogEntry) => entry.words.includes(term);
     return (entry: CatalogEntry) => entry.words.some((word) => word.startsWith(term));
   });
