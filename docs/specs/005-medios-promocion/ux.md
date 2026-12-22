@@ -74,7 +74,7 @@ El formato 16:9 se aplica al medio promocional (original de imagen de 1200 × 67
 | Navegación del hero | «Anterior», «Siguiente». Anuncio «Promoción {n} de {total}: {título}». |
 | Diálogo | Título editorial. Botón «Cerrar promoción». |
 | Inicio de grilla | «Termina en {d} d {hh} h {mm} min {ss} s». Para lectura asistida «Termina el {fecha} a las {hora} ({zona})». Al vencer, «Cuenta regresiva finalizada». |
-| Video | «Reproducir», «Abrir en {proveedor}», «Para reproducir este contenido, acepta las cookies de terceros». Fallo «No se pudo reproducir el video». |
+| Video | «Reproducir», «Abrir en {proveedor}». Fallo «No se pudo reproducir el video». |
 | Card y respaldo de miniatura | «Sin imagen». En el detalle se conserva el texto alternativo editorial para cada foto disponible. |
 | Collage | «Experiencias de pasajeros». Pie editorial de la foto si existe. |
 | Blog | «Mega Blog», «Abrir artículo original». Nombre accesible «Abrir artículo original: {título}». |
