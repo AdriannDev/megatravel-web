@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import {
-  COLUMNS, EMPTY_FILTERS, activeFilterCount, filterRows, footerTotals, groupStock, leadDays, monthStarts, sortRows, stockStats, toCsv,
+  COLUMNS, EMPTY_FILTERS, activeFilterCount, filterRows, footerTotals, groupStock, leadDays, monthStarts, sortRows, stockStats, toCsv, zoneColor,
 } from "./model";
 import { operationRow } from "./test-row";
 
@@ -17,6 +17,33 @@ const rows = [
   }),
   operationRow({ departureId: "dep-4", mtpe: "MTPE-0404", programName: "Egipto", date: "2027-03-05", status: "reduccion", opState: "reduccion", alertLevel: "red" }),
 ];
+
+test.each([
+  ["Medio Oriente", "#fdb913"],
+  ["Europa", "#005baa"],
+  ["Caribe", "#32bcad"],
+  ["Sur América", "#50b848"],
+  ["Asia", "#b8292f"],
+  ["Centro América", "#a6ce39"],
+  ["Estados Unidos", "#32327f"],
+  ["África", "#e07e27"],
+  ["Canadá", "#ed1b34"],
+  ["Cruceros", "#94b0be"],
+  ["México", "#a6ce39"],
+  ["SUR AMERICA", "#50b848"],
+  ["sur américa", "#50b848"],
+  ["Suramérica", "#50b848"],
+  ["  Medio \t Oriente  ", "#fdb913"],
+  ["Sudamérica", "#50b848"],
+  ["Centroamérica", "#a6ce39"],
+  ["Crucero", "#94b0be"],
+])("returns the MTPE bar color for %s", (zone, color) => {
+  expect(zoneColor(zone)).toBe(color);
+});
+
+test.each(["Por confirmar", "Desconocida", "constructor", "__proto__"])("uses gray for %s", (zone) => {
+  expect(zoneColor(zone)).toBe("#687b95");
+});
 
 test("filters search accent-insensitively over MTPE, program, zone, route and airline", () => {
   expect(filterRows(rows, { ...EMPTY_FILTERS, search: "japon" }).rows.map(({ departureId }) => departureId)).toEqual(["dep-2"]);

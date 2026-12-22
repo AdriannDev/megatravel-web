@@ -12,11 +12,22 @@ export const STATUS_LABELS = { ...OP_STATE_LABELS, vendido: "Vendido", sin_cupo:
 /** «Estatus» choices in the prototype order (open, closed, cancelled, reduction, sold). */
 export const STATUS_CHOICES = (["abierta", "cerrada", "anulada", "reduccion", "vendido"] as const).map((key) => [key, STATUS_LABELS[key]] as const);
 
-const ZONE_COLORS: Record<string, string> = {
-  Europa: "#005BAA", Asia: "#B8292F", "Medio Oriente": "#FDB913", Canadá: "#32327F", Centroamérica: "#A6CE39", África: "#275317",
-  Crucero: "#78206E", Caribe: "#32BCAD", Sudamérica: "#50B848", "Estados Unidos": "#32327F",
-};
-export const zoneColor = (zone: string) => ZONE_COLORS[zone] ?? "#687b95";
+const ZONE_COLORS = new Map([
+  ["mediooriente", "#fdb913"],
+  ["europa", "#005baa"],
+  ["caribe", "#32bcad"],
+  ["suramerica", "#50b848"],
+  ["sudamerica", "#50b848"],
+  ["asia", "#b8292f"],
+  ["centroamerica", "#a6ce39"],
+  ["estadosunidos", "#32327f"],
+  ["africa", "#e07e27"],
+  ["canada", "#ed1b34"],
+  ["cruceros", "#94b0be"],
+  ["crucero", "#94b0be"],
+  ["mexico", "#a6ce39"],
+]);
+export const zoneColor = (zone: string) => ZONE_COLORS.get(normalize(zone).replace(/\s+/g, "")) ?? "#687b95";
 
 const normalize = (value: string) => value.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
 export const zoneName = (row: OperationRow) => row.zone?.name.trim() || "Por confirmar";
