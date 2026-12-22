@@ -26,11 +26,11 @@ Spec: número del `docs/roadmap.md`. Si hay dos, la primera hace el modelo y la 
 | ID | Requisito | Prioridad | Parte | Spec |
 |---|---|---|---|---|
 | RF-01 | THE SYSTEM SHALL mostrar los programas en cards con imagen, título, duración, zona y destino, precio «desde» y etiquetas (promoción, últimas plazas, crucero). [FIG] Captura: `17-vista-previa-card-catalogo.png`. | Must | WEB | 003 |
-| RF-02 | WHEN el cliente escribe en el buscador THE SYSTEM SHALL buscar en todo el contenido del programa: título, países, ciudades, itinerario, hoteles y descripción. | Must | WEB | 003 |
+| RF-02 | WHEN el cliente escribe en el buscador THE SYSTEM SHALL buscar por palabras en los datos asignados al programa: ciudades, países, zona, destino, nombre, código MTPE, aerolínea y categoría. **Ajuste 022 (R20):** el itinerario, los hoteles y las notas dejan de contar. | Must | WEB | 003 |
 | RF-03 | THE SYSTEM SHALL ofrecer filtros combinables por destino (país), zona (Europa, Asia, Sudamérica…), fecha de salida, duración, categoría, promociones y cruceros. **Ajuste 021 (R5, R6, R9):** rango inclusivo desde/hasta de salidas vigentes en Lima, opcional por extremo y compartible por URL. Se retira la categoría de programa y se mantiene la categoría de hotel. El destino libre carece de filtro propio. | Must | WEB | 003 · 021 |
 | RF-04 | THE SYSTEM SHALL listar solo los programas publicados que tengan al menos una salida disponible (RF-20 a RF-22). | Must | WEB | 003 |
 | RF-05 | THE SYSTEM SHALL mostrar en la portada los banners y videos promocionales publicados desde el CMS. [FIG] | Must | WEB | 005 |
-| RF-52 | THE SYSTEM SHALL ofrecer en cada card tres acciones: «Reservar», que enlaza a Meganet en una pestaña nueva, «Ver salidas» y «Ver descriptivo». Captura: `17-vista-previa-card-catalogo.png`. | Must | WEB | 003 |
+| RF-52 | THE SYSTEM SHALL ofrecer en cada card tres acciones: «Reservar», que enlaza a Meganet en una pestaña nueva, «Ver más información», que abre la ficha, y «Descargar descriptivo» (textos de 022, R16). Captura: `17-vista-previa-card-catalogo.png`. | Must | WEB | 003 |
 | RF-53 | WHERE una salida tiene precio anterior THE SYSTEM SHALL mostrarlo tachado junto al precio vigente, en la card y en el detalle. Capturas: `01-inicio-salidas-tabla.png`, `17-vista-previa-card-catalogo.png`. | Must | WEB | 003 |
 
 ### Web pública: detalle del programa

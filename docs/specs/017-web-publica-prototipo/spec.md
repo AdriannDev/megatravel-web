@@ -81,7 +81,7 @@ Se quita la sección «Contacto comercial» (pasa al diálogo de contacto y al p
 ## 7. Decisiones
 
 - **D1 · Filtros** (responsable, 2026-12-12): Zona, País, Mes de salida, Aerolínea, Categoría (de hotel), Promoción, Naviera. Destino deja de ser filtro porque serían las ciudades y la lista crecería mucho: se cubre con el buscador. Origen, Programa, Duración y Fecha desde/hasta no se incluyen.
-- **D2 · Buscador** (responsable, 2026-12-12): encuentra programas por cualquier ciudad, país o aerolínea asignada, además de zonas, destino, naviera y el contenido ya indexado.
+- **D2 · Buscador** (responsable, 2026-12-12): encuentra programas por cualquier ciudad, país o aerolínea asignada, además de zonas, destino, naviera y el contenido ya indexado. **Sustituida el 2026-12-22 por 022 (R20).**
 - **D3 · Cupos por salida** (responsable, 2026-12-12): «N cupos disponibles» solo si la salida tiene cupo visible.
 - **D4 · Términos generales** (responsable, 2026-12-12): campo `general_terms_url` en Configuración.
 - **D5 · Reservar, Descriptivo y tonos**: mandan los del prototipo (regla de prioridad del diseño §2).

@@ -33,6 +33,18 @@ Que la agencia vea antes los resultados del catálogo y que la ficha muestre mej
 | **R14** | Título y flechas del carrusel | El título del programa usa grosor 600. Cada flecha del carrusel principal lleva un círculo semitransparente de 44 px, visible sobre fotos claras y oscuras sin tapar la foto. |
 | **R15** | Fotos del itinerario | En «Itinerario día a día» del CMS se eligen o suben fotos desde la Biblioteca Visual, se ordenan, se describen y se quitan, con los permisos y el control de versión de la galería. La ficha las muestra junto a los días. Se quita la etiqueta «Foto: …» sobre ellas. Guardar los días no altera las fotos, ni al revés. Clonar las conserva. |
 
+## Ajustes del 2026-12-22
+
+Pedidos por el responsable durante la ronda de comentarios en `develop`.
+
+| Id | Requisito | Aceptación |
+|---|---|---|
+| **R16** | Botones de la tarjeta | «Ver salidas» pasa a «Ver más información» y abre la ficha desde el principio, sin ir a las salidas. «Ver descriptivo» pasa a «Descargar descriptivo» y conserva su enlace. «Reservar» sin enlace propio sigue llevando a las salidas. Los textos caben en todos los anchos y diseños. |
+| **R17** | Azul eléctrico en la ficha | El título principal y todos los precios vigentes de la ficha usan `home-blue` (`#0049FC`): precio principal, salidas, tarifas, suplementos, opcionales, relacionados y barra móvil. El precio anterior tachado sigue en gris. Las tarjetas del catálogo no cambian. |
+| **R18** | Cuadro de fechas de salida | Cabecera 17 px, «Salidas {año}» 12 px, meses 15 px, días 14,5 px y «Ver salidas con precios» 15 px. |
+| **R19** | Blog en la ficha | La sección de blog del catálogo aparece también en la ficha, entre «Programas relacionados» y «Condiciones», con el ancho y los márgenes de la ficha. Sin artículos o con un fallo de lectura no se muestra y la ficha sigue disponible. No se imprime ni añade pestaña al menú de la ficha. |
+| **R20** | Buscador por datos asignados | Busca solo en ciudades, países, zona, destino, nombre, aerolínea (nombre y código IATA), categoría y código MTPE. No cuentan itinerario, hoteles, notas, opcionales ni programas relacionados. Compara palabras completas, sin distinguir mayúsculas ni tildes. Si ningún programa tiene la palabra completa, vale el comienzo («estam» encuentra Estambul). Varias palabras deben cumplirse todas. |
+
 ## No debe cambiar
 
 Esquema de base de datos, JSON público, permisos, importaciones, documentos Word y PDF, Operaciones, orden y paginación del catálogo, y reproducción solo tras pulsar.
