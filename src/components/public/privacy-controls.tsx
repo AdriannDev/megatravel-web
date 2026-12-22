@@ -24,21 +24,20 @@ function trackLink(event: MouseEvent) {
 
 const settings = "Preferencias de cookies";
 const textAction = `inline-flex min-h-11 items-center justify-center font-semibold text-home-blue underline underline-offset-4 ${focusRing}`;
-const rejected = { analytics: false, social: false };
+const rejected = { analytics: false };
 
-export function PrivacyControls({ analytics, detail }: { analytics?: PublicPageAnalytics | null; detail?: boolean }) {
+export function PrivacyControls({ analytics, detail }: { analytics: PublicPageAnalytics; detail?: boolean }) {
   const { ready, preferences, savePreferences } = usePrivacy();
   const [draft, setDraft] = useState<typeof preferences>(null);
   const [saved, setSaved] = useState(false);
   const footer = useRef<HTMLButtonElement>(null);
   const notice = useRef<HTMLElement>(null);
-  const visible = !!analytics && ready && !preferences;
+  const visible = ready && !preferences;
 
   useEffect(() => {
-    if (!analytics) return;
     document.addEventListener("click", trackLink, true);
     return () => document.removeEventListener("click", trackLink, true);
-  }, [analytics]);
+  }, []);
 
   useLayoutEffect(() => {
     const banner = notice.current;
@@ -61,7 +60,7 @@ export function PrivacyControls({ analytics, detail }: { analytics?: PublicPageA
 
   function open() {
     setSaved(false);
-    setDraft({ analytics: !!analytics && !!preferences?.analytics, social: !!preferences?.social });
+    setDraft(preferences ?? rejected);
   }
 
   function save(choice: typeof rejected) {
@@ -72,9 +71,9 @@ export function PrivacyControls({ analytics, detail }: { analytics?: PublicPageA
   }
 
   return <section>
-    {analytics && <Ga4Analytics {...analytics} />}
+    <Ga4Analytics {...analytics} />
     <button ref={footer} type="button" onClick={open} aria-haspopup="dialog"
-      className="min-h-11 cursor-pointer underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2">
+      className="min-h-11 underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2">
       {settings}
     </button>
     <span role="status" className="sr-only">{saved && "Preferencias guardadas"}</span>
@@ -84,10 +83,10 @@ export function PrivacyControls({ analytics, detail }: { analytics?: PublicPageA
         <div className="mx-auto flex max-w-[1400px] flex-col gap-3 px-4 pt-4 pb-1 min-[601px]:px-6 min-[601px]:pb-4 min-[1001px]:flex-row min-[1001px]:items-center min-[1001px]:justify-between min-[1001px]:gap-8 min-[1102px]:px-10">
           <div className="max-w-[72ch]">
             <h2 className="mb-1 text-base font-bold text-home-ink">Cookies y privacidad</h2>
-            <p>Usamos cookies para medir visitas. Al abrir una publicación te conectas con su red social.</p>
+            <p>Usamos cookies para medir visitas.</p>
           </div>
           <div className="grid shrink-0 grid-cols-2 gap-x-3 min-[601px]:grid-cols-4">
-            <button type="button" className={buttonBlue} onClick={() => save({ analytics: true, social: true })}>Aceptar</button>
+            <button type="button" className={buttonBlue} onClick={() => save({ analytics: true })}>Aceptar</button>
             <button type="button" className={buttonBlue} onClick={() => save(rejected)}>Rechazar</button>
             <button type="button" className={textAction} aria-haspopup="dialog" onClick={open}>Configurar</button>
             <a className={textAction} href={homeCopy.footer.legal[0][1]} target="_blank" rel="noopener noreferrer">Privacidad</a>
@@ -109,16 +108,10 @@ export function PrivacyControls({ analytics, detail }: { analytics?: PublicPageA
         }}>
         <div className="grid gap-5 text-sm leading-relaxed">
           <label className="flex min-h-11 items-start gap-3">
-            <input type="checkbox" aria-label="Analítica" aria-describedby="analytics-info" className={`mt-0.5 size-5 shrink-0 accent-home-blue ${focusRing}`} disabled={!analytics}
-              checked={draft.analytics} onChange={(event) => setDraft({ ...draft, analytics: event.currentTarget.checked })} />
+            <input type="checkbox" aria-label="Analítica" aria-describedby="analytics-info" className={`mt-0.5 size-5 shrink-0 accent-home-blue ${focusRing}`}
+              checked={draft.analytics} onChange={(event) => setDraft({ analytics: event.currentTarget.checked })} />
             <span><strong className="block text-base text-home-ink">Analítica</strong>
-              <span id="analytics-info">{analytics ? "Google Analytics usa cookies para medir visitas, descargas, contactos y acciones de compartir." : "La analítica está desactivada en este sitio."}</span></span>
-          </label>
-          <label className="flex min-h-11 items-start gap-3 border-t border-home-border pt-5">
-            <input type="checkbox" aria-label="Contenido de redes" aria-describedby="social-info" className={`mt-0.5 size-5 shrink-0 accent-home-blue ${focusRing}`}
-              checked={draft.social} onChange={(event) => setDraft({ ...draft, social: event.currentTarget.checked })} />
-            <span><strong className="block text-base text-home-ink">Contenido de redes</strong>
-              <span id="social-info">Permite reproducir publicaciones sin pedir permiso cada vez. Al pulsar te conectas con la red social, que puede usar cookies.</span></span>
+              <span id="analytics-info">Google Analytics usa cookies para medir visitas, descargas, contactos y acciones de compartir.</span></span>
           </label>
           <div className="flex flex-wrap gap-3 max-[500px]:flex-col">
             <button type="button" className={buttonBlue} onClick={() => save(draft)}>Guardar preferencias</button>

@@ -1,5 +1,4 @@
-import { useEffect, useRef } from "react";
-import { useSocialEmbed } from "../public/privacy-state";
+import { useEffect, useRef, useState } from "react";
 
 const focus = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-web-focus";
 
@@ -21,10 +20,12 @@ export function promoPlayer(source: string) {
   if (id && /^[\w-]+$/.test(id)) return { provider: "YouTube", preview: `https://www.youtube-nocookie.com/embed/${id}` };
 }
 
-export function PromoPlayer({ source, provider, preview, embedsAllowed = true }: {
-  source: string; provider: string; preview: string; embedsAllowed?: boolean;
+export function PromoPlayer({ source, provider, preview }: {
+  source: string; provider: string; preview: string;
 }) {
-  const { active: playing, activate } = useSocialEmbed(embedsAllowed ? source : null);
+  const [playingSource, setPlayingSource] = useState<string | null>(null);
+  const playing = playingSource === source;
+  if (playingSource !== null && !playing) setPlayingSource(null);
   const player = useRef<HTMLIFrameElement>(null);
 
   useEffect(() => {
@@ -46,16 +47,10 @@ export function PromoPlayer({ source, provider, preview, embedsAllowed = true }:
           loading="lazy" allowFullScreen className={`aspect-video w-full rounded-lg ${focus}`} />
       ) : (
         <div className="grid aspect-video place-items-center rounded-lg border border-web-border">
-          {embedsAllowed ? (
-            <button type="button" onClick={activate}
-              className={`z-10 col-start-1 row-start-1 min-h-11 min-w-11 rounded-lg bg-web-brand px-4 py-2 text-sm font-semibold text-web-on-brand ${focus}`}>
-              Reproducir
-            </button>
-          ) : (
-            <p className="z-10 col-start-1 row-start-1 mx-2 rounded-lg bg-web-surface p-2 text-center text-sm text-web-ink">
-              Para reproducir este contenido, acepta las cookies de terceros
-            </p>
-          )}
+          <button type="button" onClick={() => setPlayingSource(source)}
+            className={`z-10 col-start-1 row-start-1 min-h-11 min-w-11 rounded-lg bg-web-brand px-4 py-2 text-sm font-semibold text-web-on-brand ${focus}`}>
+            Reproducir
+          </button>
         </div>
       )}
     </div>

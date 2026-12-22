@@ -34,6 +34,7 @@ export function PublicShell({ children, contact, analytics, variant = "default" 
     ["WhatsApp", whatsapp && /^\+?\d+$/.test(whatsapp) && whatsappQuoteUrl(whatsapp, homeCopy.whatsapp.message)],
   ] as const;
 
+  const privacy = analytics && <PrivacyControls analytics={analytics} detail={variant === "detail"} />;
   if (variant !== "default") {
     const detail = variant === "detail";
     const whatsappHref = whatsapp && /^\+?[1-9]\d{5,14}$/.test(whatsapp) ? channels[2][1] || null : null;
@@ -89,13 +90,14 @@ export function PublicShell({ children, contact, analytics, variant = "default" 
           {!detail && <AgencyHelp whatsappHref={whatsappHref} />}
         </main>
         <SiteFooter contacts={footerContacts} className={chrome}>
-          <PrivacyControls analytics={analytics} detail={detail} />
+          {privacy}
         </SiteFooter>
         {!detail && whatsappHref && <aside aria-label="Contacto por WhatsApp"><WhatsAppContact href={whatsappHref} /></aside>}
       </div>
     );
   }
 
+  const hasContact = channels.some(([, href]) => href);
   return (
     <div className="flex min-h-screen min-w-0 flex-col bg-web-surface font-sans text-web-ink wrap-anywhere">
       <header className="border-b border-web-border">
@@ -105,17 +107,17 @@ export function PublicShell({ children, contact, analytics, variant = "default" 
         </div>
       </header>
       <main className={`${container} min-w-0 flex-1 py-4`}>{children}</main>
-      <footer className="border-t border-web-border pb-[var(--cookie-notice-height,0px)]">
+      {(hasContact || privacy) && <footer className="border-t border-web-border pb-[var(--cookie-notice-height,0px)]">
         <div className={`${container} grid gap-4 py-4`}>
-          {channels.some(([, href]) => href) && <section aria-labelledby="footer-contact">
+          {hasContact && <section aria-labelledby="footer-contact">
             <h2 id="footer-contact" className="text-xl font-semibold">Contacto comercial</h2>
             <ul className="flex flex-wrap gap-x-4">{channels.map(([label, href]) => href && (
               <li key={label}><a href={href} className={link}>{label}</a></li>
             ))}</ul>
           </section>}
-          <PrivacyControls analytics={analytics} />
+          {privacy}
         </div>
-      </footer>
+      </footer>}
     </div>
   );
 }
@@ -205,7 +207,7 @@ function SiteFooter({ contacts, className = "", children }: { contacts: FooterCo
       <div className={`${homeWidth} flex flex-wrap items-center justify-between gap-[14px] border-t border-white/18 py-5 text-[11.5px] max-[600px]:flex-col max-[600px]:items-start max-[600px]:gap-2.5 max-[600px]:text-[11px] max-[760px]:pb-20`}>
         <p>{copyright(new Date().getFullYear())}</p>
         <ul className="flex flex-wrap items-center gap-x-5 gap-y-1">
-          <li>{children}</li>
+          {children && <li>{children}</li>}
           {legal.map(([label, href]) => <li key={label}>{href.startsWith("/")
             ? <Link href={href} className={`${homeLink} hover:underline hover:underline-offset-3 hover:opacity-85`}>{label}</Link>
             : <a href={href} target="_blank" rel="noopener noreferrer" className={`${homeLink} hover:underline hover:underline-offset-3 hover:opacity-85`}>{label}<NewTab /></a>}</li>)}

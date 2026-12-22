@@ -3,8 +3,8 @@
 import React, { useState, useSyncExternalStore, type ReactNode } from "react";
 import { PromoArtwork, PromoCarousel, promoHref, PromoVideo, type PromoBanner } from "./promo-popup";
 
-export function PromoCard({ banner, sizes, preload, embedsAllowed, children, overlay, aspect = "aspect-video", onError }: {
-  banner: PromoBanner; sizes: string; preload?: boolean; embedsAllowed?: boolean; children?: ReactNode;
+export function PromoCard({ banner, sizes, preload, children, overlay, aspect = "aspect-video", onError }: {
+  banner: PromoBanner; sizes: string; preload?: boolean; children?: ReactNode;
   overlay?: boolean; aspect?: string; onError?: () => void;
 }) {
   const { media, title, alt, subtitle, linkUrl } = banner;
@@ -15,7 +15,7 @@ export function PromoCard({ banner, sizes, preload, embedsAllowed, children, ove
   const caption = overArtwork ? "w-fit rounded-home-sm bg-home-surface px-2 py-1" : "";
   return (
     <article className="grid min-w-0 grid-cols-1 overflow-hidden rounded-[var(--radius-home-lg)] bg-home-surface text-home-ink shadow-[var(--shadow-home-banner)] wrap-anywhere">
-      {media.kind === "video" ? <PromoVideo media={media} title={title ?? alt} embedsAllowed={embedsAllowed} /> : (
+      {media.kind === "video" ? <PromoVideo media={media} title={title ?? alt} /> : (
         <div className={`relative ${aspect} ${overArtwork ? "col-start-1 row-start-1 w-full self-stretch" : ""}`}>
           <PromoArtwork media={media} mobileMedia={banner.mobileMedia} sizes={sizes} preload={preload} onError={onError} />
         </div>
@@ -89,8 +89,8 @@ function subscribeToWidth(update: () => void) {
   return () => viewport.removeEventListener("change", update);
 }
 
-export function HomeHeroBanner({ banners, embedsAllowed, controls = true, label = "Promociones destacadas" }: {
-  banners: readonly PromoBanner[]; embedsAllowed?: boolean; controls?: boolean; label?: string;
+export function HomeHeroBanner({ banners, controls = true, label = "Promociones destacadas" }: {
+  banners: readonly PromoBanner[]; controls?: boolean; label?: string;
 }) {
   const [failed, setFailed] = useState<readonly string[]>([]);
   const phone = useSyncExternalStore(subscribeToWidth, () => window.matchMedia(mobileQuery).matches, () => null);
@@ -106,7 +106,7 @@ export function HomeHeroBanner({ banners, embedsAllowed, controls = true, label 
       if (!mobile && banner.media?.kind === "video") {
         // Native video controls can receive focus even inside a hidden section.
         if (inactive) return null;
-        return <PromoCard key={banner.id} banner={banner} sizes="(min-width: 1400px) 1320px, calc(100vw - 48px)" embedsAllowed={embedsAllowed} />;
+        return <PromoCard key={banner.id} banner={banner} sizes="(min-width: 1400px) 1320px, calc(100vw - 48px)" />;
       }
       return <HeroSlide key={banner.id} banner={mobile ? { ...banner, media: banner.mobileMedia ?? null } : banner}
         preload={controls && index === 0} query={query} onError={onError} />;

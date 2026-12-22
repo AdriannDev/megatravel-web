@@ -23,43 +23,32 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-test.each([["Aceptar", true], ["Rechazar", false]] as const)("resolves both permissions with %s", (label, enabled) => {
+test.each([["Aceptar", true], ["Rechazar", false]] as const)("sets analytics consent with %s", (label, enabled) => {
   const view = mountHooks(PrivacyControls, { analytics });
   const button = (name: string) => byName(view.tree, name, "button").props;
   expect(button("Aceptar").className).toEqual(button("Rechazar").className);
   expect(byName(view.tree, "Privacidad", "a").props.href).toMatch(/^https:.*privacyPolicyPage/);
   view.act(button(label).onClick as () => void);
-  expect(getPrivacySnapshot().preferences).toEqual({ analytics: enabled, social: enabled });
+  expect(getPrivacySnapshot().preferences).toEqual({ analytics: enabled });
   expect(queryByName(view.tree, "Configurar")).toBeUndefined();
   expect(textOf(view.tree)).toContain("Preferencias guardadas");
   view.unmount();
 });
 
-test("saves independent choices, restores them, and revokes from the footer", () => {
+test("saves the only analytics choice, restores it, and revokes from the footer", () => {
   const view = mountHooks(PrivacyControls, { analytics });
   const press = (name: string) => view.act(byName(view.tree, name, "button").props.onClick as () => void);
   const choices = () => findAll(view.tree, (el) => el.type === "input").map((el) => el.props);
+  expect(byName(view.tree, "Usamos cookies para medir visitas.", "p")).toBeDefined();
   press("Configurar");
-  expect(choices().map((c) => c.checked)).toEqual([false, false]);
-  view.act(() => (choices()[1].onChange as (e: unknown) => void)({ currentTarget: { checked: true } }));
+  expect(choices()).toMatchObject([{ "aria-label": "Analítica", checked: false }]);
+  view.act(() => (choices()[0].onChange as (e: unknown) => void)({ currentTarget: { checked: true } }));
   press("Guardar preferencias");
-  expect(getPrivacySnapshot().preferences).toEqual({ analytics: false, social: true });
+  expect(getPrivacySnapshot().preferences).toEqual({ analytics: true });
   press("Preferencias de cookies");
-  expect(choices().map((c) => c.checked)).toEqual([false, true]);
+  expect(choices().map((c) => c.checked)).toEqual([true]);
   press("Rechazar todo");
-  expect(getPrivacySnapshot().preferences).toEqual({ analytics: false, social: false });
-  view.unmount();
-});
-
-test("disables analytics without a provider and preserves the decision on close", () => {
-  const view = mountHooks(PrivacyControls, { analytics: null });
-  expect(queryByName(view.tree, "Configurar")).toBeUndefined();
-  view.act(byName(view.tree, "Preferencias de cookies", "button").props.onClick as () => void);
-  const [analytics, social] = findAll(view.tree, (el) => el.type === "input");
-  expect(analytics.props.disabled).toBe(true);
-  expect(social.props.disabled).toBeFalsy();
-  view.act(findAll(view.tree, (el) => el.props.title === "Preferencias de cookies")[0].props.onClose as () => void);
-  expect(getPrivacySnapshot().preferences).toBeNull();
+  expect(getPrivacySnapshot().preferences).toEqual({ analytics: false });
   view.unmount();
 });
 

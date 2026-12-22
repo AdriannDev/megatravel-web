@@ -16,13 +16,13 @@ export function promoHref(url: string | null) {
   return url && /^\/(?![/\\])[^\s\\]*$/.test(url) ? url : safeHttpsUrl(url);
 }
 
-export function PromoVideo({ media, title, embedsAllowed }: {
-  media: Media; title: string; embedsAllowed?: boolean;
+export function PromoVideo({ media, title }: {
+  media: Media; title: string;
 }) {
   const [failedSource, setFailedSource] = useState<string | null>(null);
   const https = safeHttpsUrl(media.url);
   const resource = https && promoPlayer(https);
-  if (resource) return <PromoPlayer source={https} {...resource} embedsAllowed={embedsAllowed} />;
+  if (resource) return <PromoPlayer source={https} {...resource} />;
   const src = promoHref(media.url);
   return !src || src === failedSource ? (
     <p className="grid aspect-video place-items-center bg-home-surface p-4 text-center">No se pudo reproducir el video</p>
@@ -146,13 +146,13 @@ export function PromoCountdown({ end, compact = false }: { end: number; compact?
 type PopupBanner = PromoBanner & Pick<PublicBanner, "updatedAt"> & Partial<Pick<PublicBanner,
   "popupFormat" | "popupKind" | "popupDelaySeconds" | "popupFrequency" | "countdownEnabled" | "countdownEndsAt" | "slides">>;
 
-export function PromoPopup({ banners, embedsAllowed }: { banners: readonly PopupBanner[]; embedsAllowed?: boolean }) {
+export function PromoPopup({ banners }: { banners: readonly PopupBanner[] }) {
   const banner = banners[0];
   if (!banner) return null;
   if (banner.popupFormat === "solo_imagen" && banner.media?.kind !== "image") return null;
   if (banner.popupFormat === "carrusel" && (banner.slides?.length !== 3 || banner.slides.some(({ media }) => media.kind !== "image"))) return null;
   const storageKey = `promo-popup:${banner.id}:${banner.updatedAt.toISOString()}`;
-  return <PopupDialog key={storageKey} banner={banner} storageKey={storageKey} embedsAllowed={embedsAllowed} />;
+  return <PopupDialog key={storageKey} banner={banner} storageKey={storageKey} />;
 }
 
 function PopupCopy({ eyebrow, title, message, linkUrl, buttonLabel, children }: Omit<PublicPopupSlide, "position" | "media"> & { children?: ReactNode }) {
@@ -166,8 +166,8 @@ function PopupCopy({ eyebrow, title, message, linkUrl, buttonLabel, children }: 
   </div>;
 }
 
-function PopupDialog({ banner, storageKey, embedsAllowed }: {
-  banner: PopupBanner; storageKey: string; embedsAllowed?: boolean;
+function PopupDialog({ banner, storageKey }: {
+  banner: PopupBanner; storageKey: string;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [state, setState] = useState<"pending" | "open" | "dismissed">("pending");
@@ -226,7 +226,7 @@ function PopupDialog({ banner, storageKey, embedsAllowed }: {
   const imageFocus = "focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-white";
   const firstImage = carousel ? slides[0]?.media : media;
   const ratio = firstImage?.width && firstImage.height ? firstImage.width / firstImage.height : 16 / 9;
-  const artwork = media?.kind === "video" ? <PromoVideo media={media} title={name} embedsAllowed={embedsAllowed} /> : media && (
+  const artwork = media?.kind === "video" ? <PromoVideo media={media} title={name} /> : media && (
     <div className="relative aspect-video" style={{ aspectRatio: imageOnly ? ratio : undefined }}>
       <PromoArtwork media={media} mobileMedia={banner.mobileMedia} sizes={sizes} />
     </div>
@@ -251,7 +251,7 @@ function PopupDialog({ banner, storageKey, embedsAllowed }: {
       }}>
       <div className={cover ? "contents" : "sticky top-0 z-10 h-[60px] bg-home-surface"}>
         <button type="button" aria-label="Cerrar" title="Cerrar promoción" onClick={dismiss}
-          className="absolute right-2 top-2 z-10 grid size-11 cursor-pointer place-items-center rounded-full bg-home-ink/85 text-white hover:bg-home-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white focus-visible:ring-4 focus-visible:ring-home-ink/60">
+          className="absolute right-2 top-2 z-10 grid size-11 place-items-center rounded-full bg-home-ink/85 text-white hover:bg-home-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white focus-visible:ring-4 focus-visible:ring-home-ink/60">
           <OverlayIcon d="M6 6l12 12M18 6 6 18" size={26} />
         </button>
       </div>
