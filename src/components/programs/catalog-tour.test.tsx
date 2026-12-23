@@ -27,7 +27,7 @@ const steps = [
   ["Mega Blog", "Artículos con novedades y destinos para inspirar tus ventas. Usa las flechas para ver más; cada artículo se abre en otra pestaña."],
 ];
 
-function mountTour(width = 1280, promotions = true) {
+function mountTour(width = 1280, promotions = true, hiddenFirst = false) {
   vi.mocked(useTransition).mockReturnValue([false, (action) => { action(); }]);
   vi.mocked(useOptimistic).mockImplementation((value) => [value, vi.fn()]);
   const facets: CatalogFacetOptions = {
@@ -35,7 +35,6 @@ function mountTour(width = 1280, promotions = true) {
     promotions: promotions ? [{ id: null, value: "nuevo", label: "Nuevo producto", style: "nuevo", design: null }] : [],
   };
   const props = { facets, total: 1, catalogTotal: 5, page: 1, totalPages: 1, children: "Viajes", query: parseCatalogParams({ q: "Roma" }) };
-  const trigger = { focus: vi.fn() };
   const next = { focus: vi.fn() };
   const close = { focus: vi.fn() };
   const rect = { width: 200, height: 60, top: 150, bottom: 210, left: 20, right: 220 };
@@ -43,12 +42,21 @@ function mountTour(width = 1280, promotions = true) {
     ...promotions ? ["promotions"] : []].map((id) => [id, {
       dataset: { tour: id }, getBoundingClientRect: () => ({ ...rect }), top: "48px", scrollTop: 0, visibility: "visible",
     }]));
-  const root = { style: { overflow: "auto" }, clientWidth: width };
+  const hidden = { ...targets.get("search")!, visibility: "hidden" };
+  const page = {
+    querySelectorAll: (selector: string) => {
+      const target = targets.get(selector.split('"')[1]);
+      if (!target) return [];
+      return hiddenFirst && target.dataset.tour === "search" ? [hidden, target] : [target];
+    },
+  };
+  const trigger = { focus: vi.fn(), closest: (selector: string) => selector === "#home-catalog-document" ? page : null };
+  const root = { style: { overflow: "auto" }, clientWidth: width, scrollHeight: 2400 };
   const body = { style: { overflow: "scroll" } };
   const modal = { open: false, showModal: vi.fn(() => { modal.open = true; }), close: vi.fn(() => { modal.open = false; }) };
   const box = { style: {} as Record<string, string>, offsetWidth: 332, offsetHeight: 220 };
   const highlight = { style: {} as Record<string, string> };
-  const viewport = Object.assign(new EventTarget(), { innerWidth: width, innerHeight: 700, scrollBy: vi.fn() });
+  const viewport = Object.assign(new EventTarget(), { innerWidth: width, innerHeight: 700, scrollY: 0, scrollBy: vi.fn() });
   const storage = { getItem: vi.fn(), setItem: vi.fn() };
   vi.stubGlobal("window", viewport);
   vi.stubGlobal("localStorage", storage);
@@ -56,8 +64,8 @@ function mountTour(width = 1280, promotions = true) {
   vi.stubGlobal("getComputedStyle", (node: object) => node);
   vi.stubGlobal("document", {
     documentElement: root, body,
-    querySelector: (selector: string) => targets.get(selector.split('"')[1]) ?? null,
-    querySelectorAll: () => [...targets.values()],
+    querySelector: (selector: string) => hiddenFirst ? hidden : targets.get(selector.split('"')[1]) ?? null,
+    querySelectorAll: () => hiddenFirst ? [hidden, ...targets.values()] : [...targets.values()],
   });
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
   vi.stubGlobal("MutationObserver", class { observe() {} disconnect() {} });
@@ -141,27 +149,62 @@ test("switches the filters target and omits the price range at 760px", () => {
   harness.unmount();
 });
 
-test("cycles Tab and Shift+Tab between the first and last controls", () => {
+test("starts on Siguiente and cycles Tab and Shift+Tab between the first and last controls", () => {
   const { click, dialog, close, next, harness } = mountTour();
   click("Cómo funciona");
+  expect(next.focus).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
+  expect(close.focus).not.toHaveBeenCalled();
   const keyDown = dialog().props.onKeyDown as (event: unknown) => void;
   const preventDefault = vi.fn();
   keyDown({ key: "Tab", target: next, preventDefault });
   expect(close.focus).toHaveBeenCalledOnce();
   keyDown({ key: "Tab", target: close, preventDefault, shiftKey: true });
-  expect(next.focus).toHaveBeenCalledOnce();
+  expect(next.focus).toHaveBeenCalledTimes(2);
   expect(preventDefault).toHaveBeenCalledTimes(2);
   harness.unmount();
 });
 
-test("places the box above a low target and below a tall target, inside the 360px viewport", () => {
-  const { click, box, highlight, targets, harness } = mountTour(360);
+test("uses the opener's page when Next keeps a hidden copy first and skips hidden matches inside it", () => {
+  const { click, dialog, resize, harness } = mountTour(1280, true, true);
+  click("Cómo funciona");
+  expect(textOf(dialog())).toContain("Paso 1 de 12");
+  click("Siguiente");
+  resize(360);
+  expect(textOf(dialog())).toContain("Paso 2 de 11");
+  expect(textOf(dialog())).toContain("Busca un programa");
+  harness.unmount();
+});
+
+test.each([360, 1280])("scrolls only enough to fit the box below, without drift on return or resize at %i px", (width) => {
+  const { click, box, targets, viewport, resize, harness } = mountTour(width);
+  viewport.scrollBy.mockImplementation(({ top }) => { viewport.scrollY += top; });
+  const search = targets.get("search")!;
+  search.getBoundingClientRect = () => ({
+    left: 16, right: 344, width: 328, height: 60, top: 600 - viewport.scrollY, bottom: 660 - viewport.scrollY,
+  });
+  click("Cómo funciona");
+  click("Siguiente");
+  expect(viewport.scrollBy).toHaveBeenCalledExactlyOnceWith({ top: 212, behavior: "instant" });
+  expect(box.style.top).toBe("466px");
+  viewport.dispatchEvent(new Event("scroll"));
+  resize(width);
+  click("Siguiente");
+  click("Anterior");
+  expect(viewport.scrollBy).toHaveBeenCalledOnce();
+  expect(box.style.top).toBe("466px");
+  harness.unmount();
+});
+
+test("places the box above at the end of the page and below a tall target, inside the 360px viewport", () => {
+  const { click, box, highlight, targets, harness, viewport, root } = mountTour(360);
+  viewport.scrollY = root.scrollHeight - viewport.innerHeight;
   targets.get("search")!.getBoundingClientRect = () => ({ left: 16, right: 344, width: 328, height: 60, top: 600, bottom: 660 });
   targets.get("promotions")!.getBoundingClientRect = () => ({ left: 16, right: 280, width: 264, height: 800, top: 14, bottom: 814 });
   click("Cómo funciona");
   expect(box.style).toMatchObject({ left: "14px", top: "240px" });
   click("Siguiente");
   expect(parseFloat(box.style.top) + box.offsetHeight).toBeLessThan(600);
+  expect(viewport.scrollBy).not.toHaveBeenCalled();
   click("Siguiente");
   expect(parseFloat(highlight.style.top) + parseFloat(highlight.style.height)).toBeLessThan(parseFloat(box.style.top));
   expect(parseFloat(box.style.top) + box.offsetHeight).toBeLessThanOrEqual(686);
@@ -182,6 +225,7 @@ test("keeps the sticky panel still on scroll and reveals the price range within 
   expect(viewport.scrollBy).not.toHaveBeenCalled();
   click("Siguiente");
   expect(panel.scrollTop).toBeGreaterThanOrEqual(96);
+  expect(viewport.scrollBy).not.toHaveBeenCalled();
   harness.unmount();
 });
 

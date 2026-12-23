@@ -98,7 +98,7 @@ export function CatalogPrice({ limits: { min, max }, bounds, edit, cancel, hydra
   }
 
   const dot = "pointer-events-none absolute top-1/2 size-[18px] -translate-y-1/2 rounded-full border-[3px] border-home-blue bg-home-surface outline-offset-2 outline-home-navy";
-  return <fieldset className="grid min-w-0 gap-2.5 border-b border-home-border-subtle px-4 pb-4 text-xs max-[760px]:text-[13px]">
+  return <fieldset data-tour="range" className="grid min-w-0 gap-2.5 border-b border-home-border-subtle px-4 pb-4 text-xs max-[760px]:text-[13px]">
     <legend className="mb-2.5 pt-4 font-bold">Precio por persona</legend>
     <div className="flex flex-wrap justify-between gap-x-1 font-semibold tabular-nums">
       <span>{formatUsd(low)}</span><span>{formatUsd(high)}</span>

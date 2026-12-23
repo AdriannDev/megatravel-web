@@ -142,11 +142,7 @@ export function CatalogFilters({ query: initial, rangeErrors, facets, total, cat
   const hidden = (href: string) => Array.from(new URLSearchParams(href.slice(2)), ([name, value], index) =>
     <input key={`${name}-${index}`} type="hidden" name={name} value={value} />);
   const filters = (
-    <form action="/" method="get" noValidate onSubmit={(event) => submit(event)} className="min-w-0 text-home-ink-body"
-      ref={(form) => {
-        const range = form?.querySelector('input[name="precio_min"]')?.closest("fieldset");
-        if (range) range.dataset.tour = "range";
-      }}>
+    <form action="/" method="get" noValidate onSubmit={(event) => submit(event)} className="min-w-0 text-home-ink-body">
       <div className="flex min-h-[59px] items-center justify-between gap-[7px] border-b border-home-border-subtle px-4 py-2.5">
         <h3 className="flex items-center gap-[7px] text-[12px] font-bold max-[760px]:text-[13px]"><CatalogIcon name="sliders" size={16} />Afina tu búsqueda</h3>
         <Link href="/" className={`-my-3 inline-flex min-h-11 shrink-0 items-center px-[3px] text-[12px] font-[580] text-home-navy hover:underline ${focus}`}
@@ -257,7 +253,7 @@ export function CatalogFilters({ query: initial, rangeErrors, facets, total, cat
           </p>
         </div>
         <div className="flex min-w-0 items-start justify-end gap-3 pb-[23px] max-[760px]:gap-2 max-[760px]:pb-[21px]">
-        {facets.promotions.length > 0 && <nav aria-label="Promociones" data-tour="promotions" className="mr-auto flex min-w-0 gap-[9px] overflow-x-auto max-[760px]:gap-[7px]">
+          {facets.promotions.length > 0 && <nav aria-label="Promociones" data-tour="promotions" className="mr-auto flex min-w-0 gap-[9px] overflow-x-auto max-[760px]:gap-[7px]">
             {[{ value: "", label: catalog.allTab, design: null }, ...facets.promotions].map(({ value, label, design }) => {
               const active = value ? query.promocion.includes(value) : !query.promocion.length;
               const valentine = design === "san_valentin";
@@ -279,8 +275,8 @@ export function CatalogFilters({ query: initial, rangeErrors, facets, total, cat
               </Link>;
             })}
           </nav>}
-        <CatalogTour hydrated={hydrated} />
-      </div>
+          <CatalogTour hydrated={hydrated} />
+        </div>
         <div className="grid min-w-0 items-start gap-5 max-[760px]:block min-[761px]:grid-cols-[220px_minmax(0,1fr)] min-[761px]:gap-[17px] min-[1141px]:grid-cols-[270px_minmax(0,1fr)] min-[1141px]:gap-[26px]">
           <aside data-tour="filters" aria-label="Filtros del catálogo" className="min-w-0 min-[761px]:sticky min-[761px]:top-12 min-[761px]:max-h-[calc(100dvh-4rem)] min-[761px]:overflow-y-auto min-[761px]:rounded-home-lg min-[761px]:border min-[761px]:border-home-panel-border min-[761px]:bg-home-surface min-[761px]:[scrollbar-width:thin]">
             {modal ? <dialog aria-labelledby="catalog-dialog-title" ref={(element) => { if (element && !element.open) element.showModal(); }}

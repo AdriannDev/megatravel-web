@@ -9,20 +9,22 @@ const margin = 14;
 const gap = 18;
 const focus = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-home-navy";
 
-function readTour(index: number) {
+function readTour(page: Element, index: number) {
   const mobile = window.innerWidth <= 760;
   const steps = copy.steps.map((step, order) => {
     if (step.id === "welcome") return { ...step, order, target: null };
     if (mobile && step.id === "range") return null;
     const compact = mobile && step.id === "filters";
-    const target = document.querySelector<HTMLElement>(`[data-tour="${compact ? "mobile" : step.id}"]`);
+    const matches = page.querySelectorAll<HTMLElement>(`[data-tour="${compact ? "mobile" : step.id}"]`);
+    const target = Array.from(matches).find((element) => {
+      const { width, height } = element.getBoundingClientRect();
+      return width && height && getComputedStyle(element).visibility === "visible";
+    });
     if (!target) return null;
-    const { width, height } = target.getBoundingClientRect();
-    if (!width || !height || getComputedStyle(target).visibility === "hidden") return null;
     return { ...step, order, target, description: compact ? copy.mobileFilters : step.description };
   }).filter((step) => step !== null);
   const current = steps.find((step) => step.order >= index) ?? steps[steps.length - 1];
-  return { steps, current, position: steps.indexOf(current) };
+  return { page, steps, current, position: steps.indexOf(current) };
 }
 
 type TourState = ReturnType<typeof readTour>;
@@ -55,15 +57,17 @@ function placeTour(tour: TourState, box: HTMLElement, highlight: HTMLElement, sc
       if (delta) panel.scrollTop += delta;
       rect = stepBounds(tour)!;
     }
-    const sticky = tour.current.id === "filters" && panel?.dataset.tour === "filters";
-    const visible = Math.min(space, rect.bottom - rect.top);
-    const fits = rect.top >= margin && rect.bottom <= height - margin;
-    if (!fits || (rect.bottom > margin + space && rect.top < height - margin - space)) {
-      const top = sticky ? parseFloat(getComputedStyle(panel).top) : margin + (space - visible) / 2;
-      if (Math.abs(rect.top - top) > 1) {
-        window.scrollBy({ top: rect.top - top, behavior: "instant" });
-        rect = stepBounds(tour)!;
-      }
+    // Stop at the nearest edge that leaves room below, or at the sticky column's limit.
+    let delta = Math.min(rect.top - margin, Math.max(0, rect.bottom - margin - space));
+    if (delta > 0 && panel?.dataset.tour === "filters" && (tour.current.id === "filters" || tour.current.id === "range")) {
+      const available = panel.getBoundingClientRect().top - parseFloat(getComputedStyle(panel).top);
+      delta = Math.min(delta, Math.max(0, available));
+    }
+    const remaining = document.documentElement.scrollHeight - height - window.scrollY;
+    const top = Math.max(-window.scrollY, Math.min(Math.ceil(delta), Math.max(0, remaining)));
+    if (top) {
+      window.scrollBy({ top, behavior: "instant" });
+      rect = stepBounds(tour)!;
     }
   }
 
@@ -106,6 +110,7 @@ export function CatalogTour({ hydrated }: { hydrated: boolean }) {
     const overflow = root.style.overflow;
     root.style.overflow = "hidden";
     modal.showModal();
+    next.current?.focus({ preventScroll: true });
     return () => {
       modal.close();
       root.style.overflow = overflow;
@@ -118,7 +123,7 @@ export function CatalogTour({ hydrated }: { hydrated: boolean }) {
     const hole = highlight.current;
     if (!tour || !panel || !hole) return;
     const update = () => {
-      const fresh = readTour(tour.current.order);
+      const fresh = readTour(tour.page, tour.current.order);
       if (fresh.steps.length !== tour.steps.length || fresh.steps.some((step, i) => step.target !== tour.steps[i].target)) {
         setTour(fresh);
         return;
@@ -128,11 +133,11 @@ export function CatalogTour({ hydrated }: { hydrated: boolean }) {
     placeTour(tour, panel, hole);
     const onScroll = () => placeTour(tour, panel, hole, false);
     const sizes = new ResizeObserver(update);
-    sizes.observe(document.body);
+    sizes.observe(tour.page);
     sizes.observe(panel);
     for (const { target } of tour.steps) if (target) sizes.observe(target);
     const changes = new MutationObserver(update);
-    changes.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden", "class", "data-tour"] });
+    changes.observe(tour.page, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden", "class", "data-tour"] });
     window.addEventListener("resize", update);
     window.addEventListener("orientationchange", update);
     window.addEventListener("scroll", onScroll, { capture: true });
@@ -149,14 +154,17 @@ export function CatalogTour({ hydrated }: { hydrated: boolean }) {
     if (!tour) return;
     const step = tour.steps[tour.position + direction];
     if (step?.id === "welcome") next.current?.focus({ preventScroll: true });
-    setTour(step ? readTour(step.order) : null);
+    setTour(step ? readTour(tour.page, step.order) : null);
   }
 
   const label = <><CircleHelp size={19} aria-hidden="true" /><span className="max-[761px]:hidden">{copy.help}</span></>;
   const help = `inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-home-md text-[13px] font-semibold text-home-navy hover:text-home-blue hover:underline print:hidden ${focus}`;
   if (!hydrated) return <span aria-hidden="true" className={`${help} invisible`}>{label}</span>;
   return <>
-    <button type="button" aria-label={copy.help} aria-haspopup="dialog" ref={trigger} className={help} onClick={() => setTour(readTour(0))}>
+    <button type="button" aria-label={copy.help} aria-haspopup="dialog" ref={trigger} className={help} onClick={() => {
+      const page = trigger.current?.closest("#home-catalog-document");
+      if (page) setTour(readTour(page, 0));
+    }}>
       {label}
     </button>
     {tour && <dialog ref={dialog} id="catalog-tour" aria-label={copy.help} aria-describedby={tour.position === 0 ? "tour-step" : undefined}
@@ -169,7 +177,7 @@ export function CatalogTour({ hydrated }: { hydrated: boolean }) {
       className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-hidden overscroll-none border-0 bg-transparent p-0 font-home text-home-ink-body backdrop:bg-transparent print:hidden">
       <div ref={highlight} aria-hidden="true"
         className="absolute rounded-home-xl shadow-[0_0_0_150vmax_var(--color-home-backdrop)] opacity-70 transition-[left,top,width,height] duration-200 ease-out motion-reduce:transition-none" />
-      <div ref={box} className="absolute grid max-h-[calc(100dvh-72px)] w-[calc(100%-28px)] max-w-[340px] grid-cols-[1fr_auto] items-center gap-y-4 overflow-y-auto overscroll-contain rounded-home-xl bg-home-surface p-5 shadow-home-modal transition-[left,top] duration-200 ease-out motion-reduce:transition-none">
+      <div ref={box} className="absolute grid max-h-[calc(100dvh-72px)] w-[calc(100%-28px)] max-w-[340px] grid-cols-[1fr_auto] items-center gap-y-4 overflow-y-auto overscroll-contain rounded-home-xl bg-home-surface p-5 transition-[left,top] duration-200 ease-out motion-reduce:transition-none">
         <button type="button" ref={close} aria-label={copy.close} onClick={() => setTour(null)}
           className={`absolute top-1 right-1 grid size-11 place-items-center rounded-home-md text-home-muted hover:bg-home-bg hover:text-home-navy ${focus}`}>
           <X size={20} aria-hidden="true" />
