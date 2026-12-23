@@ -23,6 +23,7 @@ export type ProgramCardProps = {
   image?: ProgramCardImage | null;
   preload?: boolean;
   variant?: "default" | "home";
+  cardDeparture?: { offer: Departure; nextDate: string };
   view?: CatalogView;
   /** Home: agency WhatsApp number for «con un asesor»; without it the phrase stays as text. */
   whatsapp?: string | null;
@@ -32,7 +33,7 @@ const action = "inline-flex min-h-11 min-w-11 items-center justify-center rounde
 const link = `${action} hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-web-focus`;
 const badge = "max-w-full rounded-lg border border-web-border bg-web-surface px-2 py-1 font-semibold";
 
-export function ProgramCard({ program, departuresHref, detailHref, image, preload, variant = "default", view = "tarjetas", whatsapp }: ProgramCardProps) {
+export function ProgramCard({ program, departuresHref, detailHref, image, preload, variant = "default", view = "tarjetas", whatsapp, cardDeparture }: ProgramCardProps) {
   const { departures, fromPrice } = program;
   const nextDate = fromPrice === null ? undefined : departures[0]?.date;
   const lowestDeparture = departures.find(({ priceDouble }) => priceDouble === fromPrice);
@@ -42,7 +43,7 @@ export function ProgramCard({ program, departuresHref, detailHref, image, preloa
   const imageUrl = image && (/^\/(?![/\\])[^\s\\]*$/.test(image.url) ? image.url : safeHttpsUrl(image.url));
 
   if (variant === "home") {
-    return <HomeProgramCard {...{ program, departuresHref, detailHref, preload, view, lowestDeparture, bookingUrl, lastSeats, whatsapp }}
+    return <HomeProgramCard {...{ program, departuresHref, detailHref, preload, view, lowestDeparture, bookingUrl, lastSeats, whatsapp, cardDeparture }}
       image={image && imageUrl ? { ...image, url: imageUrl } : null} />;
   }
 
@@ -157,15 +158,16 @@ function LastSeats({ flash }: { flash: boolean }) {
   );
 }
 
-function HomeProgramCard({ program, departuresHref, detailHref, image, preload, view, lowestDeparture, bookingUrl, lastSeats, whatsapp }:
-  Pick<ProgramCardProps, "program" | "departuresHref" | "detailHref" | "image" | "preload" | "view" | "whatsapp"> & {
+function HomeProgramCard({ program, departuresHref, detailHref, image, preload, view, lowestDeparture, bookingUrl, lastSeats, whatsapp, cardDeparture }:
+  Pick<ProgramCardProps, "program" | "departuresHref" | "detailHref" | "image" | "preload" | "view" | "whatsapp" | "cardDeparture"> & {
     lowestDeparture?: Departure;
     bookingUrl: string | null;
     lastSeats: boolean;
   }) {
-  const { departures, fromPrice } = program;
-  const nextDate = departures[0]?.date;
-  const previousPrice = lowestDeparture?.pricePrevious ?? null;
+  const offer = cardDeparture?.offer ?? lowestDeparture;
+  const fromPrice = cardDeparture?.offer.priceDouble ?? program.fromPrice;
+  const nextDate = cardDeparture?.nextDate ?? program.departures[0]?.date;
+  const previousPrice = offer?.pricePrevious ?? null;
   const { cornerPromotion, newBadge } = program;
   const flash = cornerPromotion?.style === "flash_sale";
   const triple = cornerPromotion?.style === "triple_incentivo";
@@ -174,7 +176,7 @@ function HomeProgramCard({ program, departuresHref, detailHref, image, preload, 
   const list = view === "lista";
   const code = formatMtpe(program.code);
   const duration = `${program.days} días / ${program.nights} noches`;
-  const condition = lowestDeparture?.priceCondition || "Por persona en habitación doble";
+  const condition = offer?.priceCondition || "Por persona en habitación doble";
   const descriptionUrl = safeHttpsUrl(program.descriptionUrl);
   const advisorHref = whatsappQuoteUrl(whatsapp, `Hola, quiero consultar la disponibilidad de ${program.title} (${code}).`);
   const newTab = <span className="sr-only">. Se abre en una pestaña nueva</span>;

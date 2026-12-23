@@ -10,6 +10,7 @@ import { buildCatalogHref, catalogRangeErrors, CATALOG_PAGE_SIZE, parseCatalogPa
   type CatalogQuery, type CatalogSort, type CatalogView } from "../../lib/content/public-catalog-params";
 import { CatalogDate } from "./catalog-date";
 import { CatalogIcon } from "./catalog-icons";
+import { CatalogPrice, priceBounds, priceChip, useCatalogPrice } from "./catalog-price";
 
 const sorts: Record<CatalogSort, string> = {
   destacados: "Destacados", proxima: "Salida más próxima", precio_asc: "Menor precio", precio_desc: "Mayor precio", duracion_asc: "Menor duración",
@@ -31,17 +32,20 @@ function incompleteDate(field: HTMLInputElement | HTMLSelectElement) {
   return field.type === "date" && (field.value ? !/^[2-9]\d{3}-\d{2}-\d{2}$/.test(field.value) : field.validity.badInput);
 }
 
-export function CatalogFilters({ query, rangeErrors, facets, total, catalogTotal, page, totalPages, banner, loading, children }:
+export function CatalogFilters({ query: initial, rangeErrors, facets, total, catalogTotal, page, totalPages, banner, loading, children }:
   Pick<CatalogPageResult, "rangeErrors" | "facets" | "total" | "catalogTotal" | "page" | "totalPages"> &
   { query: CatalogQuery; banner?: ReactNode; loading?: ReactNode; children: ReactNode }) {
   const router = useRouter();
+  const applied: CatalogQuery = { ...initial, ...priceBounds(initial, facets.price) };
   const [pending, startTransition] = useTransition();
-  const [selected, select] = useOptimistic(query);
+  const [selected, select] = useOptimistic(applied);
   const [modal, setModal] = useState(false);
   const hydrated = useSyncExternalStore(subscribe, () => true, () => false);
   const trigger = useRef<HTMLButtonElement>(null);
   const intent = useRef<{ href: string; id: string } | null>(null);
-  const appliedHref = buildCatalogHref(query);
+  const appliedHref = buildCatalogHref(applied);
+  const price = useCatalogPrice(applied, appliedHref, facets.price);
+  const query = { ...applied, ...price.bounds };
 
   useEffect(() => {
     if (pending || !intent.current) return;
@@ -51,6 +55,7 @@ export function CatalogFilters({ query, rangeErrors, facets, total, catalogTotal
   }, [pending, appliedHref]);
 
   function navigate(href: string, id?: string, next?: CatalogQuery) {
+    price.cancel();
     intent.current = id ? { href, id } : null;
     startTransition(() => {
       if (next) select(next);
@@ -64,6 +69,8 @@ export function CatalogFilters({ query, rangeErrors, facets, total, catalogTotal
     const raw: Record<string, string[]> = {};
     for (const [key, value] of new FormData(form)) (raw[key] ??= []).push(String(value));
     const next = parseCatalogParams(raw);
+    // Native ranges always submit both limits and round values supplied by shared URLs.
+    Object.assign(next, price.bounds);
     // Another filter can submit a partially typed year that the browser pads with zeros.
     for (const name of ["desde", "hasta"] as const) {
       const field = form.elements.namedItem(name);
@@ -108,8 +115,10 @@ export function CatalogFilters({ query, rangeErrors, facets, total, catalogTotal
     query.desde && `desde ${formatShortDate(query.desde)}`,
     query.hasta && `hasta ${formatShortDate(query.hasta)}`,
   ].filter(Boolean).join(" ");
+  const priceText = priceChip(applied);
   const chips = [
     ...(hasDates && !rangeErrors ? [{ key: "fechas", text: `Salidas ${rangeText}`, changes: clearDates }] : []),
+    ...(priceText ? [{ key: "precio", text: priceText, changes: { precioMin: undefined, precioMax: undefined } }] : []),
     ...(query.q ? [{ key: "q", text: `Búsqueda: ${query.q}`, changes: { q: "" } }] : []),
     ...fields.flatMap(({ key, label, format }) =>
       query[key].map((value) => ({
@@ -146,6 +155,7 @@ export function CatalogFilters({ query, rangeErrors, facets, total, catalogTotal
         {hasDates && <Link href={clearHref} className={`${link} text-home-navy underline`}
           onNavigate={(event) => follow(event, clearHref, "desde")}>Limpiar fechas</Link>}
       </fieldset>
+      {facets.price && <CatalogPrice limits={facets.price} bounds={price.bounds} edit={price.edit} cancel={price.cancel} hydrated={hydrated} />}
       {fields.map(({ key, label, options }) => {
         const values: string[] = selected[key];
         return <React.Fragment key={key}>
@@ -167,7 +177,7 @@ export function CatalogFilters({ query, rangeErrors, facets, total, catalogTotal
             <input key={value} type="hidden" name={key} value={value} />)}
         </React.Fragment>;
       })}
-      {hidden(buildCatalogHref({ ...parseCatalogParams({}), q: query.q,
+      {hidden(buildCatalogHref({ ...parseCatalogParams({}), ...(!facets.price && price.bounds), q: query.q,
         crucero: query.crucero, vista: query.vista, orden: query.orden }))}
       {modal ? <div className="sticky bottom-0 bg-home-surface pt-3"><button type="submit" data-show-results className={button}>
         Ver <span role="status">{total} resultados</span>
@@ -266,7 +276,7 @@ export function CatalogFilters({ query, rangeErrors, facets, total, catalogTotal
         <div className="grid min-w-0 items-start gap-5 max-[760px]:block min-[761px]:grid-cols-[220px_minmax(0,1fr)] min-[761px]:gap-[17px] min-[1141px]:grid-cols-[270px_minmax(0,1fr)] min-[1141px]:gap-[26px]">
           <aside aria-label="Filtros del catálogo" className="min-w-0 min-[761px]:sticky min-[761px]:top-12 min-[761px]:max-h-[calc(100dvh-4rem)] min-[761px]:overflow-y-auto min-[761px]:rounded-home-lg min-[761px]:border min-[761px]:border-home-panel-border min-[761px]:bg-home-surface min-[761px]:[scrollbar-width:thin]">
             {modal ? <dialog aria-labelledby="catalog-dialog-title" ref={(element) => { if (element && !element.open) element.showModal(); }}
-              onClose={() => { setModal(false); trigger.current?.focus(); }}
+              onClose={() => { price.flush(); setModal(false); trigger.current?.focus(); }}
               className="fixed inset-x-0 top-auto bottom-0 m-0 max-h-[90dvh] w-full max-w-none overflow-y-auto rounded-t-[15px] bg-home-surface px-[22px] pt-[25px] pb-[max(18px,env(safe-area-inset-bottom))] text-home-ink shadow-home-modal backdrop:bg-home-backdrop/60 [&_details]:px-0 [&_fieldset]:px-0">
               <div className="flex items-center justify-between">
                 <h2 id="catalog-dialog-title" className="text-xl font-bold">Filtros del catálogo</h2>
