@@ -25,7 +25,7 @@ import { logServerError } from "../lib/log-server-error";
 
 type HomePageProps = { searchParams: Promise<RawCatalogParams> };
 
-const catalogKeys = Object.keys(parseCatalogParams({}));
+const catalogKeys = [...Object.keys(parseCatalogParams({})), "desde", "hasta", "precio_min", "precio_max"];
 const loadBanners = cache(() => getPublicActiveBanners().catch((error) => logServerError("getPublicActiveBanners", error, null)));
 
 export async function generateMetadata({ searchParams }: HomePageProps): Promise<Metadata> {

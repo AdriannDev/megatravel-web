@@ -33,18 +33,18 @@ describe("parseCatalogParams and buildCatalogHref (003 R12, R13, R18; 013 R4)", 
       pagina: "3", vista: "lista", orden: "precio_desc", crucero: "1", destino: ["Roma", "París"], naviera: "MSC",
       aerolinea: "Iberia", categoria: ["confort", "plus"], promocion: ["nuevo", "FLASH SALE"],
       duracion: ["15+", "1-7"], mes: "2027-01", zona: "Medio Oriente", pais: ["Italia", "Francia"], hasta: "2027-05-31",
-      desde: "2027-05-01", q: "  estambul crucero ",
+      desde: "2027-05-01", precio_min: " 0000 ", precio_max: "9999999", q: "  estambul crucero ",
     };
     const query = parseCatalogParams(raw);
     expect(query).toEqual({
       q: "estambul crucero", zona: ["Medio Oriente"], pais: ["Italia", "Francia"], mes: ["2027-01"], aerolinea: ["Iberia"],
-      desde: "2027-05-01", hasta: "2027-05-31",
+      desde: "2027-05-01", hasta: "2027-05-31", precioMin: 0, precioMax: 9999999,
       categoria: ["confort", "plus"], promocion: ["nuevo", "FLASH SALE"], naviera: ["MSC"], crucero: true,
       orden: "precio_desc", vista: "lista", pagina: 3,
     });
     expect(buildCatalogHref(query)).toBe("/?q=estambul+crucero&zona=Medio+Oriente&pais=Italia&pais=Francia&mes=2027-01" +
       "&aerolinea=Iberia&categoria=confort&categoria=plus&promocion=nuevo&promocion=FLASH+SALE&naviera=MSC" +
-      "&desde=2027-05-01&hasta=2027-05-31&crucero=1&orden=precio_desc&vista=lista&pagina=3");
+      "&desde=2027-05-01&hasta=2027-05-31&precio_min=0&precio_max=9999999&crucero=1&orden=precio_desc&vista=lista&pagina=3");
     expect(roundTrip(query)).toEqual(query);
   });
 
@@ -134,5 +134,31 @@ describe("parseCatalogParams and buildCatalogHref (003 R12, R13, R18; 013 R4)", 
     expect(roundTrip(query)).toEqual(query);
     expect(buildCatalogHref(query, { hasta: "2028-03-02" })).toBe("/?mes=2028-02&desde=2028-02-29&hasta=2028-03-02");
     expect(buildCatalogHref(query, { desde: undefined, hasta: undefined })).toBe("/?mes=2028-02");
+  });
+
+  test.each(["", "  ", "+3000", "-1", "3000.00", "3,000", "3 000", "3e3", "３０００", "00000000"])(
+    "030 R7: drops malformed price bound %j independently",
+    (value) => {
+      expect(parseCatalogParams({ precio_min: value, precio_max: "5000" })).toEqual({ ...DEFAULT, precioMax: 5000 });
+      expect(parseCatalogParams({ precio_min: "2000", precio_max: value })).toEqual({ ...DEFAULT, precioMin: 2000 });
+    },
+  );
+
+  test("030 R7: reads only the first value for each bound and sorts reversed bounds", () => {
+    expect(parseCatalogParams({ precio_min: ["4000", "1000"], precio_max: ["3000", "6000"] }))
+      .toEqual({ ...DEFAULT, precioMin: 3000, precioMax: 4000 });
+    expect(parseCatalogParams({ precio_min: ["invalid", "3000"] })).toEqual(DEFAULT);
+  });
+
+  test.each(["precio_min", "precio_max"])("030 R8: zero in %s counts as an active price filter", (key) => {
+    const query = parseCatalogParams({ [key]: "0", pagina: "3" });
+    expect(hasCatalogFilters(query)).toBe(true);
+    expect(buildCatalogHref(query)).toBe(`/?${key}=0&pagina=3`);
+  });
+
+  test("030 R8: applying or removing a price bound resets pagination", () => {
+    const query = parseCatalogParams({ precio_min: "3000", pagina: "3" });
+    expect(buildCatalogHref(query, { precioMax: 4000 })).toBe("/?precio_min=3000&precio_max=4000");
+    expect(buildCatalogHref(query, { precioMin: undefined })).toBe("/");
   });
 });

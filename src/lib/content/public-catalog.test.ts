@@ -216,6 +216,7 @@ describe("the seven filter groups of 017 D1 over a snapshot", () => {
       ],
       months: ["2027-05", "2027-06", "2027-07", "2027-08"],
       cruiseLines: ["Costa", "MSC"],
+      price: null,
     });
     const plain = filterCatalogSnapshot([snapshot[0]], DEFAULT).facets;
     expect(plain.promotions.map((option) => option.value)).toEqual(["FLASH SALE"]);
@@ -233,6 +234,88 @@ describe("the seven filter groups of 017 D1 over a snapshot", () => {
     expect(codes(run({ promocion: "Activas" }))).toEqual([]);
     expect(codes(run({ promocion: "activas" }))).toEqual([1, 5, 6, 7, 3]);
     expect(run({}).facets.promotions.map((option) => option.value)).toEqual(["nuevo", "FLASH SALE", "VERANO"]);
+  });
+});
+
+describe("price filters (030 Part A)", () => {
+  const early = departure("2027-05-01", { priceDouble: 2999, pricePrevious: 3999 });
+  const later = departure("2027-07-01", { priceDouble: 4299, pricePrevious: 4599, priceCondition: "Oferta" });
+  const rome = program(1, { title: "Circuito Roma", fromPrice: 2999, departures: [early, later] });
+  const snapshot = [indexProgram(rome)];
+  const run = (raw: RawCatalogParams) => filterCatalogSnapshot(snapshot, parseCatalogParams(raw));
+
+  test("returns the matching card offer and date while keeping the full program", () => {
+    const result = run({ precio_min: "4000", precio_max: "4500" });
+    expect(result.items).toEqual([rome]);
+    expect(result.cardDepartures).toEqual({ 1: { offer: later, nextDate: "2027-07-01" } });
+    expect(run({})).not.toHaveProperty("cardDepartures");
+  });
+
+  test.each([
+    [{ precio_min: "3100", precio_max: "4200" }, []],
+    [{ precio_min: "4299", precio_max: "4299" }, [1]],
+    [{ precio_min: "4300" }, []],
+    [{ precio_min: "4299" }, [1]],
+    [{ precio_max: "2999" }, [1]],
+    [{ precio_max: "0" }, []],
+  ])("applies inclusive bounds to the current price for %j", (raw, expected) => {
+    expect(codes(run(raw))).toEqual(expected);
+  });
+
+  test.each([{ hasta: "2027-06-30" }, { mes: "2027-05" }])(
+    "requires the departure within the budget to satisfy %j too",
+    (dateFilter) => expect(codes(run({ ...dateFilter, precio_min: "4000" }))).toEqual([]),
+  );
+
+  test("still applies the price after dropping an invalid date range", () => {
+    const result = run({ desde: "2027-07-01", hasta: "2027-05-01", precio_max: "3000" });
+    expect(result.rangeErrors).toEqual({ hasta: "reversed_range" });
+    expect(result.cardDepartures).toEqual({ 1: { offer: early, nextDate: "2027-05-01" } });
+    expect(codes(run({ desde: "invalid", precio_min: "4500" }))).toEqual([]);
+  });
+
+  test("combines text search with price", () => {
+    const entries = [...snapshot,
+      indexProgram(program(2, { title: "Otro viaje a Roma", departures: [early] })),
+      indexProgram(program(3, { title: "Viaje a Madrid", departures: [later] })),
+    ];
+    expect(codes(filterCatalogSnapshot(entries, parseCatalogParams({ q: "roma", precio_min: "4000" })))).toEqual([1]);
+  });
+
+  test("breaks offer price ties by date and gives the earliest matching departure separately", () => {
+    const tied = departure("2027-06-01", { priceDouble: 4299 });
+    const earliest = departure("2027-05-15", { priceDouble: 4400 });
+    const entry = indexProgram(program(1, { departures: [early, earliest, later, tied] }));
+    const result = filterCatalogSnapshot([entry], parseCatalogParams({ precio_min: "4000" }));
+    expect(result.cardDepartures).toEqual({ 1: { offer: tied, nextDate: "2027-05-15" } });
+  });
+
+  test.each([
+    ["precio_asc", [2, 1, 3]],
+    ["precio_desc", [1, 3, 2]],
+  ])("sorts %s by the matching offer and breaks program ties by code", (orden, expected) => {
+    const entries = [...snapshot,
+      indexProgram(program(3, { departures: [later] })),
+      indexProgram(program(2, { fromPrice: 4100, departures: [departure("2027-08-01", { priceDouble: 4100 })] })),
+    ];
+    expect(codes(filterCatalogSnapshot(entries, parseCatalogParams({ orden, precio_min: "4000" })))).toEqual(expected);
+  });
+
+  test("includes card departures only for the requested page", () => {
+    const entries = Array.from({ length: CATALOG_PAGE_SIZE + 1 }, (_, index) => indexProgram(program(index + 1)));
+    const result = filterCatalogSnapshot(entries, parseCatalogParams({ precio_max: "1000", pagina: "2" }));
+    expect(Object.keys(result.cardDepartures ?? {})).toEqual([String(CATALOG_PAGE_SIZE + 1)]);
+  });
+
+  test("rounds price facets outwards over the whole snapshot, independent of the query", () => {
+    expect(run({}).facets.price).toEqual({ min: 2900, max: 4300 });
+    expect(run({ q: "ausente", precio_max: "0" }).facets.price).toEqual({ min: 2900, max: 4300 });
+  });
+
+  test("gives no price facet without at least two distinct prices", () => {
+    expect(filterCatalogSnapshot([], DEFAULT).facets.price).toBeNull();
+    const entries = [indexProgram(program(1, { departures: [early, { ...early, date: "2027-05-15" }] }))];
+    expect(filterCatalogSnapshot(entries, DEFAULT).facets.price).toBeNull();
   });
 });
 
@@ -432,6 +515,7 @@ describe("listPublishedCatalog against PostgreSQL (R9–R11, R15, R18)", () => {
       ],
       months: ["2027-03", "2027-04", "2027-05"],
       cruiseLines: ["MSC"],
+      price: { min: 1200, max: 3000 },
     });
   });
 

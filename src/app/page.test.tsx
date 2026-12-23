@@ -125,7 +125,10 @@ test("indexes the clean catalogue on its public host and shares the public hero 
   expect(markup).toContain('"logo":"https://viajes.example/megatravel-logo.png"');
 });
 
-test.each([{ zona: "Sudamérica" }, { pagina: "2" }, { pagina: "1" }, { vista: "lista" }])(
+test.each([
+  { zona: "Sudamérica" }, { pagina: "2" }, { pagina: "1" }, { vista: "lista" },
+  { desde: "2027-05-01" }, { hasta: "2027-05-31" }, { precio_min: "0" }, { precio_max: "invalid" },
+])(
   "points catalogue variants to the clean home and marks them noindex",
   async (query) => {
     vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://viajes.example");
