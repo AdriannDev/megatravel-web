@@ -45,6 +45,7 @@ Pedidos por el responsable durante la ronda de comentarios en `develop`.
 | **R19** | Blog en la ficha | La sección de blog del catálogo aparece también en la ficha, entre «Programas relacionados» y «Condiciones», con el ancho y los márgenes de la ficha. Sin artículos o con un fallo de lectura no se muestra y la ficha sigue disponible. No se imprime ni añade pestaña al menú de la ficha. |
 | **R20** | Buscador por datos asignados | Busca solo en ciudades, países, zona, destino, nombre, aerolínea (nombre y código IATA), categoría y código MTPE. No cuentan itinerario, hoteles, notas, opcionales ni programas relacionados. Compara palabras completas, sin distinguir mayúsculas ni tildes. Si ningún programa tiene la palabra completa, vale el comienzo («estam» encuentra Estambul). Varias palabras deben cumplirse todas. |
 | **R21** | Salto a las salidas | «Ver salidas con precios», «Salidas» y cualquier enlace a `#salidas` dejan visible el título «Elige tu fecha de salida», por debajo del menú fijo en tableta y escritorio y separado del borde superior en móvil. El foco sigue pasando al título. |
+| **R22** | Icono de vuelo (2026-12-23) | Junto a «Vuelo incluido» se muestra el avión con estela entregado por el responsable, en `home-navy`, sin recuadro de fondo, a 64 px de ancho y 56 px en móvil. Es decorativo. Los demás iconos de avión no cambian. |
 
 ## No debe cambiar
 
