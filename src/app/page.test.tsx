@@ -1,4 +1,5 @@
 import { text } from "node:stream/consumers";
+import { redirect } from "next/navigation";
 import React from "react";
 import { renderToString } from "react-dom/server";
 import { prerenderToNodeStream } from "react-dom/static";
@@ -15,6 +16,7 @@ import HomePage, { generateMetadata } from "./page";
 vi.mock("next/headers", () => ({ headers: async () => new Headers({ host: "viajes.example" }) }));
 vi.mock("next/navigation", async (importOriginal) => ({
   ...await importOriginal<typeof import("next/navigation")>(),
+  redirect: vi.fn(),
   useRouter: () => ({ push: vi.fn() }),
 }));
 vi.mock("next/server", () => ({ connection: vi.fn().mockResolvedValue(undefined) }));
@@ -125,7 +127,10 @@ test("indexes the clean catalogue on its public host and shares the public hero 
   expect(markup).toContain('"logo":"https://viajes.example/megatravel-logo.png"');
 });
 
-test.each([{ zona: "Sudamérica" }, { pagina: "2" }, { pagina: "1" }, { vista: "lista" }])(
+test.each([
+  { zona: "Sudamérica" }, { pagina: "2" }, { pagina: "1" }, { vista: "lista" },
+  { desde: "2027-05-01" }, { hasta: "2027-05-31" }, { precio_min: "0" }, { precio_max: "invalid" },
+])(
   "points catalogue variants to the clean home and marks them noindex",
   async (query) => {
     vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://viajes.example");
@@ -373,6 +378,44 @@ test.each([
   expect(html).toContain(message);
   expect(html).toContain(action);
   expect(html).not.toMatch(/\/demo\/|megablog-title|Database unavailable/);
+});
+
+test("shows the cheapest matching offer and the earliest matching date without changing the other card details", async () => {
+  const program = snapshot[0].program;
+  const first = { ...program.departures[0], lastSeats: true };
+  useSnapshot([indexProgram({ ...program, departures: [
+    first,
+    { ...first, lastSeats: false, date: "2027-04-02", priceDouble: 3200 },
+    { ...first, lastSeats: false, date: "2027-05-02", priceDouble: 2100, pricePrevious: 2700, priceCondition: "En triple" },
+  ] })]);
+  const original = (await render()).match(/<article\b.*?<\/article>/)?.[0];
+  expect(original).toMatch(/dateTime="2027-03-02".*USD 800<\/strong>/);
+  expect(original).not.toMatch(/En triple|<del/);
+
+  const html = await render({ precio_min: "2000" });
+  const card = html.match(/<article\b.*?<\/article>/)?.[0];
+  expect(card).toMatch(/dateTime="2027-04-02".*USD 2,100<\/strong>.*<del.*USD 2,700<\/del>.*En triple/);
+  expect(card).toContain("¡Últimos cupos!");
+  expect(card).not.toContain("USD 800");
+});
+
+test("cleans native GET slider defaults from the URL without dropping a changed price or other filters", async () => {
+  const program = snapshot[0].program;
+  useSnapshot([indexProgram({ ...program, departures: [
+    ...program.departures, { ...program.departures[0], priceDouble: 3220 },
+  ] })]);
+  await render({ q: "Perú", precio_min: "800", precio_max: "3300" });
+  expect(redirect).toHaveBeenCalledWith("/?q=Per%C3%BA");
+  await render({ q: "Perú", precio_min: "2000", precio_max: "3300" });
+  expect(redirect).toHaveBeenLastCalledWith("/?q=Per%C3%BA&precio_min=2000");
+  await render({ precio_min: "410", precio_max: "9999" });
+  expect(redirect).toHaveBeenCalledTimes(2);
+});
+
+test("uses the general recovery when a price and dates together have no matches", async () => {
+  const html = await render({ desde: "2027-01-01", precio_max: "500" });
+  expect(html).toContain("No encontramos programas");
+  expect(html).not.toContain("No hay salidas vigentes en esas fechas");
 });
 
 test("offers a date-only recovery for an empty range and preserves errors for correction", async () => {

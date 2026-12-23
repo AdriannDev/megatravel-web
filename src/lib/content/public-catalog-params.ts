@@ -37,7 +37,8 @@ const CATALOG_LISTS = [
 export type CatalogListKey = (typeof CATALOG_LISTS)[number];
 
 export function hasCatalogFilters(query: CatalogQuery): boolean {
-  return Boolean(query.q || query.crucero || query.desde || query.hasta || CATALOG_LISTS.some((key) => query[key].length));
+  return Boolean(query.q || query.crucero || query.desde || query.hasta
+    || query.precioMin !== undefined || query.precioMax !== undefined || CATALOG_LISTS.some((key) => query[key].length));
 }
 
 export type CatalogQuery = {
@@ -49,6 +50,9 @@ export type CatalogQuery = {
   /** Entered civil dates, including invalid values for correction. */
   desde?: string;
   hasta?: string;
+  /** Inclusive bounds in whole USD. */
+  precioMin?: number;
+  precioMax?: number;
   aerolinea: string[];
   categoria: ProgramTier[];
   /** "nuevo", "activas" (003), or the id or exact label of a promotion active today. */
@@ -73,6 +77,7 @@ export type CatalogFacetOptions = {
   promotions: ((Pick<PublicPromotion, "id" | "label" | "style" | "design"> & { value: string })
     | { id: null; value: typeof NEW_PROMOTION; label: string; style: "nuevo"; design: null })[];
   cruiseLines: string[];
+  price: { min: number; max: number } | null;
 };
 
 export type CountryDisplay = { name: string; iso2: string | null };
@@ -92,6 +97,7 @@ export type CatalogPageResult = {
   facets: CatalogFacetOptions;
   /** Spec 005 §11.2 (R13): card image of each program of `items` that has one, by MTPE code; never internal UUIDs. */
   cardImages?: Record<number, ProgramCardImage>;
+  cardDepartures?: Record<number, { offer: ProgramJson["departures"][number]; nextDate: string }>;
   rangeErrors?: CatalogRangeErrors;
 };
 
@@ -134,11 +140,20 @@ export function parseCatalogParams(raw: RawCatalogParams): CatalogQuery {
   const read = (key: string) => all(key)[0] ?? "";
   const list = (key: CatalogListKey) =>
     [...new Set(all(key).filter(key === "mes" ? (value) => MONTH.test(value) : isCatalogValue))].slice(0, LIST_MAX);
+  const price = (key: "precio_min" | "precio_max") => {
+    const value = read(key);
+    return /^[0-9]{1,7}$/.test(value) ? Number(value) : undefined;
+  };
   const orden = read("orden");
   const vista = read("vista");
   const pagina = read("pagina");
   const desde = (Array.isArray(raw.desde) ? raw.desde[0] : raw.desde)?.toWellFormed();
   const hasta = (Array.isArray(raw.hasta) ? raw.hasta[0] : raw.hasta)?.toWellFormed();
+  let precioMin = price("precio_min");
+  let precioMax = price("precio_max");
+  if (precioMin !== undefined && precioMax !== undefined && precioMin > precioMax) {
+    [precioMin, precioMax] = [precioMax, precioMin];
+  }
   return {
     // Cut by code points and drop lone surrogates, so the same q comes back after URL encoding.
     q: [...read("q").toWellFormed()].slice(0, Q_MAX).join("").trim(),
@@ -147,6 +162,8 @@ export function parseCatalogParams(raw: RawCatalogParams): CatalogQuery {
     mes: list("mes"),
     ...(desde ? { desde } : {}),
     ...(hasta ? { hasta } : {}),
+    ...(precioMin === undefined ? {} : { precioMin }),
+    ...(precioMax === undefined ? {} : { precioMax }),
     aerolinea: list("aerolinea"),
     categoria: [...new Set(all("categoria").filter((value) => isOneOf(PROGRAM_TIERS, value)))],
     promocion: list("promocion"),
@@ -175,6 +192,8 @@ export function buildCatalogHref(query: CatalogQuery, changes: Partial<CatalogQu
   }
   put("desde", next.desde ?? null);
   put("hasta", next.hasta ?? null);
+  put("precio_min", next.precioMin?.toString() ?? null);
+  put("precio_max", next.precioMax?.toString() ?? null);
   put("crucero", next.crucero && "1");
   put("orden", next.orden !== "destacados" && next.orden);
   put("vista", next.vista !== "tarjetas" && next.vista);

@@ -186,16 +186,36 @@ function matchesTerms(snapshot: CatalogEntry[], query: string) {
 /** An empty group does not filter; otherwise one of its values must match (OR). */
 const anyOf = <T>(selected: readonly T[], matches: (value: T) => boolean) => selected.length === 0 || selected.some(matches);
 
+function matchesDeparture({ date, priceDouble }: ProgramJson["departures"][number], query: CatalogQuery): boolean {
+  const { desde, hasta, mes, precioMin, precioMax } = query;
+  return (!desde || date >= desde) && (!hasta || date <= hasta)
+    && anyOf(mes, (month) => date.startsWith(`${month}-`))
+    && (precioMin === undefined || priceDouble >= precioMin)
+    && (precioMax === undefined || priceDouble <= precioMax);
+}
+
+function cardDepartureOf(departures: ProgramJson["departures"], query: CatalogQuery) {
+  let card: NonNullable<CatalogPageResult["cardDepartures"]>[number] | undefined;
+  for (const departure of departures) {
+    if (!matchesDeparture(departure, query)) continue;
+    card ??= { offer: departure, nextDate: departure.date };
+    const { offer } = card;
+    if (departure.priceDouble < offer.priceDouble
+      || (departure.priceDouble === offer.priceDouble && departure.date < offer.date)) {
+      card.offer = departure;
+    }
+    if (departure.date < card.nextDate) card.nextDate = departure.date;
+  }
+  return card;
+}
+
 /**
  * 017 D1: the groups combine with AND and the values of a group with OR. The snapshot includes only available departures.
  */
 function matchesFilters(program: ProgramJson, query: CatalogQuery): boolean {
   const { departures } = program;
-  const { desde, hasta, mes } = query;
   return anyOf(query.zona, (value) => program.zones.includes(value))
     && anyOf(query.pais, (value) => program.countries.includes(value))
-    && ((!desde && !hasta && mes.length === 0) || departures.some(({ date }) =>
-      (!desde || date >= desde) && (!hasta || date <= hasta) && anyOf(mes, (month) => date.startsWith(`${month}-`))))
     && anyOf(query.aerolinea, (value) => program.airlines.includes(value))
     && anyOf(query.categoria, (value) => program.tier === value)
     && anyOf(query.promocion, (value) => (value === NEW_PROMOTION ? program.newBadge !== null : departures.some((departure) =>
@@ -207,14 +227,14 @@ function matchesFilters(program: ProgramJson, query: CatalogQuery): boolean {
 
 const LAST = Number.POSITIVE_INFINITY;
 /** Compared in order; the MTPE code breaks the remaining ties. */
-const SORT_KEYS: Record<CatalogSort, (program: ProgramJson) => (string | number)[]> = {
+const SORT_KEYS: Record<CatalogSort, (program: ProgramJson, offerPrice?: number) => (string | number)[]> = {
   destacados: (program) => [
     -program.departures.reduce((highest, departure) => Math.max(highest, departure.priority ?? 0), 0),
     program.departures[0].date,
   ],
   proxima: (program) => [program.departures[0].date],
-  precio_asc: (program) => [program.fromPrice ?? LAST],
-  precio_desc: (program) => [-(program.fromPrice ?? -LAST)],
+  precio_asc: (program, offerPrice) => [offerPrice ?? program.fromPrice ?? LAST],
+  precio_desc: (program, offerPrice) => [-(offerPrice ?? program.fromPrice ?? -LAST)],
   duracion_asc: (program) => [program.days],
 };
 const compareKeys = (a: (string | number)[], b: (string | number)[]) => {
@@ -226,7 +246,7 @@ const compareKeys = (a: (string | number)[], b: (string | number)[]) => {
 
 const sorted = (values: string[]) => [...new Set(values.filter(isCatalogValue))].sort((a, b) => a.localeCompare(b, "es"));
 
-/** 017 D1: the seven groups, derived only from the eligible catalog. */
+/** Facets derived from all eligible programs and departures in the snapshot. */
 function facetsOf(programs: ProgramJson[]): CatalogFacetOptions {
   const departuresOf = programs.flatMap((program) => program.departures);
   const zoneCounts = new Map<string, number>();
@@ -236,7 +256,11 @@ function facetsOf(programs: ProgramJson[]): CatalogFacetOptions {
     }
   }
   const promotionsByLabel = new Map<string, CatalogFacetOptions["promotions"][number]>();
-  for (const { promotion } of departuresOf) {
+  let minPrice = Infinity;
+  let maxPrice = -Infinity;
+  for (const { promotion, priceDouble } of departuresOf) {
+    minPrice = Math.min(minPrice, priceDouble);
+    maxPrice = Math.max(maxPrice, priceDouble);
     if (!promotion) continue;
     const { id, label, style, design } = promotion;
     if (isCatalogValue(label) && !isReservedPromotion(label) && !promotionsByLabel.has(label)) {
@@ -255,6 +279,7 @@ function facetsOf(programs: ProgramJson[]): CatalogFacetOptions {
       ...[...promotionsByLabel.values()].sort((a, b) => a.label.localeCompare(b.label, "es")),
     ],
     cruiseLines: sorted(programs.flatMap((program) => (program.cruiseLine === null ? [] : [program.cruiseLine]))),
+    price: minPrice < maxPrice ? { min: Math.floor(minPrice / 100) * 100, max: Math.ceil(maxPrice / 100) * 100 } : null,
   };
 }
 
@@ -263,18 +288,27 @@ export function filterCatalogSnapshot(snapshot: CatalogEntry[], query: CatalogQu
   const key = SORT_KEYS[query.orden];
   const rangeErrors = catalogRangeErrors(query);
   const filters = rangeErrors ? { ...query, desde: undefined, hasta: undefined } : query;
+  const hasPrice = filters.precioMin !== undefined || filters.precioMax !== undefined;
+  const hasDates = filters.desde || filters.hasta || filters.mes.length > 0;
   const matches = snapshot.filter(matchesTerms(snapshot, query.q))
     .filter((entry) => matchesFilters(entry.program, filters))
-    .map((entry) => ({ entry, key: key(entry.program) }))
-    .sort((a, b) => compareKeys(a.key, b.key) || a.entry.program.code - b.entry.program.code)
-    .map((match) => match.entry);
+    .flatMap((entry) => {
+      const { program } = entry;
+      const cardDeparture = hasPrice ? cardDepartureOf(program.departures, filters) : undefined;
+      if (hasPrice && !cardDeparture) return [];
+      if (!hasPrice && hasDates && !program.departures.some((departure) => matchesDeparture(departure, filters))) return [];
+      return [{ entry, cardDeparture, key: key(program, cardDeparture?.offer.priceDouble) }];
+    })
+    .sort((a, b) => compareKeys(a.key, b.key) || a.entry.program.code - b.entry.program.code);
   const total = matches.length;
   const totalPages = Math.ceil(total / CATALOG_PAGE_SIZE);
   const page = Math.min(query.pagina, Math.max(totalPages, 1));
   const current = matches.slice((page - 1) * CATALOG_PAGE_SIZE, page * CATALOG_PAGE_SIZE);
   return {
-    items: current.map((entry) => entry.program),
-    cardImages: Object.fromEntries(current.flatMap(({ program, cardImage }) => (cardImage ? [[program.code, cardImage]] : []))),
+    items: current.map(({ entry }) => entry.program),
+    cardImages: Object.fromEntries(current.flatMap(({ entry: { program, cardImage } }) => (cardImage ? [[program.code, cardImage]] : []))),
+    ...(hasPrice ? { cardDepartures: Object.fromEntries(current.flatMap(({ entry, cardDeparture }) =>
+      (cardDeparture ? [[entry.program.code, cardDeparture]] : []))) } : {}),
     total,
     catalogTotal: snapshot.length,
     page,

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import React, { cache, Suspense } from "react";
 import { CatalogFilters } from "../components/programs/catalog-filters";
@@ -25,7 +26,7 @@ import { logServerError } from "../lib/log-server-error";
 
 type HomePageProps = { searchParams: Promise<RawCatalogParams> };
 
-const catalogKeys = Object.keys(parseCatalogParams({}));
+const catalogKeys = [...Object.keys(parseCatalogParams({})), "desde", "hasta", "precio_min", "precio_max"];
 const loadBanners = cache(() => getPublicActiveBanners().catch((error) => logServerError("getPublicActiveBanners", error, null)));
 
 export async function generateMetadata({ searchParams }: HomePageProps): Promise<Metadata> {
@@ -80,6 +81,17 @@ async function CatalogPage({ searchParams }: HomePageProps) {
     getPublicMegaBlogPosts().catch((error) => logServerError("getPublicMegaBlogPosts", error, null)),
     headers(),
   ]);
+  // A native GET without JavaScript includes both range defaults.
+  const limits = catalog?.facets.price;
+  if (limits && (query.precioMin === limits.min || query.precioMax === limits.max)) {
+    redirect(
+      buildCatalogHref({
+        ...query,
+        precioMin: query.precioMin === limits.min ? undefined : query.precioMin,
+        precioMax: query.precioMax === limits.max ? undefined : query.precioMax,
+      }),
+    );
+  }
   const hero = banners?.hero ?? [];
   const showCatalogBanners = !hasCatalogFilters(query);
   const catalogBanners = banners ? [...banners.fin_catalogo, ...banners.fin_catalogo_contador] : [];
@@ -129,7 +141,9 @@ async function CatalogPage({ searchParams }: HomePageProps) {
             {catalog.total === 0 ? (
               <div className="grid justify-items-center gap-[9px] rounded-[9px] border border-home-border bg-home-surface px-3.5 py-10 text-center text-home-muted">
                 <CatalogIcon name="search" size={28} className="text-home-blue" />
-                <h3 className="text-[17px] font-[740] text-home-ink">{!catalog.rangeErrors && (query.desde || query.hasta) ? "No hay salidas vigentes en esas fechas" : homeCopy.catalog.empty.title}</h3>
+                <h3 className="text-[17px] font-[740] text-home-ink">{!catalog.rangeErrors && (query.desde || query.hasta)
+                  && query.precioMin === undefined && query.precioMax === undefined
+                  ? "No hay salidas vigentes en esas fechas" : homeCopy.catalog.empty.title}</h3>
                 <p>{homeCopy.catalog.empty.description}</p>
                 <Link className={`${recoveryLink} mt-[7px] justify-self-center`} href="/">{homeCopy.catalog.empty.action}</Link>
               </div>
@@ -139,6 +153,7 @@ async function CatalogPage({ searchParams }: HomePageProps) {
                   const detailHref = buildPublicProgramPath(program.code, program.title);
                   return <React.Fragment key={program.code}>
                     <ProgramCard program={program} detailHref={detailHref} variant="home" view={query.vista} whatsapp={agency?.contact?.whatsapp}
+                      cardDeparture={catalog.cardDepartures?.[program.code]}
                       departuresHref={`${detailHref}#salidas`} image={catalog.cardImages?.[program.code] ?? null}
                       preload={index === 0 && !heroPreloadsImage} />
                     {showCatalogBanners && index === 5 && catalog.items.length > 6 && !!banners?.rompetrafico.length &&

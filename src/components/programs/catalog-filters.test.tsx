@@ -13,7 +13,7 @@ const facets: CatalogFacetOptions = {
   promotions: [{ id: null, value: "nuevo", label: "Nuevo producto", style: "nuevo", design: null },
     { id: "flash", value: "FLASH SALE", label: "FLASH SALE", style: "flash_sale", design: "generica" },
     { id: "feb", value: "Viaje para dos", label: "Viaje para dos", style: "estandar", design: "san_valentin" }],
-  months: ["2027-01"], cruiseLines: ["MSC"],
+  months: ["2027-01"], cruiseLines: ["MSC"], price: null,
 };
 const raw = {
   q: "Estambul hotel", desde: "2027-01-05", hasta: "2027-01-31", pais: ["Turquía", "Grecia"], zona: "Europa", mes: "2027-01",
