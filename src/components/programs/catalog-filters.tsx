@@ -11,6 +11,7 @@ import { buildCatalogHref, catalogRangeErrors, CATALOG_PAGE_SIZE, parseCatalogPa
 import { CatalogDate } from "./catalog-date";
 import { CatalogIcon } from "./catalog-icons";
 import { CatalogPrice, priceBounds, priceChip, useCatalogPrice } from "./catalog-price";
+import { CatalogTour } from "./catalog-tour";
 
 const sorts: Record<CatalogSort, string> = {
   destacados: "Destacados", proxima: "Salida más próxima", precio_asc: "Menor precio", precio_desc: "Mayor precio", duracion_asc: "Menor duración",
@@ -141,7 +142,11 @@ export function CatalogFilters({ query: initial, rangeErrors, facets, total, cat
   const hidden = (href: string) => Array.from(new URLSearchParams(href.slice(2)), ([name, value], index) =>
     <input key={`${name}-${index}`} type="hidden" name={name} value={value} />);
   const filters = (
-    <form action="/" method="get" noValidate onSubmit={(event) => submit(event)} className="min-w-0 text-home-ink-body">
+    <form action="/" method="get" noValidate onSubmit={(event) => submit(event)} className="min-w-0 text-home-ink-body"
+      ref={(form) => {
+        const range = form?.querySelector('input[name="precio_min"]')?.closest("fieldset");
+        if (range) range.dataset.tour = "range";
+      }}>
       <div className="flex min-h-[59px] items-center justify-between gap-[7px] border-b border-home-border-subtle px-4 py-2.5">
         <h3 className="flex items-center gap-[7px] text-[12px] font-bold max-[760px]:text-[13px]"><CatalogIcon name="sliders" size={16} />Afina tu búsqueda</h3>
         <Link href="/" className={`-my-3 inline-flex min-h-11 shrink-0 items-center px-[3px] text-[12px] font-[580] text-home-navy hover:underline ${focus}`}
@@ -229,7 +234,7 @@ export function CatalogFilters({ query: initial, rangeErrors, facets, total, cat
 
   return (
     <>
-      <form key={query.q} action="/" method="get" role="search" onSubmit={(event) => submit(event, resultsId)}
+      <form key={query.q} action="/" method="get" role="search" data-tour="search" onSubmit={(event) => submit(event, resultsId)}
         className="mt-[30px] mb-[27px] flex min-w-0 items-center gap-[15px] rounded-[10px] border border-home-border-strong bg-home-surface py-[9px] pr-2.5 pl-6 shadow-[0_5px_20px_#063b8008] focus-within:border-home-navy focus-within:shadow-[0_0_0_2px_#063b8018] max-[760px]:gap-1.5 max-[760px]:py-1.5 max-[760px]:pr-1.5 max-[760px]:pl-[11px]">
         <CatalogIcon name="search" size={23} className="text-home-muted max-[530px]:size-[17px]" />
         <label className="sr-only" htmlFor={searchId}>{search.label}</label>
@@ -247,34 +252,37 @@ export function CatalogFilters({ query: initial, rangeErrors, facets, total, cat
             <h2 id="catalog-title" className="mt-[9px] mb-2 text-[24px] leading-[1.2] font-[750] tracking-[-0.8px] max-[760px]:my-[9px] max-[760px]:text-[22px]">{catalog.title}</h2>
             <p className="mt-[9px] text-[13px] text-home-muted">{catalog.description}</p>
           </div>
-          <p className="mb-2 inline-flex shrink-0 items-center gap-1.5 rounded-[5px] border border-home-border bg-home-surface px-[11px] py-[7px] text-[12px] text-home-muted max-[760px]:mb-0">
+          <p data-tour="counter" className="mb-2 inline-flex shrink-0 items-center gap-1.5 rounded-[5px] border border-home-border bg-home-surface px-[11px] py-[7px] text-[12px] text-home-muted max-[760px]:mb-0">
             <CatalogIcon name="plane" size={15} className="text-home-blue" />{catalog.counter(catalogTotal)}
           </p>
         </div>
-        {facets.promotions.length > 0 && <nav aria-label="Promociones" className="flex min-w-0 gap-[9px] overflow-x-auto pb-[23px] max-[760px]:gap-[7px] max-[760px]:pb-[21px]">
-          {[{ value: "", label: catalog.allTab, design: null }, ...facets.promotions].map(({ value, label, design }) => {
-            const active = value ? query.promocion.includes(value) : !query.promocion.length;
-            const valentine = design === "san_valentin";
-            const href = buildCatalogHref(query, { promocion: !value ? [] : active
-              ? query.promocion.filter((promotion) => promotion !== value) : [...query.promocion, value] });
-            const colors = valentine
-              ? "border-promo-heart bg-promo-heart font-bold text-white hover:border-promo-heart-active hover:bg-promo-heart-active aria-pressed:border-promo-heart-active aria-pressed:bg-promo-heart-active focus-visible:outline-white"
-              : `font-[550] focus-visible:outline-home-accent ${active ? "border-home-blue bg-home-blue text-white" : "border-home-tab-border bg-home-surface text-home-tab-ink hover:border-home-navy hover:text-home-navy"}`;
-            // Reserve the check and gap equally on both sides so the last tab stays in view.
-            const padding = valentine && !active ? "px-[27.5px] max-[760px]:px-[24.5px]" : "px-[17px] max-[760px]:px-3.5";
-            return <Link key={value} href={href} aria-current={(active && !valentine) || undefined}
-              role={valentine ? "button" : undefined} aria-pressed={valentine ? active : undefined}
-              onKeyDown={valentine ? (event) => { if (event.key === " " && !event.repeat) follow(event, href); } : undefined}
-              className={`inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-[6px] border py-[11px] text-[12px] whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:-outline-offset-4 max-[760px]:py-2.5 max-[760px]:text-[11px] ${padding} ${colors}`}
-              onNavigate={(event) => follow(event, href)}>
-              {valentine && <Heart size={15} fill="currentColor" aria-hidden="true" />}
-              {label}
-              {valentine && active && <Check size={15} strokeWidth={3} aria-hidden="true" />}
-            </Link>;
-          })}
-        </nav>}
+        <div className="flex min-w-0 items-start justify-end gap-3 pb-[23px] max-[760px]:gap-2 max-[760px]:pb-[21px]">
+        {facets.promotions.length > 0 && <nav aria-label="Promociones" data-tour="promotions" className="mr-auto flex min-w-0 gap-[9px] overflow-x-auto max-[760px]:gap-[7px]">
+            {[{ value: "", label: catalog.allTab, design: null }, ...facets.promotions].map(({ value, label, design }) => {
+              const active = value ? query.promocion.includes(value) : !query.promocion.length;
+              const valentine = design === "san_valentin";
+              const href = buildCatalogHref(query, { promocion: !value ? [] : active
+                ? query.promocion.filter((promotion) => promotion !== value) : [...query.promocion, value] });
+              const colors = valentine
+                ? "border-promo-heart bg-promo-heart font-bold text-white hover:border-promo-heart-active hover:bg-promo-heart-active aria-pressed:border-promo-heart-active aria-pressed:bg-promo-heart-active focus-visible:outline-white"
+                : `font-[550] focus-visible:outline-home-accent ${active ? "border-home-blue bg-home-blue text-white" : "border-home-tab-border bg-home-surface text-home-tab-ink hover:border-home-navy hover:text-home-navy"}`;
+              // Reserve the check and gap equally on both sides so the last tab stays in view.
+              const padding = valentine && !active ? "px-[27.5px] max-[760px]:px-[24.5px]" : "px-[17px] max-[760px]:px-3.5";
+              return <Link key={value} href={href} aria-current={(active && !valentine) || undefined}
+                role={valentine ? "button" : undefined} aria-pressed={valentine ? active : undefined}
+                onKeyDown={valentine ? (event) => { if (event.key === " " && !event.repeat) follow(event, href); } : undefined}
+                className={`inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-[6px] border py-[11px] text-[12px] whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:-outline-offset-4 max-[760px]:py-2.5 max-[760px]:text-[11px] ${padding} ${colors}`}
+                onNavigate={(event) => follow(event, href)}>
+                {valentine && <Heart size={15} fill="currentColor" aria-hidden="true" />}
+                {label}
+                {valentine && active && <Check size={15} strokeWidth={3} aria-hidden="true" />}
+              </Link>;
+            })}
+          </nav>}
+        <CatalogTour hydrated={hydrated} />
+      </div>
         <div className="grid min-w-0 items-start gap-5 max-[760px]:block min-[761px]:grid-cols-[220px_minmax(0,1fr)] min-[761px]:gap-[17px] min-[1141px]:grid-cols-[270px_minmax(0,1fr)] min-[1141px]:gap-[26px]">
-          <aside aria-label="Filtros del catálogo" className="min-w-0 min-[761px]:sticky min-[761px]:top-12 min-[761px]:max-h-[calc(100dvh-4rem)] min-[761px]:overflow-y-auto min-[761px]:rounded-home-lg min-[761px]:border min-[761px]:border-home-panel-border min-[761px]:bg-home-surface min-[761px]:[scrollbar-width:thin]">
+          <aside data-tour="filters" aria-label="Filtros del catálogo" className="min-w-0 min-[761px]:sticky min-[761px]:top-12 min-[761px]:max-h-[calc(100dvh-4rem)] min-[761px]:overflow-y-auto min-[761px]:rounded-home-lg min-[761px]:border min-[761px]:border-home-panel-border min-[761px]:bg-home-surface min-[761px]:[scrollbar-width:thin]">
             {modal ? <dialog aria-labelledby="catalog-dialog-title" ref={(element) => { if (element && !element.open) element.showModal(); }}
               onClose={() => { price.flush(); setModal(false); trigger.current?.focus(); }}
               className="fixed inset-x-0 top-auto bottom-0 m-0 max-h-[90dvh] w-full max-w-none overflow-y-auto rounded-t-[15px] bg-home-surface px-[22px] pt-[25px] pb-[max(18px,env(safe-area-inset-bottom))] text-home-ink shadow-home-modal backdrop:bg-home-backdrop/60 [&_details]:px-0 [&_fieldset]:px-0">
@@ -297,8 +305,8 @@ export function CatalogFilters({ query: initial, rangeErrors, facets, total, cat
                   : <><strong className="font-bold text-home-ink-body">{total}</strong> {total === 1 ? "programa encontrado" : "programas encontrados"}</>}</p>
                 <p className="text-[11px] text-home-toolbar-hint max-[760px]:text-[10px]">{total ? `Mostrando ${(page - 1) * CATALOG_PAGE_SIZE + 1}–${Math.min(page * CATALOG_PAGE_SIZE, total)}` : "Prueba otra búsqueda"}</p>
               </div>
-              <div className="flex min-w-0 items-center gap-2.5 @max-[620px]:flex-wrap max-[760px]:flex-wrap max-[760px]:justify-end max-[760px]:gap-[7px]">
-                {hydrated && <button ref={trigger} type="button" aria-haspopup="dialog" className={`${outline} min-[761px]:hidden`} onClick={() => setModal(true)}>
+              <div data-tour="controls" className="flex min-w-0 items-center gap-2.5 @max-[620px]:flex-wrap max-[760px]:flex-wrap max-[760px]:justify-end max-[760px]:gap-[7px]">
+                {hydrated && <button data-tour="mobile" ref={trigger} type="button" aria-haspopup="dialog" className={`${outline} min-[761px]:hidden`} onClick={() => setModal(true)}>
                   <CatalogIcon name="sliders" />Filtros
                   {chips.length > 0 && <span className="grid min-h-4 min-w-4 place-items-center rounded-full bg-home-navy text-[9px] text-white">{chips.length}</span>}
                 </button>}

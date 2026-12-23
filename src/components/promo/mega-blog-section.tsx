@@ -64,7 +64,7 @@ export function MegaBlogSection({
   if (articles.length === 0) return null;
 
   return (
-    <section aria-labelledby="megablog-title" aria-roledescription="carrusel" className={`min-w-0 text-home-ink-body ${className}`}>
+    <section aria-labelledby="megablog-title" aria-roledescription="carrusel" data-tour="blog" className={`min-w-0 text-home-ink-body ${className}`}>
       <div className="mb-[22px] flex items-end justify-between gap-6 max-[641px]:mb-[18px] max-[641px]:block">
         <div>
           <p className="flex items-center gap-2 text-[9px] font-[750] tracking-[1.7px] text-home-eyebrow min-[1500px]:text-[10px]">{blog.eyebrow}</p>
