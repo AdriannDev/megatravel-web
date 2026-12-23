@@ -22,6 +22,7 @@ export type ProgramCardProps = {
   detailHref: string;
   image?: ProgramCardImage | null;
   preload?: boolean;
+  tourTarget?: boolean;
   variant?: "default" | "home";
   cardDeparture?: { offer: Departure; nextDate: string };
   view?: CatalogView;
@@ -33,7 +34,7 @@ const action = "inline-flex min-h-11 min-w-11 items-center justify-center rounde
 const link = `${action} hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-web-focus`;
 const badge = "max-w-full rounded-lg border border-web-border bg-web-surface px-2 py-1 font-semibold";
 
-export function ProgramCard({ program, departuresHref, detailHref, image, preload, variant = "default", view = "tarjetas", whatsapp, cardDeparture }: ProgramCardProps) {
+export function ProgramCard({ program, departuresHref, detailHref, image, preload, tourTarget, variant = "default", view = "tarjetas", whatsapp, cardDeparture }: ProgramCardProps) {
   const { departures, fromPrice } = program;
   const nextDate = fromPrice === null ? undefined : departures[0]?.date;
   const lowestDeparture = departures.find(({ priceDouble }) => priceDouble === fromPrice);
@@ -43,7 +44,7 @@ export function ProgramCard({ program, departuresHref, detailHref, image, preloa
   const imageUrl = image && (/^\/(?![/\\])[^\s\\]*$/.test(image.url) ? image.url : safeHttpsUrl(image.url));
 
   if (variant === "home") {
-    return <HomeProgramCard {...{ program, departuresHref, detailHref, preload, view, lowestDeparture, bookingUrl, lastSeats, whatsapp, cardDeparture }}
+    return <HomeProgramCard {...{ program, departuresHref, detailHref, preload, tourTarget, view, lowestDeparture, bookingUrl, lastSeats, whatsapp, cardDeparture }}
       image={image && imageUrl ? { ...image, url: imageUrl } : null} />;
   }
 
@@ -158,8 +159,8 @@ function LastSeats({ flash }: { flash: boolean }) {
   );
 }
 
-function HomeProgramCard({ program, departuresHref, detailHref, image, preload, view, lowestDeparture, bookingUrl, lastSeats, whatsapp, cardDeparture }:
-  Pick<ProgramCardProps, "program" | "departuresHref" | "detailHref" | "image" | "preload" | "view" | "whatsapp" | "cardDeparture"> & {
+function HomeProgramCard({ program, departuresHref, detailHref, image, preload, tourTarget, view, lowestDeparture, bookingUrl, lastSeats, whatsapp, cardDeparture }:
+  Pick<ProgramCardProps, "program" | "departuresHref" | "detailHref" | "image" | "preload" | "tourTarget" | "view" | "whatsapp" | "cardDeparture"> & {
     lowestDeparture?: Departure;
     bookingUrl: string | null;
     lastSeats: boolean;
@@ -258,7 +259,7 @@ function HomeProgramCard({ program, departuresHref, detailHref, image, preload, 
       ? `border-l pl-3.5 max-[530px]:col-span-full max-[530px]:border-t max-[530px]:border-l-0 max-[530px]:p-2.5 ${featured ? "border-white/35" : "border-home-border"}`
       : "px-3.5 pb-3.5 max-[1140px]:px-2.5 max-[1140px]:pb-2.5 max-[530px]:px-[13px] max-[530px]:pb-[13px]"}`}>
       {fromPrice === null || !nextDate ? <p className={`my-2.5 text-sm ${tone("text-home-muted")}`}>Precio no disponible</p> : (
-        <div className={`flex flex-wrap items-end justify-between gap-x-[7px] text-[10px] max-[480px]:text-[11px] ${list ? "mb-2.5" : "my-2.5"} ${tone("text-home-muted")}`}>
+        <div data-tour={tourTarget ? "price" : undefined} className={`flex flex-wrap items-end justify-between gap-x-[7px] text-[10px] max-[480px]:text-[11px] ${list ? "mb-2.5" : "my-2.5"} ${tone("text-home-muted")}`}>
           <p className="min-w-0">
             <small className="block text-[length:inherit]">Desde</small>
             <strong className={`text-[26px] leading-[1.2] font-[750] tracking-[-0.7px] whitespace-nowrap max-[480px]:text-[29px] ${tone("text-home-ink")}`}>{formatUsd(fromPrice)}</strong>
@@ -270,19 +271,21 @@ function HomeProgramCard({ program, departuresHref, detailHref, image, preload, 
             ? "mt-0.5 min-w-0 basis-full truncate" : "ml-auto max-w-[105px] text-right"}>{condition}</span>
         </div>
       )}
-      <div className={`grid gap-[7px] ${list ? "grid-cols-1 max-[530px]:grid-cols-2" : "mt-auto grid-cols-2"}`}>
-        {bookingUrl ? (
-          <a className={reserveClass} href={bookingUrl} {...external}>Reservar{newTab}</a>
+      <div data-tour={tourTarget ? "actions" : undefined} className={list ? "flex flex-col" : "mt-auto flex flex-col"}>
+        <div className={`grid gap-[7px] ${list ? "grid-cols-1 max-[530px]:grid-cols-2" : "grid-cols-2"}`}>
+          {bookingUrl ? (
+            <a className={reserveClass} href={bookingUrl} {...external}>Reservar{newTab}</a>
+          ) : (
+            <Link className={reserveClass} href={departuresHref}>Reservar</Link>
+          )}
+          <Link className={detailClass} href={detailHref}>Ver más información</Link>
+        </div>
+        {descriptionUrl ? (
+          <a className={descriptionClass} href={descriptionUrl} {...external}><CatalogIcon name="file" size={15} />Descargar descriptivo{newTab}</a>
         ) : (
-          <Link className={reserveClass} href={departuresHref}>Reservar</Link>
+          <Link className={descriptionClass} href={`${detailHref}#descriptivo`}><CatalogIcon name="file" size={15} />Descargar descriptivo</Link>
         )}
-        <Link className={detailClass} href={detailHref}>Ver más información</Link>
       </div>
-      {descriptionUrl ? (
-        <a className={descriptionClass} href={descriptionUrl} {...external}><CatalogIcon name="file" size={15} />Descargar descriptivo{newTab}</a>
-      ) : (
-        <Link className={descriptionClass} href={`${detailHref}#descriptivo`}><CatalogIcon name="file" size={15} />Descargar descriptivo</Link>
-      )}
     </div>
   );
 
@@ -295,7 +298,7 @@ function HomeProgramCard({ program, departuresHref, detailHref, image, preload, 
 
   if (list) {
     return (
-      <article className={`${article} grid grid-cols-[minmax(105px,24%)_minmax(0,1fr)] ${featured || newBadge ? "max-[530px]:grid-cols-[minmax(106px,28%)_minmax(0,1fr)]" : "max-[530px]:grid-cols-[minmax(72px,28%)_minmax(0,1fr)]"}`}>
+      <article data-tour={tourTarget ? "card" : undefined} className={`${article} grid grid-cols-[minmax(105px,24%)_minmax(0,1fr)] ${featured || newBadge ? "max-[530px]:grid-cols-[minmax(106px,28%)_minmax(0,1fr)]" : "max-[530px]:grid-cols-[minmax(72px,28%)_minmax(0,1fr)]"}`}>
         {featured && ribbon}
         {media}
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(174px,29%)] items-center gap-4 p-[15px] max-[530px]:contents">
@@ -312,7 +315,7 @@ function HomeProgramCard({ program, departuresHref, detailHref, image, preload, 
   return (
     <article className={`${article} row-span-2 grid grid-rows-subgrid gap-y-0 [&>[data-long]]:absolute [&>[data-long]]:top-0`}>
       {featured && ribbon}
-      <div className="flex min-w-0 flex-col">
+      <div data-tour={tourTarget ? "card" : undefined} className="flex min-w-0 flex-col">
         {media}
         {lastSeats && <div className="mt-3"><LastSeats flash={flash} /></div>}
         {info}

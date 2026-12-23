@@ -16,7 +16,7 @@ export function PromoBannerStrip({ banners, timezone = "America/Lima" }: {
   const sizes = paired ? "(min-width: 1400px) 616px, (min-width: 531px) 50vw, calc(100vw - 36px)"
     : "(min-width: 1400px) 1022px, calc(100vw - 36px)";
   return (
-    <div className="mb-7 max-[760px]:mb-6">
+    <div data-tour="banners" className="mb-7 max-[760px]:mb-6">
       {/* Prototype home.css: the pair stays 1.4fr / 1fr until 530 px, then stacks. */}
       <div className={paired ? "grid gap-4 max-[530px]:gap-2.5 min-[531px]:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]" : undefined}>
       {visible.map((banner, index) => {

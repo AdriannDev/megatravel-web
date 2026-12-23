@@ -109,7 +109,7 @@ async function CatalogPage({ searchParams }: HomePageProps) {
   const shell = { variant: "home" as const, contact: agency?.contact, analytics };
 
   return (
-    <div id="home-catalog-document" className="font-home">
+    <div id="home-catalog-document" className="font-home [&:has(#catalog-tour:modal)_:is(a,section).fixed]:invisible">
       {organization && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: organization }} />}
       <PublicShell {...shell}>
         <HeroBenefits />
@@ -153,7 +153,7 @@ async function CatalogPage({ searchParams }: HomePageProps) {
                   const detailHref = buildPublicProgramPath(program.code, program.title);
                   return <React.Fragment key={program.code}>
                     <ProgramCard program={program} detailHref={detailHref} variant="home" view={query.vista} whatsapp={agency?.contact?.whatsapp}
-                      cardDeparture={catalog.cardDepartures?.[program.code]}
+                      tourTarget={index === 0} cardDeparture={catalog.cardDepartures?.[program.code]}
                       departuresHref={`${detailHref}#salidas`} image={catalog.cardImages?.[program.code] ?? null}
                       preload={index === 0 && !heroPreloadsImage} />
                     {showCatalogBanners && index === 5 && catalog.items.length > 6 && !!banners?.rompetrafico.length &&

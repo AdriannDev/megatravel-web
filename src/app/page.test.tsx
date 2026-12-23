@@ -94,6 +94,20 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllEnvs());
 
+test.each(["tarjetas", "lista"])("marks only the first result for the tour in %s, even with a hero image", async (vista) => {
+  vi.mocked(getPublicActiveBanners).mockResolvedValue(activeBanners);
+  vi.mocked(getPublicMegaBlogPosts).mockResolvedValue(posts);
+  const html = await render({ vista });
+  const cards = html.match(/<article\b.*?<\/article>/g)?.filter((card) => card.includes("Crucero por Perú")) ?? [];
+  expect(cards.length).toBeGreaterThan(2);
+  for (const marker of ["search", "promotions", "counter", "filters", "banners", "controls", "card", "price", "actions", "blog"]) {
+    expect(html.split(`data-tour="${marker}"`), marker).toHaveLength(2);
+  }
+  expect(cards[0]).toMatch(/data-tour="card".*Crucero por Perú 1.*data-tour="price".*USD 800.*data-tour="actions".*Reservar.*Ver más información.*Descargar descriptivo/);
+  expect(html).toMatch(/Vista de Cusco.*data-tour="banners".*Oferta en el catálogo/);
+  expect(html).not.toMatch(/<button[^>]*aria-label="Cómo funciona"|<dialog[^>]*Cómo funciona/);
+});
+
 test("logs a failed agency read without interrupting the catalog", async () => {
   const log = vi.spyOn(console, "error").mockImplementation(() => {});
   try {
