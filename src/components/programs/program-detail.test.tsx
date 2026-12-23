@@ -185,6 +185,12 @@ test("shows only local country flags and always keeps the country name", () => {
   expect(countries).toMatch(/<span class="[^"]*">Chipre<\/span>/);
 });
 
+test("shows the decorative plane without a background tile beside the flight label", () => {
+  const flight = between(render(), "Por persona en habitación doble", "Vuelo incluido");
+  expect(flight).toMatch(/<img[^>]*alt=""[^>]*src="\/iconos\/avion-estela\.svg"/);
+  expect(flight).not.toContain("bg-home-outline-hover");
+});
+
 test("groups the flight label and route together before a separate airline column", () => {
   const flight = between(render(), "Vuelo incluido", "fechas de salida");
   expect(flight).toMatch(/^Vuelo incluido<\/strong><p[^>]*>Lima – Atenas<\/p><\/div><\/div><div[^>]*aria-label="Aerolíneas"/);
