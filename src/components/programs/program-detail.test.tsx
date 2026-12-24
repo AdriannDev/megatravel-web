@@ -187,7 +187,11 @@ test("shows only local country flags and always keeps the country name", () => {
 
 test("shows the decorative plane without a background tile beside the flight label", () => {
   const flight = between(render(), "Por persona en habitación doble", "Vuelo incluido");
-  expect(flight).toMatch(/<img[^>]*alt=""[^>]*src="\/iconos\/avion-estela\.svg"/);
+  const plane = flight.match(/<svg[^>]*lucide-plane[^>]*>/)?.[0] ?? "";
+  expect(plane).toContain('aria-hidden="true"');
+  expect(plane).toContain('width="28"');
+  expect(plane).toContain('stroke-width="1.75"');
+  expect(plane).toContain("shrink-0 text-home-navy");
   expect(flight).not.toContain("bg-home-outline-hover");
 });
 
