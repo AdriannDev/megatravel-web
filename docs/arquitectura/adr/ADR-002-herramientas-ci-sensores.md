@@ -21,7 +21,7 @@ ADR-001 aprueba solo las dependencias de la app y deja las herramientas de CI y 
 | Duplicación | `jscpd@^5` sobre `src`, umbral **3 %** | Sensor de la constitución. El umbral se fija ahora: subirlo después requiere otro ADR |
 | Código muerto | `knip@^6`, sin config | Detecta Next y Vitest por sus plugins. Funciona sin config (comprobado) |
 | CI | **GitHub Actions** con `actions/checkout@v7` y `actions/setup-node@v7` | El repo ya está en GitHub y es público: los runners estándar son gratis |
-| Grafo | Se versionan `graphify-out/graph.json` y `GRAPH_REPORT.md`; `graphify-out/cache/` sigue ignorado | Ya es la práctica del repo. Así, un agente recién llegado puede hacer `graphify query` sin reconstruir |
+| Grafo | ~~Se versionan `graphify-out/graph.json` y `GRAPH_REPORT.md`; `graphify-out/cache/` sigue ignorado~~ **Sustituida 2026-12-10**: graphify se retira; el código se consulta con codebase-memory (índice local, no versionado) | Ya es la práctica del repo. Así, un agente recién llegado puede hacer `graphify query` sin reconstruir |
 
 **Configuración de Next que fija este ADR:** `agentRules: false` en `next.config.ts`. Sin esto, `next dev` añade o restaura un bloque propio en `AGENTS.md` cuando detecta un agente (`node_modules/next/dist/server/lib/start-server.js`, comprobado). `AGENTS.md` es la fuente única de reglas, la mantiene el Arquitecto y tiene un máximo de 150 líneas.
 

@@ -1,7 +1,7 @@
 """PreToolUse (Bash): bloquea comandos destructivos y cualquier intento de tocar main.
 
-Origen: _framework v1.0 (patrones por subcadena). Ampliado para el marco de
-equipo: expresiones regulares de `protected_branch_regexes` (push, checkout o
+Origen: _framework v1.0 (patrones por subcadena). Ampliado con
+expresiones regulares de `protected_branch_regexes` (push, checkout o
 update-ref sobre main, uso de ALLOW_MAIN_UPDATE, cambio de core.hooksPath).
 Configuración en hooks.config.json.
 """
@@ -23,7 +23,7 @@ for pattern in cfg["destructive_patterns"]:
 for regex in cfg.get("protected_branch_regexes", []):
     if re.search(regex, command, flags=re.IGNORECASE):
         block(
-            "main solo lo actualiza el Board tras el dictamen pre-merge. Trabaja en tu rama; "
-            "la integración en develop la hace DevOps."
+            "main solo lo actualiza el Board. Trabaja en la rama de tu tarea; "
+            "la integración en develop sigue el flujo de AGENTS.md."
         )
 ok()

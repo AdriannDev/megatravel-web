@@ -1,7 +1,7 @@
 """Stop: ejecuta los sensores rápidos antes de que el agente termine.
 
 Si `stop_check_command` (hooks.config.json) está vacío, no hace nada: se rellena
-en la spec 001 cuando el Arquitecto fije el stack. Si el comando falla, sale con
+en la spec 001 al fijar el stack. Si el comando falla, sale con
 código 2 y Claude ve la salida para corregir antes de terminar. Para evitar
 bucles, si el evento indica stop_hook_active (ya se reintentó una vez), deja
 terminar y el fallo queda para el revisor.
