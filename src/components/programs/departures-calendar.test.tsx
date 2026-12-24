@@ -29,8 +29,8 @@ const rowDates = (tree: Element) => rows(tree).map((row) => row.props.id);
 const selectedRows = (tree: Element) => rows(tree).filter((row) => row.props["data-selected"]).map((row) => row.props.id);
 const select = (tree: Element) => findAll(tree, (element) => element.type === "select")[0];
 
-function mount(overrides: Partial<typeof props> = {}) {
-  stubMatchMedia();
+function mount(overrides: Partial<typeof props> = {}, layout: { height: number; compact?: boolean; wrap?: boolean } = { height: 0 }) {
+  stubMatchMedia(layout.compact ? ["(max-width: 760px)"] : []);
   const listeners: Record<string, (event: unknown) => void> = {};
   vi.stubGlobal("window", {
     addEventListener: (type: string, listener: (event: unknown) => void) => { listeners[type] = listener; },
@@ -38,9 +38,32 @@ function mount(overrides: Partial<typeof props> = {}) {
     dispatchEvent: (event: { type: string }) => listeners[event.type]?.(event),
   });
   const target = { focus: vi.fn(), scrollIntoView: vi.fn() };
-  vi.stubGlobal("document", { getElementById: vi.fn(() => target) });
-  const harness = mountHooks(DeparturesCalendar, { ...props, ...overrides }, undefined, ["Calendar", "DepartureRow"]);
-  return { harness, listeners, target };
+  const fonts = new EventTarget();
+  vi.stubGlobal("document", { getElementById: vi.fn(() => target), fonts });
+  const harness = mountHooks(DeparturesCalendar, { ...props, ...overrides }, (tree) => {
+    // The hook harness has no layout engine. Give each real group a heading, borders and variable row heights.
+    const refs = findAll(tree, (node) => !!node.props.ref);
+    if (!refs.length) return;
+    const box = (bottom: number, height = bottom) => ({ getBoundingClientRect: () => ({ bottom, height }) });
+    let bottom = 0;
+    const list = findAll(tree, (node) => node.props.id === "lista-salidas")[0];
+    const groups = (list.props.children as Element[]).map((group, index) => {
+      bottom += (index ? 24 : 0) + 32;
+      if (layout.wrap && /· \d+ de \d+ salidas/.test(textOf(group))) bottom += 21;
+      const articles = rows(group).map((row) => {
+        const height = textOf(row).includes("cupo") ? 92 : 75;
+        bottom += height;
+        return box(bottom, height);
+      });
+      return { ...box(bottom), querySelectorAll: () => articles };
+    });
+    const button = queryByName(tree, /^Ver /, "button");
+    (refs[0].props.ref as { current: unknown }).current = box(layout.height);
+    (refs[1].props.ref as { current: unknown }).current = {
+      ...box(bottom + (button ? 68 : 0)), firstElementChild: { ...box(bottom), children: groups },
+    };
+  }, ["Calendar", "DepartureRow"]);
+  return { harness, listeners, target, fonts };
 }
 
 test("introduces the departures with years, count and the price condition of the shown month", () => {
@@ -127,15 +150,82 @@ test("moves only between months with departures and lists the chosen month", () 
 
 test("toggles between the chosen month and every departure", () => {
   const { harness } = mount();
-  const toggle = () => byName(harness.tree, /^Ver (las|solo)/, "button");
+  const toggle = () => byName(harness.tree, /^Ver (las|menos)/, "button");
   expect(textOf(toggle()).trim()).toBe("Ver las 4 salidas de 2027 / 2028");
   expect(toggle().props).toMatchObject({ "aria-expanded": false, "aria-controls": "lista-salidas" });
   harness.act(() => click(toggle()));
   expect(rowDates(harness.tree)).toHaveLength(4);
-  expect(textOf(toggle()).trim()).toBe("Ver solo las salidas de enero");
+  expect(textOf(toggle()).trim()).toBe("Ver menos salidas");
   expect(toggle().props["aria-expanded"]).toBe(true);
   harness.act(() => click(toggle()));
   expect(rowDates(harness.tree)).toHaveLength(2);
+});
+
+const dates = [jan14, apr08, departure("2027-04-15"), departure("2027-04-22"), feb28];
+
+test("fills to the button edge with whole rows of the next month, then expands and restores the fill", () => {
+  const { harness } = mount({ departures: dates }, { height: 398 });
+  const filled = ["salida-2027-01-14", "salida-2027-04-08", "salida-2027-04-15"];
+  expect(rowDates(harness.tree)).toEqual(filled);
+  expect(textOf(harness.tree)).toContain("Abril 2027 · 2 de 3 salidas");
+  expect(textOf(harness.tree)).not.toContain("Febrero 2028 ·");
+  harness.act(() => click(byName(harness.tree, /^Ver las/, "button")));
+  expect(rowDates(harness.tree)).toEqual(dates.map(({ date }) => `salida-${date}`));
+  harness.act(() => click(byName(harness.tree, "Ver menos salidas", "button")));
+  expect(rowDates(harness.tree)).toEqual(filled);
+});
+
+test("allows for an extra line when a partial month heading wraps", () => {
+  const { harness } = mount({ departures: dates }, { height: 398, wrap: true });
+  expect(rowDates(harness.tree)).toEqual(["salida-2027-01-14", "salida-2027-04-08"]);
+  expect(textOf(harness.tree)).toContain("Abril 2027 · 1 de 3 salidas");
+});
+
+test("fills the last month with the nearest previous departures in date order", () => {
+  const { harness, listeners } = mount({ departures: dates }, { height: 381 });
+  harness.act(() => listeners["megatravel:departure"]({ detail: feb28.date }));
+  expect(rowDates(harness.tree)).toEqual(["salida-2028-02-28", "salida-2027-04-15", "salida-2027-04-22"]);
+  expect(textOf(harness.tree)).toContain("Abril 2027 · 2 de 3 salidas");
+  expect(selectedRows(harness.tree)).toEqual(["salida-2028-02-28"]);
+  harness.act(() => click(byName(harness.tree, /^Ver las/, "button")));
+  expect(rowDates(harness.tree)).toEqual(dates.map(({ date }) => `salida-${date}`));
+});
+
+test("keeps a tall chosen month complete and recalculates after changing month", () => {
+  const departures = [...dates, departure("2027-04-23"), departure("2027-04-24")];
+  const { harness } = mount({ departures }, { height: 398 });
+  expect(rowDates(harness.tree)).toHaveLength(3);
+  harness.act(() => click(byName(harness.tree, "Mes siguiente con salidas", "button")));
+  expect(rowDates(harness.tree)).toEqual(["08", "15", "22", "23", "24"].map((day) => `salida-2027-04-${day}`));
+  expect(textOf(harness.tree)).toContain("Abril 2027 · 5 salidas");
+});
+
+test("fits all months without reserving space for an unnecessary button", () => {
+  const { harness } = mount({}, { height: 478 });
+  expect(rowDates(harness.tree)).toHaveLength(4);
+  expect(queryByName(harness.tree, /^Ver /, "button")).toBeUndefined();
+  harness.act(() => click(byName(harness.tree, "Mes siguiente con salidas", "button")));
+  expect(rowDates(harness.tree)).toEqual(["salida-2027-04-08", "salida-2028-02-28", "salida-2027-01-14", "salida-2027-01-28"]);
+});
+
+test("rechecks available space after resize and font loading without leaving an orphan heading", () => {
+  const layout = { height: 322 };
+  const { harness, listeners, fonts } = mount({ departures: dates }, layout);
+  expect(rowDates(harness.tree)).toHaveLength(1);
+  expect(textOf(harness.tree)).not.toContain("Abril 2027 ·");
+  layout.height = 398;
+  harness.act(() => listeners.resize(new Event("resize")));
+  expect(rowDates(harness.tree)).toHaveLength(3);
+  layout.height = 397;
+  harness.act(() => fonts.dispatchEvent(new Event("loadingdone")));
+  expect(rowDates(harness.tree)).toHaveLength(2);
+});
+
+test("does not fill the stacked list even with a tall calendar", () => {
+  const { harness } = mount({}, { height: 600, compact: true });
+  expect(rowDates(harness.tree)).toEqual(["salida-2027-01-14", "salida-2027-01-28"]);
+  harness.act(() => click(byName(harness.tree, /^Ver las/, "button")));
+  expect(textOf(harness.tree)).toContain("Ver menos salidas");
 });
 
 test("selects a departure from its calendar day and highlights its row", () => {

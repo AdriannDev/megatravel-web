@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Globe2, MapPin, Moon, Sun } from "lucide-react";
+import { ChevronLeft, ChevronRight, Globe2, MapPin, Moon, Plane, Sun } from "lucide-react";
 import { CountryName } from "./country-airline";
 import Link from "next/link";
 import Image from "next/image";
@@ -194,8 +194,7 @@ function Presentation({ program, departures, contact, shareUrl, downloads, media
             <div className={`${panel} @container flex flex-wrap items-center gap-x-4 gap-y-3 px-[22px] py-[18px] wrap-anywhere print:break-inside-avoid
               max-[760px]:order-4 max-[760px]:min-h-[70px] max-[760px]:p-3`}>
               <div className="flex flex-1 items-center gap-3 max-[760px]:gap-2">
-                <Image src="/iconos/avion-estela.svg" alt="" width={64} height={41}
-                  className="h-auto w-16 shrink-0 max-[760px]:w-14" />
+                <Plane aria-hidden="true" size={28} strokeWidth={1.75} className="shrink-0 text-home-navy" />
                 <div className="grid min-w-0 gap-1 empty:hidden">
                   {flightTitle && <strong className="text-[15px] text-home-ink">{flightTitle}</strong>}
                   {airRoute && <p className="text-xs leading-[15px] text-home-catalog-muted">{airRoute}</p>}

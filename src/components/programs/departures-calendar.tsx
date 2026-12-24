@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * DeparturesCalendar — «Salidas» section: calendar and list of the chosen month (R6, R7, brechas D11, D11a, D11b).
+ * DeparturesCalendar — «Salidas» section: calendar and departure list (R6, R7, R23, brechas D11, D11a, D11b).
  * DepartureDateSummary — «N fechas de salida» accordion of the header (brechas D9).
  *
  * DeparturesCalendar props (renders the whole `<section id="salidas">`, placed by Task 3 after ProgramNav):
@@ -13,14 +13,15 @@
  * DepartureDateSummary props (Task 3 places it in the summary column of the header, under the flight panel):
  * - `departures` (ProgramJson["departures"]).
  *
- * The calendar moves only between months with departures (arrows and month select), and the list shows the chosen
- * month with a «Ver las N salidas» toggle. A row shows «N cupos disponibles» only when `quota` is not null and a
+ * The calendar moves only between months with departures. The list starts with the complete chosen month.
+ * Side by side, whole rows from later months, then the closest earlier dates, fill the remaining height.
+ * «Ver las N salidas» expands the list in date order. A row shows «N cupos disponibles» only for non-null quotas and a
  * «Disponible» or «Últimos cupos» badge, never «Agotado». A calendar day selects its departure; a summary chip
  * (a `#salida-…` link) also changes the calendar month and focuses the row. Without JavaScript (and before
  * hydration) the list shows every month, so all departures stay reachable.
  */
 import { AlertTriangle, ArrowRight, CalendarDays, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ProgramJson } from "../../lib/content/export";
 import { formatDepartureDate, formatMonthYear, formatUsd, safeHttpsUrl } from "../../lib/content/format";
 import { PromotionLabel } from "../promo/promotion-label";
@@ -41,7 +42,6 @@ const monthNames = Array.from({ length: 12 }, (_, index) => formatMonthYear(`200
 const monthName = (month: string) => monthNames[Number(month.slice(5, 7)) - 1];
 const dateLabel = (date: string) => fullDate.format(new Date(`${date}T00:00:00Z`));
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
-const noSubscription = () => () => {};
 
 /** Visible departures in date order, each with a unique row id (`salida-YYYY-MM-DD`, then `-2`, `-3`… on shared dates). */
 function toRows(departures: readonly Departure[]): Row[] {
@@ -197,15 +197,69 @@ function DepartureRow({ row, selected, reserveUrl, quoteUrl }: { row: Row; selec
   );
 }
 
+/** Measure the real list before paint, including heading gaps, card borders and the toggle if needed. */
+function measureRows(calendar: HTMLElement, column: HTMLElement, forwardMonths: number, total: number) {
+  const list = column.firstElementChild!;
+  const bottom = calendar.getBoundingClientRect().bottom;
+  const listBottom = list.getBoundingClientRect().bottom;
+  if (listBottom <= bottom) return total;
+  const cutoff = bottom - (column.getBoundingClientRect().bottom - listBottom);
+  let count = 0;
+  for (const [index, group] of Array.from(list.children).entries()) {
+    const articles = Array.from(group.querySelectorAll("article"));
+    let edge = group.getBoundingClientRect().bottom;
+    count += articles.length;
+    if (edge <= cutoff) continue;
+    if (index === 0) return count;
+    // Trim the farthest dates first. Earlier months keep their last rows.
+    for (const article of index < forwardMonths ? articles.reverse() : articles) {
+      edge -= article.getBoundingClientRect().height;
+      count--;
+      if (edge <= cutoff) break;
+    }
+    return count;
+  }
+  return count;
+}
+
 export function DeparturesCalendar({ code, title, departures, bookingUrl, whatsapp }: DeparturesCalendarProps) {
   const rows = toRows(departures);
-  const months = [...new Set(rows.map(({ month }) => month))];
-  const hydrated = useSyncExternalStore(noSubscription, () => true, () => false);
-  const [view, setView] = useState<{ month?: string; selectedId?: string; showAll: boolean }>({ showAll: false });
+  const groups = groupByMonth(rows);
+  const months = [...groups.keys()];
+  const [view, setView] = useState<{ month?: string; selectedId?: string; showAll: boolean; limit?: number }>({ showAll: false });
+  const calendar = useRef<HTMLDivElement>(null);
+  const column = useRef<HTMLDivElement>(null);
   const focusRow = useRef<string | null>(null);
   const month = view.month && months.includes(view.month) ? view.month : months[0];
   const selected = rows.find(({ id }) => id === view.selectedId);
   const ids = rows.map(({ id }) => id).join(" ");
+  const chosen = groups.get(month) ?? [];
+  const forwardMonths = months.length - months.indexOf(month);
+
+  useLayoutEffect(() => {
+    if (view.showAll || months.length < 2 || !calendar.current || !column.current) return;
+    if (view.limit === undefined) {
+      const limit = matchMedia(compactQuery).matches ? chosen.length
+        : measureRows(calendar.current, column.current, forwardMonths, rows.length);
+      setView({ ...view, limit });
+    } else if (view.limit > chosen.length && view.limit < rows.length &&
+      column.current.getBoundingClientRect().bottom > calendar.current.getBoundingClientRect().bottom) {
+      // A partial heading can wrap after its count changes from «7» to «2 de 7».
+      setView({ ...view, limit: view.limit - 1 });
+    }
+  }, [view, months.length, chosen.length, forwardMonths, rows.length]);
+
+  useEffect(() => {
+    function reset() {
+      setView((current) => current.limit === undefined ? current : { ...current, limit: undefined });
+    }
+    window.addEventListener("resize", reset);
+    document.fonts?.addEventListener("loadingdone", reset);
+    return () => {
+      window.removeEventListener("resize", reset);
+      document.fonts?.removeEventListener("loadingdone", reset);
+    };
+  }, []);
 
   useEffect(() => {
     function follow(event: Event) {
@@ -251,41 +305,47 @@ export function DeparturesCalendar({ code, title, departures, bookingUrl, whatsa
     );
   }
 
-  const showAll = view.showAll || !hydrated;
-  const shown = showAll ? rows : rows.filter((row) => row.month === month);
+  const { showAll, limit } = view;
+  const start = rows.indexOf(chosen[0]);
+  const shown = showAll ? rows : [...rows.slice(start), ...rows.slice(0, start).reverse()].slice(0, limit);
   const reserveUrl = safeHttpsUrl(bookingUrl);
-  const description = (selected && shown.includes(selected) ? selected : shown[0]).priceCondition || "Precios por persona en habitación doble.";
+  const description = (selected ?? chosen[0]).priceCondition || "Precios por persona en habitación doble.";
   return (
     <section id="salidas" aria-labelledby="salidas-titulo" tabIndex={-1} className={section}>
       <div className={container}>
         {heading(description)}
         <div className="grid grid-cols-[minmax(265px,400fr)_minmax(0,888fr)] items-start gap-8 max-[960px]:gap-5 max-[760px]:grid-cols-1 max-[760px]:gap-6 print:block">
-          <div className="print:hidden">
+          <div ref={calendar} className="print:hidden">
             <Calendar rows={rows} months={months} month={month} selected={selected}
               onMonth={(value) => setView({ month: value, showAll: false })}
               onSelect={(row) => setView({ month: row.month, selectedId: row.id, showAll: false })} />
           </div>
-          <div className="grid min-w-0 gap-6">
+          <div ref={column} className="grid min-w-0 gap-6">
             <div id="lista-salidas" className="grid min-w-0 gap-6">
-              {Array.from(groupByMonth(shown), ([key, group]) => (
-                <div key={key}>
-                  <h3 className="mb-[9px] text-[17px] font-bold leading-[21px] text-home-ink">
-                    {formatMonthYear(`${key}-01`)} <span className="font-medium text-mt-secondary">· {plural(group.length, "salida", "salidas")}</span>
-                  </h3>
-                  <div className="overflow-clip rounded-home-card border border-home-border border-t-home-ink-body bg-home-surface max-[760px]:grid max-[760px]:gap-2 max-[760px]:overflow-visible max-[760px]:border-0 max-[760px]:bg-transparent">
-                    {group.map((row) => (
-                      <DepartureRow key={row.id} row={row} selected={row.id === selected?.id} reserveUrl={reserveUrl}
-                        quoteUrl={programQuoteUrl(whatsapp, title, code, row.date)} />
-                    ))}
+              {Array.from(groupByMonth(shown), ([key, group]) => {
+                const total = groups.get(key)!.length;
+                const count = group.length < total ? `${group.length} de ${total} salidas` : plural(total, "salida", "salidas");
+                const ordered = !showAll && key < month ? group.reverse() : group;
+                return (
+                  <div key={key}>
+                    <h3 className="mb-[9px] text-[17px] font-bold leading-[21px] text-home-ink">
+                      {formatMonthYear(`${key}-01`)} <span className="font-medium text-mt-secondary">· {count}</span>
+                    </h3>
+                    <div className="overflow-clip rounded-home-card border border-home-border border-t-home-ink-body bg-home-surface max-[760px]:grid max-[760px]:gap-2 max-[760px]:overflow-visible max-[760px]:border-0 max-[760px]:bg-transparent">
+                      {ordered.map((row) => (
+                        <DepartureRow key={row.id} row={row} selected={row.id === selected?.id} reserveUrl={reserveUrl}
+                          quoteUrl={programQuoteUrl(whatsapp, title, code, row.date)} />
+                      ))}
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
-            {months.length > 1 && (
+            {months.length > 1 && limit !== rows.length && (
               <button type="button" aria-controls="lista-salidas" aria-expanded={showAll}
-                onClick={() => setView((current) => ({ ...current, month, showAll: !showAll }))}
+                onClick={() => setView({ month, selectedId: selected?.id, showAll: !showAll })}
                 className={`inline-flex min-h-11 items-center gap-2 justify-self-start text-sm font-semibold text-home-blue underline-offset-4 hover:underline print:hidden ${focusRing}`}>
-                {showAll ? `Ver solo las salidas de ${monthName(month).toLowerCase()}` : `Ver las ${rows.length} salidas de ${yearsOf(rows)}`}
+                {showAll ? "Ver menos salidas" : `Ver las ${rows.length} salidas de ${yearsOf(rows)}`}
                 <ArrowRight aria-hidden="true" size={16} className={showAll ? "-rotate-90" : "rotate-90"} />
               </button>
             )}
