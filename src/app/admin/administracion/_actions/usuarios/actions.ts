@@ -59,3 +59,10 @@ export async function unlockAdminUserAction(id: unknown) {
   if (!isId(id)) return validation;
   return mutateAdminUser(actor.userId, { action: "desbloqueo", id });
 }
+
+export async function deleteAdminUserAction(id: unknown) {
+  const actor = await authorizeUserManagement();
+  if (!actor) return forbidden;
+  if (!isId(id)) return validation;
+  return mutateAdminUser(actor.userId, { action: "baja", id });
+}
