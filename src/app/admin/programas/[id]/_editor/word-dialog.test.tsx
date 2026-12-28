@@ -367,8 +367,10 @@ it("can discard pending departures alone without saving or touching manual rows"
   const { ui, click, accept } = wordEditor();
   vi.mocked(prepareWordBlocksAction).mockResolvedValueOnce({ general: {}, groups: {}, departures: rows });
   await accept({ departures: rows });
-  expect(textOf(ui.tree)).toMatch(/Cambios sin guardar.*2 salidas pendientes.*borrador.*sin cupo/);
-  expect(textOf(ui.tree)).toContain("Solo las fechas nuevas se crearán en borrador y sin cupo.");
+  expect(textOf(ui.tree)).toMatch(/Cambios sin guardar.*2 salidas pendientes.*borrador.*con el cupo/);
+  expect(textOf(ui.tree)).toContain(
+    "Solo las fechas nuevas se crearán en borrador, con el cupo que escribiste.",
+  );
   expect(findAll(ui.tree, (node) => node.props.hidden === true && textOf(node).includes("Descartar salidas pendientes"))).toHaveLength(0);
   const disabled = () => byName(ui.tree, "Guardar borrador", "button").props.disabled;
   expect(disabled()).toBe(false);
