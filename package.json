@@ -17,6 +17,7 @@
     "admin:create": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/admin-create.ts",
     "admin:bootstrap": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/admin-bootstrap.ts",
     "retire:departures": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/retire-departures.ts",
+    "reset:develop": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/reset-develop.ts",
     "sync:blog": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/sync-mega-blog.ts"
   },
   "dependencies": {
