@@ -36,6 +36,8 @@ const SHARED = "develop/programas/shared.webp";
 const UNUSED = "develop/programas/unreferenced.webp";
 const FLAG = "develop/paises_banderas/flag.webp";
 const LOGO = "develop/aerolineas/logo.webp";
+const UNUSED_LOGO = "develop/aerolineas/unused.webp";
+const UNTRACKED_LOGO = "develop/aerolineas/untracked.webp";
 const BLOG = "develop/mega-blog/blog.webp";
 const POSTER = "develop/banners/poster.webp";
 const TICKET = "develop/programas/ticket.mp4";
@@ -60,6 +62,7 @@ async function seed(db: ReturnType<typeof createTestSchema>["db"]) {
     { ...thumbnail, objectKey: SHARED },
     { ...thumbnail, objectKey: UNUSED },
     { ...thumbnail, objectKey: FLAG },
+    { ...thumbnail, folder: "aerolineas", objectKey: UNUSED_LOGO },
   ]).returning();
   const [banner] = await db.insert(s.banners).values({
     slot: "hero", mediaAssetId: shared.id, alt: "Fixture", linkUrl: "/programas/101", createdBy: remove.id,
@@ -144,7 +147,7 @@ describe("develop reset against a migrated PostgreSQL database", { timeout: 15_0
     await fixture.create();
     await fixture.migrate();
     data = await seed(fixture.db);
-    publicKeys = new Set([SHARED, UNUSED, FLAG, LOGO, BLOG, POSTER, TICKET, ORPHAN, FOREIGN_PUBLIC, data.download]);
+    publicKeys = new Set([SHARED, UNUSED, FLAG, LOGO, UNUSED_LOGO, UNTRACKED_LOGO, BLOG, POSTER, TICKET, ORPHAN, FOREIGN_PUBLIC, data.download]);
     privateKeys = new Set([PRIVATE, data.legacy, FOREIGN_PRIVATE]);
     beforeDelete = async () => undefined;
     fail = undefined;
@@ -204,8 +207,9 @@ describe("develop reset against a migrated PostgreSQL database", { timeout: 15_0
     expect(plan.code).toBe(0);
     expect(plan.output).toHaveLength(tablePolicies.length + 13);
     expect(plan.output).toContain("table programs delete=2 keep=0");
-    expect(plan.output).toContain("table media_assets delete=1 keep=2");
+    expect(plan.output).toContain("table media_assets delete=1 keep=3");
     expect(plan.output).toContain("table users delete=1 keep=1");
+    expect(plan.output).toContain("public aerolineas delete=0 delete_bytes=0 keep=3 keep_bytes=36");
     expect(plan.output).toContain("public programas delete=2 delete_bytes=24 keep=1 keep_bytes=12");
     expect(plan.output).toContain("public otros delete=1 delete_bytes=12 keep=0 keep_bytes=0");
     expect(plan.output).toContain("private delete=2 keep=1");
@@ -218,7 +222,7 @@ describe("develop reset against a migrated PostgreSQL database", { timeout: 15_0
     expect(plan.digest).toBe(await approvedDigest());
     expect(await snapshot()).toEqual(before);
     expect(storage.deleteObject).not.toHaveBeenCalled();
-    expect(publicKeys.size).toBe(10);
+    expect(publicKeys.size).toBe(12);
     expect(privateKeys.size).toBe(3);
   });
 
@@ -227,7 +231,6 @@ describe("develop reset against a migrated PostgreSQL database", { timeout: 15_0
     beforeDelete = async () => expect(await fixture.db.select().from(s.programs)).toEqual([]);
     const result = await invoke(["--apply"], { RESET_DIGEST: await approvedDigest() });
     expect(result.errors).toEqual([]);
-    expect(result.output).toEqual(["reset_ok rows=38 public=4 private=2 failed=0 referenced=0"]);
     const after = await snapshot();
     for (const [name, policy] of tablePolicies) {
       if (policy === "delete" || policy === "program-history") expect(after[name], name).toEqual([]);
@@ -236,9 +239,10 @@ describe("develop reset against a migrated PostgreSQL database", { timeout: 15_0
     expect(after.banners).toEqual(before.banners.map((banner) => ({ ...banner, created_by: null })));
     expect(after.users).toEqual(before.users.filter(({ email }) => email === KEEP));
     expect(after.sessions).toEqual(before.sessions.filter(({ user_id }) => user_id === data.keep.id));
-    expect(after.media_assets.map(({ object_key }) => object_key).sort()).toEqual([SHARED, FLAG].sort());
-    expect([...publicKeys].sort()).toEqual([SHARED, FLAG, LOGO, BLOG, POSTER, FOREIGN_PUBLIC].sort());
+    expect(after.media_assets.map(({ object_key }) => object_key).sort()).toEqual([SHARED, FLAG, UNUSED_LOGO].sort());
+    expect([...publicKeys].sort()).toEqual([SHARED, FLAG, LOGO, UNUSED_LOGO, UNTRACKED_LOGO, BLOG, POSTER, FOREIGN_PUBLIC].sort());
     expect([...privateKeys]).toEqual([FOREIGN_PRIVATE]);
+    expect(result.output).toEqual(["reset_ok rows=38 public=4 private=2 failed=0 referenced=0"]);
     await expect(fixture.db.execute(sql`UPDATE cms_audit_events SET actor = 'changed'`)).rejects.toThrow();
     await expect(fixture.db.execute(sql`DELETE FROM cms_audit_events`)).rejects.toThrow();
     const rerun = await invoke();
@@ -324,16 +328,21 @@ describe("develop reset against a migrated PostgreSQL database", { timeout: 15_0
     expect(storage.deleteObject).toHaveBeenCalledTimes(7);
   });
 
-  it("keeps a journaled public object that gains a reference before the retry", async () => {
+  it("keeps journaled public objects that are protected at retry time", async () => {
     fail = ORPHAN;
     expect(await invoke(["--apply"], { RESET_DIGEST: await approvedDigest() })).toMatchObject({ code: 1 });
     await fixture.db.update(s.settings).set({ generalTermsUrl: `https://fixture.test/${ORPHAN}` });
+    // Simulate a pending deletion from a reset that did not yet protect airline logos.
+    publicKeys.add(UNTRACKED_LOGO);
+    await fixture.db.execute(sql`INSERT INTO reset_develop_object_cleanup (target, key, storage_identity)
+      VALUES ('public', ${UNTRACKED_LOGO}, ${storage.identity})`);
     fail = undefined;
     expect(await invoke(["--objects-only"])).toMatchObject({
       code: 0,
-      output: ["reset_ok rows=0 public=0 private=0 failed=0 referenced=1"],
+      output: ["reset_ok rows=0 public=0 private=0 failed=0 referenced=2"],
     });
     expect(publicKeys.has(ORPHAN)).toBe(true);
+    expect(publicKeys.has(UNTRACKED_LOGO)).toBe(true);
     expect(storage.deleteObject).toHaveBeenCalledTimes(6);
   });
 });

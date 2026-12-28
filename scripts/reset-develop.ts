@@ -81,6 +81,7 @@ const JOURNAL = "reset_develop_object_cleanup";
 const RESET_LOCK = "megatravel:reset-develop";
 const JOB_LOCKS = ["megatravel:admin:create", "megatravel:retire-departures", "megatravel:sync-mega-blog"];
 const DEVELOP_PREFIX = "develop/";
+const AIRLINE_LOGO_PREFIX = `${DEVELOP_PREFIX}aerolineas/`;
 const PUBLIC_FOLDERS = new Set<string>([...mediaFolder.enumValues, "descargables", "mega-blog"]);
 const UUID = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
 const LEGACY_ATTACHMENT = new RegExp(`^operations/${UUID}/${UUID}\\.jpg$`);
@@ -188,11 +189,12 @@ async function retainedContent(client: Client) {
   const { rows } = await client.query<{ key: string | null; url: string | null }>(`
     SELECT flag_key AS key, NULL AS url FROM countries
     UNION ALL SELECT logo_key, NULL FROM airlines
+    UNION ALL SELECT object_key, NULL FROM media_assets WHERE starts_with(object_key, $1)
     UNION ALL SELECT image_key, article_url FROM blog_posts
     UNION ALL SELECT NULL, general_terms_url FROM settings
     UNION ALL SELECT NULL, link_url FROM banners
     UNION ALL SELECT NULL, link_url FROM banner_slides
-  `);
+  `, [AIRLINE_LOGO_PREFIX]);
   const directKeys = new Set<string>();
   for (const { key, url } of rows) {
     if (key) directKeys.add(key);
@@ -241,7 +243,7 @@ async function publicInventory(storage: ResetStorage, references: Set<string>) {
     const [, folder] = key.split("/");
     const group = PUBLIC_FOLDERS.has(folder) ? folder : "otros";
     const counts = groups.get(group) ?? { drop: 0, dropBytes: 0, keep: 0, keepBytes: 0 };
-    if (references.has(key) || !isSafeObjectKey(key)) {
+    if (references.has(key) || key.startsWith(AIRLINE_LOGO_PREFIX) || !isSafeObjectKey(key)) {
       counts.keep++;
       counts.keepBytes += bytes;
     } else {
@@ -360,7 +362,8 @@ async function cleanObjects(client: Client, storage: ResetStorage) {
           counts.failed++;
           return null;
         }
-        if ((target === "public" ? keys : privateKeys).has(key)) {
+        const retained = target === "public" ? keys.has(key) || key.startsWith(AIRLINE_LOGO_PREFIX) : privateKeys.has(key);
+        if (retained) {
           counts.referenced++;
           return { target, key };
         }
