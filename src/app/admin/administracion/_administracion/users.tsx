@@ -1,15 +1,15 @@
 "use client";
 
-import { Copy, KeyRound, LockOpen, UserCheck, UserCog, UserMinus, UserPlus } from "lucide-react";
+import { Copy, KeyRound, LockOpen, Trash2, UserCheck, UserCog, UserMinus, UserPlus } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import type { Role } from "@/lib/auth/session";
 import type { AdminUser } from "@/lib/auth/users";
 import { roleLabel } from "../../_shell/role-label";
 import { AdminDialog } from "../../_ui/dialog";
 import { buttonDanger, buttonPrimary, buttonSecondary, field, pill } from "../../_ui/styles";
 import { useToast } from "../../_ui/toast";
-import { changeAdminUserRoleAction, createAdminUserAction, resetAdminUserPasswordAction, setAdminUserActiveAction, unlockAdminUserAction } from "../_actions/usuarios/actions";
+import { changeAdminUserRoleAction, createAdminUserAction, deleteAdminUserAction, resetAdminUserPasswordAction, setAdminUserActiveAction, unlockAdminUserAction } from "../_actions/usuarios/actions";
 
 const roles: Role[] = ["administrador", "producto", "marketing", "ventas", "reservas"];
 const operations = {
@@ -18,6 +18,7 @@ const operations = {
   enable: { label: "Reactivar", icon: UserCheck, effect: "La cuenta volverá a estar activa. Las sesiones cerradas no se recuperarán." },
   reset: { label: "Restablecer contraseña", icon: KeyRound, effect: "Se cerrarán todas sus sesiones y recibirá una contraseña temporal que deberá cambiar." },
   unlock: { label: "Desbloquear", icon: LockOpen, effect: "Se borrarán los intentos fallidos y podrá volver a iniciar sesión." },
+  delete: { label: "Eliminar", icon: Trash2, effect: "Se eliminará la cuenta y se cerrarán sus sesiones. No se puede deshacer. Lo que creó se conserva y su nombre seguirá en el historial." },
 };
 type Operation = keyof typeof operations;
 type Dialog = { kind: "create" } | { kind: Operation; user: AdminUser } | { kind: "password"; password: string; email: string };
@@ -26,6 +27,8 @@ const messages = {
   forbidden: "No tienes permiso para realizar esta acción.",
   validation: "Revisa los datos del usuario.",
   conflict: "La cuenta ha cambiado. Recarga la página para ver los datos actuales.",
+  self: "No puedes eliminar tu propia cuenta.",
+  in_use: "Esta cuenta tiene anulaciones o cierres registrados en Operaciones, o una subida de video en curso. Desactívala para quitarle el acceso.",
 };
 const dateTime = new Intl.DateTimeFormat("es-PE", {
   day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "America/Lima",
@@ -47,6 +50,14 @@ export function UsersPanel({ users, currentId, now }: Props) {
   const [pending, start] = useTransition();
   const { toast } = useToast();
   const router = useRouter();
+  const createButton = useRef<HTMLButtonElement>(null);
+  const deleted = useRef(false);
+  useEffect(() => {
+    if (!dialog && deleted.current) {
+      deleted.current = false;
+      createButton.current?.focus();
+    }
+  }, [dialog]);
   const close = () => {
     setDialog(null);
     setError("");
@@ -64,6 +75,7 @@ export function UsersPanel({ users, currentId, now }: Props) {
         case "enable": return setAdminUserActiveAction(dialog.user.id, dialog.kind === "enable");
         case "reset": return resetAdminUserPasswordAction(dialog.user.id);
         case "unlock": return unlockAdminUserAction(dialog.user.id);
+        case "delete": return deleteAdminUserAction(dialog.user.id);
       }
     };
     setError("");
@@ -76,8 +88,10 @@ export function UsersPanel({ users, currentId, now }: Props) {
         if ("temporaryPassword" in result) {
           setDialog({ kind: "password", password: result.temporaryPassword, email: kind === "create" ? String(data.get("email")).trim() : dialog.user.email });
         } else {
+          deleted.current = kind === "delete";
           close();
-          toast(kind === "enable" ? "Cuenta reactivada" : kind === "unlock" ? "Cuenta desbloqueada" : "Cambios guardados");
+          toast(kind === "delete" ? "Usuario eliminado" : kind === "enable" ? "Cuenta reactivada" :
+            kind === "unlock" ? "Cuenta desbloqueada" : "Cambios guardados");
         }
         router.refresh();
       }
@@ -86,7 +100,7 @@ export function UsersPanel({ users, currentId, now }: Props) {
 
   return <>
     <div className="flex justify-end">
-      <button type="button" className={buttonPrimary} onClick={() => setDialog({ kind: "create" })}>
+      <button ref={createButton} type="button" className={buttonPrimary} onClick={() => setDialog({ kind: "create" })}>
         <UserPlus className="size-4" aria-hidden="true" />Crear usuario
       </button>
     </div>
@@ -95,7 +109,7 @@ export function UsersPanel({ users, currentId, now }: Props) {
         <caption className="sr-only">Usuarios del Panel</caption>
         <thead className="border-b border-mt-border bg-mt-canvas text-mt-secondary uppercase">
           <tr><th>Nombre</th><th className="w-1/5">Correo</th><th className="w-32">Rol</th><th className="w-36">Último acceso</th>
-            <th className="w-40">Estado</th><th className="w-52 text-right">Acciones</th></tr>
+            <th className="w-40">Estado</th><th className="w-62 text-right">Acciones</th></tr>
         </thead>
         <tbody className="divide-y divide-mt-border">
           {users.map(user => {
@@ -103,6 +117,7 @@ export function UsersPanel({ users, currentId, now }: Props) {
             const actions: Operation[] = ["role", user.active ? "disable" : "enable"];
             if (user.id !== currentId) actions.push("reset");
             if (status === "Bloqueado") actions.push("unlock");
+            if (user.id !== currentId) actions.push("delete");
             return <tr key={user.id} className="hover:bg-mt-canvas">
               <td className="font-bold">{user.displayName || "Sin nombre"}</td>
               <td>{user.email}</td>
@@ -115,7 +130,7 @@ export function UsersPanel({ users, currentId, now }: Props) {
                   const { icon: Icon, label } = operations[kind];
                   const name = `${label} · ${user.email}`;
                   return <button key={kind} type="button" aria-label={name} title={name} onClick={() => setDialog({ kind, user })}
-                    className="grid size-11 cursor-pointer place-items-center rounded-xl text-mt-secondary hover:bg-mt-blue-soft hover:text-mt-blue">
+                    className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-xl text-mt-secondary hover:bg-mt-blue-soft hover:text-mt-blue">
                     <Icon className="size-4" aria-hidden="true" />
                   </button>;
                 })}
@@ -145,7 +160,7 @@ export function UsersPanel({ users, currentId, now }: Props) {
       <AdminDialog key="edit" title={dialog.kind === "create" ? "Crear usuario" : operations[dialog.kind].label}
         onClose={close} busy={pending} alert={dialog.kind !== "create"} footer={<>
           <button type="button" data-initial-focus={dialog.kind !== "create" || undefined} disabled={pending} onClick={close} className={buttonSecondary}>Cancelar</button>
-          <button type="submit" form="account" disabled={pending} className={dialog.kind === "disable" ? buttonDanger : buttonPrimary}>
+          <button type="submit" form="account" disabled={pending} className={dialog.kind === "disable" || dialog.kind === "delete" ? buttonDanger : buttonPrimary}>
             <span role="status">{pending ? "Guardando…" : dialog.kind === "create" ? "Crear usuario" : operations[dialog.kind].label}</span>
           </button>
         </>}>
