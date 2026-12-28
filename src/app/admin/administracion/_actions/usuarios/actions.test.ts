@@ -93,11 +93,21 @@ test("concurrent cross-deletions keep the last permanent administrator", async (
   const second = await addUser("second@example.test", "administrador");
   const temporary = await addUser("temporary@example.test", "administrador", true);
   const { token } = await createSession(second);
-  const results = await Promise.all([
+  const results = await Promise.allSettled([
     deleteAdminUserAction(second),
     requestToken.run(token, () => deleteAdminUserAction(adminId)),
   ]);
-  expect(results).toEqual(expect.arrayContaining([success, { error: "forbidden" }]));
+  expect(results).toContainEqual({ status: "fulfilled", value: success });
+  // The losing session may disappear before verifySession reads it.
+  const redirect = results.find((result) => result.status === "rejected");
+  if (redirect) {
+    expect(redirect.reason).toMatchObject({
+      message: "NEXT_REDIRECT",
+      digest: expect.stringMatching(/^NEXT_REDIRECT;(push|replace);\/admin\/login;307;$/),
+    });
+  } else {
+    expect(results).toContainEqual({ status: "fulfilled", value: { error: "forbidden" } });
+  }
   const permanent = (await db.select().from(users)).filter((user) => !user.mustChangePassword);
   expect(permanent).toHaveLength(1);
   expect(permanent[0]).toMatchObject({ role: "administrador", active: true });
