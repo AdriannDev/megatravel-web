@@ -1,13 +1,13 @@
 "use client";
 
 import { Check, CircleCheck, CircleMinus, Download, FileText, TriangleAlert, Upload } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { formatMtpe } from "../../../../../lib/content/mtpe";
 import { encodeCsv } from "../../../../../lib/imports/csv";
 import type { WordBlockId, WordPreview } from "../../../../../lib/imports/word";
 import { downloadCsv } from "../../../_inicio/exportar";
 import { AdminDialog } from "../../../_ui/dialog";
-import { buttonPrimary, buttonSecondary, pill } from "../../../_ui/styles";
+import { buttonPrimary, buttonSecondary, field, pill } from "../../../_ui/styles";
 
 import { departureTable, generalKeys, wordDetails, wordNotice, type WordComparison, type WordSelection } from "./word-preview";
 
@@ -33,6 +33,9 @@ const confidenceStyles = {
   "No detectado": { icon: CircleMinus, tone: "border-slate-200 bg-slate-100 text-slate-700" },
 };
 
+const validQuota = (value = "") => /^\d+$/.test(value) && Number(value) <= 9999;
+const allQuotaLabel = "Cupo para todas las salidas";
+
 export default function WordDialog({ current, dirty, initial, onApply, onClose }: {
   current?: WordComparison; dirty?: boolean; initial?: WordFile;
   onApply: (selection: WordSelection, file: WordFile) => Promise<string | undefined>; onClose: () => void;
@@ -44,7 +47,14 @@ export default function WordDialog({ current, dirty, initial, onApply, onClose }
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
   const [selected, setSelected] = useState<WordBlockId[]>([]);
+  const [quotas, setQuotas] = useState<Record<string, string>>({});
+  const [quotaError, setQuotaError] = useState<{ index: number | "all" }>();
+  const invalidInput = useRef<HTMLInputElement>(null);
+  const quotaErrorId = useId();
   const preview = file?.preview;
+  const departures = preview?.blocks.departures?.data ?? [];
+  const byDate = current?.departures && Map.groupBy(current.departures, row => row.date);
+  const quotasDisabled = !!busy || !selected.includes("departures");
   const code = preview?.blocks.general.data.mtpeCode;
   const existing = current?.general?.mtpeCode;
   const fields = generalKeys.filter((key) =>
@@ -64,9 +74,46 @@ export default function WordDialog({ current, dirty, initial, onApply, onClose }
     if (!busy && (file || error)) summary.current?.focus();
   }, [busy, file, error]);
 
+  useEffect(() => {
+    if (quotaError) invalidInput.current?.focus();
+  }, [quotaError]);
+
+  function quotaInput(index: number | "all", label: string) {
+    const invalid = quotaError?.index === index;
+    return <>
+      <input type="number" inputMode="numeric" min={0} max={9999} step={1} required={index !== "all"}
+        className={`${field} w-28! scroll-mt-14 tabular-nums aria-invalid:border-rose-700 disabled:bg-mt-canvas`}
+        aria-label={label} disabled={quotasDisabled} value={quotas[index] ?? ""}
+        ref={invalid ? invalidInput : undefined} aria-invalid={invalid || undefined} aria-describedby={invalid ? quotaErrorId : undefined}
+        onKeyDown={event => { if (event.key === "Enter") event.preventDefault(); }}
+        onChange={event => {
+          setQuotas({ ...quotas, [index]: event.currentTarget.value });
+          if (invalid) setQuotaError(undefined);
+        }} />
+      {invalid && <span id={quotaErrorId} role="alert" className="mt-1 block max-w-36 text-xs font-semibold text-rose-800">
+        Escribe un cupo entero de 0 a 9999.
+      </span>}
+    </>;
+  }
+
+  function applyToAll() {
+    if (!validQuota(quotas.all)) {
+      setQuotaError({ index: "all" });
+      return;
+    }
+    const next = { ...quotas };
+    departures.forEach(({ date }, index) => {
+      if (!byDate?.has(date)) next[index] = quotas.all;
+    });
+    setQuotas(next);
+    setQuotaError(undefined);
+  }
+
   async function readWordFile(upload: File) {
     setName(upload.name);
     setSelected([]);
+    setQuotas({});
+    setQuotaError(undefined);
     setError("");
     setFile(undefined);
     if (!/\.docx$/i.test(upload.name) || !upload.size || upload.size > 10 * 1024 * 1024) {
@@ -90,9 +137,20 @@ export default function WordDialog({ current, dirty, initial, onApply, onClose }
 
   async function applyWord() {
     if (!file || busy || mismatch || !selected.length) return;
+    setError("");
+    setQuotaError(undefined);
+    if (selected.includes("departures")) {
+      const index = departures.findIndex(({ date }, i) => !byDate?.has(date) && !validQuota(quotas[i]));
+      if (index !== -1) {
+        setQuotaError({ index });
+        return;
+      }
+    }
     setBusy("Preparando los cambios…");
     try {
-      const selection = Object.fromEntries(selected.map((key) => [key, file.preview.blocks[key].data]));
+      const selection: WordSelection = Object.fromEntries(selected.map((key) => [key, key === "departures"
+        ? departures.map((row, i) => ({ ...row, quota: byDate?.has(row.date) ? 0 : Number(quotas[i]) }))
+        : file.preview.blocks[key].data]));
       setError(await onApply(selection, file) ?? "");
     } catch {
       setError("No pudimos aplicar los bloques. Vuelve a intentarlo.");
@@ -109,7 +167,7 @@ export default function WordDialog({ current, dirty, initial, onApply, onClose }
       </>}
       footer={<>
         {preview && !mismatch && !!available.length && <button type="button" className={buttonSecondary} disabled={!!busy}
-          onClick={() => setSelected(selected.length ? [] : available)}>{selected.length ? "Limpiar selección" : "Seleccionar todos"}</button>}
+          onClick={() => { setQuotaError(undefined); setSelected(selected.length ? [] : available); }}>{selected.length ? "Limpiar selección" : "Seleccionar todos"}</button>}
         {preview && !mismatch && <span className="me-auto self-center text-xs font-semibold text-mt-secondary" role="status">{selected.length} de {available.length} seleccionados</span>}
         <button type="button" className={buttonSecondary} disabled={!!busy} onClick={onClose}>Cancelar</button>
         <button type="button" className={buttonPrimary} disabled={!!busy || !!mismatch || !selected.length} onClick={applyWord}>Usar bloques seleccionados</button>
@@ -153,7 +211,10 @@ export default function WordDialog({ current, dirty, initial, onApply, onClose }
                 <span className="relative -ms-3 -me-2 grid size-11 place-items-center">
                   <input type="checkbox" aria-label={wordLabels[key]} aria-describedby={`word-${key}`} checked={checked} disabled={disabled || !!busy}
                     className="peer absolute inset-0 size-11 cursor-[inherit] opacity-0"
-                    onChange={() => setSelected(checked ? selected.filter((item) => item !== key) : [...selected, key])} />
+                    onChange={() => {
+                      if (key === "departures") setQuotaError(undefined);
+                      setSelected(checked ? selected.filter((item) => item !== key) : [...selected, key]);
+                    }} />
                   <span className="grid size-5 place-items-center rounded border border-slate-500 peer-checked:border-mt-blue peer-checked:bg-mt-blue peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-mt-blue peer-disabled:bg-slate-100">
                     {checked && <Check aria-hidden="true" className="size-4 text-white" />}</span>
                 </span>
@@ -163,9 +224,16 @@ export default function WordDialog({ current, dirty, initial, onApply, onClose }
               </label>
               {!disabled && <>
                 {key === "departures" ? <>
-                  <p className="mb-2 text-xs text-mt-secondary">Solo se añaden fechas nuevas, en borrador y sin cupo asignado. Completa los cupos en Salidas.</p>
+                  <p className="mb-2 text-xs text-mt-secondary">Solo se añaden fechas nuevas, en borrador. Escribe el cupo de cada salida.</p>
+                  {departures.some(row => !byDate?.has(row.date)) && <div className="mb-3 flex items-start gap-2">
+                    <label className="flex items-start gap-2 text-xs font-bold text-mt-secondary">
+                      <span className="flex min-h-11 items-center">{allQuotaLabel}</span>
+                      <span>{quotaInput("all", allQuotaLabel)}</span>
+                    </label>
+                    <button type="button" className={buttonSecondary} disabled={quotasDisabled} onClick={applyToAll}>Aplicar a todas</button>
+                  </div>}
                   <div role="region" aria-label="Fechas de salida y precios">
-                    {departureTable(preview.blocks.departures.data, current?.departures)}
+                    {departureTable(departures, byDate, quotaInput)}
                   </div>
                 </> : <>
                   {current && replacements[key] && <p className="mb-2 text-xs text-mt-secondary">{replacements[key]}</p>}

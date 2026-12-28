@@ -8,7 +8,7 @@ import { getContentSettings } from "../../../lib/content/settings";
 import { queuedTransitions } from "../_picker/queued-transitions";
 import { AdminDialog } from "../_ui/dialog";
 import { updateContentSettingsAction } from "../catalogos/actions";
-import { changeAdminUserRoleAction, createAdminUserAction, resetAdminUserPasswordAction, setAdminUserActiveAction, unlockAdminUserAction } from "./_actions/usuarios/actions";
+import { changeAdminUserRoleAction, createAdminUserAction, deleteAdminUserAction, resetAdminUserPasswordAction, setAdminUserActiveAction, unlockAdminUserAction } from "./_actions/usuarios/actions";
 import { SettingsEditor } from "./_administracion/settings";
 import { UsersPanel } from "./_administracion/users";
 import Page from "./page";
@@ -21,9 +21,10 @@ vi.mock("../../../lib/content/settings", () => ({ getContentSettings: vi.fn() })
 vi.mock("../catalogos/actions", () => ({ updateContentSettingsAction: vi.fn() }));
 vi.mock("./_actions/usuarios/actions", () => ({
   changeAdminUserRoleAction: vi.fn(), createAdminUserAction: vi.fn(), resetAdminUserPasswordAction: vi.fn(),
-  setAdminUserActiveAction: vi.fn(), unlockAdminUserAction: vi.fn(),
+  setAdminUserActiveAction: vi.fn(), unlockAdminUserAction: vi.fn(), deleteAdminUserAction: vi.fn(),
 }));
-vi.mock("../_ui/toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
+const toast = vi.hoisted(() => vi.fn());
+vi.mock("../_ui/toast", () => ({ useToast: () => ({ toast }) }));
 vi.mock("next/navigation", async (original) => ({
   ...await original<typeof import("next/navigation")>(), useRouter: () => ({ refresh: vi.fn() }),
 }));
@@ -183,6 +184,64 @@ test("legacy WhatsApp is visible with a correction message and can be left alone
 });
 
 const panel = (user = account) => mountHooks(UsersPanel, { users: [user], currentId: session.userId, now: 0 });
+const removeUser = "Eliminar · " + account.email;
+
+test("only other accounts offer deletion, last even on a locked row", () => {
+  queuedTransitions();
+  const own = panel({ ...account, id: session.userId });
+  expect(findAll(own.tree, e => e.props["aria-label"] === removeUser)).toHaveLength(0);
+  const locked = panel({ ...account, lockedUntil: new Date(1000) });
+  const actions = findAll(locked.tree, e => e.type === "button" && !!e.props.title);
+  expect(actions).toHaveLength(5);
+  expect(actions.at(-1)?.props["aria-label"]).toBe(removeUser);
+});
+
+test("deletion warns before submitting, defaults to cancel and focuses create after success", async () => {
+  const settle = queuedTransitions();
+  const ui = panel();
+  const focus = vi.fn();
+  const create = byName(ui.tree, "Crear usuario", "button");
+  (create.props.ref as { current: unknown }).current = { focus };
+  ui.act(() => click(ui.tree, removeUser));
+  const [dialog] = findAll(ui.tree, e => e.type === AdminDialog);
+  expect(dialog.props.alert).toBe(true);
+  expect(byName(dialog, "Cancelar", "button").props["data-initial-focus"]).toBe(true);
+  expect(textOf(dialog)).toContain("Se eliminará la cuenta y se cerrarán sus sesiones. No se puede deshacer. Lo que creó se conserva y su nombre seguirá en el historial.");
+  ui.act(() => click(ui.tree, "Cancelar"));
+  expect(deleteAdminUserAction).not.toHaveBeenCalled();
+  expect(focus).not.toHaveBeenCalled();
+  ui.act(() => click(ui.tree, removeUser));
+  vi.stubGlobal("FormData", class {});
+  vi.mocked(deleteAdminUserAction).mockResolvedValue({ ok: true });
+  ui.act(() => submit(ui.tree));
+  await settle();
+  ui.render({ users: [] });
+  expect(deleteAdminUserAction).toHaveBeenCalledExactlyOnceWith(account.id);
+  expect(findAll(ui.tree, e => e.type === AdminDialog)).toHaveLength(0);
+  expect(toast).toHaveBeenCalledWith("Usuario eliminado");
+  expect(focus).toHaveBeenCalledOnce();
+});
+
+test.each([
+  ["validation", "Revisa los datos del usuario."],
+  ["forbidden", "No tienes permiso para realizar esta acción."],
+  ["conflict", "La cuenta ha cambiado. Recarga la página para ver los datos actuales."],
+  ["self", "No puedes eliminar tu propia cuenta."],
+  ["last_admin", "Debe quedar al menos un administrador activo con contraseña permanente"],
+  ["in_use", "Esta cuenta tiene anulaciones o cierres registrados en Operaciones, o una subida de video en curso. Desactívala para quitarle el acceso."],
+] as const)("keeps the account dialog open and explains deletion failure %s", async (error, message) => {
+  const settle = queuedTransitions();
+  const ui = panel({ ...account, active: false });
+  vi.stubGlobal("FormData", class {});
+  vi.mocked(deleteAdminUserAction).mockResolvedValue({ error });
+  ui.act(() => click(ui.tree, removeUser));
+  ui.act(() => submit(ui.tree));
+  await settle();
+  const [dialog] = findAll(ui.render(), e => e.type === AdminDialog);
+  expect(textOf(findAll(dialog, e => e.props.role === "alert")[0])).toBe(message);
+  expect(toast).not.toHaveBeenCalled();
+});
+
 test.each([
   ["Cambiar rol", changeAdminUserRoleAction], ["Desactivar", setAdminUserActiveAction], ["Restablecer contraseña", resetAdminUserPasswordAction],
 ] as const)("%s identifies the user and warns about closing sessions before submitting", async (label, action) => {

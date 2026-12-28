@@ -100,10 +100,17 @@ async function auditProjection(session: Session) {
     with departure_labels as (
       select departures.id, 'MTPE-' || mtpe_code || ' · ' || date::text as label
       from ${departures} join ${programs} on programs.id = departures.program_id
+    ), deleted_users as (
+      select distinct on (entity_id) entity_id as user_id, record as label
+      from ${cmsAuditEvents}
+      where entity = 'user' and action = 'baja' and nullif(record, '') is not null
+      order by entity_id, timestamp desc, id desc
     ), events as (
-      select 'cms' as source, id, timestamp, actor as actor_id, action::text,
-        coalesce(record, entity_id) as record, null::text as detail, summary
-      from ${cmsAuditEvents} where ${session.role === "administrador"} or entity <> 'user'
+      select 'cms' as source, c.id, c.timestamp, c.actor as actor_id, c.action::text,
+        coalesce(nullif(c.record, ''), deleted.label, c.entity_id) as record, null::text as detail, c.summary
+      from ${cmsAuditEvents} c
+      left join deleted_users deleted on c.entity = 'user' and deleted.user_id = c.entity_id
+      where ${session.role === "administrador"} or c.entity <> 'user'
       union all
       select 'state', s.id, s.changed_at, s.actor, 'estado',
         coalesce('MTPE-' || p.mtpe_code, d.label, s.entity_id::text),
@@ -124,8 +131,9 @@ async function auditProjection(session: Session) {
       left join departure_labels d on d.id = m.departure_id
       where a.entity = 'movement' and a.action = 'alta'
     ), visible as (
-      select events.*, coalesce(nullif(u.display_name, ''), u.email, actor_id) as actor
+      select events.*, coalesce(nullif(u.display_name, ''), u.email, deleted.label, actor_id) as actor
       from events left join ${users} u on u.id::text = events.actor_id
+      left join deleted_users deleted on deleted.user_id = events.actor_id
     )`;
 }
 

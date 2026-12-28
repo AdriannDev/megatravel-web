@@ -1,6 +1,6 @@
 import { useTransition } from "react";
 import { afterEach, expect, it, vi } from "vitest";
-import { byName, findAll, mountHooks, textOf } from "../../../../../components/programs/detail/hook-harness";
+import { byName, findAll, mountHooks, textOf, type Element } from "../../../../../components/programs/detail/hook-harness";
 import { internalFormat } from "../../../../../lib/imports/fixtures/internal-format";
 import { readWord, type WordPreview } from "../../../../../lib/imports/word";
 import { prepareWordBlocksAction, saveWordDeparturesAction, saveWordProgramGroupAction, setProgramState } from "../../actions";
@@ -60,6 +60,13 @@ const synthetic = readWord(internalFormat({ header: ["MTPE: 845321", "VIAJE DE P
   tourRows: [["Jardines del Río", "Recorrido entre invernaderos con una visita al vivero y al parque de flores de la ciudad de prueba.", "USD 28"]],
   rateRows: [["08/04", "10/04", "1234", "1390", "980"], ["18/04", "20/04", "1324", "1500", "1050"]] }), { today: "2026-12-01" });
 
+const allQuota = "Cupo para todas las salidas";
+const rowInputs = (tree: Element) => findAll(tree, node => node.props.type === "number" && node.props["aria-label"] !== allQuota);
+const enterQuota = (input: Element, value: string) => (input.props.onChange as (event: unknown) => void)({ currentTarget: { value } });
+const toggleDepartures = (tree: Element) => (byName(tree, "Salidas", "input").props.onChange as () => void)();
+const confirmWord = (tree: Element) => (byName(tree, apply, "button").props.onClick as () => Promise<void>)();
+const applyAll = (tree: Element) => (byName(tree, "Aplicar a todas", "button").props.onClick as () => void)();
+
 it("selects and clears detected blocks in editor order and shows a synthetic document for a new program", async () => {
   const onApply = vi.fn();
   const initial = { ...file, preview: synthetic };
@@ -77,8 +84,86 @@ it("selects and clears detected blocks in editor order and shows a synthetic doc
   click("Limpiar selección");
   expect(byName(ui.tree, apply, "button").props.disabled).toBe(true);
   click("Seleccionar todos");
-  await (byName(ui.tree, apply, "button").props.onClick as () => Promise<void>)();
-  expect(onApply).toHaveBeenCalledWith(Object.fromEntries(Object.entries(synthetic.blocks).map(([key, block]) => [key, block.data])), initial);
+  ui.act(() => enterQuota(byName(ui.tree, allQuota, "input"), "9999"));
+  click("Aplicar a todas");
+  expect(rowInputs(ui.tree).map(input => input.props.value)).toEqual(["9999", "9999"]);
+  ui.act(() => enterQuota(rowInputs(ui.tree)[1], "0"));
+  click("Limpiar selección");
+  click("Seleccionar todos");
+  await confirmWord(ui.tree);
+  expect(onApply).toHaveBeenCalledWith({
+    ...Object.fromEntries(Object.entries(synthetic.blocks).map(([key, block]) => [key, block.data])),
+    departures: [{ date: "2027-04-08", priceDouble: 1234, quota: 9999 }, { date: "2027-04-18", priceDouble: 1324, quota: 0 }],
+  }, initial);
+});
+
+it.each(["", "-1", "2.5", "10000", "1e2"])("blocks quota %j and describes and focuses the first invalid departure", async value => {
+  const onApply = vi.fn();
+  const focus = vi.fn();
+  const ui = mountHooks(WordDialog, { initial: { ...file, preview: synthetic }, onApply, onClose: vi.fn() }, tree => {
+    rowInputs(tree).forEach((input, index) => {
+      if (input.props.ref) (input.props.ref as { current: unknown }).current = { focus: () => focus(index) };
+    });
+  });
+  expect(rowInputs(ui.tree).map(input => input.props.value)).toEqual(["", ""]);
+  ui.act(() => toggleDepartures(ui.tree));
+  ui.act(() => enterQuota(rowInputs(ui.tree)[0], "0"));
+  ui.act(() => enterQuota(rowInputs(ui.tree)[1], value));
+  await confirmWord(ui.tree);
+  ui.render();
+  expect(onApply).not.toHaveBeenCalled();
+  expect(focus).toHaveBeenCalledExactlyOnceWith(1);
+  const alerts = findAll(ui.tree, node => node.props.role === "alert");
+  expect(alerts).toHaveLength(1);
+  expect(textOf(alerts[0])).toMatch(/entero.*0.*9999/);
+  expect(rowInputs(ui.tree)[1].props).toMatchObject({ "aria-invalid": true, "aria-describedby": alerts[0].props.id });
+  ui.act(() => toggleDepartures(ui.tree));
+  expect(findAll(ui.tree, node => node.props.role === "alert")).toHaveLength(0);
+  ui.act(() => (byName(ui.tree, "Incluye", "input").props.onChange as () => void)());
+  await confirmWord(ui.tree);
+  expect(onApply.mock.calls[0][0]).toEqual({ includes: synthetic.blocks.includes.data });
+});
+
+it("applies a quota only to new dates and never requires input for an existing date", async () => {
+  const onApply = vi.fn();
+  const initial = { ...file, preview: synthetic };
+  const [existing, added] = synthetic.blocks.departures.data;
+  const ui = mountHooks(WordDialog, { initial, current: { departures: [existing] }, onApply, onClose: vi.fn() });
+  expect(textOf(ui.tree)).toContain("Solo se añaden fechas nuevas, en borrador. Escribe el cupo de cada salida.");
+  ui.act(() => toggleDepartures(ui.tree));
+  expect(rowInputs(ui.tree)).toHaveLength(1);
+  expect(rowInputs(ui.tree)[0].props["aria-label"]).toMatch(/Cupo.*18 abr/);
+  ui.act(() => enterQuota(byName(ui.tree, allQuota, "input"), "26"));
+  ui.act(() => applyAll(ui.tree));
+  await confirmWord(ui.tree);
+  expect(onApply).toHaveBeenCalledWith({ departures: [{ ...existing, quota: 0 }, { ...added, quota: 26 }] }, initial);
+});
+
+it("guards Enter, rejects an invalid bulk change and clears quotas on another upload", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ data: synthetic })));
+  const onApply = vi.fn();
+  const onClose = vi.fn();
+  const ui = mountHooks(WordDialog, { initial: { ...file, preview: synthetic }, onApply, onClose });
+  ui.act(() => toggleDepartures(ui.tree));
+  const bulk = () => byName(ui.tree, allQuota, "input");
+  for (const input of [bulk(), ...rowInputs(ui.tree)]) {
+    const preventDefault = vi.fn();
+    (input.props.onKeyDown as (event: unknown) => void)({ key: "Enter", preventDefault });
+    expect(preventDefault).toHaveBeenCalledOnce();
+  }
+  expect(onApply).not.toHaveBeenCalled();
+  expect(onClose).not.toHaveBeenCalled();
+  ui.act(() => enterQuota(rowInputs(ui.tree)[0], "12"));
+  ui.act(() => enterQuota(bulk(), "10000"));
+  ui.act(() => applyAll(ui.tree));
+  expect(rowInputs(ui.tree)[0].props.value).toBe("12");
+  expect(bulk().props["aria-invalid"]).toBe(true);
+  const upload = byName(ui.tree, "Archivo Word", "input");
+  await (upload.props.onChange as (event: unknown) => Promise<void>)({ currentTarget: { files: [new File(["x"], "otro.docx")] } });
+  ui.render();
+  expect(bulk().props.value).toBe("");
+  expect(rowInputs(ui.tree).map(input => input.props.value)).toEqual(["", ""]);
+  expect(findAll(ui.tree, node => node.props.role === "alert")).toHaveLength(0);
 });
 
 it("keeps long lists expandable in the dialog without a second scroll area", () => {
@@ -135,13 +220,16 @@ it("selects departures without rate blocks when only departure access is granted
   expect(findAll(ui.tree, (node) => node.props.type === "checkbox").map((node) => node.props["aria-label"]))
     .toEqual(["Datos generales", "Itinerario", "Incluye", "No incluye", "Salidas", "Tours opcionales", "Requisitos y condiciones"]);
   ui.act(() => (byName(ui.tree, "Seleccionar todos", "button").props.onClick as () => void)());
-  await (byName(ui.tree, apply, "button").props.onClick as () => Promise<void>)();
-  const [selection] = onApply.mock.calls[0];
+  ui.act(() => enterQuota(byName(ui.tree, allQuota, "input"), "15"));
+  ui.act(() => applyAll(ui.tree));
+  await confirmWord(ui.tree);
+  const [selection, reviewedFile] = onApply.mock.calls[0];
   expect(Object.keys(selection)).toEqual(["general", "itinerary", "includes", "excludes", "departures", "tours", "conditions"]);
-  expect(selection.departures).toMatchObject([
-    { date: "2027-04-08", priceDouble: 500 },
-    { date: "2027-04-18", priceDouble: 520 },
+  expect(selection.departures).toEqual([
+    { date: "2027-04-08", priceDouble: 500, quota: 15 },
+    { date: "2027-04-18", priceDouble: 520, quota: 15 },
   ]);
+  expect(reviewedFile.preview.blocks.departures.data[0]).toEqual({ date: "2027-04-08", priceDouble: 500 });
 });
 
 it("shows all prices when two departures share a date and the last one matches Word", () => {
@@ -197,7 +285,7 @@ it("submits one multipart file, announces a failed analysis and allows a retry",
 });
 
 const shared = { id: "shared", name: "Paseo del lago", body: "", city: null, amount: null };
-const rows = synthetic.blocks.departures.data;
+const rows = synthetic.blocks.departures.data.map((row, index) => ({ ...row, quota: index * 7 }));
 
 function wordEditor() {
   vi.stubGlobal("window", new EventTarget());
@@ -247,7 +335,7 @@ it("compares current edits, linked tours and existing departures", () => {
   const dialog = review();
   expect(dialog.current).toMatchObject({ general: { origin: "Villa Coral" }, useGlobalConditions: true,
     notes: [{ kind: "tarifa", body: "Tarifa local" }, { kind: "suplemento", body: "Extra local" }],
-    tours: [{ ...tour, amount: "53" }, shared], conditions: lists, departures: rows });
+    tours: [{ ...tour, amount: "53" }, shared], conditions: lists, departures: synthetic.blocks.departures.data });
 });
 
 it("stages every reviewed block without replacing shared tours", async () => {
@@ -256,7 +344,7 @@ it("stages every reviewed block without replacing shared tours", async () => {
   const lists = [{ kind: "incluye", body: "Local" }];
   ui.act(() => editing.stage("lists", { rows: lists }));
   const { general, itinerary, hotels, rates, includes, excludes, supplements, tours, conditions } = synthetic.blocks;
-  const selection = Object.fromEntries(Object.entries(synthetic.blocks).map(([key, block]) => [key, block.data]));
+  const selection = { ...Object.fromEntries(Object.entries(synthetic.blocks).map(([key, block]) => [key, block.data])), departures: rows };
   const groups = { itinerary: itinerary.data, hotels: hotels.data, rates: rates.data, supplements: supplements.data,
     tours: tours.data, lists: [...includes.data, ...excludes.data, ...conditions.data] };
   const changes = { general: { title: general.data.title }, groups, notes: { rateNotes: ["Por noche"], supplementNotes: ["Por fecha"] }, departures: rows };
@@ -279,8 +367,10 @@ it("can discard pending departures alone without saving or touching manual rows"
   const { ui, click, accept } = wordEditor();
   vi.mocked(prepareWordBlocksAction).mockResolvedValueOnce({ general: {}, groups: {}, departures: rows });
   await accept({ departures: rows });
-  expect(textOf(ui.tree)).toMatch(/Cambios sin guardar.*2 salidas pendientes.*borrador.*sin cupo/);
-  expect(textOf(ui.tree)).toContain("Solo las fechas nuevas se crearán en borrador y sin cupo.");
+  expect(textOf(ui.tree)).toMatch(/Cambios sin guardar.*2 salidas pendientes.*borrador.*con el cupo/);
+  expect(textOf(ui.tree)).toContain(
+    "Solo las fechas nuevas se crearán en borrador, con el cupo que escribiste.",
+  );
   expect(findAll(ui.tree, (node) => node.props.hidden === true && textOf(node).includes("Descartar salidas pendientes"))).toHaveLength(0);
   const disabled = () => byName(ui.tree, "Guardar borrador", "button").props.disabled;
   expect(disabled()).toBe(false);
@@ -356,7 +446,6 @@ it("retries only pending Word groups and inserts departures last with the result
   const drafts = { supplements: { rows: synthetic.blocks.supplements.data }, tours: { rows: synthetic.blocks.tours.data },
     rateNotes: { value: ["Por persona"] }, supplementNotes: { value: ["Por fecha"] } };
   const groups = ["supplements", "tours", "rateNotes", "supplementNotes"] as const;
-  const rows = synthetic.blocks.departures.data;
   vi.mocked(saveWordProgramGroupAction).mockResolvedValueOnce({ version: 8 }).mockResolvedValueOnce({ error: "conflict" })
     .mockResolvedValueOnce({ version: 10 }).mockResolvedValueOnce({ version: 11 }).mockResolvedValueOnce({ version: 12 });
   const first = await saveEditor("id", 7, new FormData(), [...groups], false, drafts, [], [...groups], true, rows);

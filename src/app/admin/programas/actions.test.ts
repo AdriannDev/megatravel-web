@@ -209,7 +209,7 @@ test("el grupo de listas guarda la selección y los cambios ajenos sin tocar la 
 const supplements = [{ label: "Suplemento de prueba", amount: 43.25 }];
 const notes = [{ kind: "tarifa", body: "Nota revisada" }];
 const tours = [{ name: "Circuito de prueba", body: "A pie", amount: 29 }, { name: "Circuito de prueba", body: "En bici", amount: 53 }];
-const departures = [{ date: "2031-06-17", priceDouble: 701.25 }, { date: "2031-07-12", priceDouble: 820 }];
+const departures = [{ date: "2031-06-17", priceDouble: 701.25, quota: 8 }, { date: "2031-07-12", priceDouble: 820, quota: 0 }];
 const conditions = [{ kind: "requisito", body: "Presentar identificación" }, { kind: "condicion", body: "Pago en dos cuotas" }];
 const hotels = [{ country: "", city: "Villa Prisma", hotel: "Posada del Arco", hotelCategory: "3 estrellas" }];
 
@@ -230,12 +230,15 @@ test("023: guarda los bloques nuevos y conserva la plantilla de la nota sin sele
     .toMatchObject([{ ...tours[0], amount: "29.00" }, { ...tours[1], amount: "53.00" }]);
   expect(await db().$count(t.tourCatalog, eq(t.tourCatalog.name, tours[0].name))).toBe(0);
   const rows = await db().select().from(t.departures).where(eq(t.departures.programId, id)).orderBy(t.departures.date);
-  expect(rows).toMatchObject(departures.map(({ date, priceDouble }) => ({ date, priceDouble: priceDouble.toFixed(2),
-    state: "borrador", quota: 0, quotaVisible: true, retirementLeadDays: 30, priority: null, lastSeats: false })));
-  expect(await db().select().from(t.departureOperations).where(eq(t.departureOperations.departureId, rows[0].id)))
-    .toMatchObject([{ initialQuota: 0, type: "bloqueo", opState: "abierta", createdBy: productId }]);
-  expect(await db().select().from(t.quotaHistory).where(eq(t.quotaHistory.departureId, rows[0].id)))
-    .toMatchObject([{ oldQuota: null, newQuota: 0, source: "manual", actor: productId }]);
+  expect(rows).toMatchObject(departures.map(({ date, priceDouble, quota }) => ({ date, priceDouble: priceDouble.toFixed(2),
+    state: "borrador", quota, quotaVisible: true, retirementLeadDays: 30, priority: null, lastSeats: false })));
+  for (const [index, { quota }] of departures.entries()) {
+    const { id: departureId } = rows[index];
+    expect(await db().select().from(t.departureOperations).where(eq(t.departureOperations.departureId, departureId)))
+      .toMatchObject([{ initialQuota: quota, type: "bloqueo", opState: "abierta", createdBy: productId }]);
+    expect(await db().select().from(t.quotaHistory).where(eq(t.quotaHistory.departureId, departureId)))
+      .toMatchObject([{ oldQuota: null, newQuota: quota, source: "manual", actor: productId }]);
+  }
   expect(await auditFor(rows[0].id)).toEqual([{ action: "alta", actor: productId }]);
 
   expect((await listPrograms()).find((program) => program.id === id)?.completeness.sections.tables).toBe("partial");
@@ -285,17 +288,28 @@ test("023: omite fechas existentes en cualquier estado y vuelve a comprobar la v
   const [{ id }] = await db().insert(t.programs).values({ ...newFields(), state: "publicado" }).returning({ id: t.programs.id });
   const [existing] = await db().insert(t.departures).values({ programId: id, date: departures[0].date,
     state: "retirado", quotaVisible: false, quota: 3, priceDouble: "652.00" }).returning();
-  const prepared = await prepareWordBlocksAction({ departures });
-  expect(prepared).toMatchObject({ departures });
-  expect(await saveWordDeparturesAction(id, 2, departures)).toEqual({ error: "conflict" });
-  expect(await saveWordDeparturesAction(id, 1, departures)).toEqual({ version: 2, created: 1,
+  await db().insert(t.departureOperations).values({ departureId: existing.id, initialQuota: 3, type: "bloqueo", opState: "abierta" });
+  await db().insert(t.quotaHistory).values({ departureId: existing.id, newQuota: 3, source: "manual", actor: productId });
+  const imported = [departures[0], { ...departures[1], quota: 9999 }];
+  const prepared = await prepareWordBlocksAction({ departures: imported });
+  expect(prepared).toMatchObject({ departures: imported });
+  expect(await saveWordDeparturesAction(id, 2, imported)).toEqual({ error: "conflict" });
+  expect(await saveWordDeparturesAction(id, 1, imported)).toEqual({ version: 2, created: 1,
     skipped: [{ date: departures[0].date, priceDiffers: true }] });
-  expect(await saveWordDeparturesAction(id, 2, departures)).toEqual({ version: 2, created: 0,
+  expect(await saveWordDeparturesAction(id, 2, imported)).toEqual({ version: 2, created: 0,
     skipped: [{ date: departures[0].date, priceDiffers: true }, { date: departures[1].date, priceDiffers: false }] });
   expect(await db().select().from(t.departures).where(eq(t.departures.id, existing.id))).toEqual([existing]);
   expect(await auditFor(existing.id)).toEqual([]);
+  const [, added] = await db().select().from(t.departures).where(eq(t.departures.programId, id)).orderBy(t.departures.date);
+  expect(added).toMatchObject({ date: "2031-07-12", quota: 9999 });
+  for (const [departureId, quota] of [[existing.id, 3], [added.id, 9999]] as const) {
+    expect(await db().select().from(t.departureOperations).where(eq(t.departureOperations.departureId, departureId)))
+      .toMatchObject([{ initialQuota: quota }]);
+    expect(await db().select().from(t.quotaHistory).where(eq(t.quotaHistory.departureId, departureId)))
+      .toMatchObject([{ oldQuota: null, newQuota: quota, source: "manual" }]);
+  }
 
-  const next = [{ date: "2031-08-20", priceDouble: 900 }];
+  const next = [{ date: "2031-08-20", priceDouble: 900, quota: 4 }];
   const competing = await Promise.all([saveWordDeparturesAction(id, 2, next), saveWordDeparturesAction(id, 2, next)]);
   expect(competing).toEqual(expect.arrayContaining([{ version: 3, created: 1, skipped: [] }, { error: "conflict" }]));
 });
@@ -353,7 +367,23 @@ test("023: vuelve a comprobar los permisos con selecciones y guardados directos"
     denyRates.mockRestore();
     denyDepartures.mockRestore();
   }
-  expect(await prepareWordBlocksAction({ departures: [{ ...departures[0], quota: 20 }] })).toEqual({ error: "validation" });
   expect(await prepareWordBlocksAction({ tours: [{ ...tours[0], city: "Villa Prisma" }] })).toEqual({ error: "validation" });
   expect(await createProgramFromWordAction(newFields(), { notes: [{ ...notes[0], hidden: true }] })).toEqual({ error: "validation" });
+});
+
+test("Word rejects missing, non-integer and out-of-range quotas before writing either program", async () => {
+  const [{ id }] = await db().insert(t.programs).values(newFields()).returning({ id: t.programs.id });
+  const fields = newFields();
+  const expected = { error: "validation" };
+  const { date, priceDouble } = departures[0];
+  const invalid = [[{ date, priceDouble }], ...[-1, 10_000, 1.5, "4", null]
+    .map((quota) => [departures[1], { date, priceDouble, quota }])];
+  for (const input of invalid) {
+    expect(await prepareWordBlocksAction({ departures: input })).toEqual(expected);
+    expect(await createProgramFromWordAction(fields, { departures: input })).toEqual(expected);
+    expect(await saveWordDeparturesAction(id, 1, input)).toEqual(expected);
+  }
+  expect(await byCode(fields.mtpeCode)).toEqual([]);
+  expect(await db().$count(t.departures, eq(t.departures.programId, id))).toBe(0);
+  expect(await db().select({ version: t.programs.version }).from(t.programs).where(eq(t.programs.id, id))).toEqual([{ version: 1 }]);
 });

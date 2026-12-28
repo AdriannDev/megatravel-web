@@ -4,6 +4,7 @@ import { getDb } from "../../db/client";
 import * as t from "../../db/schema";
 import { recordCmsAudit, recordCmsAudits } from "../admin/audit";
 import type { WordBlockId } from "../imports/word";
+import type { WordDepartureInput } from "../imports/word/types";
 import { hasImageAssets } from "./catalogs";
 import { parseMtpeCode } from "./clone";
 import { importWordDepartures, parseWordDepartures } from "./departures";
@@ -232,7 +233,9 @@ export function prepareWordBlocks(selection: unknown, currentLists: unknown = []
   if (notes === null || departures === null) return null;
   if (fields.mtpeCode === undefined && !Object.keys(fields.general).length && !Object.keys(groups).length && !notes && !departures) return null;
   return { ...fields, groups, ...(notes && { notes }),
-    ...(departures && { departures: departures.map(({ date, priceDouble }) => ({ date, priceDouble: Number(priceDouble) })) }) };
+    ...(departures && { departures: departures.map(({ date, priceDouble, quota }): WordDepartureInput => ({
+      date, priceDouble: Number(priceDouble), quota,
+    })) }) };
 }
 
 export async function saveWordDraft(data: unknown, selection: unknown, actor: string) {

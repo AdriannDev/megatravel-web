@@ -104,8 +104,8 @@ export function parseWordDepartures(raw: unknown): NewDeparture[] | null {
   const departures: NewDeparture[] = [];
   for (const row of raw) {
     if (typeof row !== "object" || row === null || Array.isArray(row) ||
-      Object.keys(row).some((key) => key !== "date" && key !== "priceDouble")) return null;
-    const input = parseDepartureInput({ ...row, quota: 0, quotaVisible: true }, "create");
+      Object.keys(row).some((key) => key !== "date" && key !== "priceDouble" && key !== "quota")) return null;
+    const input = parseDepartureInput({ ...row, quotaVisible: true }, "create");
     if (!input) return null;
     departures.push(input);
   }

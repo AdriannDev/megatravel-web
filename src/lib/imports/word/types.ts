@@ -78,6 +78,7 @@ type WordBlocks = {
 
 export type WordBlockId = keyof WordBlocks;
 export type WordPreview = { blocks: WordBlocks; issues: WordIssue[] };
+export type WordDepartureInput = WordBlocks["departures"]["data"][number] & { quota: number };
 
 type CatalogItem = { id: string; name: string };
 export type WordCatalogs = {
