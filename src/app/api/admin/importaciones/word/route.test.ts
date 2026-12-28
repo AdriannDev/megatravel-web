@@ -118,17 +118,18 @@ test("023 R15: un rol sin permisos de tarifas puede revisar y guardar salidas", 
       { date: expect.stringMatching(/^\d{4}-04-18$/), priceDouble: 520 },
     ]);
 
-    const draft = await createProgramFromWordAction({ mtpeCode: 990023, title: "Circuito Prisma", days: 3, nights: 2 }, { departures: rows });
+    const rowsWithQuota = rows.map((row, index) => ({ ...row, quota: index === 0 ? 0 : 24 }));
+    const draft = await createProgramFromWordAction({ mtpeCode: 990023, title: "Circuito Prisma", days: 3, nights: 2 }, { departures: rowsWithQuota });
     expect(draft).toMatchObject({ departures: { created: 2, skipped: [] } });
     if ("error" in draft) throw new Error(draft.error);
     const [{ id }] = await db.insert(programs).values({ mtpeCode: 990024, title: "Circuito Nube", days: 3, nights: 2 })
       .returning({ id: programs.id });
-    expect(await saveWordDeparturesAction(id, 1, rows)).toEqual({ version: 2, created: 2, skipped: [] });
+    expect(await saveWordDeparturesAction(id, 1, rowsWithQuota)).toEqual({ version: 2, created: 2, skipped: [] });
     for (const programId of [draft.id, id]) {
-      expect(await db.select({ date: departures.date, priceDouble: departures.priceDouble })
+      expect(await db.select({ date: departures.date, priceDouble: departures.priceDouble, quota: departures.quota })
         .from(departures).where(eq(departures.programId, programId)).orderBy(departures.date)).toEqual([
-        { date: rows[0].date, priceDouble: "500.00" },
-        { date: rows[1].date, priceDouble: "520.00" },
+        { date: rows[0].date, priceDouble: "500.00", quota: rowsWithQuota[0].quota },
+        { date: rows[1].date, priceDouble: "520.00", quota: rowsWithQuota[1].quota },
       ]);
     }
   } finally {
