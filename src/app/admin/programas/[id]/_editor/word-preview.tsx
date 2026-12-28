@@ -52,20 +52,23 @@ export function departureSummary({ created, skipped }: { created: number; skippe
   return [message, existing, different ? price : ""].filter(Boolean).join(" ");
 }
 
-export function departureTable(rows: WordPreview["blocks"]["departures"]["data"], current?: WordComparison["departures"]) {
-  const byDate = Map.groupBy(current ?? [], (row) => row.date);
+type WordDepartures = WordPreview["blocks"]["departures"]["data"];
+export function departureTable(rows: WordDepartures, byDate: Map<string, WordDepartures> | undefined,
+  quotaInput: (index: number, label: string) => React.ReactNode) {
   return <table className="w-full text-left text-xs tabular-nums">
     <thead className="sticky top-0 bg-mt-canvas text-mt-secondary"><tr>
       <th scope="col" className="p-2">Salida</th><th scope="col" className="p-2 text-right">Doble del Word</th>
-      {current && <th scope="col" className="px-4 py-2">Al guardar</th>}
+      <th scope="col" className="p-2">Cupo</th>
+      {byDate && <th scope="col" className="px-4 py-2">Al guardar</th>}
     </tr></thead>
     <tbody>{rows.map(({ date, priceDouble }, index) => {
-      const existing = byDate.get(date);
+      const existing = byDate?.get(date);
       const prices = [...new Set(existing?.map((row) => row.priceDouble))];
       return <tr key={index} className="border-t border-mt-border">
         <td className="p-2"><time dateTime={date}>{formatShortDate(date)}</time></td>
         <td className="p-2 text-right font-semibold">{formatUsd(priceDouble)}</td>
-        {current && <td className="px-4 py-2">{!existing ? "Nueva" :
+        <td className="p-2">{existing ? "—" : quotaInput(index, `Cupo del ${formatShortDate(date)}`)}</td>
+        {byDate && <td className="px-4 py-2">{!existing ? "Nueva" :
           <><strong>{existing.length === 1 ? "Ya existe" : `Ya existen ${existing.length}`}</strong> · Se omite
             {prices.length > 1 ? <span className="text-amber-900"> · precios actuales: {new Intl.ListFormat("es").format(prices.map(formatUsd))}</span> :
               prices[0] !== priceDouble && <span className="text-amber-900"> · precio distinto: hoy {formatUsd(prices[0])}</span>}</>}</td>}
