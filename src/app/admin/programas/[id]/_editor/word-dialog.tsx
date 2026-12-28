@@ -92,7 +92,9 @@ export default function WordDialog({ current, dirty, initial, onApply, onClose }
     if (!file || busy || mismatch || !selected.length) return;
     setBusy("Preparando los cambios…");
     try {
-      const selection = Object.fromEntries(selected.map((key) => [key, file.preview.blocks[key].data]));
+      const selection: WordSelection = Object.fromEntries(selected.map((key) => [key, key === "departures"
+        ? file.preview.blocks.departures.data.map((row) => ({ ...row, quota: 0 }))
+        : file.preview.blocks[key].data]));
       setError(await onApply(selection, file) ?? "");
     } catch {
       setError("No pudimos aplicar los bloques. Vuelve a intentarlo.");

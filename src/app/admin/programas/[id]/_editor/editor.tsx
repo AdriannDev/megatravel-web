@@ -18,7 +18,7 @@ import { DownloadContext } from "./downloads";
 import { saveProgramMediaSlotAction } from "../../../medios/actions";
 import { prepareWordBlocksAction, restoreProgramTemplateAction, saveBlockAction, saveVisualResourceAction, saveWordDeparturesAction, saveWordProgramGroupAction, setProgramState, updateProgram } from "../../actions";
 import WordDialog, { type WordFile, type WordSelection } from "./word-dialog";
-import { departureSummary } from "./word-preview";
+import { departureSummary, type WordComparison } from "./word-preview";
 import Block4, { type IncludesData, type VisualDraft, type VisualItem, linkErrors } from "./block-4";
 import Block5 from "./block-5";
 import Block6, { type PricesData } from "./block-6";
@@ -57,7 +57,7 @@ export type BlockEditing = {
   commit?: <T extends { version: number }>(run: (version: number) => Promise<T | { error: string }>) => Promise<T | { error: string }>;
 };
 type Content = { includes: IncludesData; itinerary: PastedDay[]; itineraryPhotos?: SlotItem[]; prices: PricesData; tours: ToursData; related: RelatedData;
-  departures?: WordSelection["departures"];
+  departures?: WordComparison["departures"];
   media?: ProgramMediaSlots & { visual?: VisualItem[] }; downloads?: Awaited<ReturnType<typeof getProgramDownloads>> };
 const positions: Partial<Record<DraftGroup, number>> = {
   lists: 3, embedUrl: 3, itinerary: 4, itineraryPhotos: 4, hotels: 5, rates: 5, supplements: 5, hotelNotes: 5, rateNotes: 5, supplementNotes: 5,

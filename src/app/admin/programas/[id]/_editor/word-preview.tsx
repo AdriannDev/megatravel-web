@@ -1,11 +1,12 @@
 import { formatShortDate, formatUsd } from "../../../../../lib/content/format";
 import type { WordBlockId, WordPreview } from "../../../../../lib/imports/word";
-import type { WordIssue } from "../../../../../lib/imports/word/types";
+import type { WordDepartureInput, WordIssue } from "../../../../../lib/imports/word/types";
 import type { PricesData } from "./block-6";
 import type { ToursData } from "./block-7";
 
-export type WordSelection = { [K in WordBlockId]?: WordPreview["blocks"][K]["data"] };
-export type WordComparison = Omit<WordSelection, "rates" | "supplements" | "tours"> &
+type WordBlockData = { [K in WordBlockId]?: WordPreview["blocks"][K]["data"] };
+export type WordSelection = Omit<WordBlockData, "departures"> & { departures?: WordDepartureInput[] };
+export type WordComparison = Omit<WordBlockData, "rates" | "supplements" | "tours"> &
   Pick<Partial<PricesData>, "rates" | "supplements"> & { tours?: ToursData["saved"]; useGlobalConditions?: boolean };
 export const generalKeys = ["mtpeCode", "title", "days", "nights", "destination", "recorrido", "cities", "countries", "airlines", "flightLabel", "airRoute", "origin"] as const;
 const wordFields: Record<string, string> = {
@@ -51,7 +52,7 @@ export function departureSummary({ created, skipped }: { created: number; skippe
   return [message, existing, different ? price : ""].filter(Boolean).join(" ");
 }
 
-export function departureTable(rows: NonNullable<WordSelection["departures"]>, current?: WordSelection["departures"]) {
+export function departureTable(rows: WordPreview["blocks"]["departures"]["data"], current?: WordComparison["departures"]) {
   const byDate = Map.groupBy(current ?? [], (row) => row.date);
   return <table className="w-full text-left text-xs tabular-nums">
     <thead className="sticky top-0 bg-mt-canvas text-mt-secondary"><tr>

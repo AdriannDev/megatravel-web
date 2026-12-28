@@ -78,7 +78,10 @@ it("selects and clears detected blocks in editor order and shows a synthetic doc
   expect(byName(ui.tree, apply, "button").props.disabled).toBe(true);
   click("Seleccionar todos");
   await (byName(ui.tree, apply, "button").props.onClick as () => Promise<void>)();
-  expect(onApply).toHaveBeenCalledWith(Object.fromEntries(Object.entries(synthetic.blocks).map(([key, block]) => [key, block.data])), initial);
+  expect(onApply).toHaveBeenCalledWith({
+    ...Object.fromEntries(Object.entries(synthetic.blocks).map(([key, block]) => [key, block.data])),
+    departures: synthetic.blocks.departures.data.map((row) => ({ ...row, quota: 0 })),
+  }, initial);
 });
 
 it("keeps long lists expandable in the dialog without a second scroll area", () => {
@@ -136,12 +139,13 @@ it("selects departures without rate blocks when only departure access is granted
     .toEqual(["Datos generales", "Itinerario", "Incluye", "No incluye", "Salidas", "Tours opcionales", "Requisitos y condiciones"]);
   ui.act(() => (byName(ui.tree, "Seleccionar todos", "button").props.onClick as () => void)());
   await (byName(ui.tree, apply, "button").props.onClick as () => Promise<void>)();
-  const [selection] = onApply.mock.calls[0];
+  const [selection, reviewedFile] = onApply.mock.calls[0];
   expect(Object.keys(selection)).toEqual(["general", "itinerary", "includes", "excludes", "departures", "tours", "conditions"]);
-  expect(selection.departures).toMatchObject([
-    { date: "2027-04-08", priceDouble: 500 },
-    { date: "2027-04-18", priceDouble: 520 },
+  expect(selection.departures).toEqual([
+    { date: "2027-04-08", priceDouble: 500, quota: 0 },
+    { date: "2027-04-18", priceDouble: 520, quota: 0 },
   ]);
+  expect(reviewedFile.preview.blocks.departures.data[0]).toEqual({ date: "2027-04-08", priceDouble: 500 });
 });
 
 it("shows all prices when two departures share a date and the last one matches Word", () => {
@@ -197,7 +201,7 @@ it("submits one multipart file, announces a failed analysis and allows a retry",
 });
 
 const shared = { id: "shared", name: "Paseo del lago", body: "", city: null, amount: null };
-const rows = synthetic.blocks.departures.data;
+const rows = synthetic.blocks.departures.data.map((row, index) => ({ ...row, quota: index * 7 }));
 
 function wordEditor() {
   vi.stubGlobal("window", new EventTarget());
@@ -247,7 +251,7 @@ it("compares current edits, linked tours and existing departures", () => {
   const dialog = review();
   expect(dialog.current).toMatchObject({ general: { origin: "Villa Coral" }, useGlobalConditions: true,
     notes: [{ kind: "tarifa", body: "Tarifa local" }, { kind: "suplemento", body: "Extra local" }],
-    tours: [{ ...tour, amount: "53" }, shared], conditions: lists, departures: rows });
+    tours: [{ ...tour, amount: "53" }, shared], conditions: lists, departures: synthetic.blocks.departures.data });
 });
 
 it("stages every reviewed block without replacing shared tours", async () => {
@@ -256,7 +260,7 @@ it("stages every reviewed block without replacing shared tours", async () => {
   const lists = [{ kind: "incluye", body: "Local" }];
   ui.act(() => editing.stage("lists", { rows: lists }));
   const { general, itinerary, hotels, rates, includes, excludes, supplements, tours, conditions } = synthetic.blocks;
-  const selection = Object.fromEntries(Object.entries(synthetic.blocks).map(([key, block]) => [key, block.data]));
+  const selection = { ...Object.fromEntries(Object.entries(synthetic.blocks).map(([key, block]) => [key, block.data])), departures: rows };
   const groups = { itinerary: itinerary.data, hotels: hotels.data, rates: rates.data, supplements: supplements.data,
     tours: tours.data, lists: [...includes.data, ...excludes.data, ...conditions.data] };
   const changes = { general: { title: general.data.title }, groups, notes: { rateNotes: ["Por noche"], supplementNotes: ["Por fecha"] }, departures: rows };
@@ -356,7 +360,6 @@ it("retries only pending Word groups and inserts departures last with the result
   const drafts = { supplements: { rows: synthetic.blocks.supplements.data }, tours: { rows: synthetic.blocks.tours.data },
     rateNotes: { value: ["Por persona"] }, supplementNotes: { value: ["Por fecha"] } };
   const groups = ["supplements", "tours", "rateNotes", "supplementNotes"] as const;
-  const rows = synthetic.blocks.departures.data;
   vi.mocked(saveWordProgramGroupAction).mockResolvedValueOnce({ version: 8 }).mockResolvedValueOnce({ error: "conflict" })
     .mockResolvedValueOnce({ version: 10 }).mockResolvedValueOnce({ version: 11 }).mockResolvedValueOnce({ version: 12 });
   const first = await saveEditor("id", 7, new FormData(), [...groups], false, drafts, [], [...groups], true, rows);
