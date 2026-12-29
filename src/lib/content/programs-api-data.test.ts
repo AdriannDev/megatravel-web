@@ -1,12 +1,13 @@
 import { cacheLife, cacheTag, updateTag } from "next/cache";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { saveProgramMediaSlotAction, setDownloadLinkAction } from "../../app/admin/medios/actions";
+import { clearDownloadAction, saveProgramMediaSlotAction, setDownloadLinkAction } from "../../app/admin/medios/actions";
 import { getDb } from "../../db/client";
 import { departures, mediaAssets, programDownloads, programListItems, programMedia, programOptionalTours, programs, settings, tourCatalog, users } from "../../db/schema";
 import { registerTestSchema } from "../../db/test-schema";
 import { PUBLIC_CATALOG_TAG, programTag } from "./cache";
 import type { ProgramJson, PublicPromotion } from "./export";
 import { PROGRAMS_API_SECTIONS, loadProgramsApiDetail, loadProgramsApiSummaries, projectProgramsApiDetail, projectProgramsApiSummary } from "./programs-api-data";
+import { listPublishedCatalog } from "./public-catalog";
 
 vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn(), updateTag: vi.fn() }));
 const { requireRole } = vi.hoisted(() => ({ requireRole: vi.fn() }));
@@ -132,12 +133,13 @@ describe("programs API public read models", () => {
       { programId: mixed.id, kind: "word", mode: "auto" },
       { programId: mixed.id, kind: "pdf", mode: "upload", bytes: 10, mimeType: "application/pdf", fileName: "synthetic.pdf",
         objectKey: `test/descargables/${mixed.id}/00000000-0000-4000-8000-000000000002.pdf` },
-      { programId: mixed.id, kind: "social", mode: "link", externalUrl: "https://links.example/social" },
+      { programId: mixed.id, kind: "social", mode: "link", externalUrl: "https://portal.example/social" },
     ]);
 
     const summaries = await loadProgramsApiSummaries(origin);
     expect(summaries?.map(({ code }) => code)).toEqual([42, 43]);
     expect(summaries?.[0]).toMatchObject({ fromPrice: 88, lastModified: later.toISOString() });
+    expect(JSON.stringify(summaries)).not.toContain("https://portal.example/social");
     const detail = await loadProgramsApiDetail(42, origin, PROGRAMS_API_SECTIONS);
     expect(detail).toMatchObject({ status: 200, detail: { ...summaries?.[0],
       departures: [{ priceDouble: 88, quota: null, retirementDate: "2030-01-02" }, { priceDouble: 100 }],
@@ -145,9 +147,10 @@ describe("programs API public read models", () => {
       itineraryPhotos: [{ url: "https://media.example/test/programas/gallery.webp", alt: "Galería", caption: "Pie" }],
       optionalTours: [{ name: "Tour sintético", body: "Texto sintético", amount: 10.5, city: "Ciudad",
         imageUrl: "https://media.example/test/tours_opcionales/tour.webp" }],
-      documents: { wordUrl: `${origin}/programas/42/descargables/word`, pdfUrl: null, socialContentUrl: "https://links.example/social",
+      documents: { wordUrl: `${origin}/programas/42/descargables/word`, pdfUrl: null, socialContentUrl: "https://portal.example/social",
         conditionsUrl: `${origin}/programas/42/descargables/condiciones` },
     } });
+    expect(JSON.stringify(detail).split("https://portal.example/social")).toHaveLength(2);
     expect(JSON.stringify(detail)).not.toMatch(/passenger|private|synthetic\.pdf/);
     expect(JSON.stringify(detail)).not.toContain(mixed.id);
     expect(cacheTag).toHaveBeenCalledWith(PUBLIC_CATALOG_TAG, programTag(42));
@@ -165,13 +168,27 @@ describe("programs API public read models", () => {
       .toEqual({ version: mixed.version + 1 });
     expect(updateTag).toHaveBeenCalledExactlyOnceWith(PUBLIC_CATALOG_TAG);
     vi.mocked(updateTag).mockClear();
-    expect(await setDownloadLinkAction({ programId: mixed.id, version: mixed.version + 1, kind: "social", url: "https://links.example/new" }))
-      .toMatchObject({ version: mixed.version + 2, url: "https://links.example/new" });
+    const social = { programId: mixed.id, kind: "social", url: "https://portal.example/new" };
+    expect(await setDownloadLinkAction({ ...social, version: mixed.version + 1 }))
+      .toMatchObject({ version: mixed.version + 2, url: social.url });
     expect(updateTag).toHaveBeenCalledExactlyOnceWith(PUBLIC_CATALOG_TAG);
 
     expect(await loadProgramsApiDetail(42, origin, ["medios", "documentos"])).toMatchObject({ status: 200, detail: {
       coverImage: { url: "https://media.example/test/programas/gallery.webp", alt: "Galería" },
-      documents: { socialContentUrl: "https://links.example/new" },
+      documents: { socialContentUrl: "https://portal.example/new" },
     } });
+
+    expect(await listPublishedCatalog({})).toHaveProperty("cardContentPortalUrls", { 42: social.url });
+    vi.mocked(updateTag).mockClear();
+    expect(await clearDownloadAction({ programId: mixed.id, kind: "social", version: mixed.version + 2 }))
+      .toEqual({ version: mixed.version + 3 });
+    expect(updateTag).toHaveBeenCalledExactlyOnceWith(PUBLIC_CATALOG_TAG);
+    expect(await listPublishedCatalog({})).toHaveProperty("cardContentPortalUrls", {});
+
+    vi.mocked(updateTag).mockClear();
+    expect(await setDownloadLinkAction({ ...social, version: mixed.version + 3 }))
+      .toMatchObject({ version: mixed.version + 4, url: social.url });
+    expect(updateTag).toHaveBeenCalledExactlyOnceWith(PUBLIC_CATALOG_TAG);
+    expect(await listPublishedCatalog({})).toHaveProperty("cardContentPortalUrls", { 42: social.url });
   });
 });

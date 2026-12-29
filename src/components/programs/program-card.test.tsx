@@ -71,9 +71,20 @@ function render(overrides: Partial<ProgramJson> = {}, props: Partial<Omit<Progra
 }
 
 describe("ProgramCard", () => {
-  test("links directly to an available description document", () => {
-    const html = render({ descriptionUrl: "https://docs.example/viaje.pdf" });
-    expect(html).toMatch(/href="https:\/\/docs\.example\/viaje\.pdf"[^>]*>Descargar descriptivo/);
+  test.each([{}, { variant: "home" }, { variant: "home", view: "lista" }] as const)("opens the content portal in %j", (props) => {
+    const html = render({ descriptionUrl: "https://docs.example/viaje.pdf" }, {
+      ...props, contentPortalUrl: "https://portal.example/10038",
+    });
+    expect(html).toMatch(/href="https:\/\/portal\.example\/10038" target="_blank" rel="noopener noreferrer">(?:<svg[^>]*>.*?<\/svg>)?Descargar descriptivo<span class="sr-only">\. Se abre en una pestaña nueva<\/span>/);
+    expect(html).not.toContain("https://docs.example/viaje.pdf");
+  });
+
+  test.each([{}, { variant: "home" }, { variant: "home", view: "lista" }] as const)("falls back to the detail section with no safe portal in %j", (props) => {
+    for (const contentPortalUrl of [undefined, "https://user@portal.example/10038"]) {
+      const html = render({ descriptionUrl: "https://docs.example/viaje.pdf" }, { ...props, contentPortalUrl });
+      expect(html).toMatch(/href="\/programas\/10038#descriptivo">(?:<svg[^>]*>.*?<\/svg>)?Descargar descriptivo<\/a>/);
+      expect(html).not.toContain("https://docs.example/viaje.pdf");
+    }
   });
 
   test.each([{}, { variant: "home" }, { variant: "home", view: "lista" }] as const)(
@@ -232,12 +243,11 @@ describe("ProgramCard", () => {
 
 describe("ProgramCard home", () => {
   const home = { variant: "home" } as const;
-  const descriptionUrl = "https://cafe.example/programas/10038";
   const whatsapp = "+51 973 473 808";
 
   test.each(["tarjetas", "lista"] as const)("renders the prototype card with its accessible actions in %s", (view) => {
     vi.mocked(Link).mockClear();
-    const html = render({ descriptionUrl, origin: "Lima", destination: "Estambul" }, { ...home, view, whatsapp });
+    const html = render({ origin: "Lima", destination: "Estambul" }, { ...home, view, whatsapp, contentPortalUrl: "https://portal.example/10038" });
 
     expect(html.match(/<article\b/g)).toHaveLength(1);
     expect(html).toMatch(/<article[^>]*font-home[^>]*>.*Medio Oriente · Mediterráneo.*<h3[^>]*>Turquía, Grecia y Dubái<\/h3>/);
@@ -247,7 +257,7 @@ describe("ProgramCard home", () => {
     expect(html).toMatch(/Consulta disponibilidad <a[^>]*href="https:\/\/wa\.me\/51973473808\?text=[^"]*MTPE-10038[^"]*"[^>]*target="_blank"[^>]*>con un asesor/);
     expect(html).toMatch(/<a[^>]*bg-home-orange[^>]*text-home-reserve-ink[^>]*href="https:\/\/reservas\.example\/10038"[^>]*>Reservar<span class="sr-only">/);
     expect(html).toMatch(/<a[^>]*bg-home-blue[^>]*href="\/programas\/10038">Ver más información<\/a>/);
-    expect(html).toMatch(/<a[^>]*href="https:\/\/cafe\.example\/programas\/10038"[^>]*><svg[^>]*>.*?<\/svg>Descargar descriptivo/);
+    expect(html).toMatch(/<a[^>]*href="https:\/\/portal\.example\/10038"[^>]*><svg[^>]*>.*?<\/svg>Descargar descriptivo/);
     expect(html.match(/<a\b[^>]*min-h-11/g)).toHaveLength(3);
     expect(html).not.toMatch(/Reservar en Meganet|Desde Lima|disabled/);
     expect(vi.mocked(Link).mock.calls.map(([props]) => props.href)).toEqual(["/programas/10038"]);
@@ -364,7 +374,7 @@ describe("ProgramCard home", () => {
 
   test("keeps the flash_sale featured style with the prototype buttons", () => {
     const promotion = { id: "escapada", label: "Escapada", color: "#ffffff", style: "flash_sale", design: "generica" } as const;
-    const html = render({ descriptionUrl, cornerPromotion: promotion, departures: [
+    const html = render({ cornerPromotion: promotion, departures: [
       { ...departure, priceDouble: 1599, promotion },
       { ...departure, pricePrevious: 1699 },
     ] }, home);

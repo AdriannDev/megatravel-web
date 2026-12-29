@@ -3,7 +3,7 @@ import { getDb } from "../../../../db/client";
 import { registerTestSchema } from "../../../../db/test-schema";
 import {
   airlines, categories, countries, cruiseLines, departures, destinations, programAirlines, programCardPromotions, programCountries,
-  programHotels, programListItems, programOptionalTours, programRates, programs, programZones, promotions, settings, tourCatalog, zones,
+  programDownloads, programHotels, programListItems, programOptionalTours, programRates, programs, programZones, promotions, settings, tourCatalog, zones,
 } from "../../../../db/schema";
 import type { ProgramJson } from "../../../../lib/content/export";
 import { GET } from "./route";
@@ -37,6 +37,9 @@ beforeAll(async () => {
     { mtpeCode: 10002, title: "Borrador", days: 5, nights: 4 },
   ]).returning();
   [published, draft] = [program.mtpeCode, other.mtpeCode];
+  await db.insert(programDownloads).values({
+    programId: program.id, kind: "social", mode: "link", externalUrl: "https://portal.example/10001",
+  });
   await db.insert(programZones).values([
     { programId: program.id, zoneId: med.id, position: 2 }, { programId: program.id, zoneId: europe.id, position: 1 },
   ]);

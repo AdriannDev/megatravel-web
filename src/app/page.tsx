@@ -155,6 +155,7 @@ async function CatalogPage({ searchParams }: HomePageProps) {
                   return <React.Fragment key={program.code}>
                     <ProgramCard program={program} detailHref={detailHref} variant="home" view={query.vista} whatsapp={agency?.contact?.whatsapp}
                       tourTarget={index === 0} cardDeparture={catalog.cardDepartures?.[program.code]}
+                      contentPortalUrl={catalog.cardContentPortalUrls?.[program.code]}
                       departuresHref={`${detailHref}#salidas`} image={catalog.cardImages?.[program.code] ?? null}
                       preload={index === 0 && !heroPreloadsImage} />
                     {showCatalogBanners && index === 5 && catalog.items.length > 6 && !!banners?.rompetrafico.length &&

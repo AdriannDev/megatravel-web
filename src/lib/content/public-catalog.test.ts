@@ -5,7 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vit
 import { getDb } from "../../db/client";
 import {
   airlines, categories, countries, cruiseLines, departures, itineraryDays, mediaAssets, optionalTours, programZones, programCountries, programHotels,
-  destinations, programAirlines, programCardPromotions, programListItems, programMedia, programs, promotions, settings, zones,
+  destinations, programAirlines, programCardPromotions, programDownloads, programListItems, programMedia, programs, promotions, settings, zones,
 } from "../../db/schema";
 import { registerTestSchema } from "../../db/test-schema";
 import type { ProgramJson } from "./export";
@@ -465,6 +465,28 @@ describe("listPublishedCatalog against PostgreSQL (R9–R11, R15, R18)", () => {
     expect(codes(await listPublishedCatalog({ q: "aventura" }))).toEqual([]);
   });
 
+  test("loads safe social links for catalog cards in one query", async () => {
+    const [turkey, caribbean, draft, unavailable, japan] = await conn().select({ id: programs.id }).from(programs)
+      .where(sql`${programs.mtpeCode} in (10038, 20001, 30001, 30003, 110038)`).orderBy(programs.mtpeCode);
+    await conn().insert(programDownloads).values([
+      { programId: turkey.id, kind: "social", mode: "link", externalUrl: "https://portal.example/turkey" },
+      { programId: japan.id, kind: "social", mode: "link", externalUrl: "https://portal.example/japan" },
+      { programId: caribbean.id, kind: "social", mode: "link", externalUrl: "https://user@portal.example/caribbean" },
+      { programId: caribbean.id, kind: "pdf", mode: "link", externalUrl: "https://portal.example/document.pdf" },
+      { programId: draft.id, kind: "social", mode: "link", externalUrl: "https://portal.example/draft" },
+      { programId: unavailable.id, kind: "social", mode: "link", externalUrl: "https://portal.example/unavailable" },
+    ]);
+    const queries = vi.spyOn(conn().$client, "query");
+    const result = await listPublishedCatalog({});
+    const statements = JSON.stringify(queries.mock.calls);
+    queries.mockRestore();
+
+    expect(result).toHaveProperty("cardContentPortalUrls", {
+      10038: "https://portal.example/turkey", 110038: "https://portal.example/japan",
+    });
+    expect(statements.match(/from \\"program_downloads\\"/g)).toHaveLength(1);
+  });
+
   test("R18 and 007 R3: the loader selects the public origin and only the audit dates needed for lastmod", async () => {
     const queries = vi.spyOn(conn().$client, "query");
     await loadPublishedCatalogSnapshot();
@@ -645,7 +667,7 @@ describe("volume of 300 programs × 20 departures (R16, RNF-03, RNF-08)", () => 
       q: "estambul", orden: "precio_desc", pagina: "2", mes: "2027-06", desde: "2027-06-12", hasta: "2027-06-12",
     }));
     expect(performance.now() - started).toBeLessThan(LIMIT_MS);
-    expect(queries).toHaveBeenCalledTimes(15); // programs, settings, 12 child-table queries and the card images (005 R13)
+    expect(queries).toHaveBeenCalledTimes(16); // programs, settings, 12 child-table queries, card images and content portal links
     queries.mockRestore();
     expect(result).toMatchObject({ total: PROGRAMS, catalogTotal: PROGRAMS, page: 2, totalPages: 25 });
     expect(result.items[0].departures).toHaveLength(DEPARTURES);
