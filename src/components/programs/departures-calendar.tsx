@@ -294,9 +294,7 @@ export function DeparturesCalendar({ code, title, departures, bookingUrl, whatsa
       {description && <p className="mt-3 max-w-[65ch] text-[15px] leading-relaxed text-mt-secondary">{description}</p>}
     </header>
   );
-  // Leave half a pixel for scroll rounding at the sticky navigation's boundary.
-  const section = `max-[761px]:scroll-mt-4 bg-home-bg py-12 font-home text-home-ink-body outline-none max-[760px]:py-8
-    min-[761px]:[@media_screen_and_(height>480px)]:[scroll-margin-top:calc(min(0px,var(--program-nav-height)_-_var(--site-header-offset))_+_0.5px)]! ${focusRing}`;
+  const section = `max-[761px]:scroll-mt-4 bg-home-bg py-12 font-home text-home-ink-body outline-none max-[760px]:py-8 ${focusRing}`;
 
   if (!month) {
     return (

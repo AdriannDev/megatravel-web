@@ -18,6 +18,14 @@ export function DetailFocus({ code }: { code: number }) {
 
     function scrollToSection(target: HTMLElement, event?: Event) {
       const align = () => {
+        const bar = target.id === "salidas" ? target.previousElementSibling : null;
+        const barHeight = bar && getComputedStyle(bar).position === "sticky" ? bar.getBoundingClientRect().height : 0;
+        if (barHeight > 0) {
+          // Round up to reach the sticky threshold at fractional section coordinates.
+          const top = window.scrollY + target.getBoundingClientRect().top - barHeight;
+          window.scrollTo({ top: Math.ceil(top) });
+          return;
+        }
         if (target.id === "condiciones") {
           // A short last section can reach the end of the page before it clears the header.
           const root = document.documentElement;
@@ -95,7 +103,9 @@ export function DetailFocus({ code }: { code: number }) {
     function repeatAnchor(event: MouseEvent) {
       if (!(event.target instanceof Element) || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
       const href = event.target.closest('a[href^="#"]')?.getAttribute("href");
-      if (href === window.location.hash) focusHeading(event);
+      if (href !== window.location.hash) return;
+      if (href === "#salidas" && document.getElementById("salidas")) event.preventDefault();
+      focusHeading(event);
     }
 
     focusHeading();

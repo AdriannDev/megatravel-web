@@ -10,12 +10,13 @@ function heading() {
   return { tabIndex: 0, classList: { add: vi.fn() }, scrollIntoView: vi.fn(), focus: vi.fn() };
 }
 
-function mount(hash: string, hasCalendarHeading = true) {
+function mount(hash: string, hasCalendarHeading = true, hasSectionNav = false) {
   const itinerary = { open: false, removeAttribute: vi.fn() };
   const rates = { open: false, removeAttribute: vi.fn() };
+  const nav = hasSectionNav ? { getBoundingClientRect: () => ({ height: 65 }) } : null;
   const elements = {
     "salidas-titulo": hasCalendarHeading ? heading() : null,
-    salidas: heading(),
+    salidas: { ...heading(), id: "salidas", previousElementSibling: nav, getBoundingClientRect: () => ({ top: 65.1875 }) },
     "detalle-programa": heading(),
     descriptivo: { ...heading(), querySelector: () => null },
     experiencias: { ...heading(), querySelector: () => null },
@@ -25,7 +26,7 @@ function mount(hash: string, hasCalendarHeading = true) {
       getBoundingClientRect: () => ({ top: 720 }) },
   };
   const location = new URL(`https://megatravel.example/programas/10038${hash}`);
-  const browser = Object.assign(new EventTarget(), { location, scrollY: 100 });
+  const browser = Object.assign(new EventTarget(), { location, scrollY: 100, scrollTo: vi.fn() });
   const frames = new Map<number, FrameRequestCallback>();
   let frame = 0;
   vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
@@ -39,7 +40,9 @@ function mount(hash: string, hasCalendarHeading = true) {
     getElementById: (id: keyof typeof elements) => elements[id],
     querySelectorAll: () => [itinerary, rates].filter((item) => !item.open),
   });
-  vi.stubGlobal("getComputedStyle", () => ({ scrollPaddingTop: "88px", scrollMarginTop: "0px", paddingBottom: "48px" }));
+  vi.stubGlobal("getComputedStyle", (element: unknown) => ({
+    position: element === nav ? "sticky" : "static", scrollPaddingTop: "88px", scrollMarginTop: "0px", paddingBottom: "48px",
+  }));
 
   DetailFocus({ code: 10038 });
   const dispose = vi.mocked(useEffect).mock.lastCall?.[0]();
@@ -106,6 +109,32 @@ test.each(["arrival", "hash change", "repeated click"])("scrolls to #salidas and
   expect(title?.focus).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
   expect(title?.scrollIntoView).not.toHaveBeenCalled();
   expect(elements.salidas.focus).not.toHaveBeenCalled();
+});
+
+test.each(["arrival", "hash change"])("rounds up the scroll to #salidas so its navigation sticks on %s", (action) => {
+  const { browser, elements, paint } = mount(action === "arrival" ? "#salidas" : "", true, true);
+  if (action === "arrival") {
+    paint();
+    paint();
+  } else {
+    browser.location.hash = "#salidas";
+    browser.dispatchEvent(new Event("hashchange"));
+  }
+  expect(browser.scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 101 });
+  expect(elements.salidas.scrollIntoView).not.toHaveBeenCalled();
+});
+
+test("keeps the adjusted scroll and title focus when clicking #salidas again", () => {
+  const { browser, elements } = mount("#salidas", true, true);
+  vi.clearAllMocks();
+  const click = new Event("click", { cancelable: true });
+  vi.stubGlobal("Element", EventTarget);
+  Object.assign(browser, { closest: () => ({ getAttribute: () => "#salidas" }) });
+  browser.dispatchEvent(click);
+
+  expect(click.defaultPrevented).toBe(true);
+  expect(browser.scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 101 });
+  expect(elements["salidas-titulo"]?.focus).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
 });
 
 test("focuses the detail heading without scrolling when there is no fragment", () => {
