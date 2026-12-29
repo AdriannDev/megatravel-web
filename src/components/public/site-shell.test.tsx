@@ -1,8 +1,34 @@
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
+import { mountHooks } from "../programs/detail/hook-harness";
 import { HeroBenefits } from "./hero-benefits";
+import { SiteHeader } from "./site-header";
 import { PublicShell } from "./site-shell";
+
+vi.mock("react", { spy: true });
+afterEach(() => {
+  vi.resetAllMocks();
+  vi.unstubAllGlobals();
+});
+
+test("raises the header only while the agency strip is out of view", () => {
+  const strip = {};
+  const header = { previousElementSibling: strip, dataset: {} };
+  let notify: (entries: { isIntersecting: boolean }[]) => void = () => {};
+  vi.stubGlobal("IntersectionObserver", class {
+    constructor(callback: typeof notify) { notify = callback; }
+    observe(target: unknown) { if (target === strip) notify([{ isIntersecting: false }]); }
+    disconnect() {}
+  });
+  const harness = mountHooks(SiteHeader, { className: "site-header", children: null }, (tree) => {
+    if (tree.props.ref) (tree.props.ref as { current: unknown }).current = header;
+  });
+  expect(header.dataset).toHaveProperty("stuck");
+  notify([{ isIntersecting: true }]);
+  expect(header.dataset).not.toHaveProperty("stuck");
+  harness.unmount();
+});
 
 test.each(["home", "detail", "default"] as const)("omits privacy settings and empty slots in the %s footer without GA", (variant) => {
   const html = renderToStaticMarkup(<PublicShell analytics={null} variant={variant}><p>Viajes</p></PublicShell>);

@@ -7,6 +7,7 @@ import type { PublicPageAnalytics } from "../../lib/content/public-metadata";
 import { PrivacyControls } from "./privacy-controls";
 import type { AgencyContact } from "../programs/program-detail";
 import { HomeIcon, SocialIcon } from "./home-icons";
+import { SiteHeader } from "./site-header";
 import { WhatsAppContact } from "./whatsapp-contact";
 
 const container = "mx-auto w-full max-w-7xl px-4";
@@ -60,7 +61,7 @@ export function PublicShell({ children, contact, analytics, variant = "default" 
             <span>{homeCopy.utility[1]}</span>
           </div>
         </div>
-        <header className={`site-header h-(--site-header-height) border-b border-home-border-subtle bg-home-surface text-home-navy${chrome}`}>
+        <SiteHeader className={`site-header h-(--site-header-height) border-b border-home-border-subtle bg-home-surface text-home-navy${chrome}`}>
           <div className={`${homeWidth} flex h-full items-center justify-between gap-[15px] min-[1101px]:gap-7`}>
             <Link href="/" className={`${homeLink} shrink-0 min-[761px]:w-[210px]`}>
               <Image src="/megatravel-logo.png" alt="Mega Travel" width={1600} height={536}
@@ -84,7 +85,7 @@ export function PublicShell({ children, contact, analytics, variant = "default" 
               <span className="sr-only">{homeCopy.newTab}</span>
             </a>
           </div>
-        </header>
+        </SiteHeader>
         <main id={detail ? "detalle" : undefined} tabIndex={detail ? -1 : undefined} className={`${detail ? "w-full" : homeWidth} min-w-0 flex-1`}>
           {children}
           {!detail && <AgencyHelp whatsappHref={whatsappHref} />}

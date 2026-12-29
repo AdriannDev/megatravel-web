@@ -49,7 +49,13 @@ export function ProgramNav({ title, code, sections, bookingUrl }: ProgramNavProp
       const limit = header.offsetHeight;
       const shift = height && getComputedStyle(header).position === "sticky"
         ? Math.max(0, limit - Math.max(0, top)) : 0;
+      // The nav can leave the viewport with the end of the program while the header stays hidden.
+      const stuck = shift > 0 && top === 0;
+      if (stuck && !("stuck" in bar.dataset)) bar.dataset.stuck = "";
+      if (!stuck) delete bar.dataset.stuck;
       if (shift === previous) return;
+      if (shift && !previous) header.dataset.pushed = "";
+      if (!shift) delete header.dataset.pushed;
       previous = shift;
       header.style.translate = shift ? `0 -${shift}px` : "";
       header.inert = shift === limit;
@@ -70,8 +76,10 @@ export function ProgramNav({ title, code, sections, bookingUrl }: ProgramNavProp
       window.removeEventListener("pageshow", measure);
       window.removeEventListener("scroll", measure);
       cancelAnimationFrame(frame);
+      if (bar) delete bar.dataset.stuck;
       if (header) {
         delete header.dataset.tracking;
+        delete header.dataset.pushed;
         header.style.translate = "";
         header.inert = false;
       }
@@ -79,7 +87,7 @@ export function ProgramNav({ title, code, sections, bookingUrl }: ProgramNavProp
   }, [ids]);
 
   return (
-    <div ref={nav} className="sticky top-0 z-20 border-b border-home-ink-body bg-home-surface shadow-detail-sticky max-[761px]:hidden print:hidden">
+    <div ref={nav} className="program-nav sticky top-0 z-20 border-b border-home-ink-body bg-home-surface max-[761px]:hidden print:hidden">
       <div className={`${container} grid min-h-16 grid-cols-[minmax(0,1fr)_auto_minmax(135px,.6fr)] items-center gap-3 max-[1180px]:grid-cols-[minmax(0,1fr)_auto]`}>
         <div className="grid gap-[3px] py-2 max-[1180px]:hidden">
           <strong title={title} className="line-clamp-2 text-[13px] leading-tight text-home-ink">{title}</strong>
