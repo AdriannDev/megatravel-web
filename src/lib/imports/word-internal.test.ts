@@ -172,6 +172,21 @@ test("suggests each priced hotel at its minimum and flags a two-city package", (
   expect(departures.data).toEqual([{ date: "2026-04-12", priceDouble: 297 }, { date: "2026-04-18", priceDouble: 289 }]);
 });
 
+test("uses hotel table rows when rates also name hotels", () => {
+  const { hotels, rates } = readWord(internalFormat({
+    hotelRows: [["Villa Lirio", "Posada Luna / Casa Brisa", "Turista"]],
+    rateColumns: ["HOTELES PREVISTOS O SIMILARES", "DOBLE"],
+    rateRows: [["Posada Luna", "USD 289"], ["Albergue del Río", "USD 312"]],
+  })).blocks;
+
+  expect(hotels.data).toEqual([
+    { country: "", city: "Villa Lirio", hotel: "Posada Luna / Casa Brisa", hotelCategory: "Turista" },
+  ]);
+  expect(rates.data).toEqual([
+    { label: "Doble · Posada Luna", amount: 289 }, { label: "Doble · Albergue del Río", amount: 312 },
+  ]);
+});
+
 test.each([
   ["SENDERO DE OTOÑO", "MTPE-987654", "03 DÍAS"],
   ["SENDERO DE OTOÑO", "03 DÍAS", "MTPE-987654"],

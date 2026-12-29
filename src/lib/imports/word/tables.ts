@@ -113,14 +113,14 @@ export function hotelCandidate(
       rows.push(fields);
     }
   }
-  const existing = new Set(rows.map(({ hotel }) => labelKey(hotel)));
-  for (const hotel of pricedHotels) {
-    checkTime();
-    if (existing.has(labelKey(hotel))) continue;
+  if (rows.length === 0) {
     const city = cities.length === 1 && !/\so\s/i.test(cities[0]) ? cities[0] : "";
-    rows.push({ city, hotel, country: "", hotelCategory: "" });
-    if (!city) issues.push({ ...wordIssue("ambiguous", "city", rows.length), detail: hotel });
-    issues.push(wordIssue("missing", "hotelCategory", rows.length));
+    for (const hotel of pricedHotels) {
+      checkTime();
+      rows.push({ city, hotel, country: "", hotelCategory: "" });
+      if (!city) issues.push({ ...wordIssue("ambiguous", "city", rows.length), detail: hotel });
+      issues.push(wordIssue("missing", "hotelCategory", rows.length));
+    }
   }
   reviewHotelCountries(rows, issues);
   return wordBlock(rows, rows.length > 0, issues);
