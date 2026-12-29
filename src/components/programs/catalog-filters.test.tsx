@@ -63,6 +63,11 @@ test("restores the seven ordered groups, cruise toggle, view and order in the na
   expect(html).not.toContain('name="pagina"');
 });
 
+test("lets the skip link move focus to the catalog without adding another tab stop", () => {
+  const html = render(raw);
+  expect(html.match(/<section id="catalogo"[^>]*>/)?.[0]).toContain('tabindex="-1"');
+});
+
 test("builds chip and page links from the same query with accessible names and current position", () => {
   const html = render(raw).replaceAll("&amp;", "&");
   const query = parseCatalogParams(raw);

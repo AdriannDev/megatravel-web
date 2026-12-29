@@ -47,6 +47,7 @@ function stepBounds({ current, steps }: TourState) {
 function placeTour(tour: TourState, box: HTMLElement, highlight: HTMLElement, scroll = true) {
   const width = document.documentElement.clientWidth;
   const height = window.innerHeight;
+  const inset = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
   const space = height - box.offsetHeight - margin * 2 - gap;
   let rect = stepBounds(tour);
   if (rect && scroll) {
@@ -58,7 +59,7 @@ function placeTour(tour: TourState, box: HTMLElement, highlight: HTMLElement, sc
       rect = stepBounds(tour)!;
     }
     // Stop at the nearest edge that leaves room below, or at the sticky column's limit.
-    let delta = Math.min(rect.top - margin, Math.max(0, rect.bottom - margin - space));
+    let delta = Math.min(rect.top - inset - margin, Math.max(0, rect.bottom - margin - space));
     if (delta > 0 && panel?.dataset.tour === "filters" && (tour.current.id === "filters" || tour.current.id === "range")) {
       const available = panel.getBoundingClientRect().top - parseFloat(getComputedStyle(panel).top);
       delta = Math.min(delta, Math.max(0, available));
@@ -77,7 +78,7 @@ function placeTour(tour: TourState, box: HTMLElement, highlight: HTMLElement, sc
   const hole = { left: width / 2, top: height / 2, width: 0, height: 0 };
   if (rect) {
     const above = rect.bottom > margin + space && rect.top >= height - margin - space;
-    const start = Math.max(rect.top, above ? height - margin - space : 0);
+    const start = Math.max(inset + 6, rect.top, above ? height - margin - space : 0);
     const end = Math.min(rect.bottom, above ? height : margin + space);
     top = above ? start - box.offsetHeight - gap : end + gap;
     hole.left = rect.left - 6;

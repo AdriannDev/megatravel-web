@@ -369,6 +369,35 @@
 /* Spec 017 UX9: content that the program page shows only when JavaScript is off (e.g. the full itinerary). */
 @custom-variant noscript (@media (scripting: none));
 
+:root {
+  --site-header-height: 88px;
+  --site-header-offset: 0px;
+}
+@media (width < 761px) {
+  :root { --site-header-height: 75px; }
+}
+@media screen and (height > 480px) {
+  html:has(.site-header) {
+    --site-header-offset: var(--site-header-height);
+    scroll-padding-top: var(--site-header-offset);
+  }
+  .site-header {
+    position: sticky;
+    top: 0;
+    z-index: 19;
+  }
+}
+@media screen and (width >= 761px) {
+  /* Before hydration and without scripting, only the section nav sticks on detail pages. */
+  .site-header:has(+ #detalle):not([data-tracking]) { position: static; }
+  html:has(#detalle) {
+    --program-nav-height: calc(4rem + 1px);
+    scroll-padding-top: max(var(--program-nav-height), var(--site-header-offset));
+  }
+  /* Land the first section exactly below its nav, even while the taller header is visible. */
+  #detalle #salidas { scroll-margin-top: min(0px, calc(var(--program-nav-height) - var(--site-header-offset))); }
+}
+
 /* Spec 017 UX6 and UX12: smooth anchor scrolling on the program page unless reduced motion; print without chrome. */
 html:has(#detalle) { scroll-behavior: smooth; }
 @media (prefers-reduced-motion: reduce) {
