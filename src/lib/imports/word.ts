@@ -71,7 +71,7 @@ export function readWord(bytes: Uint8Array, options: WordReadOptions = {}): Word
       includes,
       excludes: wordList(sections.excludes, "no_incluye", checkTime),
       itinerary,
-      hotels: allowRates ? hotelCandidate(sections.hotels, checkTime) : restricted,
+      hotels: allowRates ? hotelCandidate(sections.hotels, checkTime, fares?.hotelNames, general.data.cities) : restricted,
       rates: allowRates && fares ? fares.rates : restricted,
       supplements: allowRates && fares ? fares.supplements : restricted,
       notes: allowRates && fares ? fares.notes : restricted,

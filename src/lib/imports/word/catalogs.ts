@@ -95,7 +95,7 @@ export function wordCatalogReferences(catalogs: WordCatalogs, checkTime: () => v
         const match = resolveName(cities, name, issues, "city", row);
         if (match) data.city = match.name + suffix;
       }
-      const category = resolveName(categories, data.hotelCategory, issues, "hotelCategory");
+      const category = data.hotelCategory ? resolveName(categories, data.hotelCategory, issues, "hotelCategory") : undefined;
       if (category) {
         data.hotelCategoryId = category.id;
         data.hotelCategory = category.name;

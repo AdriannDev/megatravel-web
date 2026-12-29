@@ -3,9 +3,9 @@ import { amount, otherCurrency, tableRows, usd } from "./tables";
 import { wordBlock, wordIssue, type WordIssue, type WordPreview } from "./types";
 
 const columns = {
-  name: /^(?:excursion|detalle|tour)$/,
+  name: /^(?:excursion|detalle|tour|nombre)$/,
   body: /^des?cripcion(?: (?:del servicio|de servicios))?$/,
-  price: /^(?:(?:precio )?(?:por )?pax\.?|precio)$/,
+  price: /^(?:(?:precio )?(?:por )?pax\.?|precio|tarifa por persona)$/,
 };
 const taggedPrice = new RegExp(usd.source + "\\s*\\$?\\s*([\\d.,]+)", "gi");
 const untaggedPrice = /^(?:(adultos?|niñ[oa]s?)\s+)?(\$?\s*\d[\d.,]*)(?:\s+(adultos?|niñ[oa]s?))?$/i;
@@ -60,9 +60,10 @@ export function tourCandidate(elements: WordElement[], checkTime: () => void) {
   let row = 0;
   for (const element of elements) {
     if (!Array.isArray(element)) continue;
-    for (const { fields } of tableRows(element, columns, checkTime)) {
+    for (const { fields } of tableRows(element, columns, checkTime, ["body"], ["name", "body"])) {
       row++;
       const name = fields.name.replace(/\s+/g, " ");
+      if (!name) continue;
       const body = fields.body;
       const { prices, review } = tourPrices(fields.price);
       if (!prices.length) {
