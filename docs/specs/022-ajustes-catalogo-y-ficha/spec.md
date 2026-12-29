@@ -39,7 +39,7 @@ Pedidos por el responsable durante la ronda de comentarios en `develop`.
 
 | Id | Requisito | Aceptación |
 |---|---|---|
-| **R16** | Botones de la tarjeta | «Ver salidas» pasa a «Ver más información» y abre la ficha desde el principio, sin ir a las salidas. «Ver descriptivo» pasa a «Descargar descriptivo» y conserva su enlace. «Reservar» sin enlace propio sigue llevando a las salidas. Los textos caben en todos los anchos y diseños. |
+| **R16** | Botones de la tarjeta | «Ver salidas» pasa a «Ver más información» y abre la ficha desde el principio, sin ir a las salidas. «Ver descriptivo» pasa a «Descargar descriptivo» y abre en otra pestaña el enlace «Contenido para redes» del programa (portal de contenido). Sin ese enlace lleva a `#descriptivo` en la ficha (2026-12-29). «Reservar» sin enlace propio sigue llevando a las salidas. Los textos caben en todos los anchos y diseños. |
 | **R17** | Azul eléctrico en la ficha | El título principal y todos los precios vigentes de la ficha usan `home-blue` (`#0049FC`): precio principal, salidas, tarifas, suplementos, opcionales, relacionados y barra móvil. El precio anterior tachado sigue en gris. Las tarjetas del catálogo no cambian. |
 | **R18** | Cuadro de fechas de salida | Cabecera 17 px, «Salidas {año}» 12 px, meses 15 px, días 14,5 px y «Ver salidas con precios» 15 px. |
 | **R19** | Blog en la ficha | La sección de blog del catálogo aparece también en la ficha, entre «Programas relacionados» y «Condiciones», con el ancho y los márgenes de la ficha. Sin artículos o con un fallo de lectura no se muestra y la ficha sigue disponible. No se imprime ni añade pestaña al menú de la ficha. |
