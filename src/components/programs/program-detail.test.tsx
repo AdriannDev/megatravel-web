@@ -105,6 +105,19 @@ test("023 R12: omits the country column when empty and labels the dash in a mixe
   expect(mixed).toContain("· Grecia");
 });
 
+test("only shortens the blog's top padding directly after related programs", () => {
+  const blogPosts = [{ guid: "1", title: "Grecia", summary: "Guía", category: "Europa", articleUrl: booking,
+    publishedAt: new Date("2026-11-27"), imageUrl: photo.url }];
+  const html = render({ blogPosts });
+  expect(html).toContain('</section><section aria-labelledby="megablog-title"');
+  const blog = between(html, 'aria-labelledby="megablog-title"', ">");
+  expect(blog).toContain("[#relacionados+&amp;]:pt-2");
+  expect(blog).toContain("py-12 max-[760px]:py-8");
+  const alone = render({ blogPosts, relatedPrograms: [] });
+  expect(alone).not.toContain('id="relacionados"');
+  expect(between(alone, 'aria-labelledby="megablog-title"', ">")).toContain("py-12 max-[760px]:py-8");
+});
+
 test("026 R16: floats a desktop-only quote for this program only with WhatsApp configured", () => {
   const html = render();
   const links = html.match(/<a [^>]*class="group fixed [^>]*bg-home-whatsapp[^>]*>/g);

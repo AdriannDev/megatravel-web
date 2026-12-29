@@ -138,7 +138,7 @@ export function DetailSections({ program, media, tours, passengerPhotos, related
       </div>
       <Experiences photos={passengerPhotos.map(({ url, alt, width, height, caption }) => ({ url, alt, width, height, caption }))} />
       <RelatedPrograms programs={relatedOf(relatedPrograms)} subtitle={program.relatedSubtitle} />
-      {!!blogPosts?.length && <MegaBlogSection posts={blogPosts} className={`${container} py-12 max-[760px]:py-8 print:hidden`} />}
+      {!!blogPosts?.length && <MegaBlogSection posts={blogPosts} className={`${container} py-12 max-[760px]:py-8 [#relacionados+&]:pt-2 print:hidden`} />}
       {conditions && <Conditions {...conditions} />}
     </div>
   );
