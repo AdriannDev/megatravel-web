@@ -7,6 +7,7 @@ import type { ProgramJson } from "../../lib/content/export";
 import { formatUsd, safeHttpsUrl } from "../../lib/content/format";
 import { formatMtpe } from "../../lib/content/mtpe";
 import { MegaBlogSection } from "../promo/mega-blog-section";
+import { SocialProfilesStrip } from "../public/social-profiles-strip";
 import { buttonOrange, buttonOutline, container, eyebrow, focusRing, photoTag } from "./detail";
 import { Carousel } from "./detail/carousel";
 import { ItineraryDialogButton, ItineraryTimeline, SupplementsDialogButton } from "./detail/detail-dialogs";
@@ -69,7 +70,7 @@ export function detailSectionIds({ program, media, tours, passengerPhotos, relat
 function Section({ id, alt, padding = "py-12 max-[760px]:py-8", children }: { id: string; alt?: boolean; padding?: string; children: ReactNode }) {
   return (
     <section id={id} aria-labelledby={`${id}-titulo`}
-      className={`scroll-mt-[76px] max-[760px]:scroll-mt-4 print:py-6 ${padding} ${alt ? "bg-home-bg" : ""}`}>
+      className={`max-[761px]:scroll-mt-4 print:py-6 ${padding} ${alt ? "bg-home-bg" : ""}`}>
       <div className={container}>{children}</div>
     </section>
   );
@@ -129,7 +130,7 @@ type SectionsProps = SectionData & Pick<ProgramDetailProps, "blogPosts"> & { wha
 /** Sections under Salidas (spec 017 §3.8–14), each hidden without data; wrapped in `#descriptivo` (target of the card link). */
 export function DetailSections({ program, media, tours, passengerPhotos, relatedPrograms, conditions, whatsapp, blogPosts }: SectionsProps) {
   return (
-    <div id="descriptivo" className="scroll-mt-[76px] max-[760px]:scroll-mt-4">
+    <div id="descriptivo" className="max-[761px]:scroll-mt-4">
       <div className="empty:hidden [&>section:last-child_details]:border-b">
         <Inclusions program={program} media={media} />
         <Itinerary program={program} photos={itineraryPhotosOf(media)} whatsapp={whatsapp} />
@@ -138,7 +139,8 @@ export function DetailSections({ program, media, tours, passengerPhotos, related
       </div>
       <Experiences photos={passengerPhotos.map(({ url, alt, width, height, caption }) => ({ url, alt, width, height, caption }))} />
       <RelatedPrograms programs={relatedOf(relatedPrograms)} subtitle={program.relatedSubtitle} />
-      {!!blogPosts?.length && <MegaBlogSection posts={blogPosts} className={`${container} py-12 max-[760px]:py-8 print:hidden`} />}
+      <SocialProfilesStrip className={container} />
+      {!!blogPosts?.length && <MegaBlogSection posts={blogPosts} className={`${container} pb-12 max-[760px]:pb-8 print:hidden`} />}
       {conditions && <Conditions {...conditions} />}
     </div>
   );

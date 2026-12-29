@@ -199,6 +199,7 @@ test("renders a shared filtered URL with the public footer and all three card ac
   expect(html).toMatch(new RegExp(`<a\\b(?=[^>]*href="${escape(filteredHref)}")(?=[^>]*aria-label="Página anterior")`));
   expect(html).toMatch(new RegExp(`<a\\b(?=[^>]*href="${escape(filteredHref)}&pagina=3")(?=[^>]*aria-label="Página siguiente")`));
   expect(html).not.toMatch(/Mega Blog|<dialog|rel="preload"|wa\.me/);
+  expect(html).toContain("Síguenos en nuestras redes");
 });
 
 test.each([6, 7])("mounts the home in order and shows the break banner only after a 6th card that is not the last (%i cards)", async (size) => {
@@ -214,7 +215,8 @@ test.each([6, 7])("mounts the home in order and shows the break banner only afte
   const sections = ["Programas con Bloqueos de", "Respuesta rápida y viajes organizados", "Vista de Cusco", "Buscar viajes",
     "Tu próximo destino de venta", "Todas las salidas", "Afina tu búsqueda", "Oferta en el catálogo", "Oferta con contador", "Ordenar por",
     "Crucero por Perú 6", ...(size === 7 ? ['aria-label="Promoción entre resultados"', "Crucero por Perú 7"] : []),
-    "Tarifas sujetas", '>Ideas que inspiran mejores viajes</h2>', "ESTAMOS CERCA DE TU AGENCIA", "<footer", "Promoción de bienvenida"];
+    "Tarifas sujetas", "Síguenos en nuestras redes", '>Ideas que inspiran mejores viajes</h2>',
+    "ESTAMOS CERCA DE TU AGENCIA", "<footer", "Promoción de bienvenida"];
   const positions = sections.map((section) => html.indexOf(section));
   expect(positions[0]).toBeGreaterThanOrEqual(0);
   expect(positions).toEqual([...positions].sort((a, b) => a - b));

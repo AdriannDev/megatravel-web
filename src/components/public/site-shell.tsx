@@ -60,8 +60,8 @@ export function PublicShell({ children, contact, analytics, variant = "default" 
             <span>{homeCopy.utility[1]}</span>
           </div>
         </div>
-        <header className={`border-b border-home-border-subtle bg-home-surface text-home-navy${chrome}`}>
-          <div className={`${homeWidth} flex h-[75px] items-center justify-between gap-[15px] min-[761px]:h-[88px] min-[1101px]:gap-7`}>
+        <header className={`site-header h-(--site-header-height) border-b border-home-border-subtle bg-home-surface text-home-navy${chrome}`}>
+          <div className={`${homeWidth} flex h-full items-center justify-between gap-[15px] min-[1101px]:gap-7`}>
             <Link href="/" className={`${homeLink} shrink-0 min-[761px]:w-[210px]`}>
               <Image src="/megatravel-logo.png" alt="Mega Travel" width={1600} height={536}
                 sizes="(max-width: 760px) 141px, 126px" className="h-[47px] w-auto min-[761px]:h-[42px]" />

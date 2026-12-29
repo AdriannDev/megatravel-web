@@ -14,7 +14,7 @@
  * passive scroll listener throttled with `requestAnimationFrame`.
  */
 import { ArrowRight } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { safeHttpsUrl } from "../../../lib/content/format";
 import { formatMtpe } from "../../../lib/content/mtpe";
 import { buttonOrange, container } from ".";
@@ -32,26 +32,54 @@ export function ProgramNav({ title, code, sections, bookingUrl }: ProgramNavProp
   const ids = sections.map(({ id }) => id).join(" ");
   const [active, setActive] = useState(sections[0]?.id);
 
-  useEffect(() => {
+  const nav = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const bar = nav.current;
+    const main = bar?.closest("#detalle");
+    const header = main?.parentElement?.querySelector<HTMLElement>(":scope > .site-header");
     const order = ids.split(" ");
     let frame = 0;
-    function measure() {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        const passed = order.findLast((id) => (document.getElementById(id)?.getBoundingClientRect().top ?? Infinity) <= ACTIVE_TOP_PX);
-        setActive(passed ?? order[0]);
-      });
+    let previous = 0;
+    function update() {
+      frame = 0;
+      const passed = order.findLast((id) => (document.getElementById(id)?.getBoundingClientRect().top ?? Infinity) <= ACTIVE_TOP_PX);
+      setActive(passed ?? order[0]);
+      if (!bar || !header) return;
+      const { top, height } = bar.getBoundingClientRect();
+      const limit = header.offsetHeight;
+      const shift = height && getComputedStyle(header).position === "sticky"
+        ? Math.max(0, limit - Math.max(0, top)) : 0;
+      if (shift === previous) return;
+      previous = shift;
+      header.style.translate = shift ? `0 -${shift}px` : "";
+      header.inert = shift === limit;
     }
-    measure();
+    function measure() {
+      if (!frame) frame = requestAnimationFrame(update);
+    }
+    if (header) header.dataset.tracking = "";
+    update();
+    const observer = main && new ResizeObserver(measure);
+    if (main && observer) observer.observe(main);
+    window.addEventListener("resize", measure);
+    window.addEventListener("pageshow", measure);
     window.addEventListener("scroll", measure, { passive: true });
     return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", measure);
+      window.removeEventListener("pageshow", measure);
       window.removeEventListener("scroll", measure);
       cancelAnimationFrame(frame);
+      if (header) {
+        delete header.dataset.tracking;
+        header.style.translate = "";
+        header.inert = false;
+      }
     };
   }, [ids]);
 
   return (
-    <div className="sticky top-0 z-20 border-b border-home-ink-body bg-home-surface shadow-detail-sticky max-[760px]:hidden print:hidden">
+    <div ref={nav} className="sticky top-0 z-20 border-b border-home-ink-body bg-home-surface shadow-detail-sticky max-[761px]:hidden print:hidden">
       <div className={`${container} grid min-h-16 grid-cols-[minmax(0,1fr)_auto_minmax(135px,.6fr)] items-center gap-3 max-[1180px]:grid-cols-[minmax(0,1fr)_auto]`}>
         <div className="grid gap-[3px] py-2 max-[1180px]:hidden">
           <strong title={title} className="line-clamp-2 text-[13px] leading-tight text-home-ink">{title}</strong>

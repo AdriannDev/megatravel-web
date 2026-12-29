@@ -51,7 +51,7 @@ function mountTour(width = 1280, promotions = true, hiddenFirst = false) {
     },
   };
   const trigger = { focus: vi.fn(), closest: (selector: string) => selector === "#home-catalog-document" ? page : null };
-  const root = { style: { overflow: "auto" }, clientWidth: width, scrollHeight: 2400 };
+  const root = { style: { overflow: "auto" }, scrollPaddingTop: "0px", clientWidth: width, scrollHeight: 2400 };
   const body = { style: { overflow: "scroll" } };
   const modal = { open: false, showModal: vi.fn(() => { modal.open = true; }), close: vi.fn(() => { modal.open = false; }) };
   const box = { style: {} as Record<string, string>, offsetWidth: 332, offsetHeight: 220 };
@@ -172,6 +172,21 @@ test("uses the opener's page when Next keeps a hidden copy first and skips hidde
   resize(360);
   expect(textOf(dialog())).toContain("Paso 2 de 11");
   expect(textOf(dialog())).toContain("Busca un programa");
+  harness.unmount();
+});
+
+test.each([[360, 75], [1280, 88]])("reveals the search and its highlight below the sticky header at %i px", (width, height) => {
+  const { click, targets, viewport, root, highlight, harness } = mountTour(width);
+  root.scrollPaddingTop = height + "px";
+  viewport.scrollY = 200;
+  viewport.scrollBy.mockImplementation(({ top }) => { viewport.scrollY += top; });
+  targets.get("search")!.getBoundingClientRect = () => ({
+    left: 16, right: 344, width: 328, height: 60, top: 220 - viewport.scrollY, bottom: 280 - viewport.scrollY,
+  });
+  click("Cómo funciona");
+  click("Siguiente");
+  expect(220 - viewport.scrollY).toBeGreaterThan(height);
+  expect(parseFloat(highlight.style.top)).toBeGreaterThanOrEqual(height);
   harness.unmount();
 });
 

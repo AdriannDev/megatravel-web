@@ -19,17 +19,61 @@ test("lists only the given sections as anchors with the title, MTPE code and «R
   expect(markup).toMatch(/href="#salidas" aria-current="location"/);
   expect(markup).toMatch(/Grecia clásica[^]*MTPE-10038/);
   expect(markup).toMatch(/href="https:\/\/reservas\.example\.com\/10038"[^>]*>Reservar/);
-  expect(markup).toMatch(/class="[^"]*sticky[^"]*max-\[760px\]:hidden[^"]*print:hidden/);
+  expect(markup).toMatch(/class="[^"]*sticky[^"]*max-\[761px\]:hidden[^"]*print:hidden/);
 });
 
 test.each([null, "javascript:alert(1)"])("sends «Reservar» to the departures without a safe booking URL (%s)", (bookingUrl) => {
   expect(renderToStaticMarkup(<ProgramNav {...props} bookingUrl={bookingUrl} />)).toMatch(/href="#salidas"[^>]*>Reservar/);
 });
 
+test("pushes the header out on anchor load and restores it after scrolling, resizing or returning", () => {
+  const viewport = new EventTarget();
+  const header = { style: { translate: "" }, dataset: {}, inert: false, offsetHeight: 88 };
+  const main = { parentElement: { querySelector: () => header } };
+  const bounds = { top: 0, height: 65 };
+  const nav = { closest: () => main, getBoundingClientRect: () => bounds };
+  let resize = () => {};
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(update: () => void) { resize = update; }
+    observe() {}
+    disconnect() {}
+  });
+  vi.stubGlobal("getComputedStyle", () => ({ position: "sticky" }));
+  vi.stubGlobal("window", viewport);
+  vi.stubGlobal("document", { getElementById: () => null });
+  const frames: FrameRequestCallback[] = [];
+  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => frames.push(callback));
+  vi.stubGlobal("cancelAnimationFrame", vi.fn());
+  const harness = mountHooks(ProgramNav, props, (tree) => {
+    if (tree.props.ref) (tree.props.ref as { current: unknown }).current = nav;
+  });
+  const flush = () => harness.act(() => frames.splice(0).forEach((frame) => frame(0)));
+  expect(header.inert).toBe(true);
+  bounds.top = 34.5;
+  viewport.dispatchEvent(new Event("scroll"));
+  flush();
+  expect(header.style.translate).toBe("0 -53.5px");
+  expect(header.inert).toBe(false);
+  bounds.top = 210;
+  resize();
+  flush();
+  expect(header.style.translate).toBe("");
+  bounds.top = 0;
+  viewport.dispatchEvent(new Event("pageshow"));
+  flush();
+  expect(header.inert).toBe(true);
+  bounds.height = 0;
+  viewport.dispatchEvent(new Event("resize"));
+  flush();
+  expect(header.style.translate).toBe("");
+  expect(header.inert).toBe(false);
+  harness.unmount();
+});
+
 test("tracks the last section whose top passed 145 px on a passive, frame-throttled scroll listener", () => {
   const tops: Record<string, number> = { salidas: 60, incluye: 400, itinerario: 900 };
   let onScroll = () => {};
-  const addEventListener = vi.fn((_type: string, listener: () => void) => { onScroll = listener; });
+  const addEventListener = vi.fn((type: string, listener: () => void) => { if (type === "scroll") onScroll = listener; });
   const removeEventListener = vi.fn();
   const frames: FrameRequestCallback[] = [];
   vi.stubGlobal("window", { addEventListener, removeEventListener });

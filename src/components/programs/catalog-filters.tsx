@@ -241,7 +241,7 @@ export function CatalogFilters({ query: initial, rangeErrors, facets, total, cat
           {search.submit}<CatalogIcon name="search" size={16} className="max-[760px]:hidden" />
         </button>
       </form>
-      <section id="catalogo" aria-labelledby="catalog-title" className="relative isolate min-w-0 scroll-mt-10 pt-[35px] pb-10 text-home-ink-body before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:border-t before:border-home-catalog-line before:bg-home-bg before:[clip-path:inset(0_-100vmax)] before:shadow-[0_0_0_100vmax_var(--color-home-bg)] max-[760px]:pt-[26px] max-[760px]:pb-7">
+      <section id="catalogo" tabIndex={-1} aria-labelledby="catalog-title" className="relative isolate min-w-0 pt-[35px] pb-10 text-home-ink-body before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:border-t before:border-home-catalog-line before:bg-home-bg before:[clip-path:inset(0_-100vmax)] before:shadow-[0_0_0_100vmax_var(--color-home-bg)] max-[760px]:pt-[26px] max-[760px]:pb-7">
         <div className="mb-[25px] flex items-end justify-between gap-5 max-[760px]:mb-5 max-[760px]:flex-wrap max-[760px]:gap-[9px]">
           <div>
             <p className="flex items-center gap-2 text-[10px] leading-[1.3] font-[780] tracking-[0.17em] text-home-muted">{catalog.eyebrow}</p>
@@ -278,7 +278,7 @@ export function CatalogFilters({ query: initial, rangeErrors, facets, total, cat
           <CatalogTour hydrated={hydrated} />
         </div>
         <div className="grid min-w-0 items-start gap-5 max-[760px]:block min-[761px]:grid-cols-[220px_minmax(0,1fr)] min-[761px]:gap-[17px] min-[1141px]:grid-cols-[270px_minmax(0,1fr)] min-[1141px]:gap-[26px]">
-          <aside data-tour="filters" aria-label="Filtros del catálogo" className="min-w-0 min-[761px]:sticky min-[761px]:top-12 min-[761px]:max-h-[calc(100dvh-4rem)] min-[761px]:overflow-y-auto min-[761px]:rounded-home-lg min-[761px]:border min-[761px]:border-home-panel-border min-[761px]:bg-home-surface min-[761px]:[scrollbar-width:thin]">
+          <aside data-tour="filters" aria-label="Filtros del catálogo" className="min-w-0 min-[761px]:sticky min-[761px]:top-[calc(var(--site-header-offset)+1rem)] min-[761px]:max-h-[calc(100dvh-var(--site-header-offset)-2rem)] min-[761px]:overflow-y-auto min-[761px]:rounded-home-lg min-[761px]:border min-[761px]:border-home-panel-border min-[761px]:bg-home-surface min-[761px]:[scrollbar-width:thin]">
             {modal ? <dialog aria-labelledby="catalog-dialog-title" ref={(element) => { if (element && !element.open) element.showModal(); }}
               onClose={() => { price.flush(); setModal(false); trigger.current?.focus(); }}
               className="fixed inset-x-0 top-auto bottom-0 m-0 max-h-[90dvh] w-full max-w-none overflow-y-auto rounded-t-[15px] bg-home-surface px-[22px] pt-[25px] pb-[max(18px,env(safe-area-inset-bottom))] text-home-ink shadow-home-modal backdrop:bg-home-backdrop/60 [&_details]:px-0 [&_fieldset]:px-0">
