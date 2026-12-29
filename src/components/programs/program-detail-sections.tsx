@@ -7,6 +7,7 @@ import type { ProgramJson } from "../../lib/content/export";
 import { formatUsd, safeHttpsUrl } from "../../lib/content/format";
 import { formatMtpe } from "../../lib/content/mtpe";
 import { MegaBlogSection } from "../promo/mega-blog-section";
+import { SocialProfilesStrip } from "../public/social-profiles-strip";
 import { buttonOrange, buttonOutline, container, eyebrow, focusRing, photoTag } from "./detail";
 import { Carousel } from "./detail/carousel";
 import { ItineraryDialogButton, ItineraryTimeline, SupplementsDialogButton } from "./detail/detail-dialogs";
@@ -138,7 +139,8 @@ export function DetailSections({ program, media, tours, passengerPhotos, related
       </div>
       <Experiences photos={passengerPhotos.map(({ url, alt, width, height, caption }) => ({ url, alt, width, height, caption }))} />
       <RelatedPrograms programs={relatedOf(relatedPrograms)} subtitle={program.relatedSubtitle} />
-      {!!blogPosts?.length && <MegaBlogSection posts={blogPosts} className={`${container} py-12 max-[760px]:py-8 [#relacionados+&]:pt-2 print:hidden`} />}
+      <SocialProfilesStrip className={container} />
+      {!!blogPosts?.length && <MegaBlogSection posts={blogPosts} className={`${container} pb-12 max-[760px]:pb-8 print:hidden`} />}
       {conditions && <Conditions {...conditions} />}
     </div>
   );

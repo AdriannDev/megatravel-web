@@ -64,6 +64,7 @@ export const homeCopy = {
     empty: { title: "No encontramos programas", description: "Prueba otro destino, ajusta las fechas o limpia los filtros.", action: "Limpiar filtros" },
     rateNote: "Tarifas sujetas a disponibilidad y condiciones de cada programa. Confirma el precio vigente con un asesor antes de reservar.",
   },
+  socialHeading: "Síguenos en nuestras redes",
   blog: {
     eyebrow: "MEGA BLOG", title: "Ideas que inspiran mejores viajes",
     description: "Conoce las novedades, destinos y oportunidades que Mega Travel tiene para tus pasajeros.",

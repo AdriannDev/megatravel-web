@@ -13,6 +13,7 @@ import { PromoBannerStrip } from "../components/promo/promo-banner-strip";
 import { PromoPopup } from "../components/promo/promo-popup";
 import { HeroBenefits } from "../components/public/hero-benefits";
 import { PublicShell } from "../components/public/site-shell";
+import { SocialProfilesStrip } from "../components/public/social-profiles-strip";
 import { homeCopy } from "../lib/content/home-copy";
 import { listPublishedCatalog } from "../lib/content/public-catalog";
 import { buildCatalogHref, hasCatalogFilters, parseCatalogParams, type RawCatalogParams } from "../lib/content/public-catalog-params";
@@ -164,7 +165,8 @@ async function CatalogPage({ searchParams }: HomePageProps) {
             )}
           </CatalogFilters>
         )}
-        <MegaBlogSection posts={posts ?? []} />
+        <SocialProfilesStrip />
+        <MegaBlogSection posts={posts ?? []} className="pb-[46px] max-[641px]:pb-[38px]" />
       </PublicShell>
       <PromoPopup banners={banners?.popup ?? []} />
     </div>

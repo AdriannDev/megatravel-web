@@ -60,6 +60,14 @@
   --color-home-whatsapp: #25d366;
   --color-home-whatsapp-hover: #20bd5a;
 
+  --color-home-social-ink: #0b2a4a;
+  --color-home-facebook: #0866ff;
+  --background-image-home-instagram: linear-gradient(45deg, #feda75 0%, #fa7e1e 25%, #d62976 55%, #962fbf 80%, #4f5bd5 100%);
+  --color-home-tiktok-cyan: #25f4ee;
+  --color-home-tiktok-red: #fe2c55;
+  --color-home-youtube: #ff0000;
+  --color-home-linkedin: #0a66c2;
+
   --radius-home-sm: 5px;
   --radius-home-md: 7px;
   --radius-home-card: 9px;
@@ -396,6 +404,14 @@
   }
   /* Land the first section exactly below its nav, even while the taller header is visible. */
   #detalle #salidas { scroll-margin-top: min(0px, calc(var(--program-nav-height) - var(--site-header-offset))); }
+}
+
+@media screen {
+  #descriptivo > :is(#experiencias, #relacionados):has(+ #redes) { padding-bottom: 0; }
+}
+@media screen and (width < 760px) {
+  /* El carrusel conserva 16 px sobre la paginación aunque se oculte la pista. */
+  #relacionados + #redes { margin-top: 4px; }
 }
 
 /* Spec 017 UX6 and UX12: smooth anchor scrolling on the program page unless reduced motion; print without chrome. */

@@ -88,7 +88,7 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllEnvs());
 
-test.each([true, false])("puts Mega Blog before conditions with related programs present: %s", async (related) => {
+test.each([true, false])("puts social profiles and Mega Blog before conditions with related programs present: %s", async (related) => {
   loadDetail.mockResolvedValue({ ...minimal, program, relatedPrograms: related ? [{
     program: { ...program, code: 10039 }, detailHref: "/programas/10039", departuresHref: "/programas/10039#salidas",
   }] : [] });
@@ -98,8 +98,8 @@ test.each([true, false])("puts Mega Blog before conditions with related programs
   }]);
   const markup = await renderPage();
   const sections = [...markup.matchAll(/<section [^>]*aria-labelledby="([^"]+)"/g)].map(([, id]) => id);
-  expect(sections.slice(related ? -3 : -2)).toEqual([
-    ...(related ? ["relacionados-titulo"] : []), "megablog-title", "condiciones-titulo",
+  expect(sections.slice(related ? -4 : -3)).toEqual([
+    ...(related ? ["relacionados-titulo"] : []), "redes-titulo", "megablog-title", "condiciones-titulo",
   ]);
   expect(markup).toMatch(/<section aria-labelledby="megablog-title"[^>]*print:hidden[^>]*>[^]*Guía de Cusco/);
   expect(markup).not.toContain('href="#megablog');
@@ -110,6 +110,7 @@ test.each(["empty", "failed"])("keeps the program and conditions without an %s b
   if (state === "failed") vi.mocked(getPublicMegaBlogPosts).mockRejectedValueOnce(new Error("Private blog trace"));
   const markup = await renderPage();
   expect(markup).toContain(program.title);
+  expect(markup).toContain("Síguenos en nuestras redes");
   expect(markup).toContain('id="condiciones"');
   expect(markup).not.toMatch(/megablog-|Private blog trace/);
 });

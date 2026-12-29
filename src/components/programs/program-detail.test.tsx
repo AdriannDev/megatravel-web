@@ -105,17 +105,17 @@ test("023 R12: omits the country column when empty and labels the dash in a mixe
   expect(mixed).toContain("· Grecia");
 });
 
-test("only shortens the blog's top padding directly after related programs", () => {
+test.each([true, false])("keeps the gap before the blog on the social strip with related programs present: %s", (related) => {
   const blogPosts = [{ guid: "1", title: "Grecia", summary: "Guía", category: "Europa", articleUrl: booking,
     publishedAt: new Date("2026-11-27"), imageUrl: photo.url }];
-  const html = render({ blogPosts });
+  const html = render({ blogPosts, relatedPrograms: related ? complete.relatedPrograms : [] });
+  expect(html.includes('id="relacionados"')).toBe(related);
+  const strip = between(html, 'id="redes"', ">");
+  expect(strip).toContain("my-5 min-[761px]:my-7");
   expect(html).toContain('</section><section aria-labelledby="megablog-title"');
   const blog = between(html, 'aria-labelledby="megablog-title"', ">");
-  expect(blog).toContain("[#relacionados+&amp;]:pt-2");
-  expect(blog).toContain("py-12 max-[760px]:py-8");
-  const alone = render({ blogPosts, relatedPrograms: [] });
-  expect(alone).not.toContain('id="relacionados"');
-  expect(between(alone, 'aria-labelledby="megablog-title"', ">")).toContain("py-12 max-[760px]:py-8");
+  expect(blog).toContain("pb-12 max-[760px]:pb-8");
+  expect(blog).not.toMatch(/p[ty]-/);
 });
 
 test("026 R16: floats a desktop-only quote for this program only with WhatsApp configured", () => {
@@ -372,7 +372,7 @@ test("024 R3 and R4 keep itinerary photos widescreen and related covers square a
   const itinerary = between(html, 'id="itinerario"', 'id="tarifas"');
   expect(itinerary).toMatch(/aspect-video[^>]*><img[^>]*object-cover/);
   expect(itinerary).not.toMatch(/:aspect-/);
-  const related = between(html, 'id="relacionados"', 'id="condiciones"');
+  const related = between(html, 'id="relacionados"', "</section>");
   expect(related.match(/aspect-square[^>]*><img[^>]*object-cover/g)).toHaveLength(8);
 });
 
@@ -383,7 +383,7 @@ test("024 R5 prints the cover and complete cards with eagerly loaded images", ()
   expect(cover).not.toContain("print:hidden");
   const tours = between(html, 'id="opcionales"', 'id="experiencias"');
   expect(tours).toMatch(/<p title="Visita guiada"[^>]*print:line-clamp-none/);
-  for (const section of [tours, between(html, 'id="relacionados"', 'id="condiciones"')]) {
+  for (const section of [tours, between(html, 'id="relacionados"', "</section>")]) {
     expect(section).toMatch(/<article[^>]*break-inside-avoid[^>]*print:overflow-visible/);
     expect(section).toContain('loading="eager"');
     expect(section).not.toContain('loading="lazy"');
@@ -410,7 +410,7 @@ test("026 R6: leaves one gap before related programs with or without passenger p
 });
 
 test("links both the title and details of up to eight related programs to their pages", () => {
-  const html = between(render(), 'id="relacionados"', 'id="condiciones"');
+  const html = between(render(), 'id="relacionados"', "</section>");
   expect(html).toContain("Más rutas por el Mediterráneo");
   expect(html.match(/<article/g)).toHaveLength(8);
   expect(html).toContain('href="/programas/20007"');
@@ -423,7 +423,7 @@ test("links both the title and details of up to eight related programs to their 
 
 test("uses the same safe external destination for both links regardless of the departures URL", () => {
   const external = { ...card(20000), detailHref: "https://example.com/viaje", departuresHref: "" };
-  const html = between(render({ relatedPrograms: [external, { ...card(20001), detailHref: "javascript:void(0)" }] }), 'id="relacionados"', 'id="condiciones"');
+  const html = between(render({ relatedPrograms: [external, { ...card(20001), detailHref: "javascript:void(0)" }] }), 'id="relacionados"', "</section>");
   expect(html.match(/href="https:\/\/example.com\/viaje"/g)).toHaveLength(2);
   expect(html.match(/target="_blank" rel="noopener noreferrer"/g)).toHaveLength(2);
   expect(html).not.toContain("Relacionado 20001");
