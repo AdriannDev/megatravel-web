@@ -31,7 +31,7 @@ test("pushes the header out on anchor load and restores it after scrolling, resi
   const header = { style: { translate: "" }, dataset: {}, inert: false, offsetHeight: 88 };
   const main = { parentElement: { querySelector: () => header } };
   const bounds = { top: 0, height: 65 };
-  const nav = { closest: () => main, getBoundingClientRect: () => bounds };
+  const nav = { dataset: {}, closest: () => main, getBoundingClientRect: () => bounds };
   let resize = () => {};
   vi.stubGlobal("ResizeObserver", class {
     constructor(update: () => void) { resize = update; }
@@ -49,24 +49,36 @@ test("pushes the header out on anchor load and restores it after scrolling, resi
   });
   const flush = () => harness.act(() => frames.splice(0).forEach((frame) => frame(0)));
   expect(header.inert).toBe(true);
+  expect(header.dataset).toHaveProperty("pushed");
+  expect(nav.dataset).toHaveProperty("stuck");
+  bounds.top = -12;
+  viewport.dispatchEvent(new Event("scroll"));
+  flush();
+  expect(nav.dataset).not.toHaveProperty("stuck");
   bounds.top = 34.5;
   viewport.dispatchEvent(new Event("scroll"));
   flush();
   expect(header.style.translate).toBe("0 -53.5px");
   expect(header.inert).toBe(false);
+  expect(header.dataset).toHaveProperty("pushed");
+  expect(nav.dataset).not.toHaveProperty("stuck");
   bounds.top = 210;
   resize();
   flush();
   expect(header.style.translate).toBe("");
+  expect(header.dataset).not.toHaveProperty("pushed");
   bounds.top = 0;
   viewport.dispatchEvent(new Event("pageshow"));
   flush();
   expect(header.inert).toBe(true);
+  expect(nav.dataset).toHaveProperty("stuck");
   bounds.height = 0;
   viewport.dispatchEvent(new Event("resize"));
   flush();
   expect(header.style.translate).toBe("");
   expect(header.inert).toBe(false);
+  expect(header.dataset).not.toHaveProperty("pushed");
+  expect(nav.dataset).not.toHaveProperty("stuck");
   harness.unmount();
 });
 

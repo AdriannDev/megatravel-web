@@ -77,6 +77,9 @@
   --shadow-home-card: 0 2px 4px #102b4e03;
   --shadow-home-flash: 0 8px 26px #ff742073, 0 3px 9px #ff742042;
   --shadow-home-banner: 0 3px 12px #051d2e12;
+  --shadow-home-sticky: 0 2px 5px #072d5b14, 0 10px 24px -6px #072d5b29;
+  --color-home-sticky: rgb(255 255 255 / 88%);
+  --blur-home-sticky: 16px;
   --shadow-home-modal: 0 20px 100px #00133050;
   --shadow-home-whatsapp: 0 8px 24px #25d36659, 0 2px 8px #051d2e1f;
 
@@ -170,7 +173,6 @@
   --color-detail-last-seats-ink: #7f5200;
   --color-detail-selected-row: #f0f5ff;
   --color-detail-dialog-backdrop: rgba(5, 29, 46, .55);
-  --shadow-detail-sticky: 0 4px 12px rgba(21, 45, 73, .05);
   --shadow-detail-dialog: 0 22px 66px rgba(5, 29, 46, .24);
   --shadow-detail-mobile-bar: 0 -6px 20px rgba(21, 45, 73, .08);
   --shadow-detail-media-card: 0 4px 18px rgba(5, 29, 46, .16);
@@ -393,6 +395,32 @@
     position: sticky;
     top: 0;
     z-index: 19;
+  }
+  /* Both bars stay opaque and shadowless while the section nav pushes the header away. */
+  .site-header[data-stuck]:not([data-pushed]),
+  .program-nav[data-stuck] {
+    box-shadow: var(--shadow-home-sticky);
+    @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+      @media not (prefers-reduced-transparency: reduce) {
+        background-color: var(--color-home-sticky);
+        -webkit-backdrop-filter: blur(var(--blur-home-sticky)) saturate(110%);
+        backdrop-filter: blur(var(--blur-home-sticky)) saturate(110%);
+      }
+    }
+  }
+  /* Keep the secondary labels and active underline legible over dark photos. */
+  .site-header[data-stuck] .text-home-nav-muted:not(:hover),
+  .program-nav[data-stuck] .text-home-catalog-muted {
+    color: var(--color-home-sort-ink);
+  }
+  .site-header[data-stuck] [aria-current="page"]::after {
+    background-color: var(--color-home-orange-active);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .site-header:not([data-pushed]),
+    .program-nav[data-stuck] {
+      transition: background-color 160ms ease-out, box-shadow 160ms ease-out;
+    }
   }
 }
 @media screen and (width >= 761px) {
