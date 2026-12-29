@@ -182,7 +182,7 @@ describe("Ga4Analytics", () => {
     browser.location = new URL(program.canonicalUrl);
     const loader = mount(program);
     loadHandler(loader.tree)(new Event("load"));
-    const accordion = { open: false };
+    const accordion = { open: false, removeAttribute: vi.fn() };
     Object.assign(document, { getElementById: (id: string) => id === "itinerario"
       ? { querySelector: () => accordion, scrollIntoView: vi.fn() } : null });
     const focus = mountHooks(DetailFocus, { code: program.mtpe });

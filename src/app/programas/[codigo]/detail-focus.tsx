@@ -5,6 +5,8 @@ import { useEffect } from "react";
 export function DetailFocus({ code }: { code: number }) {
   useEffect(() => {
     let openedForPrint: HTMLDetailsElement[] = [];
+    let cancelArrival: (() => void) | undefined;
+    let restoreConditionsSpace: (() => void) | undefined;
     function beforePrint() {
       openedForPrint.push(...document.querySelectorAll<HTMLDetailsElement>("#detalle details:not([open])"));
       for (const item of openedForPrint) item.open = true;
@@ -14,13 +16,65 @@ export function DetailFocus({ code }: { code: number }) {
       openedForPrint = [];
     }
 
+    function scrollToSection(target: HTMLElement, event?: Event) {
+      const align = () => {
+        if (target.id === "condiciones") {
+          // A short last section can reach the end of the page before it clears the header.
+          const root = document.documentElement;
+          const scrollPadding = Number.parseFloat(getComputedStyle(root).scrollPaddingTop) || 0;
+          const section = getComputedStyle(target);
+          const scrollMargin = Number.parseFloat(section.scrollMarginTop) || 0;
+          const missing = Math.ceil(target.getBoundingClientRect().top + window.scrollY +
+            root.clientHeight - root.scrollHeight - scrollPadding - scrollMargin);
+          if (missing > 0) {
+            const originalPadding = target.style.paddingBottom;
+            restoreConditionsSpace ??= () => { target.style.paddingBottom = originalPadding; };
+            target.style.paddingBottom = `${Number.parseFloat(section.paddingBottom) + missing}px`;
+          }
+        }
+        target.scrollIntoView({ block: "start" });
+      };
+      if (event) {
+        align();
+        return;
+      }
+
+      // Hydration can shorten the departures list and move anchors after this effect.
+      // Let the updated layout paint before scrolling, including in reduced-motion mode.
+      const pending = new AbortController();
+      let frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(() => {
+          pending.abort();
+          cancelArrival = undefined;
+          align();
+        });
+      });
+      const cancel = () => {
+        cancelAnimationFrame(frame);
+        pending.abort();
+        cancelArrival = undefined;
+      };
+      cancelArrival = cancel;
+      const options = { passive: true, signal: pending.signal };
+      window.addEventListener("wheel", cancel, options);
+      window.addEventListener("pointerdown", cancel, options);
+      window.addEventListener("touchmove", cancel, options);
+      window.addEventListener("keydown", (key) => {
+        if (/^(ArrowUp|ArrowDown|PageUp|PageDown|Home|End| )$/.test(key.key)) cancel();
+      }, options);
+    }
+
     function focusHeading(event?: Event) {
+      if (event) cancelArrival?.();
       const { hash } = window.location;
       if (hash && hash !== "#salidas" && hash !== "#detalle-programa") {
         const target = document.getElementById(decodeURIComponent(hash.slice(1)));
         const details = target?.querySelector<HTMLDetailsElement>(":scope > div > details");
-        if (details) details.open = true;
-        if (!event || details) target?.scrollIntoView({ block: "start" });
+        if (details) {
+          details.open = true;
+          details.removeAttribute("data-anchor-pending");
+        }
+        if (target && (!event || details || target.id === "condiciones")) scrollToSection(target, event);
         return;
       }
 
@@ -33,7 +87,7 @@ export function DetailFocus({ code }: { code: number }) {
         heading.tabIndex = -1;
         heading.classList.add("focus-visible:outline-2", "focus-visible:outline-offset-2", "focus-visible:outline-home-navy");
       }
-      if (hash) target.scrollIntoView({ block: "start" });
+      if (hash) scrollToSection(target, event);
       heading.focus({ preventScroll: true });
     }
 
@@ -50,6 +104,8 @@ export function DetailFocus({ code }: { code: number }) {
     window.addEventListener("beforeprint", beforePrint);
     window.addEventListener("afterprint", afterPrint);
     return () => {
+      cancelArrival?.();
+      restoreConditionsSpace?.();
       window.removeEventListener("hashchange", focusHeading);
       window.removeEventListener("click", repeatAnchor);
       window.removeEventListener("beforeprint", beforePrint);

@@ -60,7 +60,7 @@ function mount(overrides: Partial<typeof props> = {}, layout: { height: number; 
     const button = queryByName(tree, /^Ver /, "button");
     (refs[0].props.ref as { current: unknown }).current = box(layout.height);
     (refs[1].props.ref as { current: unknown }).current = {
-      ...box(bottom + (button ? 68 : 0)), firstElementChild: { ...box(bottom), children: groups },
+      ...box(bottom + (button ? 68 : 0)), firstElementChild: { ...box(bottom), children: groups, removeAttribute: vi.fn() },
     };
   }, ["Calendar", "DepartureRow"]);
   return { harness, listeners, target, fonts };
@@ -76,10 +76,15 @@ test("introduces the departures with years, count and the price condition of the
   expect(markup).not.toContain("Agotado");
 });
 
-test("shows every month in the server markup so the list works without JavaScript", () => {
+test("keeps future months in the server markup and hides them only on script-enabled screens before hydration", () => {
   const markup = renderToStaticMarkup(<DeparturesCalendar {...props} />);
   expect(markup.match(/<article/g)).toHaveLength(4);
   expect(markup).toMatch(/Enero 2027[^]*2 salidas[^]*Abril 2027[^]*1 salida[^]*Febrero 2028/);
+  const { harness } = mount();
+  const list = (tree: Element) => findAll(tree, (element) => element.props.id === "lista-salidas")[0];
+  expect(markup).toContain('id="lista-salidas" data-unmeasured=""');
+  expect(markup).toContain("[@media(scripting:enabled)]:[&amp;[data-unmeasured]&gt;div+div]:hidden");
+  expect(list(harness.render()).props["data-unmeasured"]).toBeUndefined();
 });
 
 test("R12 uses distinct flag gradients for departures with the same campaign", () => {
@@ -276,6 +281,8 @@ test("summarizes the dates by month with chips that link to their rows", () => {
 });
 
 test("starts collapsed on small screens and sends a chosen date to the calendar", () => {
+  const markup = renderToStaticMarkup(<DepartureDateSummary departures={props.departures} />);
+  expect(markup).toContain("max-[760px]:[@media(scripting:enabled)]:hidden");
   stubMatchMedia(["(max-width: 760px)"]);
   const dispatchEvent = vi.fn();
   vi.stubGlobal("window", { dispatchEvent });
