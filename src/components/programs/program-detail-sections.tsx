@@ -163,7 +163,7 @@ function ServiceList({ title, items, icon, tone, divided }: { title: string; ite
 function AccordionSection({ id, kicker, title, children }: { id: string; kicker: string; title: string; children: ReactNode }) {
   return (
     <Section id={id} padding="">
-      <details className="group border-t border-home-border">
+      <details data-anchor-pending="" className="group border-t border-home-border [@media(scripting:enabled)]:[section:target_&[data-anchor-pending]::details-content]:[content-visibility:visible]">
         <summary className={`flex cursor-pointer list-none items-center justify-between gap-4 py-6 max-[760px]:py-5
           hover:bg-home-bg [&::-webkit-details-marker]:hidden print:break-after-avoid print:focus-visible:outline-none ${focusRing}`}>
           <SectionHeading id={id} kicker={kicker} title={title} />

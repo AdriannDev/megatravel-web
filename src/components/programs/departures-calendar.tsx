@@ -17,8 +17,8 @@
  * Side by side, whole rows from later months, then the closest earlier dates, fill the remaining height.
  * «Ver las N salidas» expands the list in date order. A row shows «N cupos disponibles» only for non-null quotas and a
  * «Disponible» or «Últimos cupos» badge, never «Agotado». A calendar day selects its departure; a summary chip
- * (a `#salida-…` link) also changes the calendar month and focuses the row. Without JavaScript (and before
- * hydration) the list shows every month, so all departures stay reachable.
+ * (a `#salida-…` link) also changes the calendar month and focuses the row. Without JavaScript the list
+ * shows every month, so all departures stay reachable.
  */
 import { AlertTriangle, ArrowRight, CalendarDays, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -200,6 +200,8 @@ function DepartureRow({ row, selected, reserveUrl, quoteUrl }: { row: Row; selec
 /** Measure the real list before paint, including heading gaps, card borders and the toggle if needed. */
 function measureRows(calendar: HTMLElement, column: HTMLElement, forwardMonths: number, total: number) {
   const list = column.firstElementChild!;
+  // Include every month in the measurement before paint. The render then keeps only those that fit.
+  list.removeAttribute("data-unmeasured");
   const bottom = calendar.getBoundingClientRect().bottom;
   const listBottom = list.getBoundingClientRect().bottom;
   if (listBottom <= bottom) return total;
@@ -306,6 +308,7 @@ export function DeparturesCalendar({ code, title, departures, bookingUrl, whatsa
   }
 
   const { showAll, limit } = view;
+  const unmeasured = !showAll && limit === undefined && months.length > 1;
   const start = rows.indexOf(chosen[0]);
   const shown = showAll ? rows : [...rows.slice(start), ...rows.slice(0, start).reverse()].slice(0, limit);
   const reserveUrl = safeHttpsUrl(bookingUrl);
@@ -321,7 +324,8 @@ export function DeparturesCalendar({ code, title, departures, bookingUrl, whatsa
               onSelect={(row) => setView({ month: row.month, selectedId: row.id, showAll: false })} />
           </div>
           <div ref={column} className="grid min-w-0 gap-6">
-            <div id="lista-salidas" className="grid min-w-0 gap-6">
+            <div id="lista-salidas" data-unmeasured={unmeasured ? "" : undefined}
+              className="grid min-w-0 gap-6 [@media(scripting:enabled)]:[&[data-unmeasured]>div+div]:hidden print:[&>div+div]:block!">
               {Array.from(groupByMonth(shown), ([key, group]) => {
                 const total = groups.get(key)!.length;
                 const count = group.length < total ? `${group.length} de ${total} salidas` : plural(total, "salida", "salidas");
@@ -344,7 +348,7 @@ export function DeparturesCalendar({ code, title, departures, bookingUrl, whatsa
             {months.length > 1 && limit !== rows.length && (
               <button type="button" aria-controls="lista-salidas" aria-expanded={showAll}
                 onClick={() => setView({ month, selectedId: selected?.id, showAll: !showAll })}
-                className={`inline-flex min-h-11 items-center gap-2 justify-self-start text-sm font-semibold text-home-blue underline-offset-4 hover:underline print:hidden ${focusRing}`}>
+                className={`inline-flex min-h-11 items-center gap-2 justify-self-start text-sm font-semibold text-home-blue underline-offset-4 hover:underline print:hidden ${focusRing} ${unmeasured ? "[@media(scripting:enabled)]:invisible" : ""}`}>
                 {showAll ? "Ver menos salidas" : `Ver las ${rows.length} salidas de ${yearsOf(rows)}`}
                 <ArrowRight aria-hidden="true" size={16} className={showAll ? "-rotate-90" : "rotate-90"} />
               </button>
@@ -371,7 +375,7 @@ export function DepartureDateSummary({ departures }: { departures: readonly Depa
         <ChevronDown aria-hidden="true" size={21} className={`ml-auto shrink-0 transition-transform motion-reduce:transition-none ${expanded ? "" : "-rotate-90"}`} />
       </button>
       {expanded && (
-        <div id="resumen-salidas" className="px-5 pb-4 pt-[15px] @max-[260px]:px-3">
+        <div id="resumen-salidas" className={`px-5 pb-4 pt-[15px] @max-[260px]:px-3 ${opened === undefined ? "max-[760px]:[@media(scripting:enabled)]:hidden" : ""}`}>
           <p className={`${eyebrow} pb-2 text-xs!`}>Salidas {firstYear}</p>
           {Array.from(groupByMonth(rows), ([month, group]) => (
             <div key={month} className="grid grid-cols-[144px_minmax(0,1fr)] items-center border-t border-home-border py-1.5 @max-[252px]:grid-cols-1 @max-[252px]:gap-1.5">
