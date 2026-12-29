@@ -26,6 +26,12 @@ function render(raw: RawCatalogParams, price = facets.price) {
     .replaceAll("&amp;", "&");
 }
 
+test("labels both read-only amounts separately, including five-digit prices", () => {
+  const html = render({}, { min: 1000, max: 12300 });
+  expect(html).toMatch(/<dt[^>]*>Mínimo<\/dt><dd[^>]*>USD 1,000<\/dd>/);
+  expect(html).toMatch(/<dt[^>]*>Máximo<\/dt><dd[^>]*>USD 12,300<\/dd>/);
+});
+
 test("places native price fields after the dates in the GET form and keeps both bounds across catalog actions", () => {
   const html = render(both);
   expect(html).toMatch(/Fecha de salida.*Precio por persona.*USD 2,000.*USD 4,000.*Aplicar filtros/);

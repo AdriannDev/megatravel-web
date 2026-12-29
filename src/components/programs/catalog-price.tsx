@@ -63,8 +63,8 @@ export function CatalogPrice({ limits: { min, max }, bounds, edit, cancel, hydra
   const high = clamp(bounds.precioMax ?? max);
   const position = (value: number) => (value - min) / (max - min);
   // Leave one full touch target between native thumb centres, even when the prices coincide.
-  const left = `calc((100% - 88px) * ${position(low)} + 33px)`;
-  const right = `calc((100% - 88px) * ${1 - position(high)} + 33px)`;
+  const left = `calc((100% - 88px) * ${position(low)} + 22px)`;
+  const right = `calc((100% - 88px) * ${1 - position(high)} + 22px)`;
 
   function handle(lower: boolean) {
     const value = lower ? low : high;
@@ -98,13 +98,18 @@ export function CatalogPrice({ limits: { min, max }, bounds, edit, cancel, hydra
   }
 
   const dot = "pointer-events-none absolute top-1/2 size-[18px] -translate-y-1/2 rounded-full border-[3px] border-home-blue bg-home-surface outline-offset-2 outline-home-navy";
-  return <fieldset data-tour="range" className="grid min-w-0 gap-2.5 border-b border-home-border-subtle px-4 pb-4 text-xs max-[760px]:text-[13px]">
-    <legend className="mb-2.5 pt-4 font-bold">Precio por persona</legend>
-    <div className="flex flex-wrap justify-between gap-x-1 font-semibold tabular-nums">
-      <span>{formatUsd(low)}</span><span>{formatUsd(high)}</span>
-    </div>
-    {hydrated ? <div className="relative -mx-3 h-11 touch-pan-y">
-      <div className="absolute inset-x-[33px] top-5 h-1 rounded-full bg-home-border" />
+  return <fieldset data-tour="range" className="grid min-w-0 border-b border-home-border-subtle px-4 text-xs max-[760px]:text-[13px]">
+    <legend className="mb-2 pt-3.5 font-bold">Precio por persona</legend>
+    <dl className="grid grid-cols-2 gap-2 text-center">
+      {([["Mínimo", low], ["Máximo", high]] as const).map(([label, value]) => (
+        <div key={label} className="rounded-home-md border border-home-tab-border bg-home-bg py-1">
+          <dt className="text-[11px] leading-[14px] text-home-muted">{label}</dt>
+          <dd className="font-semibold text-home-ink tabular-nums">{formatUsd(value)}</dd>
+        </div>
+      ))}
+    </dl>
+    {hydrated ? <div className="relative -mx-3.5 h-11 touch-pan-y">
+      <div className="absolute inset-x-[22px] top-5 h-1 rounded-full bg-home-border" />
       <div className="absolute top-5 h-1 bg-home-blue" style={{ left, right }} />
       {handle(true)}
       {handle(false)}
