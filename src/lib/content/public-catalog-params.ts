@@ -97,6 +97,7 @@ export type CatalogPageResult = {
   facets: CatalogFacetOptions;
   /** Spec 005 §11.2 (R13): card image of each program of `items` that has one, by MTPE code; never internal UUIDs. */
   cardImages?: Record<number, ProgramCardImage>;
+  cardContentPortalUrls?: Record<number, string>;
   cardDepartures?: Record<number, { offer: ProgramJson["departures"][number]; nextDate: string }>;
   rangeErrors?: CatalogRangeErrors;
 };

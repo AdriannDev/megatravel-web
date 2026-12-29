@@ -191,6 +191,7 @@ test("links accept only HTTPS, social content offers only Enlace and documents e
   }
   expect(card("social")).not.toContain("Automático");
   expect(card("social")).not.toContain(">Subir");
+  expect(card("social")).toContain("También es el destino de «Descargar descriptivo» en la tarjeta del catálogo.");
 
   link().onChange({ currentTarget: { value: "http://drive.example.test/kit" } });
   named("Guardar enlace de Contenido para redes").onClick?.();

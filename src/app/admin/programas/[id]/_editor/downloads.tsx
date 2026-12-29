@@ -121,6 +121,7 @@ function DownloadCard({ programId, kind, label, accept, type, saved, editing, ch
   return <Tag data-download={kind} aria-labelledby={id} className="grid min-w-0 content-start gap-3 rounded-xl border border-mt-border bg-white p-4">
     <Heading id={id} className={conditions ? "text-sm font-extrabold text-mt-ink" : "text-xs font-extrabold text-mt-ink"}>{label}</Heading>
     {conditions && <p className="text-xs text-mt-secondary">Sube o enlaza el documento completo de este programa</p>}
+    {kind === "social" && <p className="text-xs text-mt-secondary">También es el destino de «Descargar descriptivo» en la tarjeta del catálogo.</p>}
     {editing && <div role="group" aria-label={`Modo de ${label}`} className={`${segmented} ${conditions ? "max-w-md" : ""}`}>
       {(["auto", "upload", "link"] as const).map((key) => (type || key === "link") &&
         <button key={key} type="button" aria-pressed={mode === key} className={segmentedItem} disabled={blocked}

@@ -21,6 +21,7 @@ export type ProgramCardProps = {
   departuresHref: string;
   detailHref: string;
   image?: ProgramCardImage | null;
+  contentPortalUrl?: string | null;
   preload?: boolean;
   tourTarget?: boolean;
   variant?: "default" | "home";
@@ -34,22 +35,22 @@ const action = "inline-flex min-h-11 min-w-11 items-center justify-center rounde
 const link = `${action} hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-web-focus`;
 const badge = "max-w-full rounded-lg border border-web-border bg-web-surface px-2 py-1 font-semibold";
 
-export function ProgramCard({ program, departuresHref, detailHref, image, preload, tourTarget, variant = "default", view = "tarjetas", whatsapp, cardDeparture }: ProgramCardProps) {
+export function ProgramCard({ program, departuresHref, detailHref, image, contentPortalUrl, preload, tourTarget, variant = "default", view = "tarjetas", whatsapp, cardDeparture }: ProgramCardProps) {
   const { departures, fromPrice } = program;
   const nextDate = fromPrice === null ? undefined : departures[0]?.date;
   const lowestDeparture = departures.find(({ priceDouble }) => priceDouble === fromPrice);
   const previousPrice = lowestDeparture?.pricePrevious ?? null;
   const lastSeats = departures.some(({ lastSeats }) => lastSeats);
   const bookingUrl = safeHttpsUrl(program.bookingUrl);
+  const portalUrl = safeHttpsUrl(contentPortalUrl);
   const imageUrl = image && (/^\/(?![/\\])[^\s\\]*$/.test(image.url) ? image.url : safeHttpsUrl(image.url));
 
   if (variant === "home") {
-    return <HomeProgramCard {...{ program, departuresHref, detailHref, preload, tourTarget, view, lowestDeparture, bookingUrl, lastSeats, whatsapp, cardDeparture }}
+    return <HomeProgramCard {...{ program, departuresHref, detailHref, preload, tourTarget, view, lowestDeparture, bookingUrl, portalUrl, lastSeats, whatsapp, cardDeparture }}
       image={image && imageUrl ? { ...image, url: imageUrl } : null} />;
   }
 
   const promotion = lowestDeparture?.promotion ?? departures.find(({ promotion }) => promotion)?.promotion;
-  const descriptionUrl = safeHttpsUrl(program.descriptionUrl);
   const [zone] = program.zones;
   const isCruise = program.cruiseLine !== null;
 
@@ -127,8 +128,8 @@ export function ProgramCard({ program, departuresHref, detailHref, image, preloa
             )}
             <Link className={`${link} grow bg-web-brand text-web-on-brand`} href={detailHref}>Ver más información</Link>
           </div>
-          {descriptionUrl ? (
-            <a className={`${link} justify-self-center text-web-brand`} href={descriptionUrl} target="_blank" rel="noopener noreferrer">
+          {portalUrl ? (
+            <a className={`${link} justify-self-center text-web-brand`} href={portalUrl} target="_blank" rel="noopener noreferrer">
               Descargar descriptivo<span className="sr-only">. Se abre en una pestaña nueva</span>
             </a>
           ) : (
@@ -159,10 +160,11 @@ function LastSeats({ flash }: { flash: boolean }) {
   );
 }
 
-function HomeProgramCard({ program, departuresHref, detailHref, image, preload, tourTarget, view, lowestDeparture, bookingUrl, lastSeats, whatsapp, cardDeparture }:
+function HomeProgramCard({ program, departuresHref, detailHref, image, preload, tourTarget, view, lowestDeparture, bookingUrl, portalUrl, lastSeats, whatsapp, cardDeparture }:
   Pick<ProgramCardProps, "program" | "departuresHref" | "detailHref" | "image" | "preload" | "tourTarget" | "view" | "whatsapp" | "cardDeparture"> & {
     lowestDeparture?: Departure;
     bookingUrl: string | null;
+    portalUrl: string | null;
     lastSeats: boolean;
   }) {
   const offer = cardDeparture?.offer ?? lowestDeparture;
@@ -178,7 +180,6 @@ function HomeProgramCard({ program, departuresHref, detailHref, image, preload, 
   const code = formatMtpe(program.code);
   const duration = `${program.days} días / ${program.nights} noches`;
   const condition = offer?.priceCondition || "Por persona en habitación doble";
-  const descriptionUrl = safeHttpsUrl(program.descriptionUrl);
   const advisorHref = whatsappQuoteUrl(whatsapp, `Hola, quiero consultar la disponibilidad de ${program.title} (${code}).`);
   const newTab = <span className="sr-only">. Se abre en una pestaña nueva</span>;
   const external = { target: "_blank", rel: "noopener noreferrer" };
@@ -280,8 +281,8 @@ function HomeProgramCard({ program, departuresHref, detailHref, image, preload, 
           )}
           <Link className={detailClass} href={detailHref}>Ver más información</Link>
         </div>
-        {descriptionUrl ? (
-          <a className={descriptionClass} href={descriptionUrl} {...external}><CatalogIcon name="file" size={15} />Descargar descriptivo{newTab}</a>
+        {portalUrl ? (
+          <a className={descriptionClass} href={portalUrl} {...external}><CatalogIcon name="file" size={15} />Descargar descriptivo{newTab}</a>
         ) : (
           <Link className={descriptionClass} href={`${detailHref}#descriptivo`}><CatalogIcon name="file" size={15} />Descargar descriptivo</Link>
         )}

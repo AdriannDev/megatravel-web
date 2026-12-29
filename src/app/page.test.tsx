@@ -179,6 +179,8 @@ test("shows the public shell and hides card silhouettes from assistive technolog
 });
 
 test("renders a shared filtered URL with the public footer and all three card actions", async () => {
+  useSnapshot(snapshot.map((entry) => entry.program.code === 10013
+    ? { ...entry, contentPortalUrl: "https://portal.example/10013" } : entry));
   const params = { ...filters, pagina: "2" };
   const html = await render(params);
 
@@ -193,7 +195,8 @@ test("renders a shared filtered URL with the public footer and all three card ac
   expect(html).toContain("Sin imagen");
   expect(html).toContain('href="https://reservas.example/viaje"');
   expect(html).toContain('href="/programas/10013-crucero-por-peru-13">Ver más información');
-  expect(html).toMatch(/<a\b(?=[^>]*href="https:\/\/cafe\.example\/viaje")[^>]*><svg[^>]*>.*?<\/svg>Descargar descriptivo/);
+  expect(html).toMatch(/href="https:\/\/portal\.example\/10013" target="_blank" rel="noopener noreferrer"><svg[^>]*>.*?<\/svg>Descargar descriptivo/);
+  expect(html).toMatch(/href="\/programas\/10014-crucero-por-peru-14#descriptivo"><svg[^>]*>.*?<\/svg>Descargar descriptivo<\/a>/);
   expect(html).toMatch(/<footer\b.*href="mailto:ventas@example.com".*<\/footer>/);
   expect(html).toMatch(/aria-label="Página 2" aria-current="page"/);
   expect(html).toMatch(new RegExp(`<a\\b(?=[^>]*href="${escape(filteredHref)}")(?=[^>]*aria-label="Página anterior")`));

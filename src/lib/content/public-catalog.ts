@@ -4,11 +4,12 @@ import type { ProgramCardImage } from "../../components/programs/program-card";
 import { getDb } from "../../db/client";
 import {
   programs, zones, settings, departureOperations, departures, promotions, countries, programCountries, programZones, airlines,
-  cruiseLines, programAirlines, programCardPromotions, programRates, supplements, itineraryDays, programListItems, programHotels, optionalTours, programOptionalTours, tourCatalog,
+  cruiseLines, programAirlines, programCardPromotions, programRates, supplements, itineraryDays, programListItems, programHotels, optionalTours, programOptionalTours, tourCatalog, programDownloads,
 } from "../../db/schema";
 import { getProgramCardImages } from "../media/program-media";
 import { PUBLIC_CATALOG_TAG } from "./cache";
 import { type ProgramJson, type ProgramRows, serializeProgram } from "./export";
+import { safeHttpsUrl } from "./format";
 import { parseMtpe } from "./mtpe";
 import {
   CATALOG_PAGE_SIZE, type CatalogFacetOptions, type CatalogPageResult,
@@ -21,8 +22,8 @@ import { hoursSince } from "./time";
 // Server-only. Spec 003 Parte 2 §6 (Board P4 option a): search and filters run in JS over a cached snapshot of the
 // published catalog (≤ 300 programs, RNF-03); `unaccent` is not installed, so text is folded like editor.ts.
 
-/** A public program, its normalized search words and its card image (005 R13). */
-export type CatalogEntry = { program: ProgramJson; words: string[]; cardImage?: ProgramCardImage | null; lastModified?: Date };
+/** A public program, its normalized search words and its catalog card resources. */
+export type CatalogEntry = { program: ProgramJson; words: string[]; cardImage?: ProgramCardImage | null; contentPortalUrl?: string | null; lastModified?: Date };
 
 const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
@@ -93,7 +94,7 @@ export async function loadPublishedCatalogSnapshot(): Promise<CatalogEntry[]> {
     db.select({ programId: table.programId, label: table.label, amount: table.amount }).from(table)
       .where(inArray(table.programId, ids)).orderBy(asc(table.position));
   const [departureRows, [config], countryRows, zoneRows, airlineRows, dayRows, rateRows, supplementRows, itemRows,
-    hotelRows, tourRows, sharedTourRows, cardPromotionRows, cardImages] = await Promise.all([
+    hotelRows, tourRows, sharedTourRows, cardPromotionRows, cardImages, portalRows] = await Promise.all([
     db.select({ departure: DEPARTURE_COLUMNS, promotion: PROMOTION_COLUMNS }).from(departures)
       .leftJoin(promotions, eq(departures.promotionId, promotions.id))
       .leftJoin(departureOperations, eq(departures.id, departureOperations.departureId))
@@ -126,8 +127,11 @@ export async function loadPublishedCatalogSnapshot(): Promise<CatalogEntry[]> {
       .where(inArray(programCardPromotions.programId, ids)).orderBy(programCardPromotions.position, promotions.id),
     // 005 §11.2: one grouped query; `ids` are published only, so it needs no state filter (nor a cache of its own).
     getProgramCardImages(ids),
+    db.select({ programId: programDownloads.programId, url: programDownloads.externalUrl }).from(programDownloads)
+      .where(and(inArray(programDownloads.programId, ids), eq(programDownloads.kind, "social"), eq(programDownloads.mode, "link"))),
   ]);
 
+  const contentPortalById = new Map(portalRows.map(({ programId, url }) => [programId, safeHttpsUrl(url)]));
   const countryOf = byProgram(countryRows);
   const zonesOf = byProgram(zoneRows);
   const airlineOf = byProgram(airlineRows);
@@ -163,6 +167,7 @@ export async function loadPublishedCatalogSnapshot(): Promise<CatalogEntry[]> {
     .map(({ id, program, lastModified }) => ({
       ...indexProgram(program, airlineOf(id).map(({ iata }) => iata)),
       cardImage: cardImages.get(id) ?? null,
+      contentPortalUrl: contentPortalById.get(id) ?? null,
       lastModified,
     }));
 }
@@ -307,6 +312,8 @@ export function filterCatalogSnapshot(snapshot: CatalogEntry[], query: CatalogQu
   return {
     items: current.map(({ entry }) => entry.program),
     cardImages: Object.fromEntries(current.flatMap(({ entry: { program, cardImage } }) => (cardImage ? [[program.code, cardImage]] : []))),
+    cardContentPortalUrls: Object.fromEntries(current.flatMap(({ entry: { program, contentPortalUrl } }) =>
+      (contentPortalUrl ? [[program.code, contentPortalUrl]] : []))),
     ...(hasPrice ? { cardDepartures: Object.fromEntries(current.flatMap(({ entry, cardDeparture }) =>
       (cardDeparture ? [[entry.program.code, cardDeparture]] : []))) } : {}),
     total,
