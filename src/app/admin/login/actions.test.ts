@@ -1,24 +1,21 @@
 import { createHash } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/node-postgres";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
-import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
-import { getDb } from "../../../db/client";
-import { sessions, users } from "../../../db/schema";
+import { beforeAll, beforeEach, expect, test, vi } from "vitest";
+import * as dbClient from "../../../db/client";
+import { registerTestSchema } from "../../../db/test-schema";
+import { cmsAuditEvents, sessions, users } from "../../../db/schema";
 import { ForbiddenError, requireRole, verifySession } from "../../../lib/auth/dal";
-import { hashPassword } from "../../../lib/auth/password";
+import * as passwords from "../../../lib/auth/password";
 import * as auth from "../../../lib/auth/session";
 import { login, logout } from "./actions";
 
-const baseUrl = process.env.TEST_DATABASE_URL;
-if (!baseUrl) throw new Error("TEST_DATABASE_URL is required for database tests");
-
-// Own database for R4–R10: Vitest runs test files in parallel and schema.test.ts truncates the shared one.
-const dbName = `megatravel_test_auth_${process.pid}`;
-const maintenance = drizzle({ connection: baseUrl });
+const { getDb } = dbClient;
+registerTestSchema();
 
 const jar = new Map<string, { value: string; [attribute: string]: unknown }>();
+let requestHeaders: Headers;
 vi.mock("next/headers", () => ({
+  headers: async () => requestHeaders,
   cookies: async () => ({
     get: (name: string) => (jar.has(name) ? { name, value: jar.get(name)!.value } : undefined),
     set: (name: string, value: string, options: object) => jar.set(name, { value, ...options }),
@@ -32,6 +29,7 @@ const WRONG = "wrong password";
 const LOGIN_FAILED = { error: "INVALID_CREDENTIALS" };
 const toAdmin = { digest: expect.stringContaining(";/admin;") };
 const toLogin = { digest: expect.stringContaining(";/admin/login;") };
+const toPasswordChange = { digest: expect.stringContaining(";/admin/cambiar-contrasena;") };
 let passwordHash: string;
 
 function form(email: string, password: string) {
@@ -54,39 +52,113 @@ async function signIn(role: (typeof users.$inferSelect)["role"]) {
 }
 
 beforeAll(async () => {
-  passwordHash = await hashPassword(PASSWORD);
-  await maintenance.execute(sql`drop database if exists ${sql.identifier(dbName)}`);
-  await maintenance.execute(sql`create database ${sql.identifier(dbName)}`);
-  vi.stubEnv("DATABASE_URL", Object.assign(new URL(baseUrl), { pathname: `/${dbName}` }).href);
-  await migrate(getDb(), { migrationsFolder: "./drizzle" });
+  passwordHash = await passwords.hashPassword(PASSWORD);
 });
 
 beforeEach(async () => {
   jar.clear();
+  requestHeaders = new Headers();
   vi.useRealTimers();
   vi.restoreAllMocks();
   await getDb().execute(sql`truncate ${users} cascade`);
   await getDb().insert(users).values({ email: EMAIL, passwordHash, role: "marketing" });
 });
 
-afterAll(async () => {
-  await getDb().$client.end();
-  await maintenance.execute(sql`drop database ${sql.identifier(dbName)}`);
-  await maintenance.$client.end();
-  vi.unstubAllEnvs();
-});
-
 test("R4: correct credentials create an 8 h session, set the __Host- cookie and go to /admin", async () => {
   const start = Date.now();
   await expect(attempt(" Ana@Example.TEST ", PASSWORD)).rejects.toMatchObject(toAdmin);
+  const completedAt = Date.now();
   const cookie = jar.get(auth.SESSION_COOKIE)!;
   expect(cookie).toMatchObject({ httpOnly: true, secure: true, sameSite: "lax", path: "/" });
   const rows = await getDb().select().from(sessions);
   expect(rows).toHaveLength(1);
   expect(rows[0].id).toBe(createHash("sha256").update(cookie.value).digest("hex"));
   expect(rows[0].id).not.toBe(cookie.value);
-  expect(Math.abs(rows[0].expiresAt.getTime() - start - 8 * 3600_000)).toBeLessThan(1000);
+  const issuedAt = rows[0].expiresAt.getTime() - 8 * 3600_000;
+  expect(issuedAt).toBeGreaterThanOrEqual(start);
+  expect(issuedAt).toBeLessThanOrEqual(completedAt);
   expect(cookie.expires).toEqual(rows[0].expiresAt);
+  const [user] = await getDb().select({ lastLoginAt: users.lastLoginAt }).from(users);
+  expect(user.lastLoginAt?.getTime()).toBeGreaterThanOrEqual(start);
+});
+
+test.each(["reservas", "ventas"] as const)("%s lands in Operations after login", async (role) => {
+  await getDb().update(users).set({ role }).where(eq(users.email, EMAIL));
+  await expect(attempt(EMAIL, PASSWORD)).rejects.toMatchObject({ digest: expect.stringContaining(";/admin/operaciones;") });
+  await getDb().update(users).set({ mustChangePassword: true }).where(eq(users.email, EMAIL));
+  await expect(attempt(EMAIL, PASSWORD)).rejects.toMatchObject(toPasswordChange);
+});
+
+test("disabled accounts deny login without creating a session or incrementing failures", async () => {
+  const { token } = await signIn("marketing");
+  await getDb().update(users).set({ active: false });
+  await expect(attempt(EMAIL, PASSWORD)).resolves.toEqual(LOGIN_FAILED);
+  await expect(attempt(EMAIL, WRONG)).resolves.toEqual(LOGIN_FAILED);
+  await expect(auth.validateSessionToken(token)).resolves.toBeNull();
+  expect(await sessionCount()).toBe(1);
+  expect(await failedAttempts()).toBe(0);
+});
+
+test("login refuses a credential verified just before a reset", async () => {
+  const replacementHash = await passwords.hashPassword("replacement fixture");
+  const verify = passwords.verifyPassword;
+  vi.spyOn(passwords, "verifyPassword").mockImplementationOnce(async (value, hash) => {
+    const valid = await verify(value, hash);
+    await getDb().update(users).set({ passwordHash: replacementHash, mustChangePassword: true });
+    return valid;
+  });
+
+  await expect(attempt(EMAIL, PASSWORD)).resolves.toEqual(LOGIN_FAILED);
+  expect(await sessionCount()).toBe(0);
+  expect(jar.size).toBe(0);
+});
+
+test("a temporary login only admits password change or logout and does not record a normal login", async () => {
+  await getDb().update(users).set({ mustChangePassword: true });
+  await expect(attempt(EMAIL, PASSWORD)).rejects.toMatchObject(toPasswordChange);
+  const token = jar.get(auth.SESSION_COOKIE)!.value;
+  await expect(verifySession()).rejects.toMatchObject(toPasswordChange);
+  await expect(requireRole("marketing")).rejects.toMatchObject(toPasswordChange);
+  await expect(verifySession({ passwordChangeOnly: true })).resolves.toMatchObject({
+    role: "marketing", mustChangePassword: true,
+  });
+  const [user] = await getDb().select({ lastLoginAt: users.lastLoginAt }).from(users);
+  expect(user.lastLoginAt).toBeNull();
+  await expect(logout()).rejects.toMatchObject(toLogin);
+  await expect(auth.validateSessionToken(token)).resolves.toBeNull();
+  expect(jar.has(auth.SESSION_COOKIE)).toBe(false);
+  expect(await sessionCount()).toBe(0);
+});
+
+test("a required password change rotates all sessions and rejects the old credential", async () => {
+  const { changeRequiredPasswordAction } = await import("../cambiar-contrasena/actions");
+  const { userId, token: old } = await signIn("marketing");
+  await getDb().update(users).set({ mustChangePassword: true });
+  const { token: other } = await auth.createSession(userId);
+  const nextPassword = "new permanent fixture password";
+  const fields = new FormData();
+  fields.set("password", nextPassword);
+  fields.set("confirmation", "different confirmation");
+  await expect(changeRequiredPasswordAction(undefined, fields)).resolves.toEqual({ error: "validation" });
+  fields.set("password", PASSWORD);
+  fields.set("confirmation", PASSWORD);
+  await expect(changeRequiredPasswordAction(undefined, fields)).resolves.toEqual({ error: "validation" });
+  fields.set("password", nextPassword);
+  fields.set("confirmation", nextPassword);
+
+  await expect(changeRequiredPasswordAction(undefined, fields)).rejects.toMatchObject(toAdmin);
+  expect(jar.get(auth.SESSION_COOKIE)?.value === old).toBe(false);
+  await expect(verifySession()).resolves.toEqual({ userId, role: "marketing" });
+  await expect(auth.validateSessionToken(old)).resolves.toBeNull();
+  await expect(auth.validateSessionToken(other)).resolves.toBeNull();
+  expect(await sessionCount()).toBe(1);
+  const [user] = await getDb().select().from(users).where(eq(users.id, userId));
+  expect(user.lastLoginAt).toBeInstanceOf(Date);
+  expect(user.mustChangePassword).toBe(false);
+  const [audit] = await getDb().select().from(cmsAuditEvents).where(eq(cmsAuditEvents.entityId, userId));
+  expect(audit).toMatchObject({ actor: userId, entityId: userId, entity: "user", action: "contrasena" });
+  await expect(attempt(EMAIL, PASSWORD)).resolves.toEqual(LOGIN_FAILED);
+  await expect(attempt(EMAIL, nextPassword)).rejects.toMatchObject(toAdmin);
 });
 
 test("R5: unknown email and wrong password get the same state, no session, +1 failure", async () => {
@@ -131,6 +203,92 @@ test("R7: verifySession returns the session, or redirects without cookie, unknow
   vi.setSystemTime(Date.now() + 8 * 3600_000);
   await expect(verifySession()).rejects.toMatchObject(toLogin);
   expect(await sessionCount()).toBe(0); // the expired row is deleted
+});
+
+test("blocks the 31st origin attempt before accessing the database or verifying a password", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const start = Date.now();
+  requestHeaders.set("X-Real-IP", "192.0.2.1");
+  const verify = vi.spyOn(passwords, "verifyPassword").mockImplementation(async (password) => password === PASSWORD);
+
+  for (let i = 0; i < 29; i++) await expect(attempt("unknown@example.test", WRONG)).resolves.toEqual(LOGIN_FAILED);
+  await expect(attempt(EMAIL, "")).resolves.toEqual({ error: "VALIDATION_ERROR" });
+  await expect(attempt(EMAIL, PASSWORD)).rejects.toMatchObject(toAdmin);
+  await expect(attempt("unknown@example.test", WRONG)).resolves.toEqual(LOGIN_FAILED);
+  expect(verify).toHaveBeenCalledTimes(31);
+
+  const database = vi.spyOn(dbClient, "getDb");
+  vi.setSystemTime(start + 15 * 60_000 - 1);
+  await expect(attempt(EMAIL, PASSWORD)).resolves.toEqual(LOGIN_FAILED);
+  expect(database).not.toHaveBeenCalled();
+  expect(verify).toHaveBeenCalledTimes(31);
+
+  requestHeaders.set("X-Real-IP", "2001:db8::1");
+  await expect(attempt(EMAIL, PASSWORD)).rejects.toMatchObject(toAdmin);
+  requestHeaders.set("X-Real-IP", "192.0.2.1");
+  vi.setSystemTime(start + 15 * 60_000);
+  await expect(attempt(EMAIL, PASSWORD)).rejects.toMatchObject(toAdmin);
+});
+
+test.each([undefined, "192.0.2.1, 192.0.2.2", "invalid-ip"])(
+  "skips origin limiting when X-Real-IP is %s even with X-Forwarded-For",
+  async (origin) => {
+    if (origin) requestHeaders.set("X-Real-IP", origin);
+    requestHeaders.set("X-Forwarded-For", "192.0.2.3");
+    vi.spyOn(passwords, "verifyPassword").mockImplementation(async (password) => password === PASSWORD);
+
+    for (let i = 0; i < 30; i++) await expect(attempt("unknown@example.test", WRONG)).resolves.toEqual(LOGIN_FAILED);
+    await expect(attempt(EMAIL, PASSWORD)).rejects.toMatchObject(toAdmin);
+  },
+);
+
+test("blocks new attempts while an earlier authentication is still in flight", async () => {
+  requestHeaders.set("X-Real-IP", "192.0.2.4");
+  const started = Promise.withResolvers<void>();
+  const pending = Promise.withResolvers<boolean>();
+  vi.spyOn(passwords, "verifyPassword").mockResolvedValue(false).mockImplementationOnce(() => {
+    started.resolve();
+    return pending.promise;
+  });
+  const inFlight = attempt("unknown@example.test", WRONG);
+  try {
+    await started.promise;
+    for (let i = 0; i < 30; i++) await expect(attempt("unknown@example.test", WRONG)).resolves.toEqual(LOGIN_FAILED);
+    const database = vi.spyOn(dbClient, "getDb");
+    await expect(attempt(EMAIL, WRONG)).resolves.toEqual(LOGIN_FAILED);
+    expect(database).not.toHaveBeenCalled();
+  } finally {
+    pending.resolve(false);
+    await inFlight;
+  }
+});
+
+test("successful login purges expired sessions across users and keeps live sessions", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const [other] = await getDb().insert(users)
+    .values({ email: "other@example.test", passwordHash, role: "producto" }).returning({ id: users.id });
+  await signIn("marketing");
+  await auth.createSession(other.id);
+  vi.setSystemTime(Date.now() + 8 * 3600_000);
+  const { token: live } = await auth.createSession(other.id);
+
+  await expect(attempt(EMAIL, PASSWORD)).rejects.toMatchObject(toAdmin);
+
+  const rows = await getDb().select({ id: sessions.id }).from(sessions);
+  expect(rows.map(({ id }) => id).sort()).toEqual([
+    auth.hashToken(live), auth.hashToken(jar.get(auth.SESSION_COOKIE)!.value),
+  ].sort());
+});
+
+test("a failed purge logs safe diagnostics and still issues the session", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  const failure = new Error("private query and tokens", { cause: { code: "08006" } });
+  vi.spyOn(getDb(), "delete").mockImplementationOnce(() => { throw failure; });
+
+  await expect(attempt(EMAIL, PASSWORD)).rejects.toMatchObject(toAdmin);
+  expect(jar.has(auth.SESSION_COOKIE)).toBe(true);
+  expect(await sessionCount()).toBe(1);
+  expect(log.mock.calls).toEqual([["purgeExpiredSessions Error 08006"]]);
 });
 
 // Stand-in for a CMS Server Action that writes (R8).

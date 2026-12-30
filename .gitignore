@@ -16,12 +16,6 @@ secrets/
 *.pem
 *.key
 
-# Paperclip (worktrees por issue)
-.paperclip/
-
-# Graphify: caché local (el grafo se versiona o no según decida el ADR de la spec 001)
-graphify-out/cache/
-
 # Sistema
 .DS_Store
 Thumbs.db

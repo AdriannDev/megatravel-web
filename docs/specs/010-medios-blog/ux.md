@@ -1,0 +1,14 @@
+# Spec 010 · UX
+
+| ID | Criterio |
+|---|---|
+| UX1 | Fidelidad de escritorio a 1280 y 1440 px contra el prototipo, con capturas lado a lado en `qa/` por pantalla (Biblioteca, Mega Blog, secciones 1, 3 y 8 del editor, selector simple y múltiple) y sin desbordamiento horizontal de la página (D2). |
+| UX2 | Reutilizar el kit de la 018 (`src/app/admin/_ui/*`: `PageHeader`, `AdminDialog`, `StatePill`, `Toaster`, estilos de botón, campo y segmentado), `SafeImage` y el `Placeholder` del editor; tokens `--color-mt-*`. Piezas nuevas solo si se usan en 3 o más sitios. |
+| UX3 | Eliminar: `AdminDialog` «¿Eliminar recurso?» con miniatura y título, «Cancelar» con el foco inicial y «Eliminar» en rojo. Si está en uso, el diálogo no ofrece «Eliminar»: lista «Usado en» (programa con MTPE y sección, banner con ubicación, tour) con enlace a cada uno. |
+| UX4 | Selector múltiple: casilla visible en cada imagen elegida, contador «N imagen(es) seleccionada(s)», «Añadir seleccionadas» desactivado con 0; «Ya añadida» en las de la ranura (D12). Simple: elegir cierra el diálogo. Tras subir, la imagen nueva aparece primera y seleccionada. |
+| UX5 | Solo lectura: Ventas y Reservas no ven «Subir imágenes», «Editar datos», «Eliminar recurso», «Sincronizar ahora» ni los controles del editor (se ocultan, no se desactivan); Marketing y Producto no ven «Eliminar recurso». Excepción: «Auto CMS» se muestra desactivado con su texto (D1). |
+| UX6 | Las acciones de la tarjeta (editar, eliminar) y quitar de la galería y de pasajeros se ven al pasar el ratón **y** al enfocar con teclado, y tienen nombre accesible («Eliminar {título}», «Subir {n}», «Bajar {n}», «Quitar foto {n}»); las flechas de los extremos se ocultan. |
+| UX7 | Subida: «Preparando imágenes…» mientras sube; un error por archivo como aviso «{archivo}. {motivo}» sin cortar el resto; descargables con nombre del archivo, tamaño y «Reemplazar» / «Quitar»; mensajes en español para tipo no permitido, tamaño excedido, enlace no HTTPS y fallo de almacenamiento. |
+| UX8 | Mega Blog: «Sincronizando…» con el icono girando y el botón desactivado; éxito «Se sincronizaron N artículos»; `rate_limited` «Espera un minuto antes de volver a sincronizar»; `sync_failed` «No se pudo leer el blog. Se mantienen los artículos anteriores.»; fechas con `Intl` es-PE en America/Lima; vacío «Aún no hay artículos sincronizados.». |
+| UX9 | Textos del prototipo en español, salvo lo simulado («Simular sincronización» → «Sincronizar ahora», «Última sincronización simulada» → «Última sincronización», sin «artículos de ejemplo» ni la frase de simulación). |
+| UX10 | Objetivos ≥ 44 px, foco visible, texto ≥ 12 px en `mt-muted` o más oscuro, nunca solo color; carpetas como lista de botones con `aria-pressed`; rejilla con nombre accesible; iconos `lucide-react` (ADR-007) con los nombres del prototipo. |

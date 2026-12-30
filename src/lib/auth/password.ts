@@ -6,7 +6,7 @@ const SALT_BYTES = 16;
 const TAG_BYTES = 32;
 // Exact output of hashPassword, same pattern as the users_password_hash_phc CHECK:
 // ADR-003 parameters and canonical unpadded base64 of a 16-byte salt (22 chars) and 32-byte tag (43 chars).
-const PHC =
+export const PHC =
   /^\$argon2id\$v=19\$m=19456,t=2,p=1\$([A-Za-z0-9+/]{21}[AQgw])\$([A-Za-z0-9+/]{42}[AEIMQUYcgkosw048])$/;
 
 function derive(password: string, nonce: Buffer) {

@@ -1,0 +1,1 @@
+ALTER TABLE "settings" ADD COLUMN "general_terms_url" text;

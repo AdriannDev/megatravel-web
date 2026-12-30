@@ -1,6 +1,6 @@
 # ADR-003 · Sesiones y hash de contraseñas del CMS
 
-- Estado: **aceptado** (Board, revisión de [MEG-42](/MEG/issues/MEG-42))
+- Estado: **aceptado** (Board, revisión de [MEG-42](/MEG/issues/MEG-42)); enmienda «Límite por origen» 2026-12-21
 - Fecha: 2026-11-28 · Revisar en: spec 008 (gestión de usuarios) o si Node retira `crypto.argon2`
 
 ## Decisión
@@ -23,8 +23,16 @@ Autenticación propia sobre Node y Postgres, **sin dependencias nuevas**:
   - Límite de intentos: contador por usuario.
   - Permisos en el servidor: el DAL.
 - Son unas 200 líneas propias, auditables por el Auditor, a cambio de 0 dependencias.
-- **Coste:** el bloqueo por cuenta permite que alguien bloquee a un usuario durante 15 min si conoce su email. Con 3 roles internos se acepta. No hay límite por IP porque necesitaría confiar en las cabeceras del proxy de Railway (no confirmado).
+- **Coste:** el bloqueo por cuenta permite que alguien bloquee a un usuario durante 15 min si conoce su email. Con 3 roles internos se acepta. El límite por origen se añadió en la enmienda de 2026-12-21.
 - **Coste:** 1 consulta a la BD por cada petición del CMS; con 1 instancia y pocos usuarios es despreciable. Contra CSRF: Next compara `Origin` y `Host` en las Server Actions, y la cookie usa `SameSite=Lax`. Un Route Handler que modifique datos debe comprobar `Origin`.
+
+## Enmienda 2026-12-21 · Límite por origen y limpieza de sesiones
+- **Límite por origen:** además del bloqueo por cuenta, que no cambia, se cuentan los fallos de login por `X-Real-IP`. Tras **30 fallos en 15 min**, ese origen recibe `INVALID_CREDENTIALS` sin consultar la BD ni calcular el hash, hasta que salga de la ventana. Los aciertos no cuentan y la oficina comparte una IP, por eso el límite es 30.
+- **Dónde vive:** en memoria, con un máximo de 10.000 orígenes. Se reinicia con cada despliegue y vale para la instancia única; con más instancias hace falta un almacén compartido. Sin una IP válida en la cabecera solo actúa el bloqueo por cuenta.
+- **Motivo:** Railway documenta que `X-Real-IP` identifica la IP remota del cliente, el dato que faltaba en la decisión original.
+- **Coste que permanece:** quien conozca un email aún puede bloquear esa cuenta 15 min con 5 fallos. El límite por origen reduce cuántas cuentas puede bloquear desde una misma IP.
+- **Sesiones vencidas:** cada login correcto borra las filas caducadas. Si ese borrado falla, se registra y el login continúa.
+- **Proxy:** `src/proxy.ts` redirige de forma optimista. Si la BD no responde, deja pasar la petición; la página comprueba la sesión con el DAL y el Panel muestra su pantalla de error. `src/app/admin/guard.test.ts` exige esa comprobación en cada página y ruta.
 
 ## Impacto por agente
 - **Backend:** escribe `src/lib/auth/*` y las tablas `users` y `sessions`. El Auditor revisa cada tarea.
@@ -38,3 +46,4 @@ El hash y la sesión están detrás de 2 módulos (`password.ts` y `session.ts`)
 - Node 24 `crypto.argon2` (`added: v24.7.0`): https://nodejs.org/docs/latest-v24.x/api/crypto.md
 - OWASP Password Storage: https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html
 - Next.js Authentication (DAL, cookies y proxy): https://nextjs.org/docs/app/guides/authentication
+- Railway, cabeceras de la red pública (`X-Real-IP`, consultada el 2026-12-21): https://docs.railway.com/networking/public-networking/specs-and-limits

@@ -22,5 +22,5 @@
     "ALLOW_MAIN_UPDATE",
     "core\\.hooksPath"
   ],
-  "session_start_message": "Marco de equipo activo. Lee el contrato del issue y solo la lectura mínima que indica. Usa graphify query antes de grep o de leer archivos. Al 40 % de contexto: handoff y cierra el run. Nunca toques main."
+  "session_start_message": "Lee el contrato de la tarea y solo la lectura mínima que indica. Usa codebase-memory (search_graph, trace_path, get_code_snippet) antes de grep o de leer archivos de código. Al 40 % de contexto: handoff y cierra el run. Nunca toques main."
 }

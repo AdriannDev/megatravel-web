@@ -46,7 +46,7 @@ Al terminar esta spec:
 | Deploy de producción y dominio propio | Lanzamiento (Board) |
 | Sensor de capas (dependency-cruiser, ADR-002) | 002. Aquí basta el test guardián (§6), sin dependencias |
 | E2E con Playwright | 003 (ADR-002) |
-| Doble factor y límite por IP | No pedidos en RNF-05 (ADR-003) |
+| Doble factor | No pedido en RNF-05 (ADR-003). El límite por IP se añadió el 2026-12-21 (enmienda de ADR-003) |
 
 ## 5. Inventario de reutilización
 | Necesidad | Consulta graphify | Existe | Ruta | Decisión |
