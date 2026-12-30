@@ -4,6 +4,15 @@ import { expect, test } from "vitest";
 import { homeCopy } from "../../lib/content/home-copy";
 import { SocialProfilesStrip } from "./social-profiles-strip";
 
+test("extends the gray background to the page edges with space inside and outside the strip", () => {
+  const section = renderToStaticMarkup(<SocialProfilesStrip />).match(/<section[^>]*>/)?.[0];
+  expect(section).toContain("bg-home-bg");
+  expect(section).toContain("shadow-[0_0_0_100vmax_var(--color-home-bg)]");
+  expect(section).toContain("[clip-path:inset(0_-100vmax)]");
+  expect(section).toContain("my-5 min-[761px]:my-7");
+  expect(section).toContain("py-5 min-[761px]:py-7");
+});
+
 test("links the five footer profiles in order with accessible names and safe new tabs", () => {
   const html = renderToStaticMarkup(<SocialProfilesStrip />);
   expect(html).toMatch(/<section[^>]*print:hidden/);

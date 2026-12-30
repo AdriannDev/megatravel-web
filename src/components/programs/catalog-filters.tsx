@@ -260,7 +260,9 @@ export function CatalogFilters({ query: initial, rangeErrors, facets, total, cat
               const href = buildCatalogHref(query, { promocion: !value ? [] : active
                 ? query.promocion.filter((promotion) => promotion !== value) : [...query.promocion, value] });
               const colors = valentine
-                ? "border-promo-heart bg-promo-heart font-bold text-white hover:border-promo-heart-active hover:bg-promo-heart-active aria-pressed:border-promo-heart-active aria-pressed:bg-promo-heart-active focus-visible:outline-white"
+                ? `border-promo-heart font-bold focus-visible:outline-current ${active
+                  ? "bg-promo-heart text-white hover:border-promo-heart-active hover:bg-promo-heart-active"
+                  : "bg-white text-promo-heart hover:bg-promo-valentine-bg"}`
                 : `font-[550] focus-visible:outline-home-accent ${active ? "border-home-blue bg-home-blue text-white" : "border-home-tab-border bg-home-surface text-home-tab-ink hover:border-home-navy hover:text-home-navy"}`;
               // Reserve the check and gap equally on both sides so the last tab stays in view.
               const padding = valentine && !active ? "px-[27.5px] max-[760px]:px-[24.5px]" : "px-[17px] max-[760px]:px-3.5";

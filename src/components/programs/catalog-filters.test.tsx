@@ -105,6 +105,10 @@ test("R13 toggles a renamed Valentine's promotion without clearing other selecti
     const nav = html.match(/<nav aria-label="Promociones".*?<\/nav>/)?.[0] ?? "";
     const link = nav.match(/<a\b[^>]*aria-pressed="(true|false)"[^>]*>.*?<\/a>/)?.[0] ?? "";
     expect(link).toContain(`aria-pressed="${selected}"`);
+    expect(link).toContain("border-promo-heart");
+    expect(link).toContain("focus-visible:outline-current");
+    expect(link).toContain(selected ? "bg-promo-heart text-white" : "bg-white text-promo-heart");
+    expect(link).toContain(selected ? "hover:bg-promo-heart-active" : "hover:bg-promo-valentine-bg");
     expect(link).toContain("lucide-heart");
     expect(link).toContain("Viaje para dos");
     expect(link.includes("lucide-check")).toBe(selected);

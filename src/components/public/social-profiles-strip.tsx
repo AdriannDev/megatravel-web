@@ -13,7 +13,8 @@ const backgrounds = {
 export function SocialProfilesStrip({ className = "" }: { className?: string }) {
   return (
     <section id="redes" aria-labelledby="redes-titulo"
-      className={`my-5 min-[761px]:my-7 flex items-center justify-between gap-2.5 min-[761px]:justify-center min-[761px]:gap-[22px] print:hidden ${className}`}>
+      className={`my-5 min-[761px]:my-7 py-5 min-[761px]:py-7 bg-home-bg [clip-path:inset(0_-100vmax)] shadow-[0_0_0_100vmax_var(--color-home-bg)]
+        flex items-center justify-between gap-2.5 min-[761px]:justify-center min-[761px]:gap-[22px] print:hidden ${className}`}>
       <p id="redes-titulo" className="text-[13.5px] leading-tight font-[650] tracking-[-0.2px] text-home-social-ink max-[761px]:max-w-[8em] min-[761px]:text-[17px]">
         {homeCopy.socialHeading}
       </p>
