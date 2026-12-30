@@ -10,6 +10,7 @@ const issueMessages = {
   catalog_ambiguous: "Hay varias coincidencias en el catálogo. Elige la correcta en el editor.",
   flight_label_review: "Revisa el texto de vuelo y elige la etiqueta en el editor.",
   duration_mismatch: "Los días de la cabecera difieren de los días del itinerario.",
+  day_corrected: "Se ajustó un día repetido siguiendo la numeración del itinerario. Confirma el orden en el editor.",
   currency: "Comprueba que el importe esté expresado en USD.",
   tour_price_review: "Revisa el precio de la excursión en el editor.",
   not_detected: "No se encontró contenido aplicable para este bloque.",

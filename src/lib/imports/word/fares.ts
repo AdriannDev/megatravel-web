@@ -3,21 +3,21 @@ import { addDays } from "../../content/time";
 import { formatTitle } from "../../content/title-case";
 import { labelKey } from "./catalogs";
 import type { WordElement } from "./document";
-import { amount, departureColumn, otherCurrency, rateCandidate, tableRows, tableSection, usd } from "./tables";
+import { amount, departureColumn, fareCategoryColumn, otherCurrency, pricedHotelColumn, rateCandidate, roomColumns, tableRows, tableSection, usd } from "./tables";
 import { wordBlock, wordIssue, type WordIssue, type WordPreview, type WordRate } from "./types";
 
 const columns = {
   departure: departureColumn,
-  returning: /^(?:fecha (?:de )?)?retorno$/,
-  double: /^doble(?:\s*\/\s*triple)?$/,
-  triple: /^triple$/,
-  single: /^sencilla$/,
-  child: /^ninos?\b/,
+  returning: /^(?:fechas? (?:de )?)?retorno$/,
+  category: fareCategoryColumn,
+  hotel: pricedHotelColumn,
+  ...roomColumns,
 };
 const roomNames = { double: "Doble", triple: "Triple", single: "Sencilla", child: "Niño" };
 type Room = keyof typeof roomNames;
 type RoomAmounts = Partial<Record<Room, number>>;
 const rooms = Object.keys(roomNames) as Room[];
+type DatedFare = { start: string; returning?: string; returnText: string; source: string; row: number; amount: number };
 
 const months = "enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre".split(" ");
 const monthWords = [...months, "setiembre"].join("|");
@@ -76,7 +76,7 @@ function prices(fields: Record<keyof typeof columns, string>, labels: typeof fie
     const parsed = amount(value);
     if (parsed !== undefined) cents[room] = Math.round(parsed * 100);
   }
-  if (!labels.triple && /\btriple\b/i.test(labels.double)) cents.triple = cents.double;
+  if (!labels.triple && cents.double !== undefined && /\btriple\b/i.test(labels.double)) cents.triple = cents.double;
   return cents;
 }
 
@@ -120,6 +120,9 @@ export function fareCandidates(
   const notes: WordPreview["blocks"]["notes"]["data"] = [];
   const explicit: WordRate[] = [];
   const rows: RoomAmounts[] = [];
+  const dated: DatedFare[] = [];
+  const hotelDates = new Map<string, DatedFare>();
+  const hotels = new Map<string, { hotel: string; cents: number }>();
   const tableDates = new Set<string>();
   const issues: WordIssue[] = [];
   const base: RoomAmounts = {};
@@ -144,73 +147,106 @@ export function fareCandidates(
     notes.push(...tariffNotes(noteParagraphs.join("\n")));
     noteParagraphs = [];
     afterRatesTable = tableSection(element) === "rates";
-    const inUsd = element.slice(0, 2).some((cells) => cells.length === 1 && usd.test(cells[0]));
-    for (const { fields, labels, cells } of tableRows(element, columns, checkTime, ["returning", ...rooms])) {
-      if (!rooms.some((room) => labels[room])) continue;
+    if (!afterRatesTable) continue;
+    const inUsd = element.slice(0, 2).some((cells) => cells.filter(Boolean).length === 1 && cells.some((cell) => usd.test(cell)));
+    for (const { fields, labels, cells, indexes } of tableRows(element, columns, checkTime, Object.keys(columns) as (keyof typeof columns)[])) {
+      if (!rooms.some((room) => labels[room]) || !(labels.departure || labels.category || labels.hotel)) continue;
       row++;
-      if (cells.length === 1) {
-        notes.push(...tariffNotes(cells[0]));
-        continue;
-      }
       const cents = prices(fields, labels, inUsd);
-      if (/^suplemento\b/.test(labelKey(fields.departure))) {
+      const description = cells.find(Boolean) ?? "";
+      if (/^suplemento\b/.test(labelKey(description)) && Object.keys(cents).length) {
         const groups = new Map<number, Set<Room>>();
         for (const room of rooms) {
           const value = cents[room];
           if (value !== undefined) groupSupplement(groups, value, room);
         }
-        explicit.push(...supplementRows(groups, formatTitle(fields.departure) + " · "));
+        explicit.push(...supplementRows(groups, formatTitle(description) + " · "));
         continue;
       }
-      const [start, end] = dateValues(fields.departure);
-      const returning = labels.returning ? dateValues(fields.returning)[0] : end;
-      const returnText = fields.returning || (/\bretorno\b/i.test(labels.departure) ? fields.departure : "");
+      if (!Object.keys(cents).length && cells.filter(Boolean).length === 1 && /^[*•\s]*\p{L}/u.test(cells[0])) {
+        notes.push(...tariffNotes(description));
+        continue;
+      }
+      if (labels.hotel && /\bcotice\b/i.test(fields.hotel || description)) continue;
+      const starts = dateValues(fields.departure);
+      const start = starts[0];
       sawDate ||= !!start;
-      if (!start || !dateInYear(start, 2000)) {
+      const mergedDeparture = !fields.departure && cells.merged?.has(indexes.departure ?? -1);
+      if (labels.departure && !mergedDeparture && (!start || !dateInYear(start, 2000))) {
         issues.push({ ...wordIssue("invalid", "date", row), detail: fields.departure });
         continue;
       }
-      tableDates.add(start);
-      rows.push(cents);
-      for (const room of rooms) {
-        const value = cents[room];
-        if (value !== undefined) base[room] = Math.min(base[room] ?? value, value);
+      if (labels.hotel && fields.hotel && cents.double !== undefined) {
+        const hotel = fields.hotel.replace(/\s+/g, " ").replace(/\s*\/\s*/g, " / ");
+        const key = labelKey(hotel);
+        const previous = hotels.get(key);
+        if (!previous || cents.double < previous.cents) hotels.set(key, { hotel: previous?.hotel ?? hotel, cents: cents.double });
+      } else if (!labels.hotel) {
+        rows.push(cents);
+        for (const room of rooms) {
+          const value = cents[room];
+          if (value !== undefined) base[room] = Math.min(base[room] ?? value, value);
+        }
       }
       const ages = /(\d+(?:[.,]\d+)?)\s*(?:a|[/\p{Pd}−])\s*(\d+(?:[.,]\d+)?)/u.exec(labels.child);
       if (ages) child = "Niño (" + ages[1].replace(",", ".") + " - " + ages[2].replace(",", ".") + " años)";
-      if (cents.double === undefined) {
-        issues.push(wordIssue(fields.double ? "invalid" : "missing", "priceDouble", row));
-        continue;
-      }
-      const previous = departures.at(-1)?.date;
-      const date = nextDate(start, previous ?? today, !previous);
-      if (!date) {
-        issues.push({ ...wordIssue("invalid", "date", row), detail: fields.departure });
-        continue;
-      }
-      const returnYear = Number(date.slice(0, 4)) + (returning && returning < start ? 1 : 0);
-      const actual = returning ? dateInYear(returning, returnYear) : undefined;
-      if (returnText && !actual) {
-        issues.push({ ...wordIssue("invalid", "returnDate", row), detail: returnText });
-        continue;
-      }
-      if (previous && date.slice(0, 4) !== previous.slice(0, 4)) {
-        issues.push({ ...wordIssue("departure_year", "date", row), detail: date });
-      }
-      departures.push({ date, priceDouble: cents.double / 100 });
-      if (actual && days && days <= 3_652_059 && !returnMismatch) {
-        const expected = addDays(date, days - 1);
-        if (expected !== actual) {
-          issues.push({
-            ...wordIssue("departure_return", "date", row),
-            detail: `el Word indica el regreso el ${formatShortDate(actual)} y con los días de la cabecera sería el ${formatShortDate(expected)}.`,
-          });
-          returnMismatch = true;
+      const hasReturn = labels.returning || /\bretorno\b/i.test(labels.departure);
+      const pairedDates = !labels.returning && (hasReturn || starts.length > 2);
+      const stride = pairedDates ? 2 : Math.max(starts.length, 1);
+      for (let i = 0; i < starts.length; i += stride) {
+        const date = starts[i];
+        tableDates.add(date);
+        if (cents.double === undefined) {
+          issues.push(wordIssue(/^(?:or|[-–—])?$/i.test(fields.double) ? "missing" : "invalid", "priceDouble", row));
+          break;
+        }
+        const returning = labels.returning ? dateValues(fields.returning)[0] : starts[i + 1];
+        const returnText = fields.returning || (hasReturn ? fields.departure : "");
+        const entry = { start: date, returning, returnText, source: fields.departure, row, amount: cents.double };
+        if (labels.hotel) {
+          const key = date + " " + (returning ?? "");
+          const previous = hotelDates.get(key);
+          if (!previous) {
+            hotelDates.set(key, entry);
+            dated.push(entry);
+          } else previous.amount = Math.min(previous.amount, entry.amount);
+        } else {
+          dated.push(entry);
         }
       }
     }
   }
   notes.push(...tariffNotes(noteParagraphs.join("\n")));
+
+  for (const { start, returning, returnText, source, row, amount } of dated) {
+    checkTime();
+    const previous = departures.at(-1)?.date;
+    const date = dateInYear(start, 2000) ? nextDate(start, previous ?? today, !previous) : undefined;
+    if (!date) {
+      issues.push({ ...wordIssue("invalid", "date", row), detail: source });
+      continue;
+    }
+    const returnYear = Number(date.slice(0, 4)) + (returning && returning < start ? 1 : 0);
+    const actual = returning ? dateInYear(returning, returnYear) : undefined;
+    if (returnText && !actual) {
+      issues.push({ ...wordIssue("invalid", "returnDate", row), detail: returnText });
+      continue;
+    }
+    if (previous && date.slice(0, 4) !== previous.slice(0, 4)) {
+      issues.push({ ...wordIssue("departure_year", "date", row), detail: date });
+    }
+    departures.push({ date, priceDouble: amount / 100 });
+    if (actual && days && days <= 3_652_059 && !returnMismatch) {
+      const expected = addDays(date, days - 1);
+      if (expected !== actual) {
+        issues.push({
+          ...wordIssue("departure_return", "date", row),
+          detail: `el Word indica el regreso el ${formatShortDate(actual)} y con los días de la cabecera sería el ${formatShortDate(expected)}.`,
+        });
+        returnMismatch = true;
+      }
+    }
+  }
 
   const listed = listedDates(departureList, checkTime);
   if (listed.length && tableDates.size) {
@@ -226,6 +262,7 @@ export function fareCandidates(
     const value = base[room];
     return value === undefined ? [] : [{ label: room === "child" ? child : roomNames[room], amount: value / 100 }];
   });
+  for (const { hotel, cents } of hotels.values()) rates.push({ label: "Doble · " + hotel, amount: cents / 100 });
   const differences = new Map<number, Set<Room>>();
   for (const amounts of rows) {
     checkTime();
@@ -239,6 +276,7 @@ export function fareCandidates(
   if (supplements.length) notes.push({ kind: "suplemento", body: "Los suplementos se suman a la tarifa base en algunas fechas de salida." });
   supplements.push(...explicit);
   return {
+    hotelNames: [...hotels.values()].map(({ hotel }) => hotel),
     rates: rates.length ? wordBlock(rates, true, []) : rateCandidate(elements, checkTime),
     supplements: wordBlock(supplements, supplements.length > 0, []),
     notes: wordBlock(notes, notes.length > 0, []),

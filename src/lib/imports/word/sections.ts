@@ -6,12 +6,12 @@ export const conditionHeading = /^(?:requisitos(?: de viaje)?$|requisitos indisp
 const insuranceHeading = /^(?:cobertura (?:de|del) seguro(?: de viaje)?|seguro(?: de viaje)?)(?:\s*:|$)/;
 const sectionNames = {
   general: /^(?:datos generales|informacion general|resumen del programa)$/,
-  includes: /^(?:(?:el (?:programa|viaje) )?incluye|inclusiones|servicios incluidos)$/,
-  excludes: /^(?:(?:el (?:programa|viaje) )?no incluye|exclusiones|servicios no incluidos)$/,
+  includes: /^(?:(?:el (?:programa|viaje|precio) )?incluye|inclusiones|servicios incluidos)$/,
+  excludes: /^(?:(?:el (?:programa|viaje|precio) )?no incluye|exclusiones|servicios no incluidos)$/,
   itinerary: /^itinerario(?: (?:de viaje|detallado|del circuito))?$/,
   hotels: /^(?:hoteles|alojamiento|hoteles previstos|hoteles o similares|hoteles previstos o similares)$/,
   rates: /^(?:tarifas(?: especiales)?|precios)(?: (?:en )?(?:usd|dolares(?: americanos| estadounidenses)?))?$/,
-  departures: /^(?:salidas|fechas de salida|salidas programadas|proximas salidas)$/,
+  departures: /^(?:salidas?|fechas de salida|salidas programadas|proximas salidas)$/,
   visits: /^(?:visitas y excursiones|(?:tours|excursiones) opcionales)$/,
   conditions: conditionHeading,
 };
@@ -21,7 +21,7 @@ const otherHeading = /^(?:condiciones|terminos y condiciones|requisitos|notas|ob
 const month = "enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre";
 const date = new RegExp(`\\b(?:\\d{4}-\\d{2}-\\d{2}|\\d{1,2}[./-]\\d{1,2}(?:[./-]\\d{2,4})?|\\d{1,2}\\s+(?:de\\s+)?(?:${month})|(?:${month})\\s*:\\s*\\d{1,2})\\b`, "i");
 export const wordHeadingKey = (value: string) => labelKey(value).replace(/^i /, "");
-export const dayLabel = /^\s*d[ií]a\s*0*(\d{1,3})\b\s*(?:[:.)\-–—]\s*)?([\s\S]*)$/i;
+export const dayLabel = /^\s*(?:d[ií]a|day)\s*0*(\d{1,3})(?!\d)(?![^\r\n]*[,;]\s*d[ií]a\s*\d)\s*(?:[:.)\-–—]\s*)?([\s\S]*)$/i;
 
 function identify(text: string) {
   const colon = text.indexOf(":");
@@ -38,6 +38,7 @@ export function wordSections(elements: WordElement[], checkTime: () => void) {
   let current: Section | undefined = "general";
   let specialRates = false;
   let skippingInsurance = false;
+  let itineraryNotes: WordElement[] | undefined;
   for (const element of elements) {
     checkTime();
     const title = Array.isArray(element) ? element[0]?.[0] ?? "" : element.text;
@@ -47,9 +48,10 @@ export function wordSections(elements: WordElement[], checkTime: () => void) {
     if (!Array.isArray(element) && insuranceHeading.test(key)) {
       skippingInsurance = true;
       current = undefined;
+      itineraryNotes = undefined;
       continue;
     }
-    const first = (Array.isArray(element) ? element[0] : [element.text]) ?? [];
+    const first = (Array.isArray(element) ? element[0]?.filter(Boolean) : [element.text]) ?? [];
     const heading = first.length === 1 ? identify(first[0]) : undefined;
     if (skippingInsurance) {
       if (!heading && !otherHeading.test(key) && !(Array.isArray(element) && tableSection(element))) continue;
@@ -63,10 +65,11 @@ export function wordSections(elements: WordElement[], checkTime: () => void) {
       /^(?:no )?incluye$/.test(heading.key) && first[0].includes(":")
     );
     if (current === "itinerary" && dayHeading && !Array.isArray(element) && !element.heading) {
-      sections.itinerary.push(element);
+      (itineraryNotes ?? sections.itinerary).push(element);
       continue;
     }
     if (heading) {
+      itineraryNotes = undefined;
       current = heading.name;
       specialRates = current === "rates" && heading.key.startsWith("tarifas especiales");
       if (current === "conditions") sections.conditions.push({ text: first[0], heading: true });
@@ -81,10 +84,21 @@ export function wordSections(elements: WordElement[], checkTime: () => void) {
       const target = current === "visits" || current === "rates" && specialRates
         ? current : tableSection(element) ?? current;
       if (target) sections[target].push(element);
+      if (target && target !== "itinerary") {
+        if (current === "itinerary") current = undefined;
+        itineraryNotes = undefined;
+      }
     } else if ((current === "itinerary" || sections.itinerary.length === 0) && dayLabel.test(element.text)) {
       current = "itinerary";
+      for (const note of itineraryNotes ?? []) {
+        checkTime();
+        sections.itinerary.push(note);
+      }
+      itineraryNotes = undefined;
       sections.itinerary.push(element);
-    } else if ((current === "includes" || current === "excludes") && /^nota\s*:/i.test(element.text)) {
+    } else if (current === "itinerary" && (itineraryNotes || /^notas\b|^nota\s*:\s*$/i.test(element.text))) {
+      (itineraryNotes ??= []).push(element);
+    } else if ((current === "includes" || current === "excludes") && /^nota(?:s| importante)?\s*:/i.test(element.text)) {
       sections[current].push(element);
     } else if (otherHeading.test(wordHeadingKey(element.text)) ||
       (element.heading && current !== "general" && current !== "itinerary" && current !== "visits")) {

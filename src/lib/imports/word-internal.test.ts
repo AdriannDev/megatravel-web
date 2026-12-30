@@ -24,6 +24,192 @@ const catalogs = {
   hotelCategories: [],
 };
 
+test.each(["DIA 02VILLA LIRIO", "DAY 02 VILLA LIRIO"])("reads a day headed %s and retains inline notes", (heading) => {
+  const document = updateDocumentXml(internalFormat(), (xml) => xml
+    .replace("Nota: Llevar abrigo.", "Notas: Llevar abrigo.")
+    .replace("DÍA 02 – XI’EL", heading));
+  const { itinerary } = readWord(document).blocks;
+  expect(itinerary.data.map(({ day }) => day)).toEqual([1, 2, 3]);
+  expect(itinerary.data[0].body).toContain("Notas: Llevar abrigo.\nEXCURSIÓN OPCIONAL: Invernadero.");
+  expect(itinerary.data[1].title).toBe("VILLA LIRIO");
+});
+
+test("a recap in the final notes does not replace an earlier day", () => {
+  const document = updateDocumentXml(internalFormat({ itineraryNotes: "Nota:" }), (xml) => xml.replace(
+    "La última visita se confirma durante el viaje.", "Día 1 paseo por el bosque, día 2 visita al pueblo.",
+  ));
+  const { itinerary } = readWord(document).blocks;
+  expect(itinerary.data.map(({ day }) => day)).toEqual([1, 2, 3]);
+  expect(itinerary.data[2].body).toBe("Traslado de regreso.");
+});
+
+test("corrects a repeated day when the next printed number confirms the gap", () => {
+  const document = updateDocumentXml(internalFormat(), (xml) => xml.replace("DÍA 02 – XI’EL", "DÍA 01 – XI’EL"));
+  const { itinerary } = readWord(document).blocks;
+  expect(itinerary.data.map(({ day }) => day)).toEqual([1, 2, 3]);
+  expect(itinerary.data[1].title).toBe("XI’EL");
+  expect(itinerary.issues).toContainEqual(expect.objectContaining({ field: "day", row: 2 }));
+});
+
+test("recognizes price inclusions and preserves a note with its paragraph in the same list", () => {
+  const document = updateDocumentXml(internalFormat(), (xml) => xml
+    .replaceAll("EL VIAJE", "EL PRECIO")
+    .replace("Nota: El traslado es compartido.", "Nota importante:</w:t></w:r></w:p><w:p><w:r><w:t>Consultar el horario."));
+  const { includes, excludes } = readWord(document).blocks;
+  expect(includes.data.at(-1)?.body).toBe("Nota importante: Consultar el horario.");
+  expect(excludes.data[0]?.body).toBe("Bebidas durante las comidas");
+});
+
+test.each(["HOTEL O SIMILAR", "HOTELES", "HOTELES O SIMILARES", "HOTEL PREVISTOS O SIMILARES", "HOTELE PREVISTOS"])(
+  "reads a hotel headed %s without the explanatory footer", (label) => {
+    const document = updateDocumentXml(internalFormat({ hotelRows: [["Villa Lirio", "Posada del Viento", "Turista"], ["La lista es orientativa."]] }),
+      (xml) => xml.replace(">Ciudad<", ">Destino<").replace(">Hotel<", `>${label}<`));
+    expect(readWord(document).blocks.hotels.data).toEqual([
+      { country: "", city: "Villa Lirio", hotel: "Posada del Viento", hotelCategory: "Turista" },
+    ]);
+  },
+);
+
+test.each([
+  [["FECHAS DE SALIDA", "FECHA DE RETORNO", "RÉGIMEN"], ["12 abril", "14 abril", "Completo"]],
+  [["CABINA", "SALIDAS / RETORNO"], ["Interior", "12 abril – 14 abril"]],
+  [["FECHAS SALIDA / RETORNO", "HOTELES"], ["12 abril – 14 abril", "Turista"]],
+  [["HOTELES", "FECHAS"], ["Turista", "12 abril – 14 abril"]],
+] as const)("keeps fare amounts in their columns for %j", (columns, cells) => {
+  const { rates, departures } = readWord(internalFormat({
+    rateColumns: [...columns, "DOBLE//TRIPLE", "SIMPLE", "CHD 2 – 5.99 AÑOS"],
+    rateRows: [[...cells, "USD 210", "OR", "USD 125"]],
+  }), { today: "2026-01-01" }).blocks;
+  expect(rates.data).toEqual([
+    { label: "Doble", amount: 210 }, { label: "Triple", amount: 210 }, { label: "Niño (2 - 5.99 años)", amount: 125 },
+  ]);
+  expect(departures.data).toEqual([{ date: "2026-04-12", priceDouble: 210 }]);
+});
+
+test.each(["CHD 2 – 11AÑOS", "NIÑO 2-9", "NIÑO 2-11", "CHD 7-11 AÑOS"])("reads the child price under %s", (child) => {
+  const { rates } = readWord(internalFormat({ rateColumns: ["Salida", child], rateRows: [["12/04", "USD 120"]] })).blocks;
+  const [start, end] = child.match(/\d+/g) ?? [];
+  expect(rates.data).toEqual([{ label: `Niño (${start} - ${end} años)`, amount: 120 }]);
+});
+
+test("reads room prices from a category table without dates", () => {
+  const { rates, departures } = readWord(internalFormat({
+    rateColumns: ["HOTELES", "DOBLE/TRIPLE", "SENCILLA"], rateRows: [["Turista", "USD 270", "-"]], departures: [],
+  })).blocks;
+  expect(rates.data).toEqual([{ label: "Doble", amount: 270 }, { label: "Triple", amount: 270 }]);
+  expect(departures.data).toEqual([]);
+});
+
+test("a spanning supplement keeps the room prices aligned with the table grid", () => {
+  const document = updateDocumentXml(internalFormat({
+    rateColumns: ["Salida", "Retorno", "Doble", "Sencilla", "CHD 2 – 11AÑOS"],
+    rateRows: [["12/04", "14/04", "USD 210", "USD 300", "USD 160"], ["Suplemento de temporada", "USD 34", "USD 52", "USD 16"]],
+  }), (xml) => xml.replace(/<w:tc>(?=<w:p>[^<]*(?:<[^>]+>)*Suplemento de temporada)/,
+    '<w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr>'));
+  expect(readWord(document).blocks.supplements.data).toEqual([
+    { label: "Suplemento de Temporada · Hab. Niño", amount: 16 },
+    { label: "Suplemento de Temporada · Hab. Doble", amount: 34 },
+    { label: "Suplemento de Temporada · Hab. Sencilla", amount: 52 },
+  ]);
+});
+
+test("retains the title and description of a tour with vertically merged price rows", () => {
+  const document = updateDocumentXml(internalFormat({ tourRows: [
+    ["Puente de Piedra", "Caminata junto al río", "USD 23\nMAR"], ["MERGED NAME", "MERGED BODY", "USD 31\nABR"],
+  ] }), (xml) => xml.replace(/<w:tc>.*?<\/w:tc>/g, (cell) => {
+    if (cell.includes(">Puente de Piedra<") || cell.includes(">Caminata junto al río<")) {
+      return cell.replace("<w:tc>", '<w:tc><w:tcPr><w:vMerge w:val="restart"/></w:tcPr>');
+    }
+    return cell.includes(">MERGED ") ? "<w:tc><w:tcPr><w:vMerge/></w:tcPr><w:p/></w:tc>" : cell;
+  }));
+  expect(readWord(document).blocks.tours.data).toEqual([
+    { name: "Puente de Piedra (MAR)", body: "Caminata junto al río", amount: 23 },
+    { name: "Puente de Piedra (ABR)", body: "Caminata junto al río", amount: 31 },
+  ]);
+});
+
+test("reads a tour under the per-person tariff heading", () => {
+  const { tours } = readWord(internalFormat({
+    tourColumns: ["Excursión", "Descripción del servicio", "Tarifa por persona"],
+    tourRows: [["Paseo por la laguna", "Traslado y guía", "USD 25"]],
+  })).blocks;
+  expect(tours.data).toEqual([{ name: "Paseo por la laguna", body: "Traslado y guía", amount: 25 }]);
+});
+
+test("reads tours without a description column and skips an unnamed placeholder", () => {
+  const { tours } = readWord(internalFormat({
+    tourColumns: ["Nombre", "Precio por pax"],
+    tourRows: [["Paseo por los molinos", "USD 27"], ["", "En preparación"]],
+  })).blocks;
+  expect(tours.data).toEqual([{ name: "Paseo por los molinos", body: "", amount: 27 }]);
+});
+
+test("keeps a tariff note containing a decimal age out of the departure rows", () => {
+  const { notes, departures } = readWord(internalFormat({
+    rateRows: [["08/04", "10/04", "USD 400"], ["*Infante:\n0 a 1.75 años, consulta en la oficina."]],
+  }), { today: "2026-01-01" }).blocks;
+  expect(notes.data[0]?.body).toBe("*Infante: 0 a 1.75 años, consulta en la oficina.");
+  expect(departures.issues).not.toContainEqual(expect.objectContaining({ code: "invalid", field: "date" }));
+});
+
+test("suggests each priced hotel at its minimum and flags a two-city package", () => {
+  const { rates, hotels, departures } = readWord(internalFormat({
+    rateColumns: ["FECHA DE SALIDA Y RETORNO", "HOTELES PREVISTOS O SIMILARES", "DOBLE"],
+    rateRows: [
+      ["12 abril – 14 abril", "Posada Luna / Casa Brisa", "USD 297"],
+      ["12 abril – 14 abril", "Tarifas en TPL, SGL y CHD COTICE AQUÍ"],
+      ["12 abril – 14 abril", "Albergue del Río", "USD 312"],
+      ["18 abril – 20 abril", "Posada Luna/Casa Brisa", "USD 289"],
+    ], hotelRows: [], departures: [],
+  }), { today: "2026-01-01" }).blocks;
+  expect(rates.data).toEqual([
+    { label: "Doble · Posada Luna / Casa Brisa", amount: 289 }, { label: "Doble · Albergue del Río", amount: 312 },
+  ]);
+  expect(hotels.data.map(({ hotel, hotelCategory }) => [hotel, hotelCategory])).toEqual([
+    ["Posada Luna / Casa Brisa", ""], ["Albergue del Río", ""],
+  ]);
+  expect(hotels.issues).toContainEqual(expect.objectContaining({ code: "ambiguous", field: "city" }));
+  expect(departures.data).toEqual([{ date: "2026-04-12", priceDouble: 297 }, { date: "2026-04-18", priceDouble: 289 }]);
+});
+
+test("uses hotel table rows when rates also name hotels", () => {
+  const { hotels, rates } = readWord(internalFormat({
+    hotelRows: [["Villa Lirio", "Posada Luna / Casa Brisa", "Turista"]],
+    rateColumns: ["HOTELES PREVISTOS O SIMILARES", "DOBLE"],
+    rateRows: [["Posada Luna", "USD 289"], ["Albergue del Río", "USD 312"]],
+  })).blocks;
+
+  expect(hotels.data).toEqual([
+    { country: "", city: "Villa Lirio", hotel: "Posada Luna / Casa Brisa", hotelCategory: "Turista" },
+  ]);
+  expect(rates.data).toEqual([
+    { label: "Doble · Posada Luna", amount: 289 }, { label: "Doble · Albergue del Río", amount: 312 },
+  ]);
+});
+
+test.each([
+  ["SENDERO DE OTOÑO", "MTPE-987654", "03 DÍAS"],
+  ["SENDERO DE OTOÑO", "03 DÍAS", "MTPE-987654"],
+])("reads the title and code with the header order %j", (...header) => {
+  const { general } = readWord(internalFormat({ header: [...header, "PAÍS (", "Isla de Luz", "CIUDADES: Villa Lirio- Puerto Nube-Bahía Alta- Saint-Martin."] })).blocks;
+  expect(general.data).toMatchObject({ mtpeCode: 987654, title: "Sendero de Otoño", days: 3, countries: ["Isla de Luz"],
+    cities: ["Villa Lirio", "Puerto Nube", "Bahía Alta", "Saint-Martin"] });
+});
+
+test("flags a cruise phrase while preserving the actual city names", () => {
+  const { general } = readWord(internalFormat({ header: ["CIUDADES", "Villa Lirio, Crucero por el lago: Puerto Alba, en navegación, Puerto Nube."] })).blocks;
+  expect(general.data.cities).toEqual(["Villa Lirio", "Puerto Alba", "Puerto Nube"]);
+  expect(general.issues).toContainEqual(expect.objectContaining({ code: "ambiguous", field: "cities" }));
+});
+
+test.each([
+  "Tiquete aéreo en la ruta Puerto Alba – Villa Lirio – Puerto Alba –vía Aerolínea Brisa.",
+  "Boletos aéreos Puerto Alba –– Villa Lirio – Puerto Alba vía Puerto Nube con Aerolínea Brisa.",
+])("cleans the route and identifies the airline from %s", (ticket) => {
+  const { general } = readWord(internalFormat({ tickets: [ticket] }), { catalogs }).blocks;
+  expect(general.data).toMatchObject({ airRoute: "Puerto Alba - Villa Lirio - Puerto Alba", airlineIds: ["airline"] });
+});
+
 test("R1: keeps the paragraphs and tables needed for the remaining blocks", () => {
   const { elements, parser } = wordDocument();
   readWordPackage(internalFormat(), parser, checkTime);
